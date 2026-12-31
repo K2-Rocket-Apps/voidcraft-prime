@@ -281,7 +281,7 @@ final class ClientAssetCompletenessTest {
             // Seat-local feedback is never sent on the combat channel. Keep its own 80 KiB cap
             // so adding UI samples cannot increase the allowance for any combat cue.
             long seatBytes = 0;
-            for (String key : List.of("pickblock", "picksys", "pickzone", "picknet", "pickship", "scanned",
+            for (String key : List.of("pickblock", "picksys", "repair", "picknet", "pickship", "scanned",
                     "lock", "fire", "hold", "beam", "torp", "partdead", "partoff", "shieldhit", "shielddown",
                     "hullhit", "cut", "disabled")) {
                 String event = "tactical." + key;

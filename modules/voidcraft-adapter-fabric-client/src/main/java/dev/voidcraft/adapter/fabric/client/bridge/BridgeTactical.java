@@ -428,8 +428,15 @@ final class BridgeTactical {
         table.firing = volley.active();
         table.fixed = eyes[page.ordinal()] != 0;
         boolean completed = wasFiring && !volley.active() && "cant_fight_now".equals(volley.stoppedBy());
+        if (!screen.bound() || f.ship.orElse(-1L) != focusShip) {
+            targetTable.reveal.clear();
+        }
         updateInset(completed || wasFiring && !volley.active() && "no_live_parts".equals(volley.stoppedBy()));
-        cues.tick(f, selection, parts, volley.active(), completed);
+        if (screen.bound()) {
+            cues.tick(f, selection, parts, volley.active(), completed, targetTable.reveal);
+        } else {
+            cues.clearSeat();
+        }
         recordEvents();
         if (page == HoloPage.DEFENSE && windows.opened != 0) {
             for (int side = 0; side < 6; side++) {
@@ -3153,8 +3160,14 @@ final class BridgeTactical {
         double k = g.k, left = g.side.x(), w = g.side.width(), half = (w - 3 * k) * .5;
         double top = g.side.controls() + 57 * k;
         boolean active = !raise && charges != null;
+        int selected = face;
         g.stack(new KeyRect(left, top, half, 27 * k), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
-                GOLD, boost, active ? send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)) : null);
+                GOLD, boost, active ? () -> {
+                    if (!boost) {
+                        cues.expectBoost(selected, f.nowMs);
+                    }
+                    screen.send(BUTTON_TACTICAL_OVERCHARGE_BASE + selected * 2 + (boost ? 0 : 1));
+                } : null);
         var status = windows.status;
         boolean open = windows.seconds(face) > 0;
         boolean manual = windows.manual(face);
@@ -3194,8 +3207,10 @@ final class BridgeTactical {
         }
         g.pair(new KeyRect(left + 82 * k, top, w - 82 * k, 22 * k), BridgeIcon.SHIELDS,
                 raise ? t("raise_shields") : t("lower_shields"), raise ? GREEN : RED, false,
-                power.offered().isPresent() ? send(raise ? BUTTON_TACTICAL_SHIELD_ON
-                        : BUTTON_TACTICAL_SHIELD_OFF) : null);
+                power.offered().isPresent() ? () -> {
+                    cues.expectPower(raise, f.nowMs);
+                    screen.send(raise ? BUTTON_TACTICAL_SHIELD_ON : BUTTON_TACTICAL_SHIELD_OFF);
+                } : null);
         g.endRow();
         history((int) Math.round(top + 31 * k));
     }

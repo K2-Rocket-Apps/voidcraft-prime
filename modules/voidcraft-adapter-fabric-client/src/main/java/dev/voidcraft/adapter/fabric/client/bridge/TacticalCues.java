@@ -16,38 +16,73 @@ import net.minecraft.sounds.SoundEvent;
 /** Sonify changes in the seat's report. Clicking a control never plays a sound. */
 final class TacticalCues {
     private long token = -1;
-    private long ship = -1, volley = -1, nextLaunch, nextHit;
+    private long ship = -1, volley = -1;
     private dev.voidcraft.model.firecontrol.FireResult lastResult;
     private boolean soundingVolley;
-    private long nextEffect, nextCut, nextTorpedo;
     private final TacticalMix mix = new TacticalMix();
     private long now;
 
-    void slice(double before, double after, long now) {
-        if (Math.abs(after - before) > .05 && now >= nextCut) {
-            this.now = now;
-            play("cut", .04f, 1.5f);
-            nextCut = now + 350;
+    void expectPower(boolean raise, long at) {
+        mix.expectPower(raise, at);
+    }
+
+    void expectBoost(int face, long at) {
+        mix.expectBoost(face, at);
+    }
+
+    void clearSeat() {
+        mix.reset();
+        initialised = false;
+        soundingVolley = false;
+        volley = -1;
+        lastResult = null;
+    }
+
+    private void shields(TacticalHoloFrame frame) {
+        if (!mix.pendingShieldChange() || frame.readout.isEmpty()) {
+            return;
+        }
+        var tactical = frame.readout.get().tactical();
+        if (!tactical.present()) {
+            return;
+        }
+        boolean raised = false;
+        int boosted = 0;
+        for (var row : tactical.regions()) {
+            raised |= row.enabled();
+            if (row.overchargeTargetPermille() > 1000) {
+                boosted |= 1 << row.region().ordinal();
+            }
+        }
+        // Guns.open and STOP BOOST request Science-only samples. These three cues belong to Tactical.
+        switch (mix.observeShields(now, raised, boosted)) {
+            case RAISE -> play("repair", .079f * .7f);
+            case BOOST -> play("repair", .079f * .7f * .95f);
+            case LOWER -> play("shielddown", .12f);
+            case NONE -> { }
         }
     }
-    private long nextLock;
+
+    void slice(double before, double after, long now) {
+        if (Math.abs(after - before) > .05) {
+            this.now = now;
+            play("cut", .04f, 1.5f);
+        }
+    }
+
     private List<TargetDesk.Part> prior = List.of();
     private boolean locked, scanned, initialised;
     private AimSpec aim = AimSpec.centre();
 
     void tick(TacticalHoloFrame frame, AimSpec.Salvo selection, List<TargetDesk.Part> parts,
-            boolean armed, boolean completed) {
+            boolean armed, boolean completed, TacticalReveal reveal) {
         now = frame.nowMs;
         long seat = frame.ship.orElse(-1L);
         if (ship != seat) {
-            mix.reset();
-            initialised = false;
+            clearSeat();
             ship = seat;
-            volley = -1;
-            lastResult = null;
-            soundingVolley = false;
-            nextLock = nextEffect = nextLaunch = nextHit = nextCut = nextTorpedo = 0;
         }
+        shields(frame);
         var contact = TargetDesk.contact(frame);
         long target = contact == null ? -1 : contact.token().value();
         boolean changed = target != token;
@@ -71,13 +106,17 @@ final class TacticalCues {
                 disabled |= part.cell().equals(previous.cell()) && part.type() == previous.type() && previous.hp() > 0;
             }
         }
-        if (initialised && target > 0) {
-            if (lock && (!locked || changed) && frame.nowMs >= nextLock) {
+        if (initialised && contact != null && target > 0) {
+            boolean picked = reveal.takeSelection(contact, frame.reportHeldTicks, now);
+            if (picked) {
+                // game.js select maps to pickship at .8 times the .95 Sim.designate gain.
+                play("pickship", .11f * .8f * .95f);
+            }
+            if (lock && (!locked || changed)) {
                 play("lock", .071f);
-                nextLock = frame.nowMs + 1500;
-            } else if (deep && (changed || !scanned)) {
+            } else if (!picked && deep && (changed || !scanned)) {
                 play("scanned", .055f);
-            } else if (!changed && !current.equals(aim) && frame.nowMs >= nextEffect) {
+            } else if (!changed && !current.equals(aim)) {
                 // SHIP is a silent tab change in Tac. Only explicit part selections sound.
                 if (selection != null && !selection.whole()) {
                     if (selection.networkIndex() != 0) {
@@ -88,12 +127,11 @@ final class TacticalCues {
                         play("picksys", .13f);
                     }
                 } else if (current instanceof AimSpec.Area) {
-                    play("pickzone", .095f);
+                    play("picksys", .095f);
                 }
-                nextEffect = frame.nowMs + 75;
-            } else if (disabled && frame.nowMs >= nextEffect) {
+            }
+            if (disabled) {
                 play("partoff", .094f);
-                nextEffect = frame.nowMs + 500;
             }
         }
         // A bank acknowledgement names a family and count only. Its unlocated hit counter
@@ -115,18 +153,13 @@ final class TacticalCues {
                     case LAUNCHED -> discharge(BankFamily.LAUNCHER);
                     case FIRED -> discharge(null);
                     case HIT_SHIELD, HIT_HULL -> {
-                        if (result.faceCollapsed() || frame.nowMs >= nextHit) {
-                            if (result.faceCollapsed()) {
-                                play("shielddown", .12f);
-                                nextHit = frame.nowMs + 500;
-                            } else if (result.blocksDestroyed() > 0 && result.componentsHit() > 0) {
-                                play("partdead", .24f);
-                                nextHit = frame.nowMs + 350;
-                            } else {
-                                boolean shield = result.outcome() == FireOutcome.HIT_SHIELD;
-                                play(shield ? "shieldhit" : "hullhit", shield ? .098f : .19f);
-                                nextHit = frame.nowMs + (shield ? 280 : 260);
-                            }
+                        if (result.faceCollapsed()) {
+                            play("shielddown", .12f);
+                        } else if (result.blocksDestroyed() > 0 && result.componentsHit() > 0) {
+                            play("partdead", .24f);
+                        } else {
+                            boolean shield = result.outcome() == FireOutcome.HIT_SHIELD;
+                            play(shield ? "shieldhit" : "hullhit", shield ? .098f : .19f);
                         }
                     }
                     default -> { }
@@ -144,13 +177,9 @@ final class TacticalCues {
 
     private void discharge(BankFamily family) {
         if (family == BankFamily.LAUNCHER) {
-            if (now >= nextTorpedo) {
-                play("torp", .19f);
-                nextTorpedo = now + 300;
-            }
-        } else if (now >= nextLaunch) {
+            play("torp", .19f);
+        } else {
             play("beam", family == BankFamily.SPINAL ? .176f : .136f, TacticalMix.pitch(family));
-            nextLaunch = now + 300;
         }
     }
 
@@ -159,6 +188,9 @@ final class TacticalCues {
     }
 
     private void play(String name, float level, float pitch) {
+        if (!mix.ready(name, now)) {
+            return;
+        }
         var random = java.util.concurrent.ThreadLocalRandom.current();
         var voice = mix.voice(name, now, level, pitch, random.nextDouble(), random.nextDouble());
         SoundEvent cue = SoundEvent.createVariableRangeEvent(new ResourceLocation("voidcraft", "tactical." + name));

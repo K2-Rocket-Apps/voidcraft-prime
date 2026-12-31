@@ -1450,7 +1450,7 @@
   },
   "tactical.pickblock": {"subtitle": "subtitles.voidcraft.tactical.pickblock", "sounds": ["voidcraft:tactical/pickblock"]},
   "tactical.picksys": {"subtitle": "subtitles.voidcraft.tactical.picksys", "sounds": ["voidcraft:tactical/picksys"]},
-  "tactical.pickzone": {"subtitle": "subtitles.voidcraft.tactical.pickzone", "sounds": ["voidcraft:tactical/pickzone"]},
+  "tactical.repair": {"subtitle": "subtitles.voidcraft.tactical.repair", "sounds": ["voidcraft:tactical/repair"]},
   "tactical.picknet": {"subtitle": "subtitles.voidcraft.tactical.picknet", "sounds": ["voidcraft:tactical/picknet"]},
   "tactical.pickship": {"subtitle": "subtitles.voidcraft.tactical.pickship", "sounds": ["voidcraft:tactical/pickship"]},
   "tactical.scanned": {"subtitle": "subtitles.voidcraft.tactical.scanned", "sounds": ["voidcraft:tactical/scanned"]},

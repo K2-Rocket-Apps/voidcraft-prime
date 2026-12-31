@@ -18,6 +18,40 @@ import org.junit.jupiter.api.Test;
 
 class TacticalRevealTest {
     @Test
+    void soundFollowsOneConfirmedDesignationEvenWhenTheHullIsLateOrMotionIsReduced() {
+        var reveal = new TacticalReveal();
+        assertFalse(reveal.takeSelection(5, 0));
+        reveal.request(2, 5, 100);
+        assertFalse(reveal.takeSelection(2, 120));
+        assertFalse(reveal.takeSelection(-1, 130));
+        assertTrue(reveal.takeSelection(5, 230));
+        assertFalse(reveal.takeSelection(5, 245));
+        assertEquals(170, reveal.lead(5, 270, false));
+        reveal.request(5, 0, 300);
+        assertEquals(0, reveal.lead(7, 460, true));
+        assertTrue(reveal.takeSelection(7, 460));
+        assertFalse(reveal.takeSelection(7, 461));
+    }
+
+    @Test
+    void repeatedSupersededStaleAndOtherSeatPicksStaySilent() {
+        var reveal = new TacticalReveal();
+        reveal.request(2, 2, 10);
+        assertFalse(reveal.takeSelection(2, 20));
+        reveal.request(2, 5, 30);
+        reveal.request(2, 8, 40);
+        assertFalse(reveal.takeSelection(5, 60));
+        assertTrue(reveal.takeSelection(8, 120));
+        reveal.request(8, 0, 130);
+        assertFalse(reveal.takeSelection(8, 150));
+        assertFalse(reveal.takeSelection(10, 1131));
+        reveal.request(8, 10, 1200);
+        reveal.clear();
+        assertFalse(reveal.takeSelection(10, 1250));
+        assertEquals(0, reveal.lead(10, 1250, false));
+    }
+
+    @Test
     void headerPreviewNeedsTheExactTrackedContactWithinTheReportWindow() {
         assertTrue(TacticalReveal.current(5, 5, ContactState.TRACKED, 35, 5));
         assertFalse(TacticalReveal.current(5, 2, ContactState.TRACKED, 0, 1));
@@ -37,6 +71,12 @@ class TacticalRevealTest {
         assertNull(TacticalReveal.previewTier(5, List.of(old), 0));
         assertNull(TacticalReveal.previewTier(5, List.of(old, next), 6));
         assertNull(TacticalReveal.previewTier(0, List.of(old, next), 0));
+        var reveal = new TacticalReveal();
+        reveal.request(2, 5, 100);
+        assertFalse(reveal.takeSelection(old, 0, 110));
+        assertFalse(reveal.takeSelection(next, 6, 120));
+        assertTrue(reveal.takeSelection(next, 5, 140));
+        assertFalse(reveal.takeSelection(next, 5, 160));
     }
 
     @Test

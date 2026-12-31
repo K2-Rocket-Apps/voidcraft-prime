@@ -687,6 +687,24 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Run TacticalMixTest, TacticalRevealTest and ClientAssetCompletenessTest.
+      Check a direct pick, NEXT, a repeated pick, a tab switch and a
+      rejected designation in game. The selection sound now waits
+      for the requested seat's fresh designation, independently of
+      the hull's arrival. Compare a shield collapse with a hull hit
+      inside 500 ms. Each sound has its own repeat interval.
+- [ ] Compare shield power and boost changes with the demo in isolation.
+      The demo routes shield raises and boosts to repair. Its up and
+      down samples are restricted to Science, so opening a window or
+      stopping a boost stays silent. Tac.tap selects areas with picksys.
+      The repair sample replaces the unused pickzone recording.
+      Its 1.3 s source fades out at 1.199 s for the short cue limit.
+      Check the tail in the live capture.
+- [x] Checked 18 mono Vorbis files, durations, subtitles and event
+      mappings. The short cues total 81,298 of 81,920 bytes. Decoded
+      8 kHz fire and shielddown differ in RMS level from the reference
+      PCM by +0.01 and +0.03 dB. The repair sample differs by +0.02 dB
+      over the shared interval. These are sample checks only.
 - [ ] Verify GUNS against a real port bank on cooldown and a ready
       starboard bank. The lamps now follow the family and sector of
       each mount. A mixed bank stays lit because the report does not

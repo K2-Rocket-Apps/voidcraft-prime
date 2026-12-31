@@ -12,12 +12,37 @@ final class TacticalReveal {
     private long from;
     private long wanted;
     private long at = -1;
+    private long selectionAt = -1;
 
     /** Zero denotes NEXT, for which only the server knows the next contact. */
     void request(long current, long expected, long now) {
         from = current;
         wanted = expected;
         at = now;
+        selectionAt = now;
+    }
+
+    void clear() {
+        at = selectionAt = -1;
+    }
+
+    private boolean matches(long disclosed) {
+        return disclosed > 0 && disclosed != from && (wanted == 0 || wanted == disclosed);
+    }
+
+    // Sim.designate sounds once on a real change. Hull delivery and audio can arrive in either order.
+    boolean takeSelection(ContactProjection contact, int held, long now) {
+        long token = contact.token().value();
+        return current(wanted == 0 ? token : wanted, token, contact.state(), contact.ageTicks(), held)
+                && takeSelection(token, now);
+    }
+
+    boolean takeSelection(long disclosed, long now) {
+        if (selectionAt < 0 || now < selectionAt || now - selectionAt > REQUEST_MS || !matches(disclosed)) {
+            return false;
+        }
+        selectionAt = -1;
+        return true;
     }
 
     /** The empty projector can start moving while the seat still has the previous echo. */
@@ -51,7 +76,7 @@ final class TacticalReveal {
 
     /** Credit a short round trip once, leaving the assembly visible even after a stall. */
     long lead(long disclosed, long now, boolean reduced) {
-        if (at < 0 || disclosed <= 0 || disclosed == from || wanted != 0 && wanted != disclosed) {
+        if (at < 0 || !matches(disclosed)) {
             return 0;
         }
         long elapsed = now - at;
