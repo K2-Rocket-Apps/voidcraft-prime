@@ -19,6 +19,8 @@ final class Touching {
     LiveContact contact;
     /** A hull face has been resolved in this step, independently of a shield. */
     boolean hull;
+    /** This contact supplied a load to a hull in this step, independently of its remembered hit. */
+    boolean strained;
     boolean touched;
     /** Whether the two were put back since the last look, to where they were not too deep in each other. */
     boolean putBack;
@@ -67,6 +69,13 @@ final class Touching {
         for (Skipped pair : skipped) {
             marks.seen(this, pair);
         }
+    }
+
+    /** Records the load of loose material or an overlap correction. */
+    boolean loads(Mover mover) {
+        boolean loads = snaps(mover);
+        strained |= loads;
+        return loads;
     }
 
     /** Whether what is left of the hit between the two may snap this one of them. */

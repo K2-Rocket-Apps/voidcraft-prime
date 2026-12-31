@@ -261,11 +261,13 @@ final class GroupStep {
         }
     }
 
-    /** The contact whose hit has most left to snap a body with, or null. Hits do not add up. */
+    /** Among impacts that loaded the hull this step, use the largest remaining hit.
+     * An old contact can still be remembered while a slack line keeps both ships in the group.
+     */
     private Touching pays(Mover mover) {
         Touching pays = null;
         for (Touching pair : pairs) {
-            if ((pair.one == mover || pair.other == mover) && pair.snaps(mover)
+            if (pair.strained && (pair.one == mover || pair.other == mover) && pair.snaps(mover)
                     && (pays == null || pair.contact.hit > pays.contact.hit)) {
                 pays = pair;
             }
@@ -900,6 +902,10 @@ final class GroupStep {
         double x = push * solve.normal[at] + hold * solve.slide[at];
         double y = push * solve.normal[at + 1] + hold * solve.slide[at + 1];
         double z = push * solve.normal[at + 2] + hold * solve.slide[at + 2];
+        if (x == 0.0 && y == 0.0 && z == 0.0) {
+            return;
+        }
+        patch.pair.strained = true;
         if (first) {
             patch.holder.strain(patch.x, patch.y, patch.z, -x, -y, -z);
         }
@@ -1119,7 +1125,7 @@ final class GroupStep {
     private void carry(Touching pair, Mover owner, int x, int y, int z, double share, Mover breaker) {
         if (owner.ground != null && share > 0.0) {
             breaker.load(owner, owner.middle(x, y, z), WorldVector.ZERO,
-                    share * materials.kilograms[owner.cells.materialAt(x, y, z)], pair.snaps(breaker));
+                    share * materials.kilograms[owner.cells.materialAt(x, y, z)], pair.loads(breaker));
         }
     }
 
@@ -1185,7 +1191,7 @@ final class GroupStep {
             Hooks.lost(pairs, owner, cell);
         }
         if (!breaker.still && !breaker.gone && kilograms > 0.0) {
-            breaker.load(owner, middle, speed, kilograms, pair.snaps(breaker));
+            breaker.load(owner, middle, speed, kilograms, pair.loads(breaker));
         }
         if (!owner.still) {
             notes.away = notes.away.plus(momentum.minus(momentum(owner)));
@@ -1259,10 +1265,10 @@ final class GroupStep {
     private void pay(Touching pair, Pressed cell, Notes.Spot spot, boolean tearing, double owed) {
         WorldPoint place = cell.owner.middle(cell.x, cell.y, cell.z);
         Mover.Blow blow = Mover.blow(pair.one, pair.other, place, owed);
-        if (pair.snaps(pair.one)) {
+        if (pair.loads(pair.one)) {
             pair.one.strain(place, blow.push());
         }
-        if (pair.snaps(pair.other)) {
+        if (pair.loads(pair.other)) {
             pair.other.strain(place, blow.push().scaled(-1.0));
         }
         double paid = blow.joules();
