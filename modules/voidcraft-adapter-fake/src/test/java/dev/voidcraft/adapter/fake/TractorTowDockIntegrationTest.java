@@ -118,6 +118,40 @@ class TractorTowDockIntegrationTest {
     }
 
     @Test
+    @DisplayName("a craft brought home is told once: one DOCKED group event, about her and the emitter that holds her")
+    void aDockedCraftIsToldOnce() {
+        TractorWorld rig = new TractorWorld();
+        ModelPoint dock = new ModelPoint(4.5 + 14.0, 1.5, 2.5);
+        rig.tractors.useDocks((source, emitterCell, target) -> TractorDocks.Resolution.of(new TractorDocks.DockPoint(
+                "Test bay", dock, new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelPoint(2.5, 1.0, 2.5),
+                new ModelVector(1, 0, 0), new ModelVector(0, 1, 0))));
+        java.util.List<dev.voidcraft.domain.tractor.TractorGroupEvent> heard = new java.util.ArrayList<>();
+        rig.tractors.addGroupHook(heard::add);
+        assertTrue(rig.press(TractorMode.HOLD).isApplied());
+        rig.tick();
+        assertTrue(rig.press(TractorMode.DOCK).isApplied());
+        long dockedTick = -1;
+        for (int tick = 0; tick < 1_200 && dockedTick < 0; tick++) {
+            rig.tick();
+            if (link(rig).flatMap(TractorViews.Link::dock).map(TractorViews.Dock::docked).orElse(false)) {
+                dockedTick = tick;
+            }
+        }
+        assertTrue(dockedTick >= 0, "never docked");
+        java.util.List<dev.voidcraft.domain.tractor.TractorGroupEvent> early = heard.stream()
+                .filter(event -> event.kind() == dev.voidcraft.model.tractor.TractorGroupEventKind.DOCKED).toList();
+        assertEquals(1, early.size(), "told she is docked on the tick she is: " + heard);
+        rig.ticks(400);
+        java.util.List<dev.voidcraft.domain.tractor.TractorGroupEvent> docked = heard.stream()
+                .filter(event -> event.kind() == dev.voidcraft.model.tractor.TractorGroupEventKind.DOCKED).toList();
+        assertEquals(1, docked.size(), "held at her dock, she is told once, not every tick: " + docked);
+        dev.voidcraft.domain.tractor.TractorGroupEvent event = docked.get(0);
+        assertEquals(Optional.of(rig.target), event.target());
+        assertEquals(TractorMode.DOCK, event.mode());
+        assertTrue(event.lead().isPresent(), "the emitter that holds her is named");
+    }
+
+    @Test
     @DisplayName("RELEASE ends a taut TOW and a DOCK under way at once: nothing is published on the next tick")
     void aReleaseEndsATowOrADockAtOnce() {
         for (TractorMode mode : new TractorMode[] {TractorMode.TOW, TractorMode.DOCK}) {

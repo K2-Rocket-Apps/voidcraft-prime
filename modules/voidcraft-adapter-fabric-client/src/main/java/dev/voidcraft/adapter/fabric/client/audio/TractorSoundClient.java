@@ -13,10 +13,19 @@ import dev.voidcraft.client.tractor.TractorSoundCues;
 import dev.voidcraft.client.tractor.TractorSoundCues.Sound;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
+import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
+import dev.voidcraft.contract.sensor.TargetSolutionProjection;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
@@ -40,7 +49,8 @@ public final class TractorSoundClient {
         TractorEmitterClientState.onEmitters(TractorSoundClient::emitters);
         TractorEmitterClientState.cues().subscribe(heard -> {
             Minecraft client = Minecraft.getInstance();
-            play(client, CUES.cue(heard.cue(), ClientShips.engine()::hides, TractorEmitterClientState.tick()));
+            play(client, CUES.cue(heard.cue(), ClientShips.engine()::hides, TractorSoundClient::holding,
+                    TractorEmitterClientState.tick()));
         });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(CUES::reset));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(CUES::reset));
@@ -52,13 +62,44 @@ public final class TractorSoundClient {
                 TractorEmitterClientState.tick()));
     }
 
-    /** One client tick: the beams that land now. */
+    /** One client tick: the beams that land now, the held ships' engines, the seat's own designation. */
     public static void tick(Minecraft client) {
         if (client.level == null) {
             return;
         }
-        play(client, CUES.due(TractorEmitterClientState.tick(), (ship, cell) -> TractorEmitterClientState.emitters()
-                .phaseOf(ship, cell, TractorEmitterClientState.tick()).beamOut(), ClientShips.engine()::hides));
+        long tick = TractorEmitterClientState.tick();
+        play(client, CUES.due(tick, (ship, cell) -> TractorEmitterClientState.emitters()
+                .phaseOf(ship, cell, tick).beamOut(), ClientShips.engine()::hides));
+        Map<Long, TractorSoundCues.Holder> held = new HashMap<>();
+        for (TractorBeamEffects.Beam beam : TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0)) {
+            if (!beam.ending()) {
+                ModelPoint at = beam.sample().emitter();
+                held.putIfAbsent(beam.sample().targetId(), new TractorSoundCues.Holder(beam.sourceId(),
+                        new BlockCell((int) Math.floor(at.x()), (int) Math.floor(at.y()), (int) Math.floor(at.z()))));
+            }
+        }
+        Set<Long> burning = new HashSet<>();
+        for (ThrusterPlumeEffects.ShipExhaust exhaust
+                : ThrusterPlumeClientState.effects().freshExhaust(ThrusterPlumeClientState.tick())) {
+            if (exhaust.plumes().stream().anyMatch(plume -> plume.intensity() > 0.0)) {
+                burning.add(exhaust.shipId());
+            }
+        }
+        play(client, CUES.fight(tick, held, burning, ClientShips.engine()::hides));
+        // SEEK is the seat's own: heard only at a console that aims the beams, from its own sensor report.
+        if (ConsoleScreens.aimsTractors(client.screen)) {
+            play(client, CUES.seek(ScienceClientState.current().flatMap(report -> report.solution())
+                    .map(TargetSolutionProjection::contact).map(token -> OptionalLong.of(token.value()))
+                    .orElse(OptionalLong.empty()), tick));
+        } else {
+            CUES.unseated();
+        }
+    }
+
+    /** Whether a beam of the one ship holds the other now, as the beams drawn say. */
+    private static boolean holding(long source, long target) {
+        return TractorBeamClientState.effects().beams(TractorBeamClientState.tick(), 0.0).stream()
+                .anyMatch(beam -> !beam.ending() && beam.sourceId() == source && beam.sample().targetId() == target);
     }
 
     private static void play(Minecraft client, List<Sound> sounds) {
@@ -83,6 +124,9 @@ public final class TractorSoundClient {
     }
 
     private static Optional<Vector3d> where(Minecraft client, Sound sound, Vector3d listener) {
+        if (sound.where() == TractorSoundCues.Where.LISTENER) {
+            return Optional.of(new Vector3d(listener));
+        }
         Optional<Matrix4dc> source = ClientShips.engine().renderShipToWorld(client.level, sound.sourceId());
         if (source.isEmpty()) {
             return Optional.empty();
@@ -106,7 +150,21 @@ public final class TractorSoundClient {
             return Optional.of(sound.where() == TractorSoundCues.Where.HULL ? ends[1]
                     : TractorBeamGeometry.nearestPointOnBeam(ends[0], ends[1], listener));
         }
+        if (sound.where() == TractorSoundCues.Where.HULL && sound.targetId() != 0L) {
+            // No beam on her any more (her lamps after a release): the middle of her hull.
+            Optional<Vector3d> hull = middleOf(client, sound.targetId());
+            if (hull.isPresent()) {
+                return hull;
+            }
+        }
         // The beam is gone already (a snap, a release): it is heard where it left.
         return Optional.of(atEmitter);
+    }
+
+    private static Optional<Vector3d> middleOf(Minecraft client, long ship) {
+        Optional<Matrix4dc> toWorld = ClientShips.engine().renderShipToWorld(client.level, ship);
+        return ClientShips.engine().blockExtent(client.level, ship).flatMap(box -> toWorld.map(matrix ->
+                matrix.transformPosition(new Vector3d((box.min().x() + box.max().x() + 1) * 0.5,
+                        (box.min().y() + box.max().y() + 1) * 0.5, (box.min().z() + box.max().z() + 1) * 0.5))));
     }
 }

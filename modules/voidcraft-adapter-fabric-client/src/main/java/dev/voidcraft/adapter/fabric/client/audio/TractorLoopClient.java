@@ -40,12 +40,19 @@ public final class TractorLoopClient {
 
     private static final TractorLoopController CONTROLLER = new TractorLoopController();
     private static final Map<Key, ThrusterLoopSoundInstance> LOOPS = new HashMap<>();
+    /** The hulls the server said are docked, by (holding ship, docked ship), while a beam still holds them. */
+    private static final java.util.Set<List<Long>> DOCKED = new java.util.HashSet<>();
 
     private TractorLoopClient() {
     }
 
     /** Registers the connection-lifetime resets. Called once at start. */
     public static void registerAll() {
+        TractorEmitterClientState.cues().subscribe(heard -> {
+            if (heard.cue().kind() == dev.voidcraft.model.tractor.TractorGroupEventKind.DOCKED) {
+                DOCKED.add(List.of(heard.cue().sourceId(), heard.cue().targetId()));
+            }
+        });
         ClientPlayConnectionEvents.JOIN.register(
                 (handler, sender, client) -> client.execute(() -> reset(client)));
         ClientPlayConnectionEvents.DISCONNECT.register(
@@ -73,8 +80,12 @@ public final class TractorLoopClient {
                 .find(ship, new BlockCell((int) Math.floor(emitter.x()), (int) Math.floor(emitter.y()),
                         (int) Math.floor(emitter.z())))
                 .map(view -> view.sample().groupId()).orElse(0);
-        Map<Key, List<TractorBeamEffects.Beam>> members = TractorLoopController.groupsOf(beams, groups);
-        for (Map.Entry<Key, Hum> entry : TractorLoopController.loopsOf(beams, groups).entrySet()) {
+        // A docked hull stays docked while a beam of that ship holds her; she is not reeled in any more.
+        DOCKED.removeIf(pair -> beams.stream().noneMatch(beam -> !beam.ending() && beam.sourceId() == pair.get(0)
+                && beam.sample().targetId() == pair.get(1)));
+        TractorLoopController.Docked docked = (source, target) -> DOCKED.contains(List.of(source, target));
+        Map<Key, List<TractorBeamEffects.Beam>> members = TractorLoopController.groupsOf(beams, groups, docked);
+        for (Map.Entry<Key, Hum> entry : TractorLoopController.loopsOf(beams, groups, docked).entrySet()) {
             // ADR-0148: a beam from or to a ship hidden from this player sounds for nobody.
             Key key = entry.getKey();
             boolean hidden = ClientShips.engine().hides(key.sourceId()) || members.getOrDefault(key, List.of()).stream()
@@ -96,6 +107,7 @@ public final class TractorLoopClient {
     static void reset(Minecraft client) {
         apply(client, CONTROLLER.stopAll(), Map.of());
         LOOPS.clear();
+        DOCKED.clear();
     }
 
     /** The point of the group's beams nearest the listener; a tow is heard at the towing ship's emitter. */

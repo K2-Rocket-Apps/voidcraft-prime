@@ -3738,7 +3738,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // ADR-0073: a committed tractor link reaches a client as a beam and as nothing else — no
         // ShipKey, force, power or fault. The hook is told each latch, mode change and end in P8 and
         // publishes in P10; what is shown is TractorBeamProjector's and when is TractorBeamCoordinator's.
-        TractorBeamBroadcastHook tractorBeams = new TractorBeamBroadcastHook(server, ships, tractors);
+        // Tractor v2: a hull let go with her own power on is heard switching her lamps back on.
+        TractorBeamBroadcastHook tractorBeams = new TractorBeamBroadcastHook(server, ships, tractors,
+                ship -> allocation.last(ship).map(view -> view.flows().values().stream()
+                        .anyMatch(flow -> flow.generation() + flow.storageDischarge() > 0)).orElse(false));
         tractors.addLinkHook(tractorBeams);
         tractors.addGroupHook(tractorBeams);
 

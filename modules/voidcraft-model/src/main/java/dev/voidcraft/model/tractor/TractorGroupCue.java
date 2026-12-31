@@ -26,6 +26,7 @@ import java.util.Optional;
  * @param heat the hottest member's heat, {@code 0..1000}
  * @param durationTicks for BOOT_START and CHARGE_START how long until it is done; {@code 0} otherwise
  * @param reason why it ended, for SNAP, TRIP and RELEASE
+ * @param flags what more there is to say: {@link #TARGET_POWERED}
  */
 public record TractorGroupCue(
         TractorGroupEventKind kind,
@@ -40,7 +41,30 @@ public record TractorGroupCue(
         int strainTwentieths,
         int heat,
         int durationTicks,
-        Optional<TractorFaultCode> reason) {
+        Optional<TractorFaultCode> reason,
+        int flags) {
+
+    /**
+     * Flag: the held hull's own power was on when the event was committed (her plant or her batteries feeding a
+     * network). Set on RELEASE, so a hull let go with her power on is heard switching her lamps back on.
+     */
+    public static final int TARGET_POWERED = 1;
+
+    /** Every flag this version knows; any other bit is refused. */
+    public static final int KNOWN_FLAGS = TARGET_POWERED;
+
+    /** A cue with no flags. */
+    public TractorGroupCue(TractorGroupEventKind kind, long sourceId, long targetId, int groupId, long serverTick,
+            Optional<BlockCell> lead, List<BlockCell> members, List<BlockCell> called, TractorMode mode,
+            int strainTwentieths, int heat, int durationTicks, Optional<TractorFaultCode> reason) {
+        this(kind, sourceId, targetId, groupId, serverTick, lead, members, called, mode, strainTwentieths, heat,
+                durationTicks, reason, 0);
+    }
+
+    /** @return whether a flag is set */
+    public boolean has(int flag) {
+        return (flags & flag) != 0;
+    }
 
     /** The most cells one cue lists in each of {@code members} and {@code called}. */
     public static final int MAX_CELLS = 12;
@@ -66,6 +90,9 @@ public record TractorGroupCue(
         }
         if (durationTicks < 0 || durationTicks > TractorEmitterSample.MAX_PHASE_TICKS) {
             throw new IllegalArgumentException("duration out of range: " + durationTicks);
+        }
+        if ((flags & ~KNOWN_FLAGS) != 0) {
+            throw new IllegalArgumentException("unknown cue flags: " + flags);
         }
         members = List.copyOf(members);
         called = List.copyOf(called);

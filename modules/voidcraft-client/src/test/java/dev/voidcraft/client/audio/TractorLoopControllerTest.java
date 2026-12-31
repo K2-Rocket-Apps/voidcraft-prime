@@ -147,15 +147,15 @@ class TractorLoopControllerTest {
     }
 
     @Test
-    @DisplayName("a group hums once however many of its beams hold, and reels as one")
+    @DisplayName("a group of three beams is one hum and one second hum over it, however many hold, and reels as one")
     void oneHumAGroup() {
         Map<Key, Hum> loops = TractorLoopController.loopsOf(List.of(
                 new Beam(1L, in(2.5, TractorMode.PULL), 0.8, false),
                 new Beam(1L, in(0.5, TractorMode.PULL), 1.0, false),
                 new Beam(1L, in(4.5, TractorMode.PULL), 0.6, false)), (ship, emitter) -> 1);
 
-        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_REEL)),
-                loops.keySet());
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_HUM_SECOND),
+                loop(1L, 0.5, CombatCue.TRACTOR_REEL)), loops.keySet());
         assertEquals(1.0, loops.get(loop(1L, 0.5, CombatCue.TRACTOR_HUM)).level(), 1e-9, "its loudest beam");
     }
 
@@ -182,5 +182,39 @@ class TractorLoopControllerTest {
 
         assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 2.5, CombatCue.TRACTOR_HUM)),
                 loops.keySet());
+    }
+
+    @Test
+    @DisplayName("one beam of a group hums alone; the second hum joins when a second beam holds and leaves with it")
+    void theSecondHumNeedsASecondBeam() {
+        Map<Key, Hum> one = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(0.5, TractorMode.HOLD), 1.0, false),
+                new Beam(1L, in(2.5, TractorMode.HOLD), 1.0, true)), (ship, emitter) -> 1);
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM)), one.keySet(), "an ending beam is not a second");
+
+        Map<Key, Hum> two = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(0.5, TractorMode.HOLD), 1.0, false),
+                new Beam(1L, in(2.5, TractorMode.HOLD), 0.7, false)), (ship, emitter) -> 1);
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_HUM_SECOND)),
+                two.keySet());
+        assertEquals(0.7, two.get(loop(1L, 0.5, CombatCue.TRACTOR_HUM_SECOND)).level(), 1e-9,
+                "the second hum is as loud as the second beam");
+
+        Map<Key, Hum> apart = TractorLoopController.loopsOf(List.of(
+                new Beam(1L, in(0.5, TractorMode.HOLD), 1.0, false),
+                new Beam(1L, in(2.5, TractorMode.HOLD), 1.0, false)), (ship, emitter) -> 0);
+        assertTrue(apart.keySet().stream().noneMatch(key -> key.cue() == CombatCue.TRACTOR_HUM_SECOND),
+                "two emitters of no group are two hums, not a group's second");
+    }
+
+    @Test
+    @DisplayName("a DOCK beam reels her in until she is docked, then only hums")
+    void aDockReelsUntilDocked() {
+        List<Beam> docking = List.of(new Beam(1L, in(0.5, TractorMode.DOCK), 1.0, false));
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM), loop(1L, 0.5, CombatCue.TRACTOR_REEL)),
+                TractorLoopController.loopsOf(docking, (ship, emitter) -> 1, (source, target) -> false).keySet());
+        assertEquals(Set.of(loop(1L, 0.5, CombatCue.TRACTOR_HUM)),
+                TractorLoopController.loopsOf(docking, (ship, emitter) -> 1, (source, target) -> source == 1L
+                        && target == 22L).keySet());
     }
 }

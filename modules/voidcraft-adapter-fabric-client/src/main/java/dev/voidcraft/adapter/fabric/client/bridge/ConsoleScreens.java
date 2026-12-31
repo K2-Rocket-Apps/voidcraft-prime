@@ -38,4 +38,15 @@ public final class ConsoleScreens {
                 || screen instanceof dev.voidcraft.adapter.fabric.client.transporter.TransporterConsoleScreen
                 || screen instanceof dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen;
     }
+
+    /**
+     * Whether the open screen is a console that aims the ship's tractor beams (ADR-0119: Operations designates for
+     * the beams), so that its seat hears its own designation (tractor v2's SEEK).
+     *
+     * @param screen the open screen, may be null
+     * @return whether it is the Operations console, old or new
+     */
+    public static boolean aimsTractors(Screen screen) {
+        return screen instanceof OperationsConsoleScreen || screen instanceof TractorHoloScreen;
+    }
 }

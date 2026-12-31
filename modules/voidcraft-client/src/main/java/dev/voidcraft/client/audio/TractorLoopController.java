@@ -154,22 +154,47 @@ public final class TractorLoopController {
         int groupOf(long sourceId, ModelPoint emitter);
     }
 
+    /** Whether a DOCK beam's hull is docked, as the server last said (its DOCKED group event). */
+    @FunctionalInterface
+    public interface Docked {
+        boolean docked(long sourceId, long targetId);
+    }
+
     /**
      * Tractor v2's loops: one hum a group, however many of its beams hold (an emitter of no group hums on its own),
-     * and beside it the reel while it pulls, the push while it pushes and the tow while it tows.
+     * the second hum over it while two or more of its beams hold, and beside them the reel while it pulls (or leads a
+     * hull to her dock), the push while it pushes and the tow while it tows.
      *
      * @param beams the beams the store is drawing this tick
      * @param groups each beam's group
      * @return each loop, keyed by its group's first emitter
      */
     public static Map<Key, Hum> loopsOf(List<Beam> beams, GroupOf groups) {
+        return loopsOf(beams, groups, (source, target) -> false);
+    }
+
+    /**
+     * As {@link #loopsOf(List, GroupOf)}, knowing which docked hulls are home.
+     *
+     * @param beams the beams the store is drawing this tick
+     * @param groups each beam's group
+     * @param docked whether a hull is docked
+     * @return each loop, keyed by its group's first emitter
+     */
+    public static Map<Key, Hum> loopsOf(List<Beam> beams, GroupOf groups, Docked docked) {
         Map<Key, Hum> loops = new TreeMap<>();
-        for (Map.Entry<Key, List<Beam>> entry : groupsOf(beams, groups).entrySet()) {
+        for (Map.Entry<Key, List<Beam>> entry : groupsOf(beams, groups, docked).entrySet()) {
+            List<Beam> held = entry.getValue();
             double level = 0.0;
             int band = 0;
-            for (Beam beam : entry.getValue()) {
+            for (Beam beam : held) {
                 level = Math.max(level, beam.intensity());
                 band = Math.max(band, beam.sample().strainBand());
+            }
+            if (entry.getKey().cue() == CombatCue.TRACTOR_HUM_SECOND) {
+                // As loud as the second-loudest beam: it comes in as the second beam lands.
+                level = held.stream().mapToDouble(Beam::intensity).sorted().skip(Math.max(0, held.size() - 2))
+                        .findFirst().orElse(0.0);
             }
             loops.put(entry.getKey(), new Hum(level, band));
         }
@@ -184,10 +209,24 @@ public final class TractorLoopController {
      * @return each loop's held beams
      */
     public static Map<Key, List<Beam>> groupsOf(List<Beam> beams, GroupOf groups) {
+        return groupsOf(beams, groups, (source, target) -> false);
+    }
+
+    /**
+     * The beams behind each loop of {@link #loopsOf(List, GroupOf, Docked)}.
+     *
+     * @param beams the beams the store is drawing this tick
+     * @param groups each beam's group
+     * @param docked whether a hull is docked
+     * @return each loop's held beams
+     */
+    public static Map<Key, List<Beam>> groupsOf(List<Beam> beams, GroupOf groups, Docked docked) {
         Objects.requireNonNull(beams, "beams");
         Objects.requireNonNull(groups, "groups");
+        Objects.requireNonNull(docked, "docked");
         Map<Key, ModelPoint> firsts = new TreeMap<>();
         Map<Beam, Key> anchors = new java.util.LinkedHashMap<>();
+        Map<Key, Integer> grouped = new TreeMap<>();
         for (Beam beam : beams) {
             if (beam.ending()) {
                 continue;
@@ -197,13 +236,24 @@ public final class TractorLoopController {
                     : new Key(beam.sourceId(), beam.sample().emitter());
             anchors.put(beam, byGroup);
             firsts.merge(byGroup, beam.sample().emitter(), (a, b) -> ORDER_POINTS.compare(a, b) <= 0 ? a : b);
+            if (group > 0) {
+                grouped.merge(byGroup, 1, Integer::sum);
+            }
         }
         Map<Key, List<Beam>> loops = new TreeMap<>();
         for (Map.Entry<Beam, Key> entry : anchors.entrySet()) {
             Beam beam = entry.getKey();
             ModelPoint first = firsts.get(entry.getValue());
             loops.computeIfAbsent(new Key(beam.sourceId(), first), key -> new ArrayList<>()).add(beam);
+            if (grouped.getOrDefault(entry.getValue(), 0) >= 2) {
+                loops.computeIfAbsent(new Key(beam.sourceId(), first, CombatCue.TRACTOR_HUM_SECOND),
+                        key -> new ArrayList<>()).add(beam);
+            }
             CombatCue mode = modeLoop(beam.sample().mode());
+            if (beam.sample().mode() == TractorMode.DOCK
+                    && !docked.docked(beam.sourceId(), beam.sample().targetId())) {
+                mode = CombatCue.TRACTOR_REEL;
+            }
             if (mode != null) {
                 loops.computeIfAbsent(new Key(beam.sourceId(), first, mode), key -> new ArrayList<>()).add(beam);
             }

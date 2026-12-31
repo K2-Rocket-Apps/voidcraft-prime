@@ -62,6 +62,7 @@ public final class TractorBeats {
             case SYNC_LATCH -> TractorReel.Beat.SYNC_LATCH;
             case HANDOVER -> TractorReel.Beat.HANDOVER;
             case TRIP -> TractorReel.Beat.TRIP;
+            case DOCKED -> TractorReel.Beat.DOCKED;
             case RELEASE -> cue.reason().orElse(null) == TractorFaultCode.PUSHED_CLEAR
                     ? TractorReel.Beat.PUSHED_CLEAR : TractorReel.Beat.RELEASE;
         };

@@ -57,9 +57,36 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
      * @param tractors the authoritative tractor system
      */
     public TractorBeamBroadcastHook(MinecraftServer server, ReplicatedShips ships, TractorSystem tractors) {
+        this(server, ships, tractors, ship -> false);
+    }
+
+    /**
+     * @param server the running server, used to find the players near a beam
+     * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and frames
+     * @param tractors the authoritative tractor system
+     * @param powered whether a ship's own power is on (her plant or batteries feed a network), for the lamps a hull
+     *     let go with her power on is heard switching back on
+     */
+    public TractorBeamBroadcastHook(MinecraftServer server, ReplicatedShips ships, TractorSystem tractors,
+            java.util.function.Predicate<ShipKey> powered) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
         this.tractors = Objects.requireNonNull(tractors, "tractors");
+        this.powered = Objects.requireNonNull(powered, "powered");
+    }
+
+    private final java.util.function.Predicate<ShipKey> powered;
+
+    /**
+     * The cue flags of one group event: a RELEASE of a hull whose own power is on says so.
+     *
+     * @param event the committed event
+     * @param powered whether a ship's power is on
+     * @return {@link TractorGroupCue}'s flags
+     */
+    static int flagsOf(TractorGroupEvent event, java.util.function.Predicate<ShipKey> powered) {
+        return event.kind() == dev.voidcraft.model.tractor.TractorGroupEventKind.RELEASE
+                && event.target().filter(powered).isPresent() ? TractorGroupCue.TARGET_POWERED : 0;
     }
 
     @Override
@@ -135,7 +162,8 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
         }
         TractorGroupCue cue = new TractorGroupCue(event.kind(), sourceId.get(), targetId, event.groupId(),
                 event.tick().tick(), event.lead(), cap(event.members()), cap(event.called()), event.mode(),
-                event.strainTwentieths(), event.heat(), event.durationTicks(), event.reason());
+                event.strainTwentieths(), event.heat(), event.durationTicks(), event.reason(),
+                flagsOf(event, powered));
         TractorEmitterBroadcast.sendCue(server, live.dimension().namespace(), live.dimension().path(), xyz, cue);
         diagnostics.cue(cue);
     }

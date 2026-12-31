@@ -18,6 +18,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.LongPredicate;
 import org.junit.jupiter.api.Test;
 
@@ -66,8 +68,25 @@ class TractorSoundCuesTest {
     }
 
     private static TractorGroupCue group(TractorGroupEventKind kind, Optional<TractorFaultCode> reason) {
+        return group(kind, reason, 0);
+    }
+
+    private static TractorGroupCue group(TractorGroupEventKind kind, Optional<TractorFaultCode> reason, int flags) {
         return new TractorGroupCue(kind, COSCO, STRAKE, 1, 900L, Optional.of(E1), List.of(E1), List.of(),
-                TractorMode.HOLD, 10, 400, 0, reason);
+                TractorMode.HOLD, 10, 400, 0, reason, flags);
+    }
+
+    private static TractorEmitterSample hot(int heat) {
+        return new TractorEmitterSample(E1, 1, TractorEmitterPhase.HOLDING, 0, 0, TractorMode.HOLD, 1, 0, 4, heat);
+    }
+
+    /** A group event, heard, then the ticks after it; nothing is held. */
+    private void event(long tick, TractorGroupCue cue) {
+        heard.addAll(cues.cue(cue, SEEN, (source, target) -> false, tick));
+    }
+
+    private Optional<Sound> first(CombatCue cue) {
+        return heard.stream().filter(sound -> sound.cue() == cue).findFirst();
     }
 
     @Test
@@ -192,7 +211,8 @@ class TractorSoundCuesTest {
                 SEEN, 80));
         heard.addAll(cues.cue(group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.POWER_LOST)), SEEN,
                 90));
-        assertTrue(heard.isEmpty(), "the emitters' own states say these: " + cuesHeard());
+        assertEquals(List.of(CombatCue.TRACTOR_LOCK), cuesHeard(),
+                "the emitters' own states say these; the group says only that the engage was accepted");
     }
 
     @Test
@@ -202,5 +222,165 @@ class TractorSoundCuesTest {
         heard.addAll(cues.cue(release, SEEN, 30));
         heard.addAll(cues.cue(release, SEEN, 31));
         assertEquals(List.of(CombatCue.TRACTOR_RELEASE), cuesHeard());
+    }
+
+    // ------------------------------------------------------------------ the film's other sounds
+
+    @Test
+    void aHullBroughtHomeIsHeardDockingAtHerHull() {
+        event(40, group(TractorGroupEventKind.DOCKED, Optional.empty()));
+        assertEquals(List.of(CombatCue.TRACTOR_DOCK_CLAMP), cuesHeard());
+        assertEquals(Where.HULL, heard.get(0).where());
+        assertEquals(STRAKE, heard.get(0).targetId());
+    }
+
+    @Test
+    void aBeamTornOffAHullStillWantedSoundsTheAlarmJustAfterTheSnap() {
+        event(20, group(TractorGroupEventKind.SNAP, Optional.of(TractorFaultCode.OVERSTRAINED)));
+        ticks(20, 21);
+        assertEquals(List.of(CombatCue.TRACTOR_SNAP), cuesHeard(), "the film's .12 s: not on the snap's tick");
+        ticks(22, 60);
+        assertEquals(List.of(CombatCue.TRACTOR_SNAP, CombatCue.TRACTOR_ALARM), cuesHeard());
+        assertEquals(Where.EMITTER, first(CombatCue.TRACTOR_ALARM).orElseThrow().where());
+    }
+
+    @Test
+    void noAlarmWhenTheGroupGaveHerUpOrTheCrewLetGo() {
+        event(20, group(TractorGroupEventKind.SNAP, Optional.of(TractorFaultCode.CANT_HOLD)));
+        ticks(20, 60);
+        event(100, group(TractorGroupEventKind.SNAP, Optional.of(TractorFaultCode.OVERSTRAINED)));
+        event(101, group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.RELEASED_BY_CREW)));
+        ticks(100, 140);
+        event(200, group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.RELEASED_BY_CREW)));
+        ticks(200, 240);
+        assertTrue(first(CombatCue.TRACTOR_ALARM).isEmpty(), "heard: " + cuesHeard());
+    }
+
+    @Test
+    void anEmitterPassingTheDamageHeatBeepsOnceEachTime() {
+        told(10, hot(780));
+        told(12, hot(810));
+        told(14, hot(860));
+        told(16, hot(700));
+        told(18, hot(805));
+        assertEquals(List.of(CombatCue.TRACTOR_HOT, CombatCue.TRACTOR_HOT), cuesHeard());
+        assertEquals(Where.EMITTER, heard.get(0).where());
+    }
+
+    @Test
+    void anEmitterFirstSeenHotIsNoNews() {
+        told(10, hot(850));
+        assertTrue(cuesHeard().isEmpty(), "heard: " + cuesHeard());
+    }
+
+    @Test
+    void aFreshEngageLocksOnButASecondEngageOfTheSameHullDoesNot() {
+        event(100, group(TractorGroupEventKind.BOOT_START, Optional.empty()));
+        assertEquals(List.of(CombatCue.TRACTOR_LOCK), cuesHeard(), "LOCK follows at once when the engage does");
+        heard.clear();
+        // The film's second engage, seven seconds on: boot, quick charge, fire, latch; no second lock.
+        event(240, group(TractorGroupEventKind.CHARGE_START, Optional.empty()));
+        assertTrue(cuesHeard().isEmpty(), "heard: " + cuesHeard());
+        heard.addAll(cues.cue(group(TractorGroupEventKind.BOOT_START, Optional.empty()), SEEN,
+                (source, target) -> source == COSCO && target == STRAKE, 2_000));
+        assertTrue(cuesHeard().isEmpty(), "a hull already held is not locked again: " + cuesHeard());
+    }
+
+    @Test
+    void markingAHullIsTwoBeepsOnlyWhenItIsNew() {
+        heard.addAll(cues.seek(OptionalLong.of(5L), 1));
+        assertTrue(heard.isEmpty(), "what the seat held as it sat down is no news");
+        heard.addAll(cues.seek(OptionalLong.of(5L), 2));
+        heard.addAll(cues.seek(OptionalLong.of(6L), 3));
+        heard.addAll(cues.seek(OptionalLong.empty(), 4));
+        heard.addAll(cues.seek(OptionalLong.of(6L), 5));
+        assertEquals(List.of(CombatCue.TRACTOR_SEEK, CombatCue.TRACTOR_SEEK), cuesHeard());
+        assertEquals(Where.LISTENER, heard.get(0).where());
+        cues.unseated();
+        heard.clear();
+        heard.addAll(cues.seek(OptionalLong.of(6L), 6));
+        assertTrue(heard.isEmpty(), "sitting down again at the same designation is no news");
+        cues.reset();
+        heard.addAll(cues.seek(OptionalLong.of(9L), 7));
+        assertTrue(heard.isEmpty(), "after a relog the first report is no news again");
+    }
+
+    @Test
+    void aHullLetGoWithHerPowerOnSwitchesHerLampsOn() {
+        event(30, group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.RELEASED_BY_CREW),
+                TractorGroupCue.TARGET_POWERED));
+        ticks(30, 57);
+        assertEquals(List.of(CombatCue.TRACTOR_RELEASE), cuesHeard());
+        ticks(58, 90);
+        assertEquals(List.of(CombatCue.TRACTOR_RELEASE, CombatCue.TRACTOR_LAMPS), cuesHeard());
+        Sound lamps = first(CombatCue.TRACTOR_LAMPS).orElseThrow();
+        assertEquals(Where.HULL, lamps.where());
+        assertEquals(STRAKE, lamps.targetId());
+    }
+
+    @Test
+    void aHullLetGoDarkOrPushedClearLightsNothing() {
+        event(30, group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.RELEASED_BY_CREW)));
+        event(100, group(TractorGroupEventKind.RELEASE, Optional.of(TractorFaultCode.PUSHED_CLEAR),
+                TractorGroupCue.TARGET_POWERED));
+        ticks(30, 200);
+        assertTrue(first(CombatCue.TRACTOR_LAMPS).isEmpty(), "heard: " + cuesHeard());
+    }
+
+    @Test
+    void aHeldShipLightingHerEnginesCoughsThenSurgesAtHerHullOnceIn10Seconds() {
+        Map<Long, TractorSoundCues.Holder> held = Map.of(STRAKE, new TractorSoundCues.Holder(COSCO, E1));
+        fight(10, 40, held, Set.of());
+        fight(41, 60, held, Set.of(STRAKE));
+        assertEquals(List.of(CombatCue.TRACTOR_COUGH, CombatCue.TRACTOR_SURGE), cuesHeard());
+        Sound cough = first(CombatCue.TRACTOR_COUGH).orElseThrow();
+        assertEquals(Where.HULL, cough.where());
+        assertEquals(STRAKE, cough.targetId());
+        assertEquals(COSCO, cough.sourceId());
+        // She cuts and relights inside ten seconds: no more.
+        fight(61, 100, held, Set.of());
+        fight(101, 200, held, Set.of(STRAKE));
+        assertEquals(2, cuesHeard().size(), "heard: " + cuesHeard());
+        // Long after, she lights again.
+        fight(201, 300, held, Set.of());
+        fight(301, 330, held, Set.of(STRAKE));
+        assertEquals(List.of(CombatCue.TRACTOR_COUGH, CombatCue.TRACTOR_SURGE, CombatCue.TRACTOR_COUGH,
+                CombatCue.TRACTOR_SURGE), cuesHeard());
+    }
+
+    @Test
+    void theSurgeComesThirteenTicksAfterTheCoughAndNotIfSheStops() {
+        Map<Long, TractorSoundCues.Holder> held = Map.of(STRAKE, new TractorSoundCues.Holder(COSCO, E1));
+        fight(1, 5, held, Set.of());
+        fight(6, 6, held, Set.of(STRAKE));
+        fight(7, 18, held, Set.of(STRAKE));
+        assertEquals(List.of(CombatCue.TRACTOR_COUGH), cuesHeard());
+        fight(19, 19, held, Set.of(STRAKE));
+        assertEquals(List.of(CombatCue.TRACTOR_COUGH, CombatCue.TRACTOR_SURGE), cuesHeard(), "0.65 s after");
+        heard.clear();
+        fight(300, 305, held, Set.of());
+        fight(306, 310, held, Set.of(STRAKE));
+        fight(311, 340, held, Set.of());
+        assertEquals(List.of(CombatCue.TRACTOR_COUGH), cuesHeard(), "she died before she pulled");
+    }
+
+    @Test
+    void aShipAlreadyBurningWhenCaughtOrNotHeldOrHiddenIsSilent() {
+        Map<Long, TractorSoundCues.Holder> held = Map.of(STRAKE, new TractorSoundCues.Holder(COSCO, E1));
+        fight(1, 10, Map.of(), Set.of(STRAKE));
+        fight(11, 40, held, Set.of(STRAKE));
+        fight(41, 60, Map.of(), Set.of());
+        fight(61, 80, Map.of(), Set.of(STRAKE));
+        for (long tick = 300; tick < 340; tick++) {
+            heard.addAll(cues.fight(tick, held, tick < 310 ? Set.of() : Set.of(STRAKE), ship -> ship == STRAKE));
+        }
+        assertTrue(heard.isEmpty(), "heard: " + cuesHeard());
+    }
+
+    private void fight(long from, long to, Map<Long, TractorSoundCues.Holder> held, Set<Long> burning) {
+        for (long tick = from; tick <= to; tick++) {
+            heard.addAll(cues.fight(tick, held, burning, SEEN));
+            heard.addAll(cues.due(tick, (ship, cell) -> true, SEEN));
+        }
     }
 }

@@ -2412,6 +2412,11 @@ public final class TractorSystem
                     link.loadIntegral, cap, behaviour);
         } else if (link.mode == TractorMode.DOCK && link.dock != null) {
             result = solveDock(link, source, target, cap, behaviour);
+            if (link.dock.docked && !link.dock.told) {
+                // Tractor v2: the clamps' sound and the film's DOCKED shot, once a docking.
+                link.dock.told = true;
+                groupEvents.add(groupEvent(TractorGroupEventKind.DOCKED, link, Optional.empty(), tick));
+            }
         } else {
             result = TractorSpringMath.solve(
                     source, target,
@@ -3784,6 +3789,8 @@ public final class TractorSystem
         double relativeSpeed = Double.NaN;
         boolean restAtDock;
         boolean docked;
+        /** Whether her docking has been told (one DOCKED group event a docking). */
+        boolean told;
 
         DockState(TractorDocks.DockPoint point) {
             this.point = point;

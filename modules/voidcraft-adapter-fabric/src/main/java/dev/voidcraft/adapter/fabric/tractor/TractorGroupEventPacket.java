@@ -19,18 +19,19 @@ import net.minecraft.resources.ResourceLocation;
  * <p>Layout, version {@value #VERSION}: version (1), kind (1), source id (8), target id (8), group id (1), server
  * tick (8), lead present (1) then its cell (12), member count (1) then cells (12 each), called count (1) then
  * cells, mode (1), strain in twentieths (1), heat (2, unsigned), duration (2, unsigned), reason (1, the fault
- * code's ordinal or 255 for none). 37 bytes with no lead and no cells.
+ * code's ordinal or 255 for none), flags (1, {@link TractorGroupCue#KNOWN_FLAGS}). 38 bytes with no lead and no
+ * cells.
  */
 public final class TractorGroupEventPacket {
 
     /** The server-to-client channel. */
     public static final ResourceLocation CHANNEL = new ResourceLocation("voidcraft", "tractor_group_event");
 
-    /** The layout this class writes and the only one it reads. */
-    public static final int VERSION = 1;
+    /** The layout this class writes and the only one it reads: 2 since DOCKED, the tenth kind, and the flags byte. */
+    public static final int VERSION = 2;
 
     private static final int NO_REASON = 255;
-    private static final int FIXED_BYTES = 37;
+    private static final int FIXED_BYTES = 38;
     private static final int CELL_BYTES = 12;
 
     private TractorGroupEventPacket() {
@@ -71,6 +72,7 @@ public final class TractorGroupEventPacket {
         buf.writeShort(cue.heat());
         buf.writeShort(cue.durationTicks());
         buf.writeByte(cue.reason().map(Enum::ordinal).orElse(NO_REASON));
+        buf.writeByte(cue.flags());
     }
 
     /**
@@ -98,13 +100,14 @@ public final class TractorGroupEventPacket {
             int heat = buf.readUnsignedShort();
             int duration = buf.readUnsignedShort();
             int reason = buf.readUnsignedByte();
+            int flags = buf.readUnsignedByte();
             if (kind == null || members == null || called == null || mode >= TractorMode.values().length
                     || (reason != NO_REASON && reason >= TractorFaultCode.values().length)) {
                 return Optional.empty();
             }
             return Optional.of(new TractorGroupCue(kind, source, target, group, tick, lead, members, called,
                     TractorMode.values()[mode], strain, heat, duration,
-                    reason == NO_REASON ? Optional.empty() : Optional.of(TractorFaultCode.values()[reason])));
+                    reason == NO_REASON ? Optional.empty() : Optional.of(TractorFaultCode.values()[reason]), flags));
         } catch (IndexOutOfBoundsException | IllegalArgumentException malformed) {
             return Optional.empty();
         } finally {

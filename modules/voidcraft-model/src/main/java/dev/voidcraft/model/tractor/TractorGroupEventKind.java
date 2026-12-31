@@ -1,7 +1,7 @@
 package dev.voidcraft.model.tractor;
 
 /**
- * The nine things a tractor group tells its watchers (tractor v2): what the live cinematic and the {@code =}
+ * The ten things a tractor group tells its watchers (tractor v2): what the live cinematic and the {@code =}
  * movie cut on. The wire carries the {@link #ordinal()}; add new kinds at the end and bump the packet version.
  */
 public enum TractorGroupEventKind {
@@ -22,7 +22,13 @@ public enum TractorGroupEventKind {
     /** An emitter tripped on heat; its beam, if any, ended. */
     TRIP,
     /** The group let go: the crew released, the hull was pushed clear, or the group gave up ("can't hold her"). */
-    RELEASE;
+    RELEASE,
+    /**
+     * A DOCK beam brought her home: she stands at her dock point within its position, attitude and speed limits and
+     * the beam holds her there. Told once a docking, on the tick she first does (the clamps' sound, the film's DOCKED
+     * shot); a craft that drifts off and comes back on the same link is not told again.
+     */
+    DOCKED;
 
     /**
      * The kind with this ordinal, as read off the wire.

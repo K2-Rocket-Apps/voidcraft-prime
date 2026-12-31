@@ -44,6 +44,7 @@ class TractorBeatsTest {
         assertEquals(TractorReel.Beat.SYNC_LATCH, beatOf(cue(TractorGroupEventKind.SYNC_LATCH)));
         assertEquals(TractorReel.Beat.HANDOVER, beatOf(cue(TractorGroupEventKind.HANDOVER)));
         assertEquals(TractorReel.Beat.TRIP, beatOf(cue(TractorGroupEventKind.TRIP)));
+        assertEquals(TractorReel.Beat.DOCKED, beatOf(cue(TractorGroupEventKind.DOCKED)), "she is home");
         assertEquals(TractorReel.Beat.RELEASE, beatOf(cue(TractorGroupEventKind.RELEASE, Optional.of(E1), STRAKE,
                 Optional.of(TractorFaultCode.RELEASED_BY_CREW))));
     }
