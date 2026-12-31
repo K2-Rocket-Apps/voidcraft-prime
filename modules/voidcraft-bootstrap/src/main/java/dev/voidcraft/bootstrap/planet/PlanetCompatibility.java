@@ -19,12 +19,13 @@ public final class PlanetCompatibility {
 
     /** The live answers the composition root supplies. */
     public record Sources(Function<ShipKey, Optional<String>> autopilot, Predicate<ShipKey> towing,
-            Predicate<ShipKey> towed, Predicate<ShipKey> transporting) {
+            Predicate<ShipKey> towed, Predicate<ShipKey> transporting, Predicate<ShipKey> warping) {
         public Sources {
             Objects.requireNonNull(autopilot, "autopilot");
             Objects.requireNonNull(towing, "towing");
             Objects.requireNonNull(towed, "towed");
             Objects.requireNonNull(transporting, "transporting");
+            Objects.requireNonNull(warping, "warping");
         }
     }
 

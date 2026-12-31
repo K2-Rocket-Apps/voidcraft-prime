@@ -51,6 +51,7 @@ class WarpMachineTest {
         WarpFacts.RouteFact route = new WarpFacts.RouteFact(WarpFacts.RouteStatus.CURRENT, Optional.of(LEG), true);
         int coils = 4;
         int damaged = 0;
+        long required = REQUIRED;
         long served = CHARGE_WATTS;
         long cooling = 600;
         long heatAtRated = 1_000;
@@ -78,7 +79,7 @@ class WarpMachineTest {
 
         WarpFacts build() {
             return new WarpFacts(enabled, route, new WarpFacts.DriveFacts(coils, damaged, CHARGE_WATTS, SUSTAIN_WATTS,
-                    served, cooling, heatAtRated, REQUIRED, transit, coilTop),
+                    served, cooling, heatAtRated, required, transit, coilTop),
                     new WarpFacts.CoreFacts(producing, overheated, coolingFailed, scrammed), nav, critical, destroyed,
                     speed, inSpace, well, blockers, policy, destination, bubbleFull, false, linedUp,
                     new WarpFacts.DriveCoreFacts(transwarp, riptide, coreServed, coreDemand));
@@ -130,6 +131,43 @@ class WarpMachineTest {
         assertEquals(State.READY, r.state(), "she is ready the tick her bow is on her lane");
         r = machine.tick(r, turning.build(), tick).record();
         assertEquals(State.READY, r.state(), "a knock off it does not take READY away; ENGAGE looks again");
+    }
+
+    @Test
+    void aHeavierShipHasToFinishChargingBeforeSheIsReadyAgain() {
+        At ready = ready();
+        Builder heavier = new Builder();
+        heavier.required = REQUIRED * 2;
+        heavier.served = SUSTAIN_WATTS;
+        Step more = machine.tick(ready.record(), heavier.build(), ready.tick() + 1);
+        assertEquals(State.CHARGING, more.record().state());
+        assertTrue(machine.checklist(more.record(), heavier.build()).stream()
+                .anyMatch(check -> check.check() == Refusal.NOT_CHARGED && !check.passes()));
+        assertTrue(more.effects().contains(new WarpEffect.DemandPower(CHARGE_WATTS)));
+        WarpRecord current = more.record();
+        heavier.served = CHARGE_WATTS;
+        for (int i = 0; i < REQUIRED / CHARGE_WATTS + 1; i++) {
+            current = machine.tick(current, heavier.build(), ready.tick() + 2 + i).record();
+        }
+        assertEquals(State.READY, current.state());
+        assertEquals(heavier.required, current.chargeWattTicks());
+    }
+
+    @Test
+    void aSpinUpThatSpaceEndsForVentsTheFieldEvenOnTheDepartureTick() {
+        At ready = ready();
+        WarpRecord confirmed = machine.command(ready.record(), Intent.CONFIRM, Actor.ENGINEERING, false, good(),
+                ready.tick()).record();
+        WarpRecord engaged = machine.command(confirmed, Intent.ENGAGE, Actor.HELM, false, good(),
+                ready.tick()).record();
+        WarpFacts landed = facts(f -> { f.inSpace = false; return f; });
+        for (long delay : List.of(2L, (long) WarpTuning.standard().spinUpTicks())) {
+            Step caught = machine.tick(engaged, landed, ready.tick() + delay);
+            assertEquals(State.COOLDOWN, caught.record().state(), "delay " + delay);
+            assertEquals(Refusal.NOT_IN_SPACE, caught.record().refusal());
+            assertTrue(caught.effects().stream().anyMatch(WarpEffect.Alert.class::isInstance));
+            assertTrue(caught.effects().stream().noneMatch(WarpEffect.MoveToCorridor.class::isInstance));
+        }
     }
 
     private At inTransit() {
