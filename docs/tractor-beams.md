@@ -60,8 +60,11 @@ conduit run may be served less than it asks. The force it may apply scales with
 the share it is served; below 25 % for a second the beam drops (`POWER_LOST`), and with nothing served
 it goes limp at once.
 
-Heat rises with the force, as a share of the class's own maximum, and bleeds off at a fixed rate. At
-full force from cold the emitter warns at about 4.3 s, takes damage from about 5.75 s, and at 6.45 s
+Heat rises with the force, as a share of the class's own maximum, and bleeds off at a fixed rate, faster
+between the warning heat and the damage heat (the radiators: 3 a tick at 600, just under 6 at 800). A beam
+left alone on an ordinary load, under 60 % of its full force, settles below the damage heat and never wrecks
+itself; overcharged, fighting engines or holding too much it still heats, strains and trips. At
+full force from cold the emitter warns at about 4.3 s, takes damage from about 6.15 s, and at 6.9 s
 lets go (`EMITTER_OVERHEATED`); it will not engage again until it cools below the warning level. Heat,
 strength and the tow length survive a restart, and turning the block (which re-registers it) keeps them
 and any trip. Links do not.

@@ -55,6 +55,14 @@ class TowOnTheGroundTest {
     /** Stone on packed ice, as the engine combines them: the mean of {@code vs_mass}'s 0.6 and 0.02. */
     static final double STONE_ON_PACKED_ICE = (0.6 + 0.02) / 2.0;
 
+    /**
+     * The friction the live engine gave the Drone, measured: the windowless tow of 31 December pushed her across the
+     * packed ice with a steady 573.6 kN on the stern beam ({@code inspect tractor}, {@code F=(1810.8,515.0,-573610.5)},
+     * 767 ticks into the link), and she weighs 167.5 t under 10 m/s²: 0.343, a tenth more than the mean the fake
+     * otherwise takes.
+     */
+    static final double LIVE_DRONE_FRICTION = 573_610.5 / (167_500.0 * 10.0);
+
     /** Valkyrien Skies' gravity. */
     static final double GRAVITY = 10.0;
 
@@ -122,6 +130,71 @@ class TowOnTheGroundTest {
         assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         DogfightScenarioIntegrationTest.assertBeats(stage, "stern beam LATCHED Drone", "reeled in to the standoff",
                 "Drone followed under tow", "stern beam LET GO PUSHED_CLEAR");
+        manager.stop();
+    }
+
+    @Test
+    @DisplayName("a tow the crew leave alone never wrecks its own emitter: with the Drone free to swing round on her"
+            + " pad and dragged as hard as she was live, the stern beam reels, tows and pushes her clear below the damage heat, and"
+            + " keeps all its health")
+    void anOrdinaryTowNeverWrecksItsOwnEmitter() {
+        ScenarioHarness harness = onTheGround();
+        harness.world.restOnGround(LIVE_DRONE_FRICTION, GRAVITY);
+        harness.world.turnOnGround(true);
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TowScenario()),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start("tow", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        double[] peak = {0.0};
+        int[] lowestHealth = {1000};
+        String[] peakAt = {"-"};
+        StringBuilder trace = new StringBuilder();
+        int[] tick = {0};
+        harness.runUntil(manager, 20_000, () -> {
+            if (run.lifecycle().ended()) {
+                return true;
+            }
+            ShipKey tug = run.context().ships().stream().filter(ship -> ship.name().equals(TowScenario.TUG))
+                    .map(ScenarioShip::key).findFirst().orElse(null);
+            if (tug != null) {
+                String step = run.currentStep().map(ScenarioStep::label).orElse("-");
+                harness.tractors.emittersOf(tug).stream()
+                        // The stern emitter is the one that looks aft (north, -z), as TowScenario fits it.
+                        .filter(emitter -> emitter.forward().z() < -0.5)
+                        .findFirst().ifPresent(stern -> {
+                            if (stern.heat() > peak[0]) {
+                                peak[0] = stern.heat();
+                                peakAt[0] = step;
+                            }
+                            lowestHealth[0] = Math.min(lowestHealth[0], stern.healthPermille());
+                            if (tick[0]++ % 20 == 0) {
+                                trace.append(step).append(" heat=").append(Math.round(stern.heat()))
+                                        .append(" health=").append(stern.healthPermille())
+                                        .append(stern.link().map(link -> " " + link.mode() + " F="
+                                                + Math.round(link.force().length() / 1000.0) + "kN beam="
+                                                + Math.round(link.beamLength() * 10) / 10.0 + "m strain="
+                                                + Math.round(link.strain() * 10) / 10.0).orElse(""))
+                                        .append(step.equals("tow-burn") ? " tug " + new dev.voidcraft.diagnostics
+                                                .propulsion.PropulsionInspector(harness.propulsion).inspect(tug)
+                                                .map(i -> i.outcome() + " " + i.requested() + " " + i.achieved())
+                                                .orElse("") : "")
+                                        .append('\n');
+                            }
+                        });
+            }
+            return false;
+        });
+
+        String transcript = String.join("\n", stage.announcements()) + "\n" + trace;
+        System.out.println(transcript);
+        assertTrue(tick[0] > 1_000, "the stern emitter was sampled " + tick[0] + " times");
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        assertTrue(peak[0] < TractorBehaviour.DEFAULT.heatDamage(), "the stern beam reached " + Math.round(peak[0])
+                + " heat at " + peakAt[0] + ", past the damage heat " + TractorBehaviour.DEFAULT.heatDamage()
+                + "\n" + transcript);
+        assertEquals(1000, lowestHealth[0], "the stern emitter lost health\n" + transcript);
         manager.stop();
     }
 

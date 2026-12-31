@@ -267,7 +267,7 @@ automatic actions (picking, call-in, rotation, sync) depend on the level.
 | BOOTING | 120 W | −3 | `declareDemand` (transient 108 + standby 12) |
 | READY | 60 W | held | " |
 | CHARGING (and held at full charge) | 240 W | +5 | " |
-| LATCHING / HOLDING | today's formula | +10 × force fraction − 3 | " |
+| LATCHING / HOLDING | today's formula | +10 × force fraction − cooling; cooling 3, rising from 3 at 600 heat to just under 6 at 800, 3 again from 800 (31 December: an ordinary load settles below 800) | " |
 | WARM | 60 W | held | " |
 | CLOSING | 60 W | −3 | " |
 | TRIPPED | 0 | −3, locked until 300 | — |
