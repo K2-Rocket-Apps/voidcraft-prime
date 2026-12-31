@@ -325,11 +325,19 @@ on the production systems (`TractorFilmScenario`), on a Tug given a second bow e
 both looking ahead, stacked over her spine a deck above the bow row, so that a hull reeled in close and swung to one
 side is neither hidden by the bow thrusters nor out of one beam's arc before the other's:
 
-- **towline**: the gunner sets E1 and E2 to 30 % strength (450 kN a beam) and E1 holds the Corvette ahead; her
-  pilot runs, asking about 520 kN of the beam, so one beam strains; the group calls E2 and the two hold her (any
-  snap between is followed by both latching on one tick). At full strength one standard beam holds her alone. She
-  cuts her engine; the crew reel her in to 30 m on both beams with the master Pull key, hold her there with
-  the master Hold key and let her go, and both go warm.
+- **towline**: the film's strain shot, set up by the crew's own settings. The gunner puts the tractors at Manual
+  (nobody is called), sets E1 to 10 % and E2 to 100 %, arms E2 (it opens and waits READY) and switches E1's auto
+  re-latch off. E1 holds the Corvette ahead; her pilot runs on her main engine, E1 strains, warns at 10 of 20 and
+  snaps (`OVERSTRAINED`) about 34 m off. Only then does the gunner set E1 to full, the tractors to Auto group and
+  E1's auto re-latch on: the group calls E2, and E1 and E2 latch on one tick (`SYNC_LATCH`) and hold her, sharing
+  her load. She cuts her engine; the crew reel her in to 30 m on both beams with the master Pull key, hold her there
+  with the master Hold key and let her go, and both go warm. The numbers are the engine's (Valkyrien Skies' masses,
+  her 219.5 t against the Tug's 330 t, on packed ice): her main engine pulls about 2.5 MN, more than the ice holds
+  of both hulls together (about 1.7 MN), so two beams hold the line while the pair slides, and no beam strength
+  stops them. The help takes its 20-tick quick charge and its latch ramp, so the catch comes 1.5 to 2 s after the
+  snap: E1 at 10 % snaps early enough that the two catch her at 16.5 m/s and hold with strain 2 of 20; at 20 % she
+  is caught at 18.8 m/s, 50 m off, where falloff has taken a third of each beam, and the group gives up
+  (`CANT_HOLD`), as it should.
 - **pushoff**: the dead Drone held, reeled in to the standoff and pushed clear (`PUSHED_CLEAR`); the beam is warm
   and does not grab her back, since auto re-latch is off for Push.
 - **bringin**: the Drone caught from cold, reeled in, carried under a Helm burn and let go; the beam goes warm,

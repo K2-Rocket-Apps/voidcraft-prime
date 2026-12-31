@@ -16,6 +16,7 @@ import dev.voidcraft.model.tractor.TractorAutoLevel;
 import dev.voidcraft.model.tractor.TractorBehaviour;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
@@ -32,10 +33,11 @@ import java.util.Optional;
  * committed links and the emitters' own samples. It decides nothing.
  *
  * <ul>
- *   <li><b>Tow line.</b> The Tug's gunner sets both bow beams to {@link #FILM_HOLD_PERMILLE} and holds the Corvette
- *       ahead on one of them at Auto group. The Corvette's pilot runs on her main engine, which out-pulls one beam at
- *       that strength: the group calls the second emitter, and the two hold her where one could not (a snap between,
- *       if it comes, is followed by both beams latching on one tick).
+ *   <li><b>Tow line.</b> The film's strain shot, set by the crew's own settings: the tractors at Manual, E1 at
+ *       {@link #FILM_STRAIN_PERMILLE}, E2 at {@link #FILM_HOLD_PERMILLE} and armed (open, waiting READY), E1's auto
+ *       re-latch off. E1 holds the Corvette ahead; her pilot runs on her main engine, and E1 strains, warns and
+ *       snaps with nobody called. Then the gunner sets E1 to full, the tractors to Auto group and E1's auto re-latch
+ *       on: the group calls E2, and both latch on one tick and hold her.
  *       She cuts her engine; the crew reel her in to {@link #REEL_METRES} on both beams, hold her and let her go,
  *       and both beams go warm.
  *   <li><b>Push off.</b> The Tug holds the dead Drone ahead, reels her in to the standoff and pushes her clear. The
@@ -94,13 +96,17 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     static final int BOTH_HOLD_TICKS = 60;
     /** How long after a push clears the beam must stay off her. */
     static final int NO_GRAB_TICKS = 120;
+    /** The strength the two beams hold the running Corvette at once E2 is called: full, 1.5 MN a standard beam. */
+    static final int FILM_HOLD_PERMILLE = 1000;
     /**
-     * The strength both bow beams hold the Corvette at in the tow line: 30 % of a standard beam's 1.5 MN, 450 kN a
-     * beam. The running Corvette asks about 520 kN of the beam that holds her (her engine's pull less what it takes
-     * to drag the Tug along), so one beam at this strength strains and two, about 260 kN each, hold. At full strength
-     * one beam holds her alone (the cap is her mass at 20 m/s², about 790 kN), and the film would have no story.
+     * E1's strength for the strain shot: 10 %, 150 kN. Her main engine (about 2.5 MN on Valkyrien Skies' masses) tears
+     * it off within a second, about 34 m off and at 6 m/s; the help's quick charge and latch ramp then let her reach
+     * about 16.5 m/s before the two beams catch her, which they hold. At 20 % E1 holds longer, she is caught at
+     * 18.8 m/s and 50 m off, where falloff has taken a third of each beam, and the group gives up.
      */
-    static final int FILM_HOLD_PERMILLE = 300;
+    static final int FILM_STRAIN_PERMILLE = 100;
+    /** The share of the strain limit at which the film shows the beam straining: the console's own warning line. */
+    static final double STRAIN_SHOT_FRACTION = 0.5;
     /**
      * How far the crew reel the Corvette in on both beams before they hold her: well short of the 12 m standoff, where
      * a hull two beams pull in close is at steep angles to the bow and one beam or the other loses its line
@@ -189,7 +195,10 @@ public final class TractorFilmScenario implements ScenarioDefinition {
             steps.add(ScenarioBuild.watch("watch", r -> TowScenario.watchFrom(anchorOf(r, tug)),
                     r -> anchorOf(r, tug)));
         }
-        steps.add(level("auto-group", tug));
+        // The tow line's crew hold her at Manual, so nothing is called before the first beam lets go (the film's
+        // strain shot); they set Auto group the moment it does. The other films run at Auto group throughout.
+        steps.add(film == Film.TOWLINE ? level("manual", tug, TractorAutoLevel.MANUAL)
+                : level("auto-group", tug, TractorAutoLevel.AUTO_GROUP));
         TowScenario.Tally tally = new TowScenario.Tally();
         switch (film) {
             case TOWLINE -> towLine(steps, tug, ahead, tally);
@@ -201,8 +210,10 @@ public final class TractorFilmScenario implements ScenarioDefinition {
 
     private static void towLine(List<ScenarioStep> steps, CrewedShip tug, CrewedShip corvette,
             TowScenario.Tally tally) {
-        steps.add(TowScenario.strength("e1-strength", tug, E1, "E1", FILM_HOLD_PERMILLE));
+        steps.add(TowScenario.strength("e1-strength", tug, E1, "E1", FILM_STRAIN_PERMILLE));
         steps.add(TowScenario.strength("e2-strength", tug, E2, "E2", FILM_HOLD_PERMILLE));
+        steps.add(arm("e2-arm", tug, E2, "E2"));
+        steps.add(relatch("e1-relatch-off", tug, E1, "E1", false));
         steps.add(TowScenario.engage("hold", tug, E1, "E1", TractorMode.HOLD, corvette,
                 TowScenario.Expect.latched(), tally));
         steps.add(surge("surge", tug, corvette));
@@ -255,11 +266,12 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     }
 
     /** The gunner sets the ship's tractor level and the step waits for the ship to carry it. */
-    static ScenarioStep level(String label, CrewedShip tug) {
+    static ScenarioStep level(String label, CrewedShip tug, TractorAutoLevel level) {
         ScenarioBuild.Holder<CrewAction> press = new ScenarioBuild.Holder<>();
-        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, tug + "'s gunner to set the tractors to Auto group",
+        String words = level == TractorAutoLevel.MANUAL ? "MANUAL" : "AUTO GROUP";
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, tug + "'s gunner to set the tractors to " + words,
                 40,
-                r -> press.value = r.context().crew().tractorAutoLevel(tug.gunner(), TractorAutoLevel.AUTO_GROUP),
+                r -> press.value = r.context().crew().tractorAutoLevel(tug.gunner(), level),
                 r -> {
                     Optional<CommandAcknowledgement> drained = r.context().crew().drainOf(press.value);
                     if (drained.isEmpty()) {
@@ -268,31 +280,96 @@ public final class TractorFilmScenario implements ScenarioDefinition {
                     if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
                         return StepOutcome.fail(press.value.describe() + " -> " + drained.orElseThrow().status());
                     }
-                    r.beat(tug + ": tractors at AUTO GROUP");
+                    r.beat(tug + ": tractors at " + words);
                     return StepOutcome.DONE;
                 },
                 r -> r.context().crew().drainReport(press.value));
     }
 
     /**
-     * The Corvette's pilot runs at full thrust while one beam holds her. The step waits until both bow beams hold her
-     * together for {@link #BOTH_HOLD_TICKS}, announcing the group's call, any snap and the latch together as the
-     * emitters' own samples show them, then the pilot cuts her engine.
+     * The gunner arms an emitter: it boots and waits READY, open, so a call needs only its charge. The step waits for
+     * the emitter's own sample to say READY.
+     */
+    static ScenarioStep arm(String label, CrewedShip tug, BlockCell cell, String which) {
+        ScenarioBuild.Holder<CrewAction> press = new ScenarioBuild.Holder<>();
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, tug + "'s gunner to arm " + which + " and it to wait"
+                + " READY", 200,
+                r -> {
+                    ScenarioContext ctx = r.context();
+                    press.value = ctx.crew().tractorSwitch(tug.gunner(), TowScenario.slotOf(ctx, tug, cell),
+                            TractorEmitterSwitch.ARM, true);
+                    if (press.value.refusedLocally().isPresent()) {
+                        throw new ScenarioException(press.value.describe());
+                    }
+                },
+                r -> {
+                    Optional<CommandAcknowledgement> drained = r.context().crew().drainOf(press.value);
+                    if (drained.isPresent() && drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                        return StepOutcome.fail(press.value.describe() + " -> " + drained.orElseThrow().status());
+                    }
+                    if (sample(r.context(), tug, cell).filter(sample -> sample.phase() == TractorEmitterPhase.READY)
+                            .isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    return done(r, tug + ": gunner arms " + which + "; it waits READY");
+                },
+                r -> r.context().crew().drainReport(press.value));
+    }
+
+    /** The gunner switches an emitter's auto re-latch on or off; the step waits for the press to be applied. */
+    static ScenarioStep relatch(String label, CrewedShip tug, BlockCell cell, String which, boolean on) {
+        ScenarioBuild.Holder<CrewAction> press = new ScenarioBuild.Holder<>();
+        String words = which + "'s auto re-latch " + (on ? "on" : "off");
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, tug + "'s gunner to switch " + words, 40,
+                r -> {
+                    ScenarioContext ctx = r.context();
+                    press.value = ctx.crew().tractorSwitch(tug.gunner(), TowScenario.slotOf(ctx, tug, cell),
+                            TractorEmitterSwitch.AUTO_RELATCH, on);
+                    if (press.value.refusedLocally().isPresent()) {
+                        throw new ScenarioException(press.value.describe());
+                    }
+                },
+                r -> {
+                    Optional<CommandAcknowledgement> drained = r.context().crew().drainOf(press.value);
+                    if (drained.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                        return StepOutcome.fail(press.value.describe() + " -> " + drained.orElseThrow().status());
+                    }
+                    return done(r, tug + ": gunner switches " + words);
+                },
+                r -> r.context().crew().drainReport(press.value));
+    }
+
+    /**
+     * The film's tow line, beat by beat: the Corvette runs at full thrust while E1 alone holds her at Manual, at
+     * {@link #FILM_STRAIN_PERMILLE} and its auto re-latch off; it strains, warns and snaps, and nothing is called
+     * before it does; the gunner sets E1 to full, the tractors to Auto group and E1's auto re-latch on, the group calls
+     * the armed E2 for the warm lead, and both latch on one tick (plan 3.3 steps 4 and 5) and hold her for
+     * {@link #BOTH_HOLD_TICKS}; then her pilot cuts her engine.
      */
     static ScenarioStep surge(String label, CrewedShip tug, CrewedShip corvette) {
         ScenarioBuild.Holder<CrewAction> forward = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<CrewAction> full = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<CrewAction> auto = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<CrewAction> relatchOn = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Long> together = new ScenarioBuild.Holder<>();
-        ScenarioBuild.Holder<Boolean> called = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Boolean> warned = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Boolean> snapped = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Boolean> called = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Long> firstHeld = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
-                corvette + " to run and both of the " + tug + "'s bow beams to hold her together", 1_200,
+                corvette + " to run, E1 to strain and snap, and both of the " + tug + "'s bow beams to take her on one"
+                        + " tick and hold her", 1_200,
                 r -> {
                     forward.value = r.context().crew().helm(corvette.pilot(), HelmManeuvers.FORWARD);
                     if (forward.value.refusedLocally().isPresent()) {
                         throw new ScenarioException(forward.value.describe());
                     }
-                    called.value = false;
+                    warned.value = false;
                     snapped.value = false;
+                    called.value = false;
                     r.beat(corvette + ": pilot presses FORWARD and runs on her main engine");
                 },
                 r -> {
@@ -308,28 +385,60 @@ public final class TractorFilmScenario implements ScenarioDefinition {
                             return StepOutcome.fail(tug + "'s group gave up: CANT_HOLD");
                         }
                     }
-                    if (!called.value && sample(ctx, tug, E2).filter(sample -> sample.phase()
-                            != TractorEmitterPhase.COLD && sample.phase() != TractorEmitterPhase.OFFLINE).isPresent()) {
+                    boolean secondBusy = sample(ctx, tug, E2).filter(sample -> sample.phase()
+                            != TractorEmitterPhase.READY).isPresent();
+                    if (!snapped.value) {
+                        if (secondBusy || second.get().link().isPresent()) {
+                            return StepOutcome.fail("E2 was called before E1 let go");
+                        }
+                        Optional<TractorViews.Link> held = first.get().link();
+                        if (!warned.value && held.filter(link -> link.strain()
+                                >= link.strainLimit() * STRAIN_SHOT_FRACTION).isPresent()) {
+                            warned.value = true;
+                            r.beat(String.format(Locale.ROOT, "%s: E1 STRAIN WARNING (%.0f/%.0f)", tug,
+                                    held.orElseThrow().strain(), held.orElseThrow().strainLimit()));
+                        }
+                        if (held.isEmpty() && first.get().lastFault()
+                                .filter(code -> code == TractorFaultCode.OVERSTRAINED).isPresent()) {
+                            if (!warned.value) {
+                                return StepOutcome.fail("E1 snapped with no strain warning first");
+                            }
+                            snapped.value = true;
+                            r.beat(String.format(Locale.ROOT, "%s: E1 SNAPPED OVERSTRAINED; %s runs, %.0f m off",
+                                    tug, corvette, TowScenario.distance(r, tug, corvette)));
+                            // E1 to full, Auto group, then E1's auto re-latch: drained in that order, the group
+                            // finds the warm lead and calls E2 for her before the lead may reach again alone.
+                            full.value = ctx.crew().tractorStrength(tug.gunner(), TowScenario.slotOf(ctx, tug, E1),
+                                    FILM_HOLD_PERMILLE);
+                            auto.value = ctx.crew().tractorAutoLevel(tug.gunner(), TractorAutoLevel.AUTO_GROUP);
+                            relatchOn.value = ctx.crew().tractorSwitch(tug.gunner(), TowScenario.slotOf(ctx, tug, E1),
+                                    TractorEmitterSwitch.AUTO_RELATCH, true);
+                            r.beat(tug + ": gunner sets E1 to full strength, the tractors to AUTO GROUP and E1's auto"
+                                    + " re-latch on");
+                        }
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (!called.value && secondBusy) {
                         called.value = true;
                         r.beat(tug + ": the group calls E2 in to help");
                     }
-                    List<TractorViews.Emitter> bow = List.of(first.get(), second.get());
-                    for (int index = 0; index < bow.size() && !snapped.value; index++) {
-                        TractorViews.Emitter emitter = bow.get(index);
-                        if (emitter.link().isEmpty() && emitter.lastFault()
-                                .filter(code -> code == TractorFaultCode.OVERSTRAINED).isPresent()) {
-                            snapped.value = true;
-                            r.beat(tug + ": E" + (index + 1) + " SNAPPED OVERSTRAINED; auto re-latch reaches again");
+                    boolean e1 = holds(first.get(), target);
+                    boolean e2 = holds(second.get(), target);
+                    if (firstHeld.value == null && (e1 || e2)) {
+                        firstHeld.value = r.elapsedTicks();
+                        if (!(e1 && e2)) {
+                            return StepOutcome.fail("E1 and E2 did not latch on one tick (" + (e1 ? "E1" : "E2")
+                                    + " came first)");
                         }
                     }
-                    boolean both = holds(first.get(), target) && holds(second.get(), target);
-                    if (!both) {
+                    if (!(e1 && e2)) {
                         together.value = null;
                         return StepOutcome.CONTINUE;
                     }
                     if (together.value == null) {
                         together.value = r.elapsedTicks();
-                        r.beat(tug + ": E1 and E2 HOLD " + corvette + " together");
+                        r.beat(String.format(Locale.ROOT, "%s: E1 and E2 latch on one tick and HOLD %s together, %.0f"
+                                + " m off", tug, corvette, TowScenario.distance(r, tug, corvette)));
                     }
                     if (r.elapsedTicks() - together.value < BOTH_HOLD_TICKS) {
                         return StepOutcome.CONTINUE;
@@ -341,7 +450,10 @@ public final class TractorFilmScenario implements ScenarioDefinition {
                 },
                 r -> "E1 " + TowScenario.describe(r.context(), tug, E1) + "; E2 "
                         + TowScenario.describe(r.context(), tug, E2) + "; "
-                        + r.context().crew().drainReport(forward.value));
+                        + r.context().crew().drainReport(forward.value)
+                        + (auto.value == null ? "" : "; " + r.context().crew().drainReport(full.value) + "; "
+                                + r.context().crew().drainReport(auto.value) + "; "
+                                + r.context().crew().drainReport(relatchOn.value)));
     }
 
     /**
