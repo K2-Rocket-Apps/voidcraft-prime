@@ -174,6 +174,52 @@ class DroneRightOfWayTest {
     }
 
     @Test
+    void aDestroyedDroneReleasesTheApproachToAnotherBay() {
+        Sky sky = new Sky(new Place(DroneState.RETURN_APPROACH, new ModelPoint(14.5, 12.5, .5), 50,
+                new BlockCell(0, 10, 14)), home(-8.5, .5, 14, 0));
+        sky.pause(1);
+        for (int i = 0; i < 250; i++) {
+            sky.step();
+        }
+        assertFalse(sky.home(2), "the paused drone covers the mouth");
+        sky.rig.drones.damage(DroneId.of(SHIP.ship(), 1), 1_000_000);
+        assertEquals(DroneState.DESTROYED, sky.view(1).state());
+        for (int i = 0; i < 400 && !sky.home(2); i++) {
+            sky.step();
+        }
+        assertTrue(sky.home(2), "the empty approach must be usable without waiting for a traffic timeout");
+        assertEquals(1, sky.rig.drones.lockerCount(SHIP.ship(), PLATING), "the survivor brought its plate home");
+    }
+
+    @Test
+    void anUnknownEscapeRouteDoesNotGiveTheLowerDronePriority() {
+        Sky sky = new Sky(new Place(DroneState.RETURN_APPROACH, new ModelPoint(-4.5, 10.5, .5), 50,
+                new BlockCell(1, 10, 0), new BlockCell(-1, 10, 0)),
+                new Place(DroneState.RETURN_APPROACH, new ModelPoint(.5, 10.5, .5), 50,
+                        new BlockCell(-16, 10, 0), new BlockCell(-14, 10, 0)));
+        sky.tunnel(-1, 1);
+        for (int y = 9; y <= 11; y++) {
+            for (int z = -2; z <= 2; z++) {
+                sky.rig.airspace.unknown.add(new BlockCell(3, y, z));
+            }
+        }
+        for (int i = 0; i < 65; i++) {
+            sky.step();
+        }
+        assertEquals(10.5, sky.view(1).pose().y(), "uncertainty cannot make the priority drone retreat");
+        sky.rig.airspace.unknown.clear();
+        sky.rig.airspace.revision++;
+        sky.allHomeWithin(flight(24) + 3 * SIDESTEP);
+    }
+
+    @Test
+    void aConvoyBacksOutOfASingleLaneTunnel() {
+        Sky sky = new Sky(home(6.5, .5, -24, 0), home(2.5, .5, -16, 0), home(-1.5, .5, 16, 0));
+        sky.tunnel(-6, 6);
+        sky.allHomeWithin(2_270);
+    }
+
+    @Test
     void aReturnerGoesRoundAWallOfThreeThatStand() {
         Sky sky = new Sky(home(.5, .5, 0, 24), home(.5, 4.2, 0, 30), home(.5, -3.2, 0, 36), home(-8.5, .5, 14, 0));
         for (int slot = 1; slot <= 3; slot++) {
