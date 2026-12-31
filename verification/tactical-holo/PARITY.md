@@ -687,6 +687,33 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Build 166 reached TARGET on the primary display at 1600 by 900,
+      DEEP quality 864, LOCKED on 1 of five, with no engagement or firing.
+      INFO, CUT to 57% and VIEW reset passed. All 629 selected tests
+      passed without skips. Format and both architecture checks were clean.
+      Opened all 18 tabs in tactical-review166.html.
+- [x] Run 165 sampled the desk at the demo's 1800 by 1013 on this
+      display. Its fight stopped at 47.792 s with 16 shots and 12 hits.
+      All six pages are in Tactical-pages-165.png. The interactive
+      client was also open. This recording averaged 44.7 fps during
+      assembly and 39.5 fps during combat. Verified 1,607 raw frames
+      and the encoded A/V.
+      The chapter review combines 165 with earlier tests of other orders.
+      Checked all six pages at normal and quarter speed.
+- [x] Run 166 kept the key boundaries and text centres fractional until
+      hit testing. Tactical-sampling-166.png and Tactical-footer-166.png
+      show the demo, 165 and 166. Mean absolute RGB error at x=244..1599,
+      y=0..57 went from 16.09 to 8.51. At x=20..1579, y=787..843 it went
+      from 16.92 to 8.90. The same test on the title was unchanged.
+      Tactical-light-166.png compares the reference with 164 and 166.
+      At CUT the bow separation was 1.21 px and luma error fell from
+      11.8 to 10.1 there and from 11.5 to 7.9 on the deck.
+- [ ] Recheck the sampled canvas with only the recording client running
+      and compare with the frame costs in 160.
+- [ ] The TARGET heading sits about three pixels too high. Compare the
+      panel corners, type baselines, key borders and glyph positions
+      across the six pages. Keep real telemetry and disclosure intact.
+
 - [x] Run 164 matched the sign of the demo's left component of the
       hull light. The prior vector failed a test of the left component
       at -0.42. The shader now gets the same model-space light as the
@@ -698,7 +725,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       11.8 out of 255 and on one flank from 12.5 to 9.1. The deck
       sample rose from 11.0 to 11.5. All four timed checks were
       within 5 ms of the reference hover. CUT bow separation was 1.52 px.
-- [ ] Check sampling before changing materials. The running demo
+- [x] Checked sampling before changing materials. The running demo
       reported 1800 by 1013 internally, scaled to 1600 by 900.4375
       at all five checkpoints. Minecraft draws directly at 1600 by 900.
 
@@ -713,7 +740,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       at CUT and 0.81 px on reset. Phase errors were at most 5.4 ms.
       Both pitches were 0.36 rad at CUT. The slider geometry is unchanged.
       See Tactical-controls-163.png and table-alignment163.json.
-- [ ] Compare the exposed hull shading at the matched cut, especially
+- [x] Compared the exposed hull shading at the matched cut, especially
       the dark gaps near the bow and the lighter strip on the far side.
 
 - [x] Run 161 reached the primary display at 1600 by 900 with five
