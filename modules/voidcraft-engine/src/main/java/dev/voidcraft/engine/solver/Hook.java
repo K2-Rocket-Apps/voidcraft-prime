@@ -65,6 +65,12 @@ final class Hook {
         return other;
     }
 
+    /** The signed face in the driving block's own axes. */
+    static int face(double[] direction) {
+        int axis = Patches.front(direction[0], direction[1], direction[2]);
+        return 2 * axis + (direction[axis] < 0 ? 1 : 0);
+    }
+
     /** Whether there is a block on both sides, so that it can pull. */
     boolean holds() {
         return first != null && second != null;

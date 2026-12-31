@@ -156,8 +156,8 @@ final class Hooks {
         }
     }
 
-    /** Two blocks of two bodies that are pressed together, the one of the first body of the contact first. */
-    private record Blocks(BlockCell first, BlockCell second) {
+    /** Two blocks can catch on more than one face of the same corner. */
+    private record Blocks(BlockCell first, BlockCell second, boolean firstDrives, int face) {
     }
 
     /** The patch that wore one of two blocks most in this part. */
@@ -450,22 +450,24 @@ final class Hooks {
                 || giving.holds(pair, patch.holder, patch.holderX, patch.holderY, patch.holderZ)) {
             return;
         }
-        Worn most = worn.computeIfAbsent(pair, missing -> new LinkedHashMap<>()).computeIfAbsent(blocks(patch),
-                missing -> new Worn());
+        Mover holder = patch.holder;
+        int at = 3 * patch.number;
+        double[] way = back(holder, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2]);
+        Worn most = worn.computeIfAbsent(pair, missing -> new LinkedHashMap<>())
+                .computeIfAbsent(blocks(patch, Hook.face(way)), missing -> new Worn());
         if (joules > most.joules) {
-            Mover holder = patch.holder;
-            int at = 3 * patch.number;
             most.joules = joules;
             most.patch = patch;
             most.place = back(holder, patch.x - holder.pivot[0], patch.y - holder.pivot[1], patch.z - holder.pivot[2]);
-            most.way = back(holder, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2]);
+            most.way = way;
         }
     }
 
-    private static Blocks blocks(Patches.Patch patch) {
+    private static Blocks blocks(Patches.Patch patch, int face) {
         BlockCell holder = new BlockCell(patch.holderX, patch.holderY, patch.holderZ);
         BlockCell giver = new BlockCell(patch.giver.x, patch.giver.y, patch.giver.z);
-        return patch.holder == patch.pair.first() ? new Blocks(holder, giver) : new Blocks(giver, holder);
+        return patch.holder == patch.pair.first() ? new Blocks(holder, giver, true, face)
+                : new Blocks(giver, holder, false, face);
     }
 
     /**
@@ -476,12 +478,22 @@ final class Hooks {
         worn.forEach((pair, wears) -> {
             Map<Blocks, Hook> known = new HashMap<>();
             for (Hook hook : pair.contact.hooks) {
-                known.put(new Blocks(hook.of(true), hook.of(false)), hook);
+                if (hook.holds()) {
+                    known.put(new Blocks(hook.first, hook.second, hook.firstDrives, Hook.face(hook.way)), hook);
+                }
             }
             Free free = null;
             for (Map.Entry<Blocks, Worn> wear : wears.entrySet()) {
                 Blocks blocks = wear.getKey();
-                Hook hook = known.get(blocks);
+                Hook hook = known.remove(blocks);
+                if (hook == null) {
+                    // Reversing which block gives does not create a fresh bite at the same interface.
+                    Worn spot = wear.getValue();
+                    double[] way = turned(spot.patch.holder, spot.way);
+                    double[] reverse = back(spot.patch.owner, -way[0], -way[1], -way[2]);
+                    hook = known.remove(new Blocks(blocks.first(), blocks.second(), !blocks.firstDrives(),
+                            Hook.face(reverse)));
+                }
                 if (hook == null) {
                     if (free == null) {
                         free = new Free(pair);

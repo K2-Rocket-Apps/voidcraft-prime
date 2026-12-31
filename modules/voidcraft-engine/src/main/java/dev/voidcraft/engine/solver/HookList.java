@@ -138,7 +138,8 @@ final class HookList implements Iterable<Hook> {
             boolean known = hook.first == null && hook.second == null;
             if (hook.holds()) {
                 for (Hook other : mine.of(hook.of(first))) {
-                    if (hook.of(!first).equals(other.of(!first))) {
+                    if (hook.of(!first).equals(other.of(!first))
+                            && (hook.firstDrives != other.firstDrives || Hook.face(hook.way) == Hook.face(other.way))) {
                         if (hook.depth > other.depth || hook.depth == other.depth && hook.order < other.order) {
                             other.biteFrom(hook);
                         }
