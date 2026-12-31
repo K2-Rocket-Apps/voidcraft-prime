@@ -80,7 +80,7 @@ final class TacticalContactSheet {
                 if (part.type() == SubsystemClass.POWER_PLANT) {
                     total++;
                     known &= part.hp() >= 0;
-                    if (part.hp() > 45) {
+                    if (part.hp() > 0) {
                         online++;
                     }
                 }

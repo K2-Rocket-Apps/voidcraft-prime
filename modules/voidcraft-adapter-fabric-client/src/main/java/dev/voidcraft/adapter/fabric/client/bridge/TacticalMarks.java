@@ -622,7 +622,7 @@ final class TacticalMarks {
     }
 
     private void single(Pin pin, double cx, double cy, double hw, double hh, int tint, boolean firing) {
-        caption(pin.name(), pin.part.hp() / 100., cx, cy, hw, hh, tint, firing);
+        caption(pin.name(), pin.part.fraction(), cx, cy, hw, hh, tint, firing);
     }
 
     private void caption(String name, double health, double cx, double cy, double hw, double hh,

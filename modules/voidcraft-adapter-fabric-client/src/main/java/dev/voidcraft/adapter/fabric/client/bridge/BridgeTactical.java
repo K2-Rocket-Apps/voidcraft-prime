@@ -887,12 +887,19 @@ final class BridgeTactical {
         }
         int i = group.ordinal(), tint = SYSTEM[i];
         double health = 0;
-        boolean known = n > 0;
+        boolean known = n > 0, percentages = true;
+        int intact = 0;
         for (var part : parts) {
             if (group.onPanel(part.type(), part.function())) {
                 known &= part.hp() >= 0;
-                health += part.hp() > 0 ? Math.max(.2, Math.min(1, part.hp() / 100.)) : 0;
+                percentages &= part.fraction() >= 0;
+                health += part.fraction();
+                intact += part.hp() > 0 ? 1 : 0;
             }
+        }
+        // With mixed units show the fraction of nonzero readings, never average HP and percent.
+        if (!percentages) {
+            health = intact;
         }
         boolean out = known && health == 0;
         if (out && !systemDown[i] && systemUpdated[i] > 0) {
@@ -1243,7 +1250,7 @@ final class BridgeTactical {
         if (count(TargetGroup.POWER, true) == 0 || count(TargetGroup.PROPULSION, true) == 0) {
             return new FightBadge("guns_online", GOLD);
         }
-        return FightBadge.assessed(false, parts.stream().anyMatch(p -> p.hp() >= 0 && p.hp() <= 45));
+        return FightBadge.assessed(false, parts.stream().anyMatch(Part::damaged));
     }
 
     private int faceInk(int side, long charge) {
@@ -1773,7 +1780,7 @@ final class BridgeTactical {
         rows.value(t("emitters"), operational, WHITE);
         if (facts.h() >= g.u(155)) {
             rows.heading(t("weak_spots"));
-            var weak = parts.stream().filter(part -> part.hp() >= 0).min(java.util.Comparator.comparingLong(Part::hp));
+            var weak = parts.stream().filter(Part::damaged).min(java.util.Comparator.comparingLong(Part::hp));
             rows.value("", weak.map(part -> upper(tooltip(part))).orElse(t("scan_her_first")), GOLD);
         }
         g.p.unclip();
@@ -2045,12 +2052,12 @@ final class BridgeTactical {
             if (part.type() == SubsystemClass.POWER_PLANT) {
                 total++;
                 unknown |= part.hp() < 0;
-                if (part.hp() > 45) {
+                if (part.hp() > 0) {
                     working++;
                 }
             } else if (part.type() == SubsystemClass.POWER_STORAGE) {
                 unknown |= part.hp() < 0;
-                if (part.hp() > 45) {
+                if (part.hp() > 0) {
                     batteries++;
                 }
             }
@@ -2138,11 +2145,13 @@ final class BridgeTactical {
             }
         }
         g.text(chosen.name().getString(), x + g.u(25), y + g.u(9), card.w() - g.u(29), WHITE);
-        String hp = chosen.hp() < 0 ? "?" : chosen.hp() == 0 ? t("gone") : chosen.hp() + "%";
+        String hp = chosen.hp() < 0 ? "?" : chosen.fraction() >= 0 ? chosen.hp() + "%"
+                : Component.translatable("voidcraft.tactical.bridge.health_points", chosen.hp()).getString();
         g.text(hp, x + g.u(25), y + g.u(19), card.w() - g.u(29), INK);
-        g.fill(left, y + g.u(28), span, g.u(4), 0x02070b, .8);
-        g.fill(left, y + g.u(28), span * Math.max(0, chosen.hp()) / 100., g.u(4),
-                chosen.hp() <= 45 ? RED : GREEN, 1);
+        if (chosen.fraction() >= 0) {
+            g.fill(left, y + g.u(28), span, g.u(4), 0x02070b, .8);
+            g.fill(left, y + g.u(28), span * chosen.fraction(), g.u(4), chosen.damaged() ? GOLD : GREEN, 1);
+        }
         int n = bits.cardinality();
         g.text(n + " " + t(n == 1 ? "block_picked" : "blocks_picked"), left, y + g.u(42), span - g.u(34), GOLD);
         g.right(t("clear"), card.right() - g.u(6), y + g.u(42), g.u(29), INK);

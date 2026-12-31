@@ -135,6 +135,16 @@ final class TargetDesk {
             return selection != null && selection.matches(index, type, function);
         }
 
+        // The contact payload exposes points without a maximum. Only the extra survey
+        // markers carry percentages. A missing maximum must never turn into a guessed 100.
+        double fraction() {
+            return hp < 0 || detail == null ? -1 : hp / 100.;
+        }
+
+        boolean damaged() {
+            return hp == 0 || detail != null && hp > 0 && hp < 100;
+        }
+
         Component name() {
             return switch (function) {
                 case BREAKER -> word("breaker");
@@ -419,6 +429,9 @@ final class TargetDesk {
     }
 
     static Component tooltip(Part part) {
+        if (part.fraction() >= 0) {
+            return word("detail_percent", part.index() + 1, shortName(part.type()), part.hp() + "%");
+        }
         return word("detail", part.index() + 1, shortName(part.type()), part.hp() < 0 ? "?" : part.hp());
     }
 

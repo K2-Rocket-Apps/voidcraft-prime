@@ -1317,7 +1317,7 @@ final class BridgeTable {
                 }
             }
             // Keep the cell selectable and preserve real damage and active picks on unconfirmed hardware.
-            if (!picked && screen.tab != 2 && part.hp() > 45 && !mounts.illuminated(part)
+            if (!picked && screen.tab != 2 && !part.damaged() && !mounts.illuminated(part)
                     && !impacts.hot(part.index(), f.nowMs)) {
                 continue;
             }
@@ -1355,9 +1355,9 @@ final class BridgeTable {
                 int packed = Math.max(1, Math.min(255, (int) (size * pop)));
                 double half = surface.unit * packed * 2.26 / 255.;
                 double radius = Math.max(min, half) * (hitNow ? 1.2 + .15 * Math.sin(g.time * 26) : 1);
-                boolean damaged = part.hp() >= 0 && part.hp() <= 45;
+                boolean damaged = part.damaged();
                 boolean recent = damaged && impacts.recent(part.index(), f.nowMs, 1400);
-                int kind = dead ? 3 : hitNow ? 4 : recent ? 2 : damaged ? 3 : picked ? 1 : 0;
+                int kind = dead ? 3 : hitNow ? 4 : recent ? 2 : picked ? 1 : 0;
                 // Fade the completed order with the table. Intact hardware stays distinguishable.
                 if (dim > 0 && !firing && salvo != null && salvo.whole() && !salvo.destroy() && !hitNow) {
                     double progress = dim / .45;

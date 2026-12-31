@@ -180,7 +180,7 @@ final class TacticalSurface {
         for (var part : parts) {
             if (part.type() == dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT && part.hp() >= 0) {
                 plants++;
-                if (part.hp() > 45) {
+                if (part.hp() > 0) {
                     online++;
                 }
             }
