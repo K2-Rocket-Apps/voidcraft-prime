@@ -211,6 +211,7 @@ public final class BridgeStationBridge {
 
     /** Clears the installed authority. Called on server stop. */
     public static void uninstall() {
+        TacticalFleetChannel.clear();
         gateway = null;
         statusSource = null;
         clock = null;

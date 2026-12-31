@@ -9,10 +9,8 @@ import dev.voidcraft.domain.power.PowerAllocationSystem;
 import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTopologyBudgets;
 import dev.voidcraft.domain.power.PowerTopologyScheduler;
-import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.power.SpanningForestEngine;
 import dev.voidcraft.domain.sensor.SensorTypes;
-import dev.voidcraft.domain.shield.ShieldEmitterTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.atmosphere.AtmosphereTuning;
 import dev.voidcraft.model.atmosphere.LifeSupportMath;
@@ -159,27 +157,7 @@ final class BlueprintPowerGrid {
     }
 
     static ComponentTypeCatalog types() {
-        var types = new ComponentTypeCatalog();
-        types.register(ShieldEmitterTypes.emitterDescriptor());
-        PowerTypes.registerInto(types);
-        WeaponTypes.registerInto(types);
-        AtmosphereTypes.registerInto(types);
-        LauncherTypes.registerInto(types);
-        PointDefenseTypes.registerInto(types);
-        dev.voidcraft.domain.propulsion.ThrusterTypes.registerInto(types);
-        SensorTypes.registerInto(types);
-        dev.voidcraft.domain.ewar.EwarTypes.registerInto(types);
-        dev.voidcraft.domain.tractor.TractorTypes.registerInto(types);
-        dev.voidcraft.domain.viewscreen.HullCameraTypes.registerInto(types);
-        dev.voidcraft.domain.transit.TurboliftTypes.registerInto(types);
-        dev.voidcraft.domain.gravity.GravityGeneratorTypes.registerInto(types);
-        dev.voidcraft.domain.computer.ComputerCoreTypes.registerInto(types);
-        dev.voidcraft.domain.warp.WarpCoilTypes.registerInto(types);
-        dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerInto(types);
-        dev.voidcraft.domain.transporter.TransporterTypes.registerInto(types);
-        dev.voidcraft.domain.hangar.HangarConsoleTypes.registerInto(types);
-        dev.voidcraft.domain.hullfield.HullFieldTypes.registerInto(types);
-        dev.voidcraft.domain.hullfield.CloakingDeviceTypes.registerInto(types);
+        var types = dev.voidcraft.bootstrap.ProductionComponents.types();
         return types;
     }
 }

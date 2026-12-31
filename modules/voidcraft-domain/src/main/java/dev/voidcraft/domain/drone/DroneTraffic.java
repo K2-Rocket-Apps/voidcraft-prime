@@ -10,6 +10,10 @@ import java.util.List;
 /** Conservative swept body reservations. Inputs are model-space poses on the same carrier. */
 final class DroneTraffic {
     private static final double GAP = .10;
+    /** Two drones that stop exactly the gap apart must both read it as clear, whichever way round it is summed. */
+    private static final double ROUNDING = 1e-6;
+    /** One checked sweep reaches 32 blocks; a hold further off than this is no way to make room. */
+    static final double MAX_HOLD_DISTANCE = 24;
 
     private DroneTraffic() {}
 
@@ -30,13 +34,17 @@ final class DroneTraffic {
     }
 
     static boolean intersects(ModelPoint from, ModelPoint to, DroneAirframeBounds body, BlockRegion region) {
+        return intersects(from, to, body, ReservedSpace.of(region));
+    }
+
+    static boolean intersects(ModelPoint from, ModelPoint to, DroneAirframeBounds body, ReservedSpace space) {
         double radius = body.radius() + GAP;
         return overlaps(Math.min(from.x(), to.x()) - radius, Math.max(from.x(), to.x()) + radius,
-                        region.min().x(), region.max().x() + 1.0)
+                        space.minX(), space.maxX())
                 && overlaps(Math.min(from.y(), to.y()) - body.below() - GAP,
-                        Math.max(from.y(), to.y()) + body.above() + GAP, region.min().y(), region.max().y() + 1.0)
+                        Math.max(from.y(), to.y()) + body.above() + GAP, space.minY(), space.maxY())
                 && overlaps(Math.min(from.z(), to.z()) - radius, Math.max(from.z(), to.z()) + radius,
-                        region.min().z(), region.max().z() + 1.0);
+                        space.minZ(), space.maxZ());
     }
 
     /** Axis-aligned exits may leave an occupied reservation but must never enter another active bay's region. */
@@ -70,7 +78,51 @@ final class DroneTraffic {
                 || intersects(from, goal, body, region) && !intersects(from, from, body, region));
     }
 
+    /**
+     * The nearest place in each of the six directions where a body is clear of every taken space, nearest first. The
+     * way there may cross taken space; places reached without entering any come before those.
+     */
+    static List<ModelPoint> holds(ModelPoint from, DroneAirframeBounds body, List<ReservedSpace> taken) {
+        if (taken.stream().noneMatch(space -> intersects(from, from, body, space))) {
+            return List.of(from);
+        }
+        double gap = GAP + .01;
+        List<ModelPoint> goals = new ArrayList<>(6);
+        for (int axis = 0; axis < 3; axis++) {
+            for (int sign = -1; sign <= 1; sign += 2) {
+                ModelPoint goal = from;
+                // Every pass leaves one space behind for good, so the passes are bounded by the spaces.
+                for (int pass = 0; pass <= taken.size() && goal != null; pass++) {
+                    ModelPoint at = goal;
+                    ReservedSpace inside = taken.stream().filter(space -> intersects(at, at, body, space))
+                            .findFirst().orElse(null);
+                    if (inside == null) {
+                        break;
+                    }
+                    goal = switch (axis) {
+                        case 0 -> new ModelPoint(sign < 0 ? inside.minX() - body.radius() - gap
+                                : inside.maxX() + body.radius() + gap, at.y(), at.z());
+                        case 1 -> new ModelPoint(at.x(), sign < 0 ? inside.minY() - body.above() - gap
+                                : inside.maxY() + body.below() + gap, at.z());
+                        default -> new ModelPoint(at.x(), at.y(), sign < 0 ? inside.minZ() - body.radius() - gap
+                                : inside.maxZ() + body.radius() + gap);
+                    };
+                    if (goal.minus(from).length() > MAX_HOLD_DISTANCE) {
+                        goal = null;
+                    }
+                }
+                if (goal != null) {
+                    goals.add(goal);
+                }
+            }
+        }
+        goals.sort(Comparator.<ModelPoint>comparingInt(goal -> taken.stream()
+                .anyMatch(space -> intersects(from, goal, body, space) && !intersects(from, from, body, space)) ? 1 : 0)
+                .thenComparingDouble(goal -> goal.minus(from).length()));
+        return goals;
+    }
+
     private static boolean overlaps(double min, double max, double otherMin, double otherMax) {
-        return min < otherMax && max > otherMin;
+        return min < otherMax - ROUNDING && max > otherMin + ROUNDING;
     }
 }

@@ -41,6 +41,26 @@ class ScienceProjectionCodecTest {
 
     private final ScienceProjectionCodec codec = new ScienceProjectionCodec();
 
+    @Test
+    void supplementaryTacticalAimCarriesOnlyTheObserversMapVersionWithinTheOldSize() {
+        var choice = new dev.voidcraft.model.targeting.AimSpec.Salvo(dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP);
+        var target = new TargetSolutionProjection(new ContactToken(1), ScanTier.DEEP, 900, 5,
+                OptionalInt.of(143), Optional.of(SubsystemClass.POWER_PLANT), false, choice, 1023);
+        var report = new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.of(target),
+                List.of(), InterferenceBand.NONE, Optional.empty());
+        byte[] bytes = codec.encode(report);
+        assertEquals(report, codec.decode(bytes));
+        var legacy = new ScienceProjection(KnowledgeProjection.empty(), List.of(), Optional.of(solutionOf(1)),
+                List.of(), InterferenceBand.NONE, Optional.empty());
+        assertEquals(codec.encode(legacy).length - 1, bytes.length);
+        assertThrows(IllegalArgumentException.class, () -> new TargetSolutionProjection(
+                target.contact(), ScanTier.DEEP, 900, 5, OptionalInt.of(14), target.subsystemClass(),
+                false, choice, 1));
+        assertThrows(IllegalArgumentException.class, () -> new TargetSolutionProjection(
+                target.contact(), ScanTier.DEEP, 900, 5, target.subsystemIndex(), target.subsystemClass(),
+                false, choice, 1024));
+    }
+
     private static ContactProjection basicContact(long token) {
         return new ContactProjection(
                 new ContactToken(token),
@@ -103,6 +123,30 @@ class ScienceProjectionCodecTest {
         assertEquals(report, codec.decode(codec.encode(report)));
     }
 
+    /** Plan 3.1: the console is told the aim it chose, so it can show it. */
+    @Test
+    @DisplayName("every aim a seat can choose survives a round trip")
+    void everyAimRoundTrips() {
+        for (dev.voidcraft.model.targeting.AimSpec aim : dev.voidcraft.model.targeting.AimSpec.examples()) {
+            OptionalInt index = aim.legacyIndex();
+            TargetSolutionProjection solution = new TargetSolutionProjection(
+                    new ContactToken(9L), ScanTier.DEEP, 400, 5, index,
+                    index.isPresent() ? Optional.of(SubsystemClass.WEAPON) : Optional.empty(), false, aim);
+            ScienceProjection report = new ScienceProjection(
+                    KnowledgeProjection.empty(), List.of(), Optional.of(solution), List.of(),
+                    InterferenceBand.NONE, Optional.empty());
+            assertEquals(report, codec.decode(codec.encode(report)), aim.toString());
+        }
+    }
+
+    @Test
+    @DisplayName("a solution built the old way aims at its subsystem, or the centre")
+    void theOldShapeAimsAsBefore() {
+        assertEquals(new dev.voidcraft.model.targeting.AimSpec.Subsystem(2), solutionOf(1L).aim());
+        assertEquals(dev.voidcraft.model.targeting.AimSpec.centre(), new TargetSolutionProjection(
+                new ContactToken(9L), ScanTier.BASIC, 400, 5, OptionalInt.empty(), Optional.empty(), false).aim());
+    }
+
     @Test
     @DisplayName("a whole-hull solution with no designated subsystem round trips")
     void wholeHullSolutionRoundTrips() {
@@ -153,13 +197,13 @@ class ScienceProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("a version-2 payload is refused rather than read as a version-3 one with a section missing")
-    void aVersionTwoPayloadIsRefused() {
+    @DisplayName("a version-3 payload is refused rather than read as a version-4 one with the aim missing")
+    void aVersionThreePayloadIsRefused() {
         byte[] encoded = codec.encode(empty());
         byte[] versionTwo = encoded.clone();
-        versionTwo[3] = 2;
+        versionTwo[3] = 3;
 
-        assertEquals(3, ScienceProjectionCodec.VERSION);
+        assertEquals(4, ScienceProjectionCodec.VERSION);
         assertThrows(MalformedScienceProjectionException.class, () -> codec.decode(versionTwo));
     }
 

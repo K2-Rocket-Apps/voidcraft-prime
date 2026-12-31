@@ -13,10 +13,18 @@ its skin pass carried the watched hit: an impact begun after the capture was arm
 the TNT's world column, which is on the target alone. It counts only once `PlasmaShield.draw` has returned true,
 and once a frame however many parts it drew. `shield-capital-tnt-smoke.sh` installs the same probe.
 Its PNG oracle checks changed, brightened pixels in the field annulus around the centered impact,
-excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 200 pixels from the
-impact the two captures must look the same (`--still-beyond 200`). The observer takes the baseline
-(`capture-finished`) once the line from the camera into the ship meets a block of hers, the renderer has nothing left to
-build and the picture has stood still for two seconds; the script fails if that never happened. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
+excluding the TNT flash at the centre. It first refuses a baseline that was not finished: more than 560 pixels from the
+impact the two captures must look the same (`--still-beyond 560`). That was 200 until 2026-12-31; Plasma lights the
+whole shell, whose lit pixels end 518 px from the centre of the 1280x720 capture. Before that it refuses a baseline
+that shows only sky: at least a quarter of it must be unlike its sky (the top sampled row). The observer takes the
+baseline (`capture-finished`) only on proof that the view is drawn: the line from the camera into the ship meets a block
+of hers and her own section is built, every chunk within one of the camera's and the target's is in the client's level
+with its surface section built, a quarter of the picture is unlike its sky, nothing is queued, and all of that has held
+with the picture still for two seconds. It gives up after 60 s and says `(TIMED OUT)`, and logs a `FINISHED-WAIT` line
+every 5 s with what is missing; the script fails on either. Until 2026-12-31 an empty queue and a still picture were
+taken as finished. In run 53005145209 that passed a picture of nothing but sky: in 1.20.1 `hasRenderedAllChunks()` is
+only "the compile queue is empty", and the camera had been placed the tick the join's loading screen closed, 55 m from
+where the client had stood, before anything round it was queued. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
 that photographed an almost empty view: two such runs passed on the ship appearing, and one failed on it with a live
 ripple in its second picture. Both captures are kept when the oracle fails. The observer, probe, and renderer edit are restored by the
 script's exit trap.

@@ -30,12 +30,14 @@ class ScenarioDefaultCastSnapshotTest {
 
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000136");
 
+    // ambush moved on 2026-12-31: its listing gained exactly carry-to-the-fight, warden-bears-on-b and warden-beam-b
+    // (ADR-0058 Amendment); without those three lines it hashes to the old fb8937d4...
     @ParameterizedTest(name = "{0}")
     @CsvSource({
         "tow, 556f237ebcebd2e08bba5eacb55c1c1bb0cd5208d4009407d0cdca54bb6737ab",
         "capture, d5cdc3f3ae8740fc742facf8a02c5945951583ed1a90fbe58859a62c91ea8621",
         "dogfight, 049ad144d106d0178de6c9c14856e106614f4ed41799089878af5ebf66c6a21d",
-        "ambush, fb8937d4d863d373a3f79e96613aaae45f2f10337168f86542130bc192bba9d2",
+        "ambush, e084b7257294a9ed3f9c5e023471bfd8c0431bc8494621d4391064e01a51e5c7",
         "damage-control, 6e8a27f7724808677a69b30987700fc3064fbaafd524104399347662773b1567",
     })
     void theDefaultCastIsTheScenarioAsItWasWritten(String id, String fingerprint) throws IOException {

@@ -53,6 +53,32 @@ class NavigationChartsParserTest {
     }
 
     @Test
+    @DisplayName("ADR-0194: a lane may need Transwarp; no other drive gates a lane, and a bad one refuses that lane")
+    void requiresDrive() {
+        NavigationCharts charts = NavigationChartsParser.parse("""
+                {"schema": 1, "lanes": [
+                  {"id": "voidcraft:lane/far", "from": "voidcraft:a", "to": "voidcraft:b",
+                    "requires_drive": "transwarp"},
+                  {"id": "voidcraft:lane/near", "from": "voidcraft:a", "to": "voidcraft:c"},
+                  {"id": "voidcraft:lane/riptide", "from": "voidcraft:b", "to": "voidcraft:c",
+                    "requires_drive": "riptide"},
+                  {"id": "voidcraft:lane/plain", "from": "voidcraft:b", "to": "voidcraft:d",
+                    "requires_drive": "normal"},
+                  {"id": "voidcraft:lane/typo", "from": "voidcraft:c", "to": "voidcraft:d",
+                    "requires_drive": "transwrap"}]}
+                """, "drives");
+        assertEquals(2, charts.lanes().size(), charts.refusals().toString());
+        assertEquals(java.util.Optional.of(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP),
+                charts.lanes().get(0).requiredDrive());
+        assertEquals(java.util.Optional.empty(), charts.lanes().get(1).requiredDrive(),
+                "a lane that names none is flown by any drive, as every lane was");
+        assertEquals(3, charts.refusals().size(), charts.refusals().toString());
+        assertTrue(charts.refusals().get(0).contains("lanes[2]") && charts.refusals().get(0).contains("transwarp"),
+                charts.refusals().toString());
+        assertTrue(charts.refusals().get(2).contains("lanes[4]"), charts.refusals().toString());
+    }
+
+    @Test
     @DisplayName("an operator's charts lay over the jar's by key, and keep what they do not change")
     void overlay() {
         NavigationCharts jar = NavigationFixtures.charts();

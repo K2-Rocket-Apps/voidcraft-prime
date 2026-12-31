@@ -2,11 +2,13 @@ package dev.voidcraft.adapter.vs.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.voidcraft.adapter.vs.VsWeatherColumns;
 import dev.voidcraft.adapter.vs.VsWeatherHeight;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.Heightmap;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -37,5 +39,24 @@ abstract class ServerLevelWeatherHeightMixin {
         Biome.Precipitation falling = original.call(biome, pos);
         return falling != Biome.Precipitation.NONE && VsWeatherHeight.underTheClouds((ServerLevel) (Object) this, pos)
                 ? falling : Biome.Precipitation.NONE;
+    }
+
+    /**
+     * The height reads of a ticked chunk's weather, Valkyrien Skies' own included, wait for no chunk
+     * ({@link VsWeatherColumns}). Marked whichever way round this and Valkyrien Skies' wrapper of the same call are
+     * woven: both reads happen inside the mark.
+     */
+    @WrapOperation(method = "tickChunk", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/server/level/ServerLevel;getHeightmapPos("
+                    + "Lnet/minecraft/world/level/levelgen/Heightmap$Types;Lnet/minecraft/core/BlockPos;)"
+                    + "Lnet/minecraft/core/BlockPos;"))
+    private BlockPos voidcraft$weatherWaitsForNoChunk(ServerLevel level, Heightmap.Types types, BlockPos pos,
+            Operation<BlockPos> original) {
+        Thread before = VsWeatherColumns.enter();
+        try {
+            return original.call(level, types, pos);
+        } finally {
+            VsWeatherColumns.exit(before);
+        }
     }
 }

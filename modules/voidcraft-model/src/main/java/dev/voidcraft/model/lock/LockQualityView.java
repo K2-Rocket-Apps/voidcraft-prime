@@ -1,5 +1,6 @@
 package dev.voidcraft.model.lock;
 
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
@@ -28,6 +29,7 @@ import java.util.Optional;
  * @param believedPosition where the observer's knowledge puts the target, never where it is
  * @param believedVelocity how the observer's knowledge has the target moving
  * @param asOf the tick this view was produced for
+ * @param believedRotation target attitude only if the observer earned it, never inferred from live ship state
  */
 public record LockQualityView(
         TargetRef target,
@@ -35,7 +37,14 @@ public record LockQualityView(
         LockState state,
         Optional<WorldPoint> believedPosition,
         Optional<WorldVector> believedVelocity,
-        TickStamp asOf) {
+        TickStamp asOf,
+        Optional<Rotation> believedRotation) {
+
+    /** Existing providers disclose position and motion only (ADR-0134 D6). */
+    public LockQualityView(TargetRef target, LockQuality quality, LockState state,
+            Optional<WorldPoint> believedPosition, Optional<WorldVector> believedVelocity, TickStamp asOf) {
+        this(target, quality, state, believedPosition, believedVelocity, asOf, Optional.empty());
+    }
 
     public LockQualityView {
         Objects.requireNonNull(target, "target");
@@ -44,6 +53,10 @@ public record LockQualityView(
         Objects.requireNonNull(believedPosition, "believedPosition");
         Objects.requireNonNull(believedVelocity, "believedVelocity");
         Objects.requireNonNull(asOf, "asOf");
+        Objects.requireNonNull(believedRotation, "believedRotation");
+        if (believedPosition.isEmpty() && believedRotation.isPresent()) {
+            throw new IllegalArgumentException("a believed orientation requires a believed position");
+        }
         if (quality.isLost() && believedPosition.isPresent()) {
             throw new IllegalArgumentException("a lost lock believes nothing about where its target is");
         }

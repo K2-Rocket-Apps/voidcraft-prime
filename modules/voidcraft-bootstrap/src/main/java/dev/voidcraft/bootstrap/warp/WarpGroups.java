@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.warp;
 
+import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.WorldPoint;
@@ -37,6 +38,11 @@ import java.util.OptionalLong;
  *
  * <p>A group goes at one speed: its slowest ship's warp factor (ADR-0185), so that none of them is flown past what her
  * own coils or core reach, and every one drops out on her beat after the leader as she would at her own.
+ *
+ * <p>ADR-0187: a chaser who catches a ship in transit comes into that ship's group by a second door,
+ * {@link #boarded}, as a guest: after the snap, at a fixed place off the bubble ({@link BubbleSlots}), never one of the
+ * Movie's places, and without widening anyone already in it. A host with no group of her own leads one made for her.
+ * Guests take the lowest free place from 1, so a group stays within {@link #MAX_SHIPS} places for the crews' wire.
  *
  * <p>Pure; the server thread's; held in memory. Bounded by the ships in warp.
  */
@@ -104,8 +110,17 @@ final class WarpGroups {
         WITHOUT_LEADER
     }
 
-    /** One ship of a group. */
-    private record Member(ShipKey ship, int place, double length, double radius, WorldPoint from) {
+    /**
+     * One ship of a group.
+     *
+     * @param side the side she came in on, for a guest; empty for a ship that went with the group
+     * @param fixed a guest's place off the bubble, to the leader's right, up and back, metres; empty otherwise
+     */
+    private record Member(ShipKey ship, int place, double length, double radius, WorldPoint from,
+            Optional<BubbleSlots.Side> side, Optional<double[]> fixed) {
+        Member(ShipKey ship, int place, double length, double radius, WorldPoint from) {
+            this(ship, place, length, radius, from, Optional.empty(), Optional.empty());
+        }
     }
 
     /** One group: its lane, its kind of warp, its ships in their places. */
@@ -173,6 +188,101 @@ final class WarpGroups {
             double[] p = PLACES[place];
             return new double[] {p[0] * unit * spread * widen, p[1] * unit * spread * widen,
                 p[2] * unit * (0.6 + 0.4 * spread) * widen};
+        }
+
+        /**
+         * @param ship a ship of it
+         * @param spread 1 in the lane, {@link #ARRIVAL_SPREAD} coming out
+         * @return her place to the leader's right, up and back, metres: a guest's fixed one, spread as the others' are
+         *     coming out; every other ship's by her place
+         */
+        double[] offsetOf(ShipKey ship, double spread) {
+            Member m = members.get(ship);
+            if (m == null) {
+                return new double[] {0, 0, 0};
+            }
+            if (m.fixed().isPresent()) {
+                return guestOffset(m.fixed().get(), spread);
+            }
+            return offset(m.place(), spread);
+        }
+
+        /**
+         * @param ship a ship of it
+         * @return the side she came in on, when she is a guest
+         */
+        Optional<BubbleSlots.Side> side(ShipKey ship) {
+            Member m = members.get(ship);
+            return m == null ? Optional.empty() : m.side();
+        }
+
+        /**
+         * @param ship a ship
+         * @return whether she is in it as a guest
+         */
+        boolean isGuest(ShipKey ship) {
+            return side(ship).isPresent();
+        }
+
+        /**
+         * @param side a side
+         * @return the guests on it, as its row sees them
+         */
+        List<BubbleSlots.Placed> placed(BubbleSlots.Side side) {
+            return members.values().stream().filter(m -> m.side().filter(side::equals).isPresent())
+                    .map(m -> new BubbleSlots.Placed(side, m.fixed().orElseThrow()[0], m.radius())).toList();
+        }
+
+        /**
+         * @param side a side
+         * @return how many guests are on it
+         */
+        int guestsOn(BubbleSlots.Side side) {
+            return placed(side).size();
+        }
+
+        /** @return every guest in it, on every side, as the rows see them */
+        List<BubbleSlots.Placed> guests() {
+            List<BubbleSlots.Placed> all = new ArrayList<>();
+            for (BubbleSlots.Side side : BubbleSlots.Side.values()) {
+                all.addAll(placed(side));
+            }
+            return all;
+        }
+
+        /**
+         * @return the space the hulls that formed it take, about its slot's centre in the leader's frame: its guests
+         *     are placed off this, so a guest is never placed off another guest
+         */
+        BubbleSlots.Box box() {
+            BubbleSlots.Box box = null;
+            for (Member m : members.values()) {
+                if (m.side().isPresent()) {
+                    continue;
+                }
+                double[] o = offset(m.place(), 1);
+                box = box == null ? BubbleSlots.Box.of(m.radius()).with(o[0], o[1], o[2], m.radius())
+                        : box.with(o[0], o[1], o[2], m.radius());
+            }
+            return box == null ? BubbleSlots.Box.of(LEAST_UNIT) : box;
+        }
+
+        private void board(ShipKey ship, BubbleSlots.Side side, double[] fixed, double length, double radius) {
+            int place = 1;
+            while (taken(place)) {
+                place++;
+            }
+            if (place >= MAX_SHIPS) {
+                throw new IllegalStateException("a bubble holds at most " + MAX_SHIPS + " ships");
+            }
+            // Nobody is widened for her, and the unit the others' places are measured in is kept.
+            members.put(ship, new Member(ship, place, length, radius, new WorldPoint(0, 0, 0),
+                    Optional.of(side), Optional.of(fixed.clone())));
+            changed = true;
+        }
+
+        private boolean taken(int place) {
+            return members.values().stream().anyMatch(m -> m.place() == place);
         }
 
         /**
@@ -412,15 +522,76 @@ final class WarpGroups {
      * @return her group
      */
     Group engaged(ShipKey ship, String lane, Warp.Kind way, WorldPoint at, double length, double radius, long tick) {
+        return engaged(ship, lane, way, at, length, radius, tick, other -> false);
+    }
+
+    /**
+     * A ship engaged, kept out of every group holding a ship she may not go with: ADR-0187's chaser and the ship she
+     * chases each fly a warp of their own, or there is nothing to chase.
+     *
+     * @param ship the ship
+     * @param lane her lane's key
+     * @param way her kind of warp
+     * @param at where she is
+     * @param length her length as the Movie measures it, metres
+     * @param radius half her bounding box's diagonal, metres
+     * @param tick when
+     * @param apart whether she may not go in a group with that ship
+     * @return her group
+     */
+    Group engaged(ShipKey ship, String lane, Warp.Kind way, WorldPoint at, double length, double radius, long tick,
+            java.util.function.Predicate<ShipKey> apart) {
         Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(apart, "apart");
         left(ship);
-        Group group = groups.stream().filter(g -> g.takes(lane, way, at, tick)).findFirst().orElse(null);
+        Group group = groups.stream().filter(g -> g.takes(lane, way, at, tick)
+                && g.members().stream().noneMatch(apart)).findFirst().orElse(null);
         if (group == null) {
             group = new Group(lane, way, tick);
             groups.add(group);
         }
         group.add(ship, length, radius, at);
         of.put(ship, group);
+        return group;
+    }
+
+    /**
+     * ADR-0187: a guest comes into her host's group after the snap, at her fixed place off the bubble. A host who is
+     * in no group leads one made now, snapped when she went; one who is in a group must be its leader. The guest
+     * leaves the group she was in first, whose others keep their places.
+     *
+     * @param host the bubble's owner
+     * @param lane his lane's key
+     * @param way his kind of warp
+     * @param hostLength his length as the Movie measures it, metres
+     * @param hostRadius half his bounding box's diagonal, metres
+     * @param hostSnap the tick he went into the lane
+     * @param guest the ship coming in
+     * @param side the side she comes in on
+     * @param fixed her place, to his right, up and back, metres
+     * @param length her length as the Movie measures it, metres
+     * @param radius half her bounding box's diagonal, metres
+     * @param tick when
+     * @return the group she is in
+     */
+    Group boarded(ShipKey host, String lane, Warp.Kind way, double hostLength, double hostRadius, long hostSnap,
+            ShipKey guest, BubbleSlots.Side side, double[] fixed, double length, double radius, long tick) {
+        Objects.requireNonNull(host, "host");
+        Objects.requireNonNull(guest, "guest");
+        if (host.equals(guest)) {
+            throw new IllegalArgumentException("a ship is not a guest in her own bubble");
+        }
+        left(guest);
+        Group group = of.get(host);
+        if (group == null) {
+            group = new Group(lane, way, Math.min(hostSnap, tick));
+            groups.add(group);
+            group.add(host, hostLength, hostRadius, new WorldPoint(0, 0, 0));
+            of.put(host, group);
+            group.went(host, hostSnap);
+        }
+        group.board(guest, side, fixed, length, radius);
+        of.put(guest, group);
         return group;
     }
 
@@ -460,5 +631,17 @@ final class WarpGroups {
         double dy = a.y() - b.y();
         double dz = a.z() - b.z();
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * ADR-0187: a guest's offset from her host at a spread, from the place she was given at the join: across and up
+     * scaled by the spread, and back never closer than six tenths of it, as a formation place is.
+     *
+     * @param fixed her place at the join: right, up and back, metres
+     * @param spread the spread, 1 in the corridor
+     * @return right, up and back, metres
+     */
+    static double[] guestOffset(double[] fixed, double spread) {
+        return new double[] {fixed[0] * spread, fixed[1] * spread, fixed[2] * (0.6 + 0.4 * spread)};
     }
 }

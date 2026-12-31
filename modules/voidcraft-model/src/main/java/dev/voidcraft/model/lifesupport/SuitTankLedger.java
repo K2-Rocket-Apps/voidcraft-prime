@@ -14,7 +14,8 @@ import java.util.OptionalInt;
  * and charges it to the next tank worn: a swap moves air between suits, and never makes or loses it.
  *
  * <p>Usage, once a tick: {@link #wear} when the worn chest stack changed (writing {@link #writeTo()}
- * to the old one first if it is still a live stack), then {@link #breathe}, then {@link #dueWrite()}.
+ * to the old one first if it is still a live stack), then {@link #breathe} or, with the head under water,
+ * {@link #underWater}, then {@link #dueWrite()}.
  * Pure and single-threaded.
  */
 public final class SuitTankLedger {
@@ -87,7 +88,20 @@ public final class SuitTankLedger {
      * @return what {@link VacuumExposure} decided, including whether to hurt
      */
     public VacuumExposure.Step breathe(boolean breathable, boolean sealed) {
-        VacuumExposure.Step step = VacuumExposure.step(breathable, sealed, tankTicks, exposedTicks);
+        return take(VacuumExposure.step(breathable, sealed, tankTicks, exposedTicks), breathable);
+    }
+
+    /**
+     * One tick with the head under water.
+     *
+     * @param sealed whether all four suit pieces are worn
+     * @return what {@link VacuumExposure} decided: never any harm
+     */
+    public VacuumExposure.Step underWater(boolean sealed) {
+        return take(VacuumExposure.underWater(sealed, tankTicks), false);
+    }
+
+    private VacuumExposure.Step take(VacuumExposure.Step step, boolean breathable) {
         if (step.tankTicks() != tankTicks) {
             unwrittenTicks++;
         }

@@ -102,6 +102,32 @@ class DroneTrafficLifecycleTest {
                 + rig.drones.consoleReport(SHIP.ship()));
     }
 
+    @Test
+    void twoReturnersThatStopExactlyTheGapApartBothFlyOn() {
+        DroneAirframeBounds body = DroneAirframeBounds.of(ComponentGrade.CAPITAL, false);
+        // Two bodies and the gap are 3.36 blocks; summed from either side the doubles differ in the last place.
+        ModelPoint one = new ModelPoint(4.52, 10.5, -1.5), other = new ModelPoint(1.16, 10.5, 1.5);
+        assertFalse(DroneTraffic.conflicts(one, one, body, other, other, body), "the gap itself is clear for one");
+        assertFalse(DroneTraffic.conflicts(other, other, body, one, one, body), "and for the other");
+        assertTrue(DroneTraffic.conflicts(one, one, body, new ModelPoint(1.17, 10.5, 1.5), other, body),
+                "a hundredth of a block closer is not");
+        DroneRig rig = new DroneRig();
+        List<DroneBaySite> bays = List.of(returnBay(1, 14, 15), returnBay(2, -14, -15));
+        rig.fit(bays, 64);
+        for (DroneBaySite bay : bays) {
+            rig.drones.commission(SHIP.ship(), bay.id(), ComponentGrade.CAPITAL, "RETURN-" + bay.id(), true);
+        }
+        DroneFleetSnapshot saved = rig.drones.snapshot(SHIP.ship()).orElseThrow();
+        rig.drones.install(new DroneFleetSnapshot(saved.ship(), saved.behavior(), saved.locker(),
+                saved.lockerCapacity(), saved.bays(), saved.drones().stream().map(drone -> new DroneSnapshot(drone.id(),
+                        drone.bay(), drone.grade(), drone.designation(), DroneState.RETURN_APPROACH, drone.health(),
+                        drone.battery() / 2, drone.id().slot() == 1 ? one : other, List.of(), List.of(), false))
+                        .toList(), saved.nextActionSequence()));
+        // Both fly apart from the first tick: thirty blocks at a fifth of a block a tick, ramps and the cradle.
+        rig.runUntil(() -> rig.drones.fleet(SHIP.ship()).orElseThrow().drones().stream()
+                .allMatch(unit -> unit.state().docked()), 400);
+    }
+
     private static DroneBaySite returnBay(long id, int x, int z) {
         return new DroneBaySite(new DroneBayId(id), ComponentGrade.CAPITAL, new BlockCell(x, 10, z),
                 new BlockCell(x - 2, 10, z), Optional.empty());

@@ -70,6 +70,10 @@ public final class ArmamentSlots {
      * @return the mount's key, empty when the hull has no such slot
      */
     public static Optional<ComponentKey> keyOf(ComponentRegistry components, ShipKey ship, FireMount mount, int slot) {
+        if (slot == 1) {
+            // W1 and L1 are what every Tactical console's face reads each tick: the least key, without the sort.
+            return first(components, ship, mount);
+        }
         List<ComponentRecord> ordered = ordered(components, ship, mount);
         return slot >= 1 && slot <= ordered.size()
                 ? Optional.of(ordered.get(slot - 1).key())
@@ -94,6 +98,23 @@ public final class ArmamentSlots {
             }
         }
         return 0;
+    }
+
+    private static Optional<ComponentKey> first(ComponentRegistry components, ShipKey ship, FireMount mount) {
+        Objects.requireNonNull(components, "components");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(mount, "mount");
+        ComponentRecord least = null;
+        for (ComponentRecord record : components.byCapability(ship, mount == FireMount.WEAPON
+                ? WeaponTypes.WEAPON_MOUNT : LauncherTypes.LAUNCHER_CAPABILITY)) {
+            Object extension = record.extension().orElse(null);
+            boolean numbered = mount == FireMount.WEAPON
+                    ? extension instanceof WeaponExtension : extension instanceof LauncherExtension;
+            if (numbered && (least == null || BY_KEY.compare(record, least) < 0)) {
+                least = record;
+            }
+        }
+        return Optional.ofNullable(least).map(ComponentRecord::key);
     }
 
     private static List<ComponentRecord> ordered(ComponentRegistry components, ShipKey ship, FireMount mount) {

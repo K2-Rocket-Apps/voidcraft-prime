@@ -73,6 +73,7 @@ public final class BridgeClientRegistrations {
         // The Master Systems Display's hologram (ADR-0084): its shaders load with every other core
         // shader, and the ship it keeps on the GPU between openings is released when the client leaves.
         HologramShaders.register();
+        BridgePrograms.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> ShipMonitorHull.prune(client.level));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             ShipHologram.release();

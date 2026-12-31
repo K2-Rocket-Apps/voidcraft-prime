@@ -73,6 +73,7 @@ class PowerAllocationSystemTest {
         LauncherTypes.registerInto(catalog);
         HullCameraTypes.registerInto(catalog);
         dev.voidcraft.domain.tractor.TractorTypes.registerInto(catalog);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(
@@ -502,6 +503,24 @@ class PowerAllocationSystemTest {
                 view.attached().get(camera.key()).demand());
         assertEquals(HullCameraTypes.TUNING.powerDrawWatts(),
                 view.attached().get(camera.key()).served());
+    }
+
+    /** ADR-0186: a warp scanner listens all the time, so it is a continuous load of its class's draw. */
+    @Test
+    void aWarpScannerIsAContinuousLoadOfItsClass() {
+        ShipKey ship = admit(18);
+        register(ship, PowerTypes.GENERATOR, cell(0), 2_000, 16);
+        ComponentRecord scanner = registry.registerGraded(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.WARP_SCANNER,
+                dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL, new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(600, 600), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+        drain(ship);
+
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        assertEquals(480, view.attached().get(scanner.key()).demand());
+        assertEquals(480, view.attached().get(scanner.key()).served());
     }
 
     @Test

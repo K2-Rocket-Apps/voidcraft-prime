@@ -216,6 +216,41 @@ public final class ComponentClassStats {
         return tooltip(grade, stats);
     }
 
+    /**
+     * The long-range array (plan 8.10): how far it hears a ship, in its class.
+     *
+     * @param grade its class
+     * @return its tooltip
+     */
+    public static ComponentClassTooltip longRangeArray(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.long_range_array",
+                reach(dev.voidcraft.model.survey.SurveyInstrumentClasses.longRangeReachMetres(grade))));
+    }
+
+    /**
+     * A survey instrument (plan 8.4): its reach (or flare warning) and its draw, in its class.
+     *
+     * @param kind the instrument
+     * @param grade its class
+     * @return its tooltip
+     */
+    public static ComponentClassTooltip surveyInstrument(dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind kind,
+            ComponentGrade grade) {
+        List<Component> stats = new ArrayList<>();
+        if (kind == dev.voidcraft.model.survey.SurveyInstrumentClasses.Kind.STELLAR_SCANNER) {
+            stats.add(stat("tooltip.voidcraft.stat.flare_warning", kind.flareWarningTicks(grade) / 1200));
+        } else {
+            stats.add(stat("tooltip.voidcraft.stat.survey_reach", reach(kind.tuning(grade).rangeMetres())));
+        }
+        stats.add(stat("tooltip.voidcraft.stat.draws", kind.tuning(grade).powerDrawWatts()));
+        return tooltip(grade, stats);
+    }
+
+    /** {@code 500 m}, {@code 20 km}, {@code 1,600 km}. */
+    static String reach(long metres) {
+        return metres < 1_000 ? metres + " m" : String.format(java.util.Locale.ROOT, "%,d km", metres / 1_000);
+    }
+
     /** A life-support unit: gas moved and watts drawn, against the standard unit. */
     public static ComponentClassTooltip lifeSupport(ComponentGrade grade) {
         List<Component> stats = new ArrayList<>();
@@ -237,6 +272,13 @@ public final class ComponentClassStats {
         return tooltip(grade, stat("tooltip.voidcraft.stat.drive_core",
                 dev.voidcraft.model.warp.WarpDriveRatings.coreWatts(grade),
                 dev.voidcraft.model.warp.WarpFactors.top(grade)));
+    }
+
+    /** A warp scanner (ADR-0186): how far it reads a forming warp field, and its draw. */
+    public static ComponentClassTooltip warpScanner(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.warp_scanner",
+                dev.voidcraft.model.warp.WarpScannerClasses.rangeMetres(grade) / 1000,
+                dev.voidcraft.model.warp.WarpScannerClasses.drawWatts(grade)));
     }
 
     /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */

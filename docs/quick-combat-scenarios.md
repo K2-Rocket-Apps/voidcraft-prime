@@ -125,9 +125,32 @@ every option ([ADR-0138](decisions/0138-scenario-casts.md)).
 
 ## Ambush
 
-`/voidcraftdev scenario ambush` — three ships.
+`/voidcraftdev scenario ambush` — three ships, fought in `voidcraft:space`.
 
-The *Warden* (the same fitted hull) is on patrol. *Raider A* stands 190 m off her starboard beam with
+The ambush is fought in `voidcraft:space` wherever you ask for it, as the Fleet Battle is. Asked for
+in the overworld (or anywhere else a ship has weight), it is staged in space at the same x, y and z.
+Once the Warden stands, you are carried there, to where you stood, facing her, still a Creative
+observer; `/voidcraftdev scenario stop` puts you back where you were. Asked for in space, nobody is
+moved. Log out while you are there and you are saved in your own game mode; come back while the
+fight still stands and you are its Creative observer again, never in Survival in vacuum, and come
+back after it has stopped and you are put back where you stood. The reason is the Warden's turn
+(below). None of her thrusters bears her weight, so on a pad
+under gravity the pad holds her: on 2026-12-29 her 1.93 MN m of yaw torque turned her 1,960 t not
+at all on her ice pad, and 3.2 degrees a second in space. Her pads are still laid; in space they
+carry no weight.
+
+The *Warden* is on patrol: the dogfight's fitted hull with two more manoeuvring thrusters that
+push her astern, and two more layers of armour outboard of her starboard skin along her engine room
+(`ScenarioHulls.patrolWarship`). Every other nozzle pushes her forward, so without the astern pair
+nothing stops a turn once her starboard engines are shot off, and without the belt the raiders'
+guided rounds, which steer at her centre of mass, reach her engines within one turn. Six more
+manoeuvring thrusters on her port trunk push across her and up and down, and make a couple about
+her keel (`ScenarioHulls.PATROL_STATION_THRUSTERS`), so that ALL STOP holds her after each turn.
+Without them she came out of her first turn drifting 0.1 m/s away from Raider B and rolling, ALL
+STOP asked for both to be taken out and nothing she had could do it, the range opened 0.6 m a salvo,
+and her torpedoes' aim point jumped from one hole to a new one twice: live she needed all six
+salvos. With them she stops within six seconds of her turn and needs four.
+*Raider A* stands 190 m off her starboard beam with
 its spinal mount on her Deck 6; *Raider B* stands 190 m out, 28 degrees round toward her stern, where
 its guided rounds have to turn in. Her array plots both contacts. Both raiders lock her and open
 fire together — two torpedoes and a beam in the air at once, from two bearings. She answers Raider
@@ -136,6 +159,32 @@ the designation moves to Raider B (**TARGET CHANGE**), locks it, and fires salvo
 both raiders keep launching as long as they have power. The outcome is `Raider B DISABLED`, read
 the same way as the dogfight's, plus the ambush's own proof.
 
+Each salvo at Raider B is a beam then a torpedo, as in the dogfight. A torpedo stops at a charged
+face's bubble ([ADR-0108](decisions/0108-shield-contact-and-world-block-impacts.md)), and B's port
+face would come back up on the very tick every second round from the tube arrived. The beam knocks
+the face down and the torpedo goes through to her hull. The Warden's spinal mount looks along her starboard beam, at
+Raider A, so before each salvo her pilot turns her onto B, about 26 degrees the first time. The pilot uses the
+Helm's YAW LEFT, YAW RIGHT and ALL STOP keys, so she turns on her own thrusters; she is never placed.
+The pilot flies her on her turn rate as the engine reports it. When she swings back and forth across
+the line the pilot halves the throttle (it scales the turn too), and puts it back to full before reporting
+`spinal mount bears on Raider B (turned ..., ... off its line, ... m out)`. Both raiders keep firing
+while she turns, and her damage control goes on mending conduits and components meanwhile
+(`damage control repaired ... under fire`). A lost thruster is not rebuilt: a rebuilt block comes
+back without its facing. If she cannot come round, the run fails and says why, as `Warden cannot
+bring her spinal mount to bear on Raider B: ...`:
+- her spinal mount is destroyed;
+- her pilot's press was refused, with the code;
+- Raider B is more than 30 degrees above or below the plane her yaw turns in;
+- she came no nearer the line for 10 s, whatever keys were pressed;
+- Raider B is past the mount's 256 m reach once she bears;
+- she is still off the line after 60 s.
+
+Each names how far off she is, the main engines and manoeuvring thrusters she has left, how many are
+starved of power, and how fast she drifts. She is not stopped: her drift and the range are reported.
+After six salvos with Raider B still powered, the run fails and says what her shields stopped,
+what reached her hull, how many warp cores are still lit, how fast the Warden drifts and how far
+Raider B is from her spinal mount.
+
 What it proves beyond the dogfight, each checked rather than narrated: two contacts in one seat's
 knowledge; a designation cycled between them with the console's own Next Target; hits from **both**
 raiders committed against one hull — attributed by the damage pipeline's own cause references, so
@@ -143,6 +192,14 @@ a shot is counted only if the plan it caused committed; and at least two rounds 
 The run fails if either raider's hits never land. The outcome names the shield regions each
 raider struck; at 28 degrees both usually strike the Warden's STARBOARD region, and the scenario reports
 that rather than claiming otherwise.
+
+With `-Dvoidcraft.bridgeDiagnostics=true` the logger `voidcraft/scenario-damage` writes, at `INFO`
+(otherwise `DEBUG`), one `hit` line for every hit on a scenario's ship (its kind and cause, the
+impact, origin and blast in her own cells, her centre of mass and pose), one `plan` line for what it
+cut (blocks removed and their box, each component struck with its health before and after, the
+energy), and, before each salvo at Raider B is assessed, one `aim salvo N at B` line: where the
+Warden's lock believes Raider B is against her true centre of mass, the range, the solution's sigma
+and quality. It is how a live fight and an in-process one are compared hit by hit.
 
 ## Damage Control
 

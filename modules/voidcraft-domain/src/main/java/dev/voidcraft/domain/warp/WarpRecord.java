@@ -46,12 +46,39 @@ import java.util.Optional;
  * @param coreAtArm the class of the drive core this attempt was armed with (ADR-0185); empty for Warp, for an
  *     emergency warp that fell back to Warp, and for every attempt saved before cores existed (schema 3), which is
  *     why a transit with it empty is never dropped for a core it never had
+ * @param bubble ADR-0187: the bubble she broke into and rides as a guest, while her warp lasts; empty for every ship
+ *     that did not (a ship that went to warp with others is in their group, not a guest), and for every record saved
+ *     before the chase (schema 4). It goes with her warp: a record whose warp is over holds none
  */
 public record WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
         long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
         long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
         int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency, Kind kind, int factor,
-        Optional<ComponentGrade> coreAtArm) {
+        Optional<ComponentGrade> coreAtArm, Optional<Bubble> bubble) {
+
+    /**
+     * ADR-0187: the bubble a chaser broke into, as her record keeps it.
+     *
+     * @param host the ship whose bubble it is: the leader of the group she broke into
+     * @param hostRequest the number of his warp she joined, so a later warp of his is never taken for it
+     * @param side the side she broke in on
+     * @param rank how many guests were on that side before her
+     * @param right her place in his group's frame, metres to his right ({@link BubbleSlots}); saved, so neither a
+     *     rebuilt hull nor a changed group moves her
+     * @param up metres up
+     * @param back metres back
+     */
+    public record Bubble(ShipKey host, long hostRequest, BubbleSlots.Side side, int rank, double right, double up,
+            double back) {
+        public Bubble {
+            Objects.requireNonNull(host, "host");
+            Objects.requireNonNull(side, "side");
+            if (hostRequest < 1 || rank < 0 || !Double.isFinite(right) || !Double.isFinite(up)
+                    || !Double.isFinite(back)) {
+                throw new IllegalArgumentException("invalid warp bubble place");
+            }
+        }
+    }
 
     /** The coils' heat limit, millionths. */
     public static final long HEAT_LIMIT = 1_000_000L;
@@ -67,6 +94,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         Objects.requireNonNull(interrupted, "interrupted");
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(coreAtArm, "coreAtArm");
+        Objects.requireNonNull(bubble, "bubble");
         if (factor != 0 && (factor < WarpFactors.MIN || factor > WarpFactors.MAX)) {
             throw new IllegalArgumentException("a warp factor is 0 (her top) or 1 to 9, not " + factor);
         }
@@ -84,6 +112,32 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         if (emergency && (leg.isEmpty() || state == State.IDLE || state == State.COOLDOWN)) {
             throw new IllegalArgumentException("an emergency override belongs to a warp attempt in hand");
         }
+        if (bubble.isPresent() && (leg.isEmpty() || !holdsBubble(state))) {
+            throw new IllegalArgumentException("a guest's bubble belongs to a warp in transit");
+        }
+        if (bubble.isPresent() && bubble.get().host().equals(ship)) {
+            throw new IllegalArgumentException("a ship is never her own guest");
+        }
+    }
+
+    /**
+     * @param state a drive's state
+     * @return whether a guest in it still rides a bubble: in the lane, leaving it, or being recovered
+     */
+    static boolean holdsBubble(State state) {
+        return state == State.TRANSIT || state == State.DROPPING_OUT || state == State.ARRIVING
+                || state == State.RECOVERING || state == State.QUARANTINED;
+    }
+
+    /** A record as it was before ADR-0187 (schema 4): no ship a guest. */
+    public WarpRecord(ShipKey ship, State state, long request, long sinceTick, Optional<WarpLeg> leg,
+            long chargeWattTicks, long servedWattTicks, long spentWattTicks, long heatMicro, boolean confirmed,
+            long transitStartTick, long transitTicks, int reachedPermille, DropCause dropCause, Refusal refusal,
+            int lowPowerTicks, Optional<WarpLeg> interrupted, boolean emergency, Kind kind, int factor,
+            Optional<ComponentGrade> coreAtArm) {
+        this(ship, state, request, sinceTick, leg, chargeWattTicks, servedWattTicks, spentWattTicks, heatMicro,
+                confirmed, transitStartTick, transitTicks, reachedPermille, dropCause, refusal, lowPowerTicks,
+                interrupted, emergency, kind, factor, coreAtArm, Optional.empty());
     }
 
     /** A record as it was before ADR-0185 (schema 3): her top factor, and no core captured. */
@@ -120,7 +174,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
      */
     public static WarpRecord idle(ShipKey ship) {
         return new WarpRecord(ship, State.IDLE, 0, 0, Optional.empty(), 0, 0, 0, 0, false, 0, 0, 0, DropCause.NONE,
-                Refusal.NONE, 0, Optional.empty(), false, Kind.NORMAL, 0, Optional.empty());
+                Refusal.NONE, 0, Optional.empty(), false, Kind.NORMAL, 0, Optional.empty(), Optional.empty());
     }
 
     /** @return a builder starting from this record */
@@ -151,6 +205,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         Kind kind;
         int factor;
         Optional<ComponentGrade> coreAtArm;
+        Optional<Bubble> bubble;
 
         private Builder(WarpRecord r) {
             ship = r.ship;
@@ -174,6 +229,7 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
             kind = r.kind;
             factor = r.factor;
             coreAtArm = r.coreAtArm;
+            bubble = r.bubble;
         }
 
         Builder to(State next, long tick) {
@@ -187,7 +243,8 @@ public record WarpRecord(ShipKey ship, State state, long request, long sinceTick
         public WarpRecord build() {
             return new WarpRecord(ship, state, request, sinceTick, leg, charge, served, spent,
                     Math.min(HEAT_CEILING, Math.max(0, heat)), confirmed, transitStart, transitTicks, reached,
-                    dropCause, refusal, lowPower, interrupted, emergency, kind, factor, coreAtArm);
+                    dropCause, refusal, lowPower, interrupted, emergency, kind, factor, coreAtArm,
+                    holdsBubble(state) ? bubble : Optional.empty());
         }
     }
 }

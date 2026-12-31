@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.sensor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.model.damage.MaterialId;
@@ -25,8 +26,16 @@ class SensorBlockRegistrationTest {
 
         assertTrue(source.contains("SensorRegistrations.registerAll()"),
                 "without Fabric registration a player cannot place either sensor array");
-        assertTrue(source.contains("SensorDiscoveryRules.registerInto(discoveryCatalog)"),
-                "without discovery registration a placed array remains a decorative cube");
+        // c93293e5d: the rules are in the one list the composition root composes from.
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.SEARCH_ARRAY,
+                "without discovery registration a placed search array remains a decorative cube");
+        ProductionWiring.assertDiscovered(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.SURVEY_ARRAY,
+                "without discovery registration a placed survey array remains a decorative cube");
+        ProductionWiring.assertDiscovered(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, SensorTypes.FIRE_CONTROL_ARRAY,
+                "without discovery registration a placed fire-control array remains a decorative cube");
+        ProductionWiring.assertDiscovered(SensorTypes.STRUCTURAL_SCANNER_BLOCK, SensorTypes.STRUCTURAL_SCANNER,
+                "without discovery registration a placed structural scanner remains a decorative cube");
 
         MaterialId system = new MaterialId("voidcraft", "ship_system");
         var materials = ProductionMaterialCatalog.create();
@@ -34,6 +43,10 @@ class SensorBlockRegistrationTest {
                 "the search-array block must degrade through the same component-damage path as its peers");
         assertEquals(system, materials.profileOf(SensorTypes.SURVEY_ARRAY_BLOCK).id(),
                 "the survey-array block must degrade through the same component-damage path as its peers");
+        assertEquals(system, materials.profileOf(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK).id(),
+                "the fire-control-array block must degrade through the same component-damage path as its peers");
+        assertEquals(system, materials.profileOf(SensorTypes.STRUCTURAL_SCANNER_BLOCK).id(),
+                "the structural-scanner block must degrade through the same component-damage path as its peers");
     }
 
     private static String compositionRootSource() {

@@ -19,6 +19,8 @@ public final class ScenarioCatalog {
                 .register(new ShieldStressScenario())
                 .register(new SandboxScenario(hangars))
                 .register(new FleetScenario())
+                .register(new TacticalPlaytestScenario(false))
+                .register(new TacticalPlaytestScenario(true))
                 .register(new ScaleProbeScenario())
                 .register(new TowScenario())
                 .register(new TractorFilmScenario(TractorFilmScenario.Film.TOWLINE))

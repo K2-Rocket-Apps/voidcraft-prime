@@ -72,11 +72,30 @@ class FireResultCodecTest {
             rows.add(SalvoResult.Bank.empty(bank).plus(SalvoCount.FIRED));
         }
         SalvoResult widest = new SalvoResult(9L, Optional.of(BankSelector.ALL_BEARING), Optional.empty(), rows);
+        assertThrows(IllegalArgumentException.class, () -> new FireResultProjection(
+                List.of(shieldHit(), miss(), hull(), shieldHit()), Optional.of(widest), Optional.of(shieldHit())));
         int bytes = codec.encode(new FireResultProjection(List.of(shieldHit(), miss(), hull(), shieldHit()),
                 Optional.of(widest))).length;
         assertEquals(4 + 1 + 4 * FireResultCodec.RESULT_BYTES + 1 + FireResultCodec.SALVO_HEADER_BYTES
                 + WeaponBank.COUNT * FireResultCodec.SALVO_ROW_BYTES, bytes);
         assertTrue(bytes < 512, "the widest fire-result delivery stays under half a kilobyte: " + bytes);
+    }
+
+    @Test
+    void aLateBankStrikeKeepsItsOwnContactWithoutReplacingAnySingleShots() {
+        var history = List.of(miss(), hull(), miss(), hull());
+        var bank = Optional.of(salvo(BankSelector.ALL_BEARING));
+        var withHit = new FireResultProjection(history, bank, Optional.of(shieldHit()));
+        byte[] bytes = codec.encode(withHit);
+        assertEquals(withHit, codec.decode(bytes));
+        assertEquals(history, codec.decode(bytes).results());
+        assertEquals(codec.encode(new FireResultProjection(history, bank)).length
+                + FireResultCodec.RESULT_BYTES, bytes.length);
+        assertThrows(MalformedFireResultException.class, () -> codec.decode(Arrays.copyOf(bytes, bytes.length - 1)));
+        assertThrows(IllegalArgumentException.class, () ->
+                new FireResultProjection(history, bank, Optional.of(miss())));
+        assertThrows(IllegalArgumentException.class, () ->
+                new FireResultProjection(history, Optional.empty(), Optional.of(shieldHit())));
     }
 
     static SalvoResult salvo(BankSelector selector) {
