@@ -399,6 +399,34 @@ class HookMemoryTest {
         assertEquals(2, after.bodies().size());
     }
 
+    @Test
+    void aCrushedBlockCannotSpendTheWorkThatItsBackingPlateHasAlreadyTornAway() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -10), WorldVector.ZERO)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 2).with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        plate.damage(0, 0, 1, 0.99999, 0);
+        EngineBody ram = new EngineBody(BodyStart.hull(new BodyId(3),
+                LabHull.box("ram", LabTables.block("voidcraft:capital_armor"), 1, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(0, 0, 2), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -6), WorldVector.ZERO)), TABLE);
+        LiveContact caught = twoTeeth();
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate, ram), Map.of(),
+                Set.of(), Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of()));
+        // The ram reaches the rear plate after using the last 40 J of the front one.
+        double crushing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double tearing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.TEARING)).sum();
+        assertTrue(crushing > 40, "the front alone took the load");
+        assertEquals(440, crushing + tearing, 1, () -> crushing + " crushed and " + tearing + " torn");
+    }
+
     private LiveContact twoTeeth() {
         LiveContact caught = new LiveContact(contact.id, contact.answer);
         for (int x = 0; x < 2; x++) {
