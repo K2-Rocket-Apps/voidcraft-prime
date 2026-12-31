@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.propulsion.PropulsionIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.propulsion.ThrusterDiscoveryRules;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
@@ -84,13 +85,13 @@ class ThrusterBlockRegistrationTest {
         assertTrue(source.contains("PropulsionRegistrations.registerAll()"),
                 "without this no player can place a thruster at all");
         // c93293e5d: the rules and types are in the one list the composition root composes from.
-        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, ThrusterTypes.MANEUVERING_THRUSTER,
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, ThrusterTypes.MANEUVERING_THRUSTER,
                 "without this a placed thruster is a decorative cube the domain never sees");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(ThrusterTypes.MAIN_ENGINE_BLOCK, ThrusterTypes.MAIN_ENGINE,
+        ProductionWiring.assertDiscovered(ThrusterTypes.MAIN_ENGINE_BLOCK, ThrusterTypes.MAIN_ENGINE,
                 "without this a placed main engine is a decorative cube the domain never sees");
         for (var type : java.util.List.of(ThrusterTypes.MANEUVERING_THRUSTER, ThrusterTypes.MAIN_ENGINE)) {
-            dev.voidcraft.bootstrap.ProductionWiring.assertRegistered(type, "without " + type
+            ProductionWiring.assertRegistered(type, "without " + type
                     + " the registry refuses the component the rule authors");
         }
     }

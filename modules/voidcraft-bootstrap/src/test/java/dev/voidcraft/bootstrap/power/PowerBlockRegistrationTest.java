@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.power.PowerIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerDiscoveryRules;
@@ -83,16 +84,16 @@ class PowerBlockRegistrationTest {
         // leave a placed power block a decorative cube the domain never sees, which is exactly
         // this issue's failure mode.
         // c93293e5d: the rules and types are in the one list the composition root composes from.
-        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER,
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(PowerTypes.BREAKER_BLOCK, PowerTypes.BREAKER,
                 "without this a placed power block is a decorative cube the domain never sees");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR, "a placed generator");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(PowerTypes.STORAGE_BLOCK, PowerTypes.STORAGE, "a placed battery");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(PowerTypes.CONSUMER_BLOCK, PowerTypes.CONSUMER, "a placed consumer");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GENERATOR, "a placed reactor core");
+        ProductionWiring.assertDiscovered(PowerTypes.GENERATOR_BLOCK, PowerTypes.GENERATOR, "a placed generator");
+        ProductionWiring.assertDiscovered(PowerTypes.STORAGE_BLOCK, PowerTypes.STORAGE, "a placed battery");
+        ProductionWiring.assertDiscovered(PowerTypes.CONSUMER_BLOCK, PowerTypes.CONSUMER, "a placed consumer");
+        ProductionWiring.assertDiscovered(PowerTypes.REACTOR_CORE_BLOCK, PowerTypes.GENERATOR, "a placed reactor core");
         for (var type : java.util.List.of(PowerTypes.BREAKER, PowerTypes.GENERATOR, PowerTypes.STORAGE,
                 PowerTypes.CONSUMER)) {
-            dev.voidcraft.bootstrap.ProductionWiring.assertRegistered(type, "without " + type
+            ProductionWiring.assertRegistered(type, "without " + type
                     + " the registry refuses the component the rule authors");
         }
     }

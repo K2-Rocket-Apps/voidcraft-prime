@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.ewar.EwarIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.ewar.EwarDiscoveryRules;
 import dev.voidcraft.domain.ewar.EwarTypes;
@@ -57,10 +58,10 @@ class EwarBlockRegistrationTest {
         assertTrue(source.contains("EwarRegistrations.registerAll()"),
                 "without this no player can place an emitter at all");
         // c93293e5d: the rules are in the one list the composition root composes from.
-        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.JAMMER_ARRAY,
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(EwarTypes.JAMMER_ARRAY_BLOCK, EwarTypes.JAMMER_ARRAY,
                 "without this a placed jammer is a decorative cube the domain never sees");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.DECOY_LAUNCHER,
+        ProductionWiring.assertDiscovered(EwarTypes.DECOY_LAUNCHER_BLOCK, EwarTypes.DECOY_LAUNCHER,
                 "without this a placed decoy launcher is a decorative cube the domain never sees");
     }
 

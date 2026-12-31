@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.sensor;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.model.damage.MaterialId;
@@ -26,14 +27,14 @@ class SensorBlockRegistrationTest {
         assertTrue(source.contains("SensorRegistrations.registerAll()"),
                 "without Fabric registration a player cannot place either sensor array");
         // c93293e5d: the rules are in the one list the composition root composes from.
-        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.SEARCH_ARRAY,
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(SensorTypes.SEARCH_ARRAY_BLOCK, SensorTypes.SEARCH_ARRAY,
                 "without discovery registration a placed search array remains a decorative cube");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.SURVEY_ARRAY,
+        ProductionWiring.assertDiscovered(SensorTypes.SURVEY_ARRAY_BLOCK, SensorTypes.SURVEY_ARRAY,
                 "without discovery registration a placed survey array remains a decorative cube");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, SensorTypes.FIRE_CONTROL_ARRAY,
+        ProductionWiring.assertDiscovered(SensorTypes.FIRE_CONTROL_ARRAY_BLOCK, SensorTypes.FIRE_CONTROL_ARRAY,
                 "without discovery registration a placed fire-control array remains a decorative cube");
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(SensorTypes.STRUCTURAL_SCANNER_BLOCK, SensorTypes.STRUCTURAL_SCANNER,
+        ProductionWiring.assertDiscovered(SensorTypes.STRUCTURAL_SCANNER_BLOCK, SensorTypes.STRUCTURAL_SCANNER,
                 "without discovery registration a placed structural scanner remains a decorative cube");
 
         MaterialId system = new MaterialId("voidcraft", "ship_system");

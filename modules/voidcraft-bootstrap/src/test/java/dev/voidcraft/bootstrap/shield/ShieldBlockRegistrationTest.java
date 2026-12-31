@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.shield.ShieldIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.shield.ShieldDiscoveryRules;
@@ -78,10 +79,10 @@ class ShieldBlockRegistrationTest {
         assertTrue(source.contains("ShieldRegistrations.registerAll()"),
                 "without this no player can place a shield emitter at all");
         // c93293e5d: the rule and type are in the one list the composition root composes from.
-        dev.voidcraft.bootstrap.ProductionWiring.assertTheRootComposesFromTheOneList(source);
-        dev.voidcraft.bootstrap.ProductionWiring.assertDiscovered(ShieldEmitterTypes.EMITTER_BLOCK, ShieldEmitterTypes.EMITTER,
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        ProductionWiring.assertDiscovered(ShieldEmitterTypes.EMITTER_BLOCK, ShieldEmitterTypes.EMITTER,
                 "without this a placed emitter is a decorative cube the domain never sees");
-        dev.voidcraft.bootstrap.ProductionWiring.assertRegistered(ShieldEmitterTypes.EMITTER,
+        ProductionWiring.assertRegistered(ShieldEmitterTypes.EMITTER,
                 "without this the registry refuses the component the rule authors");
         assertTrue(source.contains("registry.addListener(shields)"),
                 "without this ShieldSystem never learns a placed emitter appeared, so it is never "
