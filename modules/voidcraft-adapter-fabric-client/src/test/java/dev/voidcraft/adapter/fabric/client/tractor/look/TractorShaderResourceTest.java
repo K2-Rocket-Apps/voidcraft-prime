@@ -103,8 +103,8 @@ class TractorShaderResourceTest {
         for (String shader : List.of("tractor_beam", "tractor_mote", "tractor_field", "tractor_glow",
                 "tractor_shine")) {
             String source = read(shader + ".fsh");
-            assertTrue(source.contains("/ (1.0 + 0.5 * Day * most);"), shader);
-            assertTrue(Pattern.compile("pow\\(max\\((\\w+) / max\\(most, 1e-4\\), 1e-4\\), vec3\\(1\\.4 \\* Day\\)\\)")
+            assertTrue(Pattern.compile("/ \\(1\\.0 \\+ \\d\\.\\d \\* Day \\* most\\);").matcher(source).find(), shader);
+            assertTrue(Pattern.compile("pow\\(max\\((\\w+) / max\\(most, 1e-4\\), 1e-4\\), vec3\\(\\d\\.\\d \\* Day\\)\\)")
                     .matcher(source).find(), shader + " must never raise nought to the power of nought");
         }
     }

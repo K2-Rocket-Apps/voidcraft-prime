@@ -122,7 +122,11 @@ class TractorMovieCardTest {
             assertTrue(word.x() >= 0 && word.y() >= 0 && word.right() <= window[0] && word.bottom() <= window[1],
                     "cut off: " + where);
             for (int j = 0; j < i; j++) {
-                assertFalse(word.over(ink.words.get(j)), ink.words.get(j) + " under " + where);
+                Word other = ink.words.get(j);
+                assertFalse(word.over(other), other + " under " + where);
+                // On one line with no room between them two words read as one.
+                assertTrue(word.y() != other.y() || Math.max(word.x() - other.right(), other.x() - word.right())
+                        >= 4 * word.size(), other + " runs into " + where);
             }
         }
     }

@@ -18,7 +18,7 @@ vec3 film(vec3 light) {
     vec3 shown = -log(1.0 - min(pow(seen, vec3(1.0 / 2.2)), vec3(0.985))) / 0.72;
     // By day held back and deeper in colour: see tractor_beam.fsh.
     float most = max(shown.r, max(shown.g, shown.b));
-    return shown * pow(max(shown / max(most, 1e-4), 1e-4), vec3(1.4 * Day)) / (1.0 + 0.5 * Day * most);
+    return shown * pow(max(shown / max(most, 1e-4), 1e-4), vec3(2.6 * Day)) / (1.0 + 0.9 * Day * most);
 }
 
 void main() {

@@ -131,7 +131,7 @@ final class TractorMovieCard {
             return;
         }
         if (view.read() != null) {
-            read(ink, w - 262 * s, top + 18 * s, s, view.read(), t, calm);
+            read(ink, w - 294 * s, top + 18 * s, s, view.read(), t, calm);
         }
         if (view.alarm()) {
             centred(ink, TractorCaptions.say("lost"), middle, top + 40 * s, 15 * s, flash(t, 4.0, calm) ? 0xFFB0A0
@@ -167,7 +167,7 @@ final class TractorMovieCard {
             shown = new ArrayList<>(shown.subList(0, ROWS));
             shown.sort(Comparator.comparingInt(Emitter::number));
         }
-        double wide = 244 * s;
+        double wide = 276 * s;
         double left = x + 14 * s;
         double right = x + wide - 14 * s;
         double foot = y + (48 + 28 * shown.size()) * s;

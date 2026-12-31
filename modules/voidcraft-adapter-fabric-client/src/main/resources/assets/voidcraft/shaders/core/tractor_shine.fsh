@@ -49,7 +49,7 @@ vec3 film(vec3 light) {
     vec3 lit = -log(1.0 - min(pow(seen, vec3(1.0 / 2.2)), vec3(0.985))) / 0.72;
     // By day held back, so that it keeps its colour: see tractor_beam.fsh.
     float most = max(lit.r, max(lit.g, lit.b));
-    return lit * pow(max(lit / max(most, 1e-4), 1e-4), vec3(1.4 * Day)) / (1.0 + 0.5 * Day * most);
+    return lit * pow(max(lit / max(most, 1e-4), 1e-4), vec3(1.4 * Day)) / (1.0 + 1.6 * Day * most);
 }
 
 vec3 nearer(vec3 a, vec3 b) {
