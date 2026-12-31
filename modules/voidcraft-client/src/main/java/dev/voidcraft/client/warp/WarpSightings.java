@@ -294,15 +294,21 @@ public final class WarpSightings {
     /** Ships in formation may open several ways out, or spin up side by side. */
     private Sighting nearest(Warp.Event event, boolean arriving) {
         Sighting nearest = null;
+        Sighting fallback = null;
         for (Sighting s : sightings) {
             boolean waiting = arriving ? s.opening && s.cameAt == Long.MIN_VALUE
                     : !s.arriving() && !s.departed() && s.cancelAt == Long.MIN_VALUE;
             if (waiting && s.event.way() == event.way() && near(s.event, event)
                     && (nearest == null || apart(s.event, event) < apart(nearest.event, event))) {
                 nearest = s;
+            } else if (waiting && event.kind() == Warp.EventKind.DEPART && event.way() == Warp.Kind.NORMAL
+                    && s.event.way() != Warp.Kind.NORMAL && apart(s.event, event) <= 1
+                    && (fallback == null || apart(s.event, event) < apart(fallback.event, event))) {
+                // A failed core can demote an emergency jump while the ship is held in place.
+                fallback = s;
             }
         }
-        return nearest;
+        return nearest == null ? fallback : nearest;
     }
 
     /**

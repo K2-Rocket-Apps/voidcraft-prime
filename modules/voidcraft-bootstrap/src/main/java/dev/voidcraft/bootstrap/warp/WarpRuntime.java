@@ -858,11 +858,19 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         float radius = ships.blocks().extentOf(ship).value().map(WarpRuntime::radiusOf).orElse(16f);
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (frame.isEmpty()) {
+            return;
+        }
         record.leg().flatMap(leg -> arrivalPlaces.opening(key, leg.lane().toString(),
                 WarpMachine.ticksLeft(record, clock), ahead -> lanePoint(key, leg, 1000, true, ahead),
                 ahead -> direction(key, leg, ahead))).ifPresent(door -> {
+                    WorldVector along = door.along();
+                    Rotation heading = dev.voidcraft.model.warp.WarpHeading.alongLane(along.x(), along.z());
+                    WorldPoint clear = clearPoint(key, frame.get(), ships.blocks().extentOf(ship).value(), door.at(),
+                            heading, new WorldVector(-along.z(), 0, along.x()));
                     opened.put(key, record.request());
-                    announce(key, Warp.EventKind.OPENING, door.at(), radius, record, door.along());
+                    announce(key, Warp.EventKind.OPENING, clear, radius, record, along);
                 });
     }
 
@@ -4188,11 +4196,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private WorldPoint clearArrival(ShipKey ship, ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point,
             Rotation heading, WarpLeg leg) {
-        if (extent.isEmpty()) {
-            return arrivalPlaces.formationPoint(ship, leg.lane().toString(), point);
-        }
         WorldVector side = direction(ship, leg).map(d -> new WorldVector(-d.z(), 0, d.x()))
                 .orElse(new WorldVector(1, 0, 0));
+        return clearPoint(ship, frame, extent, arrivalPlaces.formationPoint(ship, leg.lane().toString(), point),
+                heading, side);
+    }
+
+    private WorldPoint clearPoint(ShipKey ship, ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point,
+            Rotation heading, WorldVector side) {
+        if (extent.isEmpty()) {
+            return point;
+        }
         Function<WorldPoint, WorldAabb> boxAt = candidate -> {
             AABB box = worldBox(new ShipFrame(frame.dimension(), frame.modelAnchor(), candidate, heading,
                     frame.scale()), extent.get());
@@ -4201,7 +4215,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         };
         Predicate<WorldAabb> standing = aabb -> !ships.locator().shipsIntersecting(aabb).value()
                 .orElse(List.of()).isEmpty();
-        WorldPoint chosen = arrivalPlaces.choose(ship, leg.lane().toString(), point, side, boxAt, standing);
+        WorldPoint chosen = arrivalPlaces.chooseAt(ship, point, side, boxAt, standing);
         if (standing.test(boxAt.apply(chosen))) {
             LOGGER.warn("WARP-ARRIVAL no clear point in {} candidates near {}; she arrives there anyway",
                     CLEARANCE_CANDIDATES, point);

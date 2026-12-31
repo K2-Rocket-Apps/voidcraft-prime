@@ -40,6 +40,7 @@ final class WarpArrivals {
 
     private final Map<ShipKey, Left> left = new LinkedHashMap<>();
     private final Map<ShipKey, WorldAabb> held = new LinkedHashMap<>();
+    private final Map<ShipKey, Integer> stepsAside = new LinkedHashMap<>();
     /** A ship of a group that goes as one ({@link WarpGroups}): her place at the far end, from the lane point. */
     private final Map<ShipKey, Left> placed = new LinkedHashMap<>();
     /**
@@ -130,9 +131,16 @@ final class WarpArrivals {
      */
     WorldPoint choose(ShipKey ship, String lane, WorldPoint lanePoint, WorldVector side,
             Function<WorldPoint, WorldAabb> boxAt, Predicate<WorldAabb> standing) {
-        WorldPoint place = formationPoint(ship, lane, lanePoint);
+        return chooseAt(ship, formationPoint(ship, lane, lanePoint), side, boxAt, standing);
+    }
+
+    /** A ship that opened a clear exit gets first choice of that same offset, checked again at arrival. */
+    WorldPoint chooseAt(ShipKey ship, WorldPoint place, WorldVector side, Function<WorldPoint, WorldAabb> boxAt,
+            Predicate<WorldAabb> standing) {
         held.remove(ship);
-        for (int i = 0; i < WarpRuntime.CLEARANCE_CANDIDATES; i++) {
+        int preferred = stepsAside.getOrDefault(ship, 0);
+        for (int attempt = 0; attempt < WarpRuntime.CLEARANCE_CANDIDATES; attempt++) {
+            int i = attempt == 0 ? preferred : attempt <= preferred ? attempt - 1 : attempt;
             // The runtime's own steps, as before: her place, then one step each way, two, and so on.
             double offset = (i % 2 == 0 ? 1 : -1) * WarpRuntime.CLEARANCE_STEP * ((i + 1) / 2);
             WorldPoint candidate = new WorldPoint(place.x() + side.x() * offset, place.y(),
@@ -140,9 +148,11 @@ final class WarpArrivals {
             WorldAabb box = boxAt.apply(candidate);
             if (!standing.test(box) && !heldBy(box)) {
                 held.put(ship, box);
+                stepsAside.put(ship, i);
                 return candidate;
             }
         }
+        stepsAside.remove(ship);
         held.put(ship, boxAt.apply(place));
         return place;
     }
@@ -154,6 +164,7 @@ final class WarpArrivals {
      * @param ship the ship
      */
     void forget(ShipKey ship) {
+        stepsAside.remove(ship);
         held.remove(ship);
         placed.remove(ship);
         if (left.containsKey(ship)) {
