@@ -36,6 +36,18 @@ class GroundCellsTest {
     }
 
     @Test
+    void aReplayedSoilCellHasTheSameWearAsTheSectionItCameFrom() {
+        BlockCell soil = new BlockCell(0, -1, 0);
+        GroundCells first = new GroundCells(SOIL, new Materials(TABLE), Map.of(), Set.of(SHE));
+        first.there(soil);
+        first.damage(0, -1, 0, 0.123456789, 0, SHE);
+        GroundCells next = new GroundCells(SOIL, new Materials(TABLE), first.changed(), Set.of(SHE));
+        next.there(soil);
+        assertEquals(first.wearAt(0, -1, 0), next.before(soil).wear());
+        assertEquals(next.before(soil).wear(), next.wearAt(0, -1, 0));
+    }
+
+    @Test
     void eachPackedBlockAddsItsRowOnceMore() {
         assertEquals(300e3, strength(SOIL, Map.of(), -1, true).push());
         assertEquals(300e3 * 4, strength(SOIL, shaft(-3, SHE), -4, true).push());
