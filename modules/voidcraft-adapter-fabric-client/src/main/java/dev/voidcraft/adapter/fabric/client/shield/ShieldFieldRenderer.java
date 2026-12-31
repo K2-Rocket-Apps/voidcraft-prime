@@ -190,8 +190,14 @@ public final class ShieldFieldRenderer {
         if (nearest.isEmpty()) {
             return;
         }
+        drawBubbles(context, viewpoint, right, up, nearest, plasma, events, now);
+    }
+
+    static void drawBubbles(WorldRenderContext context, Vector3d viewpoint, Vector3d right, Vector3d up,
+            List<Bubble> nearest, boolean plasma, PlasmaEvents events, double now) {
+        var settings = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.get();
         int flareRemaining = settings.profile().targets().shieldEffects();
-        if (plasma && plasma(context, viewpoint, nearest, flareRemaining, now)) {
+        if (plasma && plasma(context, viewpoint, nearest, flareRemaining, events, now)) {
             return;
         }
         List<ShieldBubbleGeometry.Vertex> shells = new ArrayList<>();
@@ -241,7 +247,7 @@ public final class ShieldFieldRenderer {
 
     /** Draws the bubbles as Plasma; false when it cannot, and Legacy is to be drawn. */
     private static boolean plasma(WorldRenderContext context, Vector3d viewpoint, List<Bubble> nearest, int flashes,
-            double now) {
+            PlasmaEvents events, double now) {
         var viewer = dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder.get();
         boolean still = viewer.motionReduced();
         // The clock wraps after 50 minutes, so that the noise keeps its precision in an old world.
@@ -249,7 +255,7 @@ public final class ShieldFieldRenderer {
                 : (float) ((context.world().getGameTime() % 60_000L + clampUnit(context.tickDelta())) / 20.0);
         List<PlasmaShield.Bubble> lit = new ArrayList<>(nearest.size());
         for (Bubble bubble : nearest) {
-            List<Matrix4f> hits = ShieldImpactClientState.plasma().live(bubble.ship(), now);
+            List<Matrix4f> hits = events.live(bubble.ship(), now);
             if (!hits.isEmpty()) {
                 lit.add(new PlasmaShield.Bubble(bubble.shipToWorld(), bubble.shape(), hits, bubble.ground()));
             }
@@ -272,7 +278,7 @@ public final class ShieldFieldRenderer {
      * One ship's bubble this frame, how far it is from the camera, for choosing the nearest, and the
      * ground under her, if she is resting on any.
      */
-    private record Bubble(
+    record Bubble(
             long ship, List<ShieldBubbleSpec> specs, Matrix4dc shipToWorld, ShieldBubbleShape shape,
             double distanceSquared, double ground) {
     }

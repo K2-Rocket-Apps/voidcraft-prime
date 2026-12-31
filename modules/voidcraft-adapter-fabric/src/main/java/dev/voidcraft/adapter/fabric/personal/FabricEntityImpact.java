@@ -113,6 +113,9 @@ public final class FabricEntityImpact implements EntityImpactPort {
                 if (!seen.add(entity.getId())) {
                     continue;
                 }
+                if (entity instanceof ServerPlayer wearer && struckAtAll(wearer, shooter, provenance, attacker)) {
+                    AegisServer.contact(wearer, start, end).ifPresent(found::add);
+                }
                 bodyOnRay(entity.getId(), entity.getBoundingBox(), start, end, length, () -> {
                     if (entity instanceof RepairDroneEntity drone) {
                         // Stun is biological. Hull explosions have their own committed fleet observer.
@@ -182,8 +185,13 @@ public final class FabricEntityImpact implements EntityImpactPort {
             int capacity = effect == PersonnelEffect.STUN
                     ? stuns.capacity(body, now)
                     : lethalEnergy(body, source(level, attacker, centre, true));
-            found.add(new BodyHit(new BodyInterception.Body(body.getId(), 0.0, Math.min(MAX_CAPACITY,
-                    Math.max(1, capacity))), new WorldPoint(at.x, at.y, at.z)));
+            int combined = Math.min(MAX_CAPACITY, Math.max(1, capacity));
+            if (body instanceof ServerPlayer player) {
+                combined += AegisServer.contact(player, mid, body.getBoundingBox().getCenter())
+                        .map(entry -> entry.body().capacity()).orElse(0);
+            }
+            found.add(new BodyHit(new BodyInterception.Body(body.getId(), 0.0, combined),
+                    new WorldPoint(at.x, at.y, at.z)));
         }
         found.sort(Comparator.comparingDouble(hit -> {
             WorldPoint p = hit.point();
@@ -195,6 +203,79 @@ public final class FabricEntityImpact implements EntityImpactPort {
         // Scheduler caps to 16; bound here too so a direct caller cannot flood.
         int limit = Math.min(found.size(), 16);
         return List.copyOf(found.subList(0, limit));
+    }
+
+    @Override
+    public List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
+            Optional<DamageProvenance> provenance) {
+        var world = level(dimension);
+        if (world == null || radius <= 0) return List.of();
+        var from = new Vec3(centre.x(), centre.y(), centre.z());
+        var attacker = provenance.flatMap(this::onlinePlayer);
+        var result = new ArrayList<BodyHit>();
+        var box = new AABB(from, from).inflate(radius + 1.5);
+        for (var player : world.getEntitiesOfClass(ServerPlayer.class, box)) {
+            if (!struckAtAll(player, Optional.empty(), provenance, attacker)) continue;
+            var to = player.getBoundingBox().getCenter();
+            double distance = from.distanceTo(to);
+            if (distance > radius + 1.5 || distance <= 0) continue;
+            var contact = AegisServer.contact(player, from, to);
+            if (contact.isPresent()) {
+                var body = contact.get().body();
+                double entry = distance * body.entry() / radius;
+                if (entry <= 1) result.add(new BodyHit(new BodyInterception.Body(body.id(), entry,
+                        body.capacity(), body.field()), contact.get().point()));
+            }
+            if (distance <= radius) {
+                int capacity = Math.max(1, lethalEnergy(player, source(world, attacker, centre, true)));
+                result.add(new BodyHit(new BodyInterception.Body(player.getId(), distance / radius, capacity),
+                        new WorldPoint(to.x, to.y, to.z)));
+            }
+        }
+        result.sort(Comparator.comparingDouble(hit -> hit.body().entry()));
+        return List.copyOf(result.subList(0, Math.min(result.size(), PersonnelCombatTuning.MAX_BODIES_PER_SHOT)));
+    }
+
+    @Override
+    public int radial(DimensionKey dimension, long id, int eu, WorldPoint origin,
+            Optional<DamageProvenance> provenance) {
+        var world = level(dimension);
+        int absorbed = 0;
+        if (world != null && world.getEntity((int) id) instanceof ServerPlayer p) {
+            var hit = AegisServer.contact(p, new Vec3(origin.x(), origin.y(), origin.z()),
+                    p.getBoundingBox().getCenter());
+            if (hit.isPresent()) {
+                var body = hit.get().body();
+                int paid = Math.min(eu, body.capacity());
+                if (AegisServer.apply(p, new BodyInterception.Share(body, paid), true, true)) absorbed = paid;
+            }
+        }
+        try {
+            if (eu > absorbed && strike(dimension, id, eu - absorbed, PersonnelEffect.LETHAL,
+                    origin, provenance, true)) return eu;
+        } catch (RuntimeException failed) {
+            LOG.warn("Radial body strike failed after {} EU field absorption", absorbed, failed);
+        }
+        return absorbed;
+    }
+
+    @Override
+    public boolean valid(DimensionKey dimension, BodyInterception.Share share) {
+        if (share.body().field().isEmpty()) return true;
+        var world = level(dimension);
+        return world != null && world.getEntity((int) share.body().id()) instanceof ServerPlayer p
+                && AegisServer.apply(p, share, false, false);
+    }
+
+    @Override
+    public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+        if (share.body().field().isEmpty()) {
+            return strike(dimension, share.body().id(), share.absorbed(), effect, origin, provenance, shipBeam);
+        }
+        var world = level(dimension);
+        return world != null && world.getEntity((int) share.body().id()) instanceof ServerPlayer p
+                && AegisServer.apply(p, share, true, shipBeam || ax);
     }
 
     @Override

@@ -78,6 +78,27 @@ public interface EntityImpactPort {
             Optional<DamageProvenance> provenance, boolean shipBeam);
 
     /** @return a port with no bodies, for pure-domain callers without a Minecraft world */
+    /** Radial contacts for an admitted ship blast, sorted against hull cells by the damage planner. */
+    default List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
+            Optional<DamageProvenance> provenance) {
+        return List.of();
+    }
+
+    default int radial(DimensionKey dimension, long id, int eu, WorldPoint origin,
+            Optional<DamageProvenance> provenance) {
+        return strike(dimension, id, eu, PersonnelEffect.LETHAL, origin, provenance, true) ? eu : 0;
+    }
+
+    default boolean valid(DimensionKey dimension, BodyInterception.Share share) {
+        return share.body().field().isEmpty();
+    }
+
+    default boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+        return share.body().field().isEmpty() && strike(dimension, share.body().id(), share.absorbed(),
+                effect, origin, provenance, shipBeam);
+    }
+
     static EntityImpactPort none() {
         return NoBodies.INSTANCE;
     }

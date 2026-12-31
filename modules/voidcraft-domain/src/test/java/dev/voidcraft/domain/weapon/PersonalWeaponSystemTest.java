@@ -326,8 +326,91 @@ class PersonalWeaponSystemTest {
         }
     }
 
+    @Test
+    void projectorGrazeCarriesExactlyTheRemainderOntoTheHull() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(16, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM));
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.HULL, result.end());
+        assertTrue(result.firstBody().isEmpty());
+        assertEquals(List.of(16), hits);
+        assertEquals(6, submitted.get(0).energy());
+    }
+
+    @Test
+    void projectorBehindThePlateIsUntouched() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(60, hits, 5.5));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.STUN));
+        assertEquals(PersonalShotOutcome.End.HULL, system.resolve().get(0).end());
+        assertTrue(hits.isEmpty());
+        assertEquals(8, submitted.get(0).energy());
+    }
+
+    @Test
+    void projectorStopsStunWithoutPersonnelHit() {
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(60, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.STUN));
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.SHIELD, result.end());
+        assertEquals(0, result.bodies());
+        assertEquals(List.of(8), hits);
+        assertTrue(result.firstBody().isEmpty());
+        assertTrue(submitted.isEmpty());
+    }
+
+    @Test
+    void grazeOnAFreeSegmentCannotRefillTheNextSweep() {
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(16, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).playerAx());
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.MISS, result.end());
+        assertEquals(6, result.continuationEu());
+        assertEquals(List.of(16), hits);
+    }
+
+    private static final class Field extends Bodies {
+        private final List<Integer> paid;
+
+        Field(int available, List<Integer> paid) {
+            this(available, paid, .5);
+        }
+
+        Field(int available, List<Integer> paid, double at) {
+            super(at, available);
+            this.paid = paid;
+        }
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to, PersonnelEffect effect,
+                Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+            var hit = super.bodiesOn(dimension, from, to, effect, shooter, provenance).get(0);
+            var body = hit.body();
+            var field = new BodyInterception.Contact(new UUID(1, 3), hit.point());
+            return List.of(new BodyHit(new BodyInterception.Body(body.id(), body.entry(), body.capacity(),
+                    Optional.of(field)), hit.point()));
+        }
+
+        @Override
+        public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+                WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+            assertTrue(share.body().field().isPresent());
+            paid.add(share.absorbed());
+            return true;
+        }
+    }
+
     /** One body on the +X line at a fixed entry. */
-    private static final class Bodies implements EntityImpactPort {
+    private static class Bodies implements EntityImpactPort {
         private final double x;
         private final int capacity;
         private final List<Integer> struck = new ArrayList<>();

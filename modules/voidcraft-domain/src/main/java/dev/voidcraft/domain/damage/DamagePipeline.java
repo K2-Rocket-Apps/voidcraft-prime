@@ -163,7 +163,7 @@ public final class DamagePipeline {
 
     /**
      * The bodies inside the walk of the plan this pipeline resolved last, and what each stopped (ADR-0149). Read by
-     * the engine immediately after {@link #resolve}; empty for every blast and for a ray that crossed no body.
+     * the engine immediately after {@link #resolve}; empty when no phased contact was reached.
      *
      * @return the shares
      */
@@ -798,6 +798,8 @@ public final class DamagePipeline {
         // cell is reached. A body's entry is a share of the ray's travel; cells are measured in the same model metres.
         List<BodyInterception.Body> bodies = new ArrayList<>(hit.bodies());
         bodies.sort(java.util.Comparator.comparingDouble(BodyInterception.Body::entry));
+        boolean radial = hit.kind().enumeratesVolume();
+        int travel = radial ? hit.blastRadiusCells() : hit.maxTravelCells();
         int nextBody = 0;
         int personnel = 0;
         List<BodyInterception.Share> shares = new ArrayList<>();
@@ -822,9 +824,10 @@ public final class DamagePipeline {
                 continue;
             }
             if (nextBody < bodies.size()) {
-                double cellEntry = cellEntryMetres(origin, unit, cell);
+                double cellEntry = radial ? radialDistance(origin.containingCell(), cell)
+                        : cellEntryMetres(origin, unit, cell);
                 while (nextBody < bodies.size() && remaining > 0
-                        && bodies.get(nextBody).entry() * hit.maxTravelCells() < cellEntry) {
+                        && bodies.get(nextBody).entry() * travel < cellEntry) {
                     BodyInterception.Body body = bodies.get(nextBody++);
                     int absorbed = Math.min(remaining, body.capacity());
                     shares.add(new BodyInterception.Share(body, absorbed));
@@ -884,9 +887,9 @@ public final class DamagePipeline {
         // Bodies past the last solid cell the walk struck take what got through, but only as far as the walk really
         // looked: the far side of the last cell it visited, which a diagonal ray reaches well short of its cell count.
         truncated = truncated || (remaining > 0 && geometryClipped);
-        double walked = lastVisited == null ? 0.0 : cellExitMetres(origin, unit, lastVisited);
+        double walked = radial ? travel : lastVisited == null ? 0.0 : cellExitMetres(origin, unit, lastVisited);
         while (!truncated && nextBody < bodies.size() && remaining > 0
-                && bodies.get(nextBody).entry() * hit.maxTravelCells() <= walked) {
+                && bodies.get(nextBody).entry() * travel <= walked) {
             BodyInterception.Body body = bodies.get(nextBody++);
             int absorbed = Math.min(remaining, body.capacity());
             shares.add(new BodyInterception.Share(body, absorbed));
@@ -1274,5 +1277,10 @@ public final class DamagePipeline {
 
         record Live(LiveDamageHull.LiveUndo undo, TickStamp tick) implements Undo {
         }
+    }
+
+    private static double radialDistance(BlockCell centre, BlockCell cell) {
+        double x = cell.x() - centre.x(), y = cell.y() - centre.y(), z = cell.z() - centre.z();
+        return Math.sqrt(x*x + y*y + z*z);
     }
 }

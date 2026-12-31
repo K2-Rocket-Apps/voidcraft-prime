@@ -223,14 +223,18 @@ public final class PersonalWeaponSystem {
             if (shot.probe()) {
                 continue;
             }
-            entities.strike(dimension, share.body().id(), share.absorbed(), shot.setting().effect(), from,
-                    shot.provenance(), false);
+            entities.commit(dimension, share, shot.setting().effect(), from,
+                    shot.provenance(), false, shot.annihilator());
         }
-        int bodiesStruck = shared.shares().size();
-        Optional<WorldPoint> first = shared.shares().stream().findFirst()
+        int bodiesStruck = (int) shared.shares().stream().filter(s -> s.body().field().isEmpty()).count();
+        Optional<WorldPoint> first = shared.shares().stream()
+                .filter(s -> s.body().field().isEmpty()).findFirst()
                 .map(share -> along(from, to, share.body().entry()));
         if (shared.stopped()) {
-            return new PersonalShotOutcome(shot, PersonalShotOutcome.End.PERSONNEL, along(from, to,
+            var last = shared.shares().get(shared.shares().size() - 1);
+            var end = last.body().field().isPresent() ? PersonalShotOutcome.End.SHIELD
+                    : PersonalShotOutcome.End.PERSONNEL;
+            return new PersonalShotOutcome(shot, end, along(from, to,
                     shared.stoppedAt()), bodiesStruck, Optional.empty(), false, first);
         }
         energy = shared.remaining();
@@ -259,7 +263,7 @@ public final class PersonalWeaponSystem {
                     bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
         return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false,
-                first);
+                first, energy);
     }
 
     private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {

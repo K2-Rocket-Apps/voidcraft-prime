@@ -3,6 +3,8 @@
   "package": "dev.voidcraft.adapter.fabric.damage.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "ArrowShieldMixin",
+    "PlayerShieldMixin",
     "ExplosionAccessor",
     "ExplosionFinalizeMixin",
     "PrimedTntTickMixin"

@@ -389,19 +389,18 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             }
             int eu = (int) Math.min(w.ledger.pool(), hit.body().capacity());
             w.ledger.spendFromPool(Bucket.PERSONNEL_RADIAL, eu);
-            boolean applied;
+            int applied;
             try {
-                applied = entities.strike(dim, id, eu, PersonnelEffect.LETHAL, centre, prov, true);
+                applied = entities.radial(dim, id, eu, centre, prov);
             } catch (RuntimeException failed) {
                 countFault();
-                applied = false;
+                applied = 0;
             }
-            if (applied) {
+            if (applied > 0) {
                 w.struck.add(id);
                 struck++;
-            } else {
-                w.ledger.refundToPool(Bucket.PERSONNEL_RADIAL, eu);
             }
+            if (applied < eu) w.ledger.refundToPool(Bucket.PERSONNEL_RADIAL, eu - applied);
         }
     }
 

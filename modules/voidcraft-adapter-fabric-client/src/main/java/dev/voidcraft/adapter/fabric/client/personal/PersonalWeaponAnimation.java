@@ -76,6 +76,9 @@ public final class PersonalWeaponAnimation {
         lastPosedEntity = Integer.MIN_VALUE;
         lastPosedHold = null;
         ItemStack stack = entity.getMainHandItem();
+        if (ageInTicks != 0 && model instanceof PlayerModel<?>) {
+            Aegis.pose(model, entity, ageInTicks);
+        }
         // PlayerRenderer.renderHand poses the model with every argument zero to draw a first-person hand; that
         // pose is drawn here, by drawFirstPerson, so it is left alone. Only players are posed: a zombie's or an
         // illager's model rewrites the arms after this, and keeps vanilla's held item instead.
@@ -100,7 +103,9 @@ public final class PersonalWeaponAnimation {
         ModelPart firing = right ? model.rightArm : model.leftArm;
         ModelPart support = right ? model.leftArm : model.rightArm;
         apply(firing, hold.right(), mirror, 1.0);
-        apply(support, hold.left(), mirror, hold.leftWeight());
+        if (!Aegis.matches(entity, entity.getOffhandItem())) {
+            apply(support, hold.left(), mirror, hold.leftWeight());
+        }
         if (hold.right().yScale() != 1.0 || hold.left().yScale() != 1.0) {
             STRETCHED.add(model);
         }
@@ -141,6 +146,10 @@ public final class PersonalWeaponAnimation {
     public static boolean drawThirdPerson(Object model, LivingEntity entity, ItemStack stack, HumanoidArm arm,
             PoseStack poses, MultiBufferSource buffers, int light) {
         ItemStack main = entity.getMainHandItem();
+        if (model instanceof PlayerModel<?> pm && Aegis.matches(entity, stack)) {
+            Aegis.third(pm, entity, arm, poses, buffers, light);
+            return true;
+        }
         boolean ax = AnnihilatorRenderer.matches(main);
         if (!(main.getItem() instanceof PhaserItem) && !ax || !(model instanceof HumanoidModel<?>)) {
             return false;
@@ -281,6 +290,10 @@ public final class PersonalWeaponAnimation {
             int light) {
         ItemStack main = player.getMainHandItem();
         boolean ax = AnnihilatorRenderer.matches(main);
+        if (Aegis.matches(player, stack)) {
+            Aegis.first(player, hand, partialTick, poses, buffers, light);
+            return true;
+        }
         if (!(main.getItem() instanceof PhaserItem) && !ax) {
             return false;
         }
@@ -309,7 +322,7 @@ public final class PersonalWeaponAnimation {
             PlayerModel<AbstractClientPlayer> model = playerRenderer.getModel();
             drawViewArm(model, player, poses, buffers, light, side(hold.right(), right), right ? HumanoidArm.RIGHT
                     : HumanoidArm.LEFT);
-            if (hold.left() != null) {
+            if (hold.left() != null && !Aegis.matches(player, player.getOffhandItem())) {
                 drawViewArm(model, player, poses, buffers, light, side(hold.left(), right), right ? HumanoidArm.LEFT
                         : HumanoidArm.RIGHT);
             }
@@ -357,7 +370,7 @@ public final class PersonalWeaponAnimation {
         poses.popPose();
     }
 
-    private static void drawAtOrigin(ModelPart part, PoseStack poses, VertexConsumer buffer, int light) {
+    static void drawAtOrigin(ModelPart part, PoseStack poses, VertexConsumer buffer, int light) {
         PartPose kept = part.storePose();
         float xScale = part.xScale;
         float yScale = part.yScale;

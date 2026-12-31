@@ -171,7 +171,8 @@ final class AxShipStress implements DamageOutcomeObserver {
                 job.blast() ? DamageKind.BLAST : DamageKind.RAY, DamageIngress.PRIMARY,
                 job.blast() ? radius(p) : 0,
                 job.blast() ? 0 : job.travel,
-                (p.multiplier() == AxProfile.max(1) ? "ax07/max/" : "ax07/") + p.mode() + "/"
+                (job.shot.probe() ? "ax07/probe/" : p.multiplier() == AxProfile.max(1) ? "ax07/max/" : "ax07/")
+                        + p.mode() + "/"
                         + job.shot.sequence(), seq,
                 job.shot.provenance(), job.blast() ? Optional.of(contact) : Optional.empty(),
                 job.blast() ? Optional.of(job.bands.get(job.index)) : Optional.empty());

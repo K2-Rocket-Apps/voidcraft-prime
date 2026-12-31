@@ -2358,6 +2358,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         transportOperations = operations;
         transporters = transporterSystem;
         transporterLooks = transporterLooksProjection;
+        dev.voidcraft.adapter.fabric.personal.AegisServer.install(player ->
+                matchSides.crewShipOf(ActorKeys.fromUuid(player.getUUID())).isEmpty()
+                        && (matchRuntime == null || !matchRuntime.hasParticipant(player.getUUID())), player -> {
+            var gravity = crewGravity;
+            if (gravity == null) return Optional.empty();
+            return gravity.holding(player.getUUID()).flatMap(engine ->
+                    gravity.heldFeet(player, engine).flatMap(feet -> ships.shipKeyForEngine(engine)
+                            .flatMap(key -> ships.directory().resolve(key).value())
+                            .flatMap(handle -> ships.state().frameOf(handle).value())
+                            .map(frame -> dev.voidcraft.adapter.fabric.personal.ProjectorFrame.aboard(
+                                    player, frame, feet))));
+        });
         dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.install(personal::submit,
                 dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations::stunned,
                 (viewer, shooter) -> {

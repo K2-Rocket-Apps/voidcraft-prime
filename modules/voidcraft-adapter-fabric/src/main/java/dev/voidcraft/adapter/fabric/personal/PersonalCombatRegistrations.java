@@ -148,6 +148,7 @@ public final class PersonalCombatRegistrations {
                 .register(entries -> entries.accept(ARMORY_RACK_BLOCK));
         registerStunRules();
         PersonalWeaponServer.register();
+        AegisServer.register();
     }
 
     /**

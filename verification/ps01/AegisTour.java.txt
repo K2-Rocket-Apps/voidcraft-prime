@@ -1,0 +1,175 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.personal.AxMode;
+import dev.voidcraft.adapter.fabric.personal.AxSettings;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
+import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
+import dev.voidcraft.model.personal.PersonalWeaponTuning;
+import net.fabricmc.fabric.impl.client.itemgroup.CreativeGuiExtensions;
+import net.fabricmc.fabric.impl.itemgroup.FabricItemGroup;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayDeque;
+import java.util.Queue;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import java.nio.file.Files;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.system.MemoryUtil;
+
+/** Runs against the client's real key handlers, dedicated server and framebuffer. */
+public final class AegisTour implements ClientModInitializer {
+    private Minecraft mc;
+    private int phase, frames, origin;
+    private double last = -1;
+    private ByteBuffer pixels;
+    private FileChannel stream;
+    private boolean recording;
+    private final boolean observer = Boolean.getBoolean("ax.observer");
+    private final int port = Integer.getInteger("ax.port");
+    private final Path shared = Path.of(System.getProperty("ax.shared"));
+
+    private boolean has(String name) {
+        return Files.exists(shared.resolve(name));
+    }
+
+    private void signal(String name) {
+        try { Files.createFile(shared.resolve(name)); }
+        catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    private void end() {
+        phase = 99;
+        recording = false;
+        try { if (stream != null) stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
+        if (pixels != null) MemoryUtil.memFree(pixels);
+        System.out.println("PS DONE " + frames);
+        mc.stop();
+    }
+
+    static AegisTour self;
+    static final int scene = 1;
+    public static boolean frame() {
+        if (self!=null && self.recording) self.grab();
+        return false;
+    }
+
+    @Override public void onInitializeClient() {
+        self=this;
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
+                client -> GLFW.glfwHideWindow(client.getWindow().getWindow()));
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+    }
+
+    private void grab() {
+        if (!recording) return;
+        double stamp = mc.player.tickCount - origin + (double) mc.getFrameTime();
+        if (stamp-last<(stamp>620 && (stamp<807 || stamp>864 && stamp<1000 || stamp>1060 && stamp<1190 || stamp>1260 && stamp<1340) ? 3 : .91)) return;
+        try {
+            last = stamp;
+            var target = mc.getMainRenderTarget();
+            if (stream == null) {
+                stream = FileChannel.open(Path.of("capture.rgb"), StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE);
+                pixels = MemoryUtil.memAlloc(target.width * target.height * 3);
+                System.out.println("FILM SIZE " + target.width + " " + target.height);
+            }
+            pixels.clear();
+            GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
+            while (pixels.hasRemaining()) stream.write(pixels);
+            frames++;
+            if (frames%6==0) System.out.println("POSE "+scene+" "+stamp+" "+mc.player.position()+" "+
+                    mc.player.isSprinting()+" "+mc.player.onGround()+" "+mc.player.isCrouching()+" "+mc.player.getYRot());
+            System.out.println("FILM FRAME " + frames + " " + scene + " " + stamp + " " + System.nanoTime() + " " + status() + " " + mc.options.getCameraType());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private String status() {
+        var v = Aegis.views.get(mc.player.getId());
+        return v==null?"none":v.phase.name();
+    }
+
+    private int attempts;
+
+    private void tick(Minecraft client) {
+        mc=client;
+        mc.options.pauseOnLostFocus=false;
+        if (mc.getOverlay()!=null) return;
+        if (phase==1 && mc.screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen) {
+            if (++attempts > 3) throw new IllegalStateException("Local server rejected client");
+            phase=0;
+            mc.setScreen(new TitleScreen());
+            return;
+        }
+        if (phase==0 && mc.screen instanceof TitleScreen && has("listening")) {
+            phase=1;
+            String addr="127.0.0.1:"+port;
+            mc.options.fov().set(observer?54:65);
+            mc.options.gamma().set(.8);
+            ConnectScreen.startConnecting(mc.screen,mc,ServerAddress.parseString(addr),
+                    new ServerData("Aegis qualification",addr,false),false);
+        }
+        if (mc.player==null || mc.level==null || mc.screen!=null) return;
+        if (phase==1) {
+            phase=2;
+            signal(observer?"joined2":"joined1");
+        }
+        if (phase==2 && has("roll")) {
+            phase=3;
+            recording=true;
+            origin=mc.player.tickCount;
+        }
+        if (phase!=3) return;
+        int t=mc.player.tickCount-origin;
+        if (!observer) {
+            if (t==5) mc.options.keyShift.setDown(true);
+            if (t==12 || t==32) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
+            if (t==20) mc.options.keyShift.setDown(false);
+            if (t==202) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            if (t==390) mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+            var v=Aegis.views.get(mc.player.getId());
+            if (v!=null && t%5==0) System.out.println("WEARER "+t+" "+status()+" "+v.readout+" HP "+mc.player.getHealth());
+        }
+        if (observer && (t==315 || t==338 || t==395 || t==428 || t==820 || t==1020 || t==1210)) {
+            System.out.println("TRIGGER "+t+" "+mc.player.getMainHandItem()+" "+PersonalWeaponClient.onAttackPressed(mc));
+        }
+        if (t==365 && observer) {
+            mc.player.getInventory().selected=1;
+        }
+        if (observer && (t==750 || t==960 || t==1160)) {
+            KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_APOSTROPHE));
+        }
+        if (!observer && t==1350) signal("arrow");
+        if (!observer && t==1420) signal("blast");
+        if (!observer && t==1490) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
+        if (t==1530) {
+            recording=false;
+            signal(observer?"end2":"end1");
+        }
+        if (has("stop")) end();
+    }
+}

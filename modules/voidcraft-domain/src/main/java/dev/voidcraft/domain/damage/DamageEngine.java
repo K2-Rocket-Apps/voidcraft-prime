@@ -725,6 +725,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             while (true) {
                 int before = interactionsThisTick;
                 commitResolvedPlans();
+                // Each new round samples current live capacity after commits and abandoned plans.
+                personnelDrawn.clear();
                 invalidationReservations.clear();
                 if (interactionsThisTick >= state.config().maxInteractionsPerTick()) {
                     break;
@@ -756,6 +758,12 @@ public final class DamageEngine implements ShipLifecycleListener {
                 if (pipeline == null) {
                     traceFault(value.queued(), DamageFaultCode.SHIP_NOT_LOADED,
                             DamageStage.MUTATION_COMMIT);
+                    continue;
+                }
+                if (!pipeline.invalidated(value.plan()) && value.personnel().stream().anyMatch(share ->
+                        !entities.valid(value.bound().frame().dimension(), share))) {
+                    pipeline.abandon(value.plan());
+                    traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED, DamageStage.MUTATION_COMMIT);
                     continue;
                 }
                 if (pipeline.invalidated(value.plan())) {
@@ -1105,7 +1113,9 @@ public final class DamageEngine implements ShipLifecycleListener {
             fieldCap = fieldImpact.map(dev.voidcraft.domain.hullfield.PlannedFieldImpact::absorbed).orElse(0);
         }
         long attemptSequence = state.nextAttemptSequence(key);
-        List<BodyInterception.Body> bodies = bodiesOnWalk(bound, queued, impact, incoming);
+        List<BodyInterception.Body> bodies = queued.request().kind().enumeratesVolume()
+                ? bodiesInBlast(bound, queued.request(), blastCentre.orElse(impact))
+                : bodiesOnWalk(bound, queued, impact, incoming);
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
@@ -1129,7 +1139,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         List<BodyInterception.Share> personnel = pipeline.lastPersonnelShares();
         for (BodyInterception.Share share : personnel) {
-            personnelDrawn.merge(share.body().id(), share.absorbed(), Integer::sum);
+            personnelDrawn.merge(share.body().reservation(), share.absorbed(), Integer::sum);
         }
         return DamageResult.of(new Resolved(
                 queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel));
@@ -1147,6 +1157,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private List<BodyInterception.Body> bodiesOnWalk(
             BoundFrame bound, QueuedDamage queued, WorldPoint impact, Optional<WorldVector> incoming) {
         DamageRequest request = queued.request();
+        if (request.causeRef().startsWith("ax07/probe/")) return List.of();
         if (request.kind().enumeratesVolume() || incoming.isEmpty()
                 || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) {
             return List.of();
@@ -1184,14 +1195,37 @@ public final class DamageEngine implements ShipLifecycleListener {
         List<BodyInterception.Body> inside = new ArrayList<>();
         for (dev.voidcraft.model.weapon.EntityImpactPort.BodyHit hit : hits) {
             BodyInterception.Body body = hit.body();
-            int left = body.capacity() - personnelDrawn.getOrDefault(body.id(), 0);
+            int left = body.capacity() - personnelDrawn.getOrDefault(body.reservation(), 0);
             if (body.entry() <= 1.0e-9 || left <= 0) {
                 continue;
             }
             // Re-expressed as a share of the request's full travel, the measure the pipeline's walk counts in.
-            inside.add(new BodyInterception.Body(body.id(), Math.min(1.0, body.entry() * reach / fullReach), left));
+            inside.add(new BodyInterception.Body(body.id(), Math.min(1.0, body.entry() * reach / fullReach),
+                    left, body.field()));
         }
         return inside;
+    }
+
+    /** Only the named weapon's share for this hull. Vanilla and Nullstar already have separate crew ingress. */
+    private List<BodyInterception.Body> bodiesInBlast(BoundFrame bound, DamageRequest request, WorldPoint centre) {
+        boolean weapon = switch (request.shieldSource()) {
+            case MISSILE, TORPEDO, FLAK -> true;
+            default -> false;
+        };
+        if (!weapon || request.blastShell().isPresent() || request.blastRadiusCells() <= 0
+                || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) return List.of();
+        var extent = blocks.extentOf(bound.ship());
+        if (!extent.isAvailable()) return List.of();
+        var contacts = entities.splash(bound.frame().dimension(), centre,
+                request.blastRadiusCells() * bound.frame().scale(), request.provenance());
+        List<BodyInterception.Body> ordered = new ArrayList<>();
+        for (var hit : contacts) {
+            if (!extent.orElseThrow().contains(bound.frame().toModel(hit.point()).containingCell())) continue;
+            var body = hit.body();
+            int left = body.capacity() - personnelDrawn.getOrDefault(body.reservation(), 0);
+            if (left > 0) ordered.add(new BodyInterception.Body(body.id(), body.entry(), left, body.field()));
+        }
+        return ordered;
     }
 
     /** How far along a ship-local ray, in model metres, it is when it last leaves a block region; zero if never. */
@@ -1232,8 +1266,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         boolean shipBeam = !PersonnelCauses.isPersonal(request.causeRef());
         for (BodyInterception.Share share : value.personnel()) {
             try {
-                entities.strike(value.bound().frame().dimension(), share.body().id(), share.absorbed(), effect,
-                        request.origin(), request.provenance(), shipBeam);
+                entities.commit(value.bound().frame().dimension(), share, effect,
+                        request.origin(), request.provenance(), shipBeam, false);
             } catch (RuntimeException failed) {
                 personnelFailures = saturatingAdd(personnelFailures, 1L);
             }

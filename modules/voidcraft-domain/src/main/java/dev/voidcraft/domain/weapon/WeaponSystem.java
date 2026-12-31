@@ -869,8 +869,8 @@ public final class WeaponSystem {
                 energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(), cutoff);
         for (BodyInterception.Share share : result.shares()) {
             try {
-                entities.strike(dimension, share.body().id(), share.absorbed(), PersonnelEffect.LETHAL, from,
-                        provenance, true);
+                entities.commit(dimension, share, PersonnelEffect.LETHAL, from,
+                        provenance, true, false);
             } catch (RuntimeException failed) {
                 recordEntityFailure();
             }
