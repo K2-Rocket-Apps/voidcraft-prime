@@ -33,6 +33,16 @@ import org.junit.jupiter.api.Test;
 class TacticalHoloWordsTest {
 
     @Test
+    void tabPaintingKeepsTheFractionalCentreWhileHitBoundsMeetAtTheSamePixel() {
+        double k = 4. / 3;
+        var key = new BridgeGlass.KeyRect(262 * k, 3 * k, 54 * k, 16 * k);
+        assertEquals(33, (key.y() + key.h() * .5) * 2.25, 1e-8);
+        var command = new BridgeGlass.KeyRect(10.4, 7.4, 40.4, 18.4);
+        assertEquals(51, command.bounds().right());
+        assertEquals(26, command.bounds().bottom());
+    }
+
+    @Test
     void fractionalDeskUsesIntegerSamplesWithoutMovingTheControls() {
         var size = TacticalCanvas.size(1600, 900);
         assertEquals(1800, size.width());

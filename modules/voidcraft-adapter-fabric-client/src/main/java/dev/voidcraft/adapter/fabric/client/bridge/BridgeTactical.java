@@ -615,7 +615,7 @@ final class BridgeTactical {
 
     private void bars() {
         int h = g.table.y();
-        int keyY = g.u(3), keyH = g.u(16);
+        double keyY = 3 * g.k, keyH = 16 * g.k;
         g.fill(0, 0, g.w, h, 0x030a12, 1);
         g.fill(0, h - .4 * g.k, g.w, .9 * g.k, CYAN, .5);
         g.p.shade(0, h, g.w, h + g.u(4), CYAN, .14, .14, 0, 0);
@@ -627,17 +627,17 @@ final class BridgeTactical {
         double vesselX = (16 + 1.5 * length(title)) * g.k;
         g.print(vessel(), vesselX, 12 * g.k, g.w - vesselX, 1, blend(CYAN, DIM, .5), 0);
         boolean waiting = screen.fleet().pending() != Action.NONE;
-        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
+        g.capped(new KeyRect(x - 170 * g.k, keyY, 80 * g.k, keyH), "J", t("tablet"), null,
                 0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
-        Box orders = new Box((int) Math.round(x - 86 * g.k), keyY, g.u(80), keyH);
+        KeyRect orders = new KeyRect(x - 86 * g.k, keyY, 80 * g.k, keyH);
         g.capped(orders, "O", t("orders") + (waiting ? " !" : ""), null, waiting ? GOLD : CYAN,
                 overlay == 3 || waiting, () -> shortcut(GLFW.GLFW_KEY_O));
-        double ox = orders.right() - g.u(6), oy = orders.y() + g.u(8);
+        double ox = orders.x() + orders.w() - 6 * g.k, oy = orders.y() + 8 * g.k;
         g.p.line(ox - 3 * g.k, oy - g.k, ox, oy + 2 * g.k, CYAN, 1, g.k);
         g.p.line(ox, oy + 2 * g.k, ox + 3 * g.k, oy - g.k, CYAN, 1, g.k);
         for (HoloPage tab : HoloPage.values()) {
             int i = tab.ordinal();
-            Box at = new Box((int) Math.round(x + i * (tw + 2) * g.k), keyY, g.u(tw), keyH);
+            KeyRect at = new KeyRect(x + i * (tw + 2) * g.k, keyY, tw * g.k, keyH);
             g.capped(at, Integer.toString(i + 1), upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
                     CYAN, page == tab, () -> show(tab));
         }
@@ -658,7 +658,7 @@ final class BridgeTactical {
         g.fill(0, y, g.w, g.h - y, 0x030a11, 1);
         Box commands = new Box(gap, y, g.w - 2 * gap, g.h - y - gap);
         g.panel(commands, CYAN);
-        double kw = (commands.w() - 29 * g.k) / 8;
+        double kw = (g.w - 37 * g.k) / 8;
         int hover = -1;
         boolean holding = volley.active() || engaged();
         boolean picked = !(aim(f) instanceof AimSpec.Centre);
@@ -673,9 +673,8 @@ final class BridgeTactical {
                 () -> shortcut(GLFW.GLFW_KEY_F)};
         int[] colour = {VIOLET, CYAN, holding ? GOLD : RED, GOLD, RED, CYAN, VIOLET, CYAN};
         for (int i = 0; i < labels.length; i++) {
-            Box key = new Box(g.u(8) + (int) Math.round(i * (kw + 3 * g.k)), y + g.u(3),
-                    (int) Math.round(kw), g.u(20));
-            if (f.over(key)) {
+            KeyRect key = new KeyRect(8 * g.k + i * (kw + 3 * g.k), y + 3 * g.k, kw, 20 * g.k);
+            if (f.over(key.bounds())) {
                 hover = i;
             }
             boolean selected = switch (i) {
@@ -691,7 +690,7 @@ final class BridgeTactical {
                 g.capped(key, labels[i].substring(0, split), labels[i].substring(split + 1), null,
                         colour[i], selected, actions[i]);
             } else {
-                g.key(key, labels[i], colour[i], selected, actions[i]);
+                g.key(key.bounds(), labels[i], colour[i], selected, actions[i]);
             }
         }
         if (g.h - y > g.u(40)) {

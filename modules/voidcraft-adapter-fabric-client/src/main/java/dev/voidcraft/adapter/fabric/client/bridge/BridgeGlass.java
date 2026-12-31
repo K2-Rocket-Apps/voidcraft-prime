@@ -429,10 +429,15 @@ final class BridgeGlass {
     }
 
     void button(Box b, int tint, boolean selected, boolean live) {
+        button(b, b.x(), b.y(), b.w(), b.h(), tint, selected, live);
+    }
+
+    private void button(Box b, double leftEdge, double topEdge, double width, double height,
+            int tint, boolean selected, boolean live) {
         var s = keys.step(b, selected, f.over(b) && live, f.config.motionReduced());
         double pad = s.press * 1.1 * k;
-        double x = b.x() + pad, y = b.y() + pad;
-        double w = b.w() - 2 * pad, h = b.h() - 2 * pad;
+        double x = leftEdge + pad, y = topEdge + pad;
+        double w = width - 2 * pad, h = height - 2 * pad;
         int top = blend(0x123140, tint, .10 + .42 * s.on + .10 * s.hover);
         int bottom = blend(0x081722, tint, .03 + .26 * s.on + .06 * s.hover);
         if (s.on > .02) {
@@ -532,9 +537,18 @@ final class BridgeGlass {
         f.keys.add(new TacticalHoloFrame.Key(b, action, hint));
     }
 
+    /** Keep fractional desk coordinates for the paint. Round only the two limits of the hit area. */
+    record KeyRect(double x, double y, double w, double h) {
+        Box bounds() {
+            int left = (int) Math.round(x), top = (int) Math.round(y);
+            return new Box(left, top, (int) Math.round(x + w) - left, (int) Math.round(y + h) - top);
+        }
+    }
+
     /** Desk.capped keeps the shortcut and its label together, dropping the icon first. */
-    void capped(Box box, String key, String name, BridgeIcon icon, int tint, boolean selected, Runnable action) {
-        button(box, tint, selected, action != null);
+    void capped(KeyRect box, String key, String name, BridgeIcon icon, int tint, boolean selected, Runnable action) {
+        Box bounds = box.bounds();
+        button(bounds, box.x(), box.y(), box.w(), box.h(), tint, selected, action != null);
         double cap = length(key) + 3, width = box.w() / k;
         double image = icon != null && length(name) - 1 + cap + 16 < width - 5 ? 13 : 0;
         double room = width - cap - image - 8;
@@ -562,7 +576,7 @@ final class BridgeGlass {
         }
         print(name, x + image * k, y, Math.max(2, (room + 1) * k), 1,
                 action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 0);
-        hit(box, action, null);
+        hit(bounds, action, null);
     }
 
     void pictured(Box at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action,
