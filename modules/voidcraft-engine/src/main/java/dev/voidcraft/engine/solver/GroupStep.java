@@ -638,6 +638,7 @@ final class GroupStep {
         held.add(ties, solve, dt);
         if (solve.count > 0) {
             patches.limit();
+            hooks.share(patches, dt);
             solve(all, solve, patches, hooks, faces, dt);
         }
         for (Mover mover : all) {
@@ -1033,8 +1034,7 @@ final class GroupStep {
             pressed -= foot;
         }
         // A block that pushes with all it has gives way, whatever it holds while it stands still.
-        if (giver.holds || push <= giver.strength.still() * patch.area * dt
-                && push < (1.0 - 1e-9) * solve.most[patch.number]) {
+        if (patch.bears(solve, dt)) {
             notes.spend(EnergyLine.HEAT, pressed);
             return;
         }

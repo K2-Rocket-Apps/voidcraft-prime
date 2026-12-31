@@ -24,6 +24,7 @@ final class Hooks {
     private static final class Budget {
         final double left;
         double asked;
+        double pressed;
 
         Budget(double left) {
             this.left = left;
@@ -131,6 +132,7 @@ final class Hooks {
     private final Giving giving;
     private final Materials materials;
     private final Map<Mover, Map<BlockCell, Budget>> budgets = new HashMap<>();
+    private final List<Press> presses = new ArrayList<>();
     final List<Pull> pulls = new ArrayList<>();
     private final Map<Touching, Map<Blocks, Worn>> worn = new LinkedHashMap<>();
 
@@ -292,6 +294,45 @@ final class Hooks {
         }
     }
 
+    /** Compression is paid first. Only the work remaining on that same cell can be taken by the teeth. */
+    private record Press(Patches.Patch patch, Budget budget, double dt) {
+        void reserve(PushSolve solve) {
+            int n = patch.number;
+            double impulse = solve.push[n];
+            if (impulse <= 0 || patch.bears(solve, dt)) {
+                return;
+            }
+            double[] before = solve.apart(n, patch.holder.before, patch.owner.before);
+            double[] after = solve.apart(n, patch.holder.after, patch.owner.after);
+            double pressed = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                double mean = 0.5 * (before[axis] + after[axis]);
+                pressed += impulse * solve.normal[3 * n + axis] * mean;
+            }
+            if (patch.giver.foot != null) {
+                pressed -= impulse * patch.giver.foot.left() / dt;
+            }
+            budget.pressed += Math.max(0, pressed);
+        }
+    }
+
+    /** Find the shared cells once. The work on them is recomputed as the solve converges. */
+    void share(Patches patches, double dt) {
+        if (pulls.isEmpty()) {
+            return;
+        }
+        for (Patches.Patch patch : patches.list) {
+            Patches.Giver giver = patch.giver;
+            Map<BlockCell, Budget> byCell = budgets.get(giver.owner);
+            if (byCell != null && !giver.holds) {
+                Budget budget = byCell.get(new BlockCell(giver.x, giver.y, giver.z));
+                if (budget != null) {
+                    presses.add(new Press(patch, budget, dt));
+                }
+            }
+        }
+    }
+
     /**
      * A pull can bring the two to rest before the hook runs out. Use the same mean velocity that
      * pays for the tear. Using the entry speed alone lets them go early when the pull slows them.
@@ -300,6 +341,10 @@ final class Hooks {
         boolean again = false;
         for (Pull pull : pulls) {
             pull.budget.asked = 0.0;
+            pull.budget.pressed = 0.0;
+        }
+        for (Press press : presses) {
+            press.reserve(solve);
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
@@ -313,7 +358,8 @@ final class Hooks {
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
-            double most = budget.asked > budget.left ? pull.wanted * (budget.left / budget.asked) : pull.wanted;
+            double left = Math.max(0, budget.left - budget.pressed);
+            double most = budget.asked > left ? pull.wanted * (left / budget.asked) : pull.wanted;
             if (Math.abs(most - solve.most[pull.number]) > Faces.CLOSE * most) {
                 solve.most[pull.number] = most;
                 again = true;

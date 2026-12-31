@@ -116,6 +116,13 @@ final class Patches {
         double enters;
         double mean;
         int number;
+
+        /** A steady load that causes no wear. */
+        boolean bears(PushSolve solve, double dt) {
+            double impulse = solve.push[number];
+            return giver.holds || impulse <= giver.strength.still() * area * dt
+                    && impulse < (1.0 - 1e-9) * solve.most[number];
+        }
     }
 
     private final Giving giving;
