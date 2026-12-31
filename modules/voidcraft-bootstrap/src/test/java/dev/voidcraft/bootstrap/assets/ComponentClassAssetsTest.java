@@ -119,6 +119,9 @@ class ComponentClassAssetsTest {
                 dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
         families.put(dev.voidcraft.domain.warp.WarpDriveCoreTypes.RIPTIDE_CORE_BLOCK,
                 dev.voidcraft.domain.warp.WarpDriveCoreTypes.GRADES);
+        // ADR-0186: the warp scanner, in all five classes.
+        families.put(dev.voidcraft.domain.sensor.WarpScannerTypes.WARP_SCANNER_BLOCK,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.GRADES);
         families.put(TractorTypes.EMITTER_BLOCK, TractorTypes.GRADES);
         families.put(dev.voidcraft.domain.hullfield.HullFieldTypes.EMITTER_BLOCK,
                 dev.voidcraft.domain.hullfield.HullFieldTypes.GRADES);
@@ -163,8 +166,9 @@ class ComponentClassAssetsTest {
                 .filter(path -> !path.equals(HullIds.HULL_MARKING_LIGHT.getPath()))
                 .collect(Collectors.toCollection(TreeSet::new));
         assertEquals(expectedVariants, declaredVariants);
-        assertEquals(118, expectedVariants.size(), "twenty-six families in four classes (the warp coil, ADR-0171, "
-                + "and the Transwarp and Riptide cores, ADR-0185, among them); spinal mounts, gravity generators, "
+        assertEquals(122, expectedVariants.size(), "twenty-seven families in four classes (the warp coil, ADR-0171, "
+                + "the Transwarp and Riptide cores, ADR-0185, and the warp scanner, ADR-0186, among them); spinal "
+                + "mounts, gravity generators, "
                 + "pattern buffers and projector tables in three; the power trunk in two (ADR-0174)");
     }
 
@@ -184,6 +188,7 @@ class ComponentClassAssetsTest {
         GravityGeneratorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(discovery);
         dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(discovery);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerDiscoveryInto(discovery);
         TractorDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(discovery);
         dev.voidcraft.domain.transporter.TransporterDiscoveryRules.registerInto(discovery);

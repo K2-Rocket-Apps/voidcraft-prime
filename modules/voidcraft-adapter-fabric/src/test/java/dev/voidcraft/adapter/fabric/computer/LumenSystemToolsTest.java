@@ -129,6 +129,14 @@ class LumenSystemToolsTest {
                 AutomationSwitch.RETURN_FIRE, false)), submitted("automation_switch", JsonValue.object()
                         .put("automation", "return_fire").put("on", false).build(),
                         StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_ENGAGE, true)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_engage").put("on", true).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_PURSUIT, false)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_pursuit").put("on", false).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
         assertEquals(new CommandPayload.TransportersEnabledPayload(false), submitted("transporters_power",
                 JsonValue.object().put("on", false).build(), StationCommandKinds.TRANSPORTER_SET_ENABLED).payload());
         TransporterConsoles.install(new LumenTransporterToolsTestSource(5));
@@ -305,6 +313,37 @@ class LumenSystemToolsTest {
                 .put("order", "factor").put("factor", 4).build(), StationCommandKinds.WARP_HELM).payload());
         assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
                 .put("order", "factor").build()));
+    }
+
+    @Test
+    void interceptOrderSubmitsTheHelmsInterceptWithItsHandle() {
+        // ADR-0186: the panel's INTERCEPT key sends /warp intercept <handle> from the Helm, nav.intercept with the
+        // handle her scanner picture shows; the computer's order is that command, and nothing names a ship.
+        assertEquals(new CommandPayload.InterceptPayload(2), submitted("warp_order", JsonValue.object()
+                .put("order", "intercept").put("handle", 2).build(), StationCommandKinds.NAV_INTERCEPT).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "intercept").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"intercept\"") && schema.contains("\"handle\""), schema);
+    }
+
+    @Test
+    void slipstreamOrdersSubmitTheHelmsChaseWithItsHandleAndSide() {
+        // ADR-0187: the chase page's keys send /warp slipstream <handle> <side> and /warp slipstream cancel from the
+        // Helm, nav.slipstream; the computer's orders are those commands, and nothing names a ship.
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.ABOVE),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5)
+                        .put("side", "above").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.BEHIND),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5).build(),
+                        StationCommandKinds.NAV_SLIPSTREAM).payload(), "no side is behind");
+        assertEquals(new CommandPayload.SlipstreamCancelPayload(), submitted("warp_order", JsonValue.object()
+                .put("order", "slipstream_cancel").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "slipstream").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"slipstream\"") && schema.contains("\"slipstream_cancel\"")
+                && schema.contains("\"side\"") && schema.contains("\"below\""), schema);
     }
 
     @Test

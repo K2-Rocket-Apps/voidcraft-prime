@@ -263,6 +263,47 @@ class BridgeStatusSourceImplTest {
         assertEquals(5.0, local.z(), 1e-9, "forward, not port");
     }
 
+    @Test
+    @DisplayName("the Helm counts her own impaired engines and nothing else: not a damaged conduit, not another ship's")
+    void helmCountsHerOwnImpairedEngines() {
+        dev.voidcraft.domain.component.ComponentTypeCatalog catalog =
+                new dev.voidcraft.domain.component.ComponentTypeCatalog();
+        dev.voidcraft.domain.power.PowerTypes.registerInto(catalog);
+        dev.voidcraft.domain.propulsion.ThrusterTypes.registerInto(catalog);
+        dev.voidcraft.domain.component.ComponentRegistry registry =
+                new dev.voidcraft.domain.component.ComponentRegistry(catalog);
+        ShipKey other = new ShipKey(12L);
+        engine(registry, OWN_SHIP, 0, 100, dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL);
+        engine(registry, OWN_SHIP, 1, 100, dev.voidcraft.model.component.ComponentOperatingState.DEGRADED);
+        // Hit but still intact (health above zero) and operational: not degraded.
+        engine(registry, OWN_SHIP, 2, 40, dev.voidcraft.model.component.ComponentOperatingState.OPERATIONAL);
+        engine(registry, OWN_SHIP, 3, 0, dev.voidcraft.model.component.ComponentOperatingState.DESTROYED);
+        engine(registry, OWN_SHIP, 4, 100, dev.voidcraft.model.component.ComponentOperatingState.INOPERATIVE);
+        engine(registry, other, 0, 10, dev.voidcraft.model.component.ComponentOperatingState.DEGRADED);
+        registry.register(OWN_SHIP, dev.voidcraft.domain.power.PowerTypes.CONDUIT,
+                new dev.voidcraft.model.component.ComponentPlacement(new dev.voidcraft.model.space.BlockCell(12, 0, 0),
+                        new ModelVector(0, 1, 0)),
+                new dev.voidcraft.model.component.ComponentHealth(5, 100),
+                dev.voidcraft.model.component.ComponentOperatingState.DEGRADED,
+                Optional.of(new dev.voidcraft.domain.power.PowerLinkExtension(
+                        dev.voidcraft.domain.power.PowerTypes.CONDUIT, 8, 16, true)),
+                dev.voidcraft.model.component.ComponentCause.FIXTURE, NOW);
+        assertEquals(3, BridgeStatusSourceImpl.degradedActuatorCount(registry, OWN_SHIP));
+        assertEquals(1, BridgeStatusSourceImpl.degradedActuatorCount(registry, other));
+    }
+
+    private static void engine(dev.voidcraft.domain.component.ComponentRegistry registry, ShipKey ship, int x,
+            int health, dev.voidcraft.model.component.ComponentOperatingState state) {
+        var type = dev.voidcraft.domain.propulsion.ThrusterTypes.MANEUVERING_THRUSTER;
+        registry.register(ship, type,
+                new dev.voidcraft.model.component.ComponentPlacement(new dev.voidcraft.model.space.BlockCell(x, 0, 0),
+                        new ModelVector(0, 0, 1)),
+                new dev.voidcraft.model.component.ComponentHealth(health, 100), state,
+                Optional.of(new dev.voidcraft.domain.propulsion.ThrusterExtension(type, 100.0,
+                        dev.voidcraft.model.propulsion.ActuatorControlState.ENABLED, 0.0, 0.0, Optional.empty())),
+                dev.voidcraft.model.component.ComponentCause.FIXTURE, NOW).orElseThrow();
+    }
+
     private void register(ObserverId observer) {
         ledger.register(ObserverContext.seated(observer, new ActorKey(observer.value()), OWN_SHIP,
                 StationRoles.TACTICAL, 0L, StationPermissions.standard(), SharePolicy.CREW));

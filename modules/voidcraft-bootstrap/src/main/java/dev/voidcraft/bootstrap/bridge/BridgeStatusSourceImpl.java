@@ -359,6 +359,12 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
     }
 
     @Override
+    public dev.voidcraft.model.automation.WarpFollowReport warpFollow(ShipKey ship) {
+        return engagements == null ? dev.voidcraft.model.automation.WarpFollowReport.NONE
+                : engagements.followReport(ship);
+    }
+
+    @Override
     public dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status engageStatus(ShipKey ship) {
         if (engagements == null) {
             return dev.voidcraft.adapter.fabric.bridge.EngageAllWords.Status.NEVER;
@@ -430,7 +436,7 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
             HelmStatusWords.writeRounded(out, BridgeStationBlockEntity.HELM_IDX_VERTICAL_SPEED_CM,
                     sample.linearVelocityMetresPerSecond().y() * 100.0);
         });
-        out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(ship);
+        out[BridgeStationBlockEntity.HELM_IDX_DEGRADED_COUNT] = degradedActuatorCount(components, ship);
         out[BridgeStationBlockEntity.HELM_IDX_SHIP_ALERT] = alerts.view(ship).shipLevel().ordinal();
         out[BridgeStationBlockEntity.HELM_IDX_THROTTLE_PERMILLE] = helm.throttleOf(ship).permille();
         if (helm.verticalOf(ship) == dev.voidcraft.model.helm.HoverVertical.FINE) {
@@ -766,16 +772,12 @@ public final class BridgeStatusSourceImpl implements BridgeStatusSource {
 
     private Optional<Long> firstComponentKey(
             ShipKey ship, dev.voidcraft.model.component.CapabilityId capability) {
-        return components.byCapability(ship, capability).stream()
-                .findFirst()
-                .map(record -> record.key().value());
+        return components.firstByCapability(ship, capability).map(record -> record.key().value());
     }
 
-    private int degradedActuatorCount(ShipKey ship) {
-        return (int) components.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR).stream()
-                .filter(record -> record.operatingState() != ComponentOperatingState.OPERATIONAL
-                        || !record.health().isIntact())
-                .count();
+    /** The Helm's degraded-engine count: her propulsion actuators not OPERATIONAL, or with no health left. */
+    static int degradedActuatorCount(ComponentRegistry components, ShipKey ship) {
+        return components.countImpairedByCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR);
     }
 
     @Override

@@ -270,6 +270,16 @@ public final class NavigationRuntime {
     }
 
     /**
+     * Gives the star map its warp layer: what each ship's own warp scanner reads (ADR-0186).
+     *
+     * @param source each ship's traces, as her crew may already be shown them
+     */
+    public void useWarpTraces(java.util.function.Function<dev.voidcraft.model.ship.ShipKey,
+            java.util.List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace>> source) {
+        projector.useWarpTraces(source);
+    }
+
+    /**
      * @param ship whose charts
      * @param request what the seat asked for
      * @return the seat's view

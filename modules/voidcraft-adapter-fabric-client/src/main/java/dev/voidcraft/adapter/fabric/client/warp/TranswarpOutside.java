@@ -195,10 +195,12 @@ final class TranswarpOutside implements WarpPainter {
 
     /** In the tunnel, from the Warp camera: the light that runs along her walls, falling on her. */
     @Override
-    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now, double left,
-            boolean calm) {
+    public void underWayPicture(WorldRenderContext context, Vec3 camera, Long ship, WarpHull rest, long now,
+            double left, boolean calm) {
         TranswarpMotion.Pose p = underWay(now, calm);
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         float end = (float) (2 * TranswarpMotion.endLight(left));
         WarpLight.corners(1);
         WarpLight.glow(1);
@@ -211,10 +213,12 @@ final class TranswarpOutside implements WarpPainter {
 
     /** In the tunnel, from the Warp camera: her engines, the wash off her sides and the glow at her prow. */
     @Override
-    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull h, long now,
+    public void underWayLights(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull rest, long now,
             boolean calm) {
         TranswarpMotion.Pose p = underWay(now, calm);
-        double[] o = drawn(h, p);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         WarpHull turned = rolled(h, p.roll());
         double la = h.length();
         double half = h.size()[2] * 0.5;

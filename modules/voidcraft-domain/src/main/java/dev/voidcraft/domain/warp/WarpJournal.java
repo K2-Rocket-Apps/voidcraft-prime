@@ -18,9 +18,26 @@ import java.util.UUID;
  * @param slot her corridor slot, or -1 when she holds none
  * @param target where the move puts her anchor: the slot's centre, or her lane point
  * @param moveGeneration how many warp moves she has made, ever; a crew record names the generation it was taken at
+ * @param joining ADR-0187: at {@link Stage#JOIN_INTENT} only, the bubble the move puts her in as a guest, which her
+ *     record takes once the move is seen made
  */
 public record WarpJournal(ShipKey ship, long request, Stage stage, int slot, Optional<WorldPoint> target,
-        long moveGeneration) {
+        long moveGeneration, Optional<WarpRecord.Bubble> joining) {
+
+    /**
+     * An entry with no join in hand, as every entry was before ADR-0187 (schema 4).
+     *
+     * @param ship the ship
+     * @param request the warp the move is for
+     * @param stage the move's stage; never {@link Stage#JOIN_INTENT}
+     * @param slot her corridor slot, or -1
+     * @param target where the move puts her anchor
+     * @param moveGeneration how many warp moves she has made
+     */
+    public WarpJournal(ShipKey ship, long request, Stage stage, int slot, Optional<WorldPoint> target,
+            long moveGeneration) {
+        this(ship, request, stage, slot, target, moveGeneration, Optional.empty());
+    }
 
     /** Where a move is. Saved by name. */
     public enum Stage {
@@ -31,7 +48,12 @@ public record WarpJournal(ShipKey ship, long request, Stage stage, int slot, Opt
         /** She is in her corridor slot. */
         IN_CORRIDOR,
         /** About to place her at her lane point; durable before the move. */
-        PLACE_INTENT
+        PLACE_INTENT,
+        /**
+         * ADR-0187: about to move her from her own slot to her place in the bubble she caught; durable before the
+         * move. Her {@code slot} is still her own, her {@code target} the place in the host's slot. Appended.
+         */
+        JOIN_INTENT
     }
 
     public WarpJournal {
@@ -41,10 +63,16 @@ public record WarpJournal(ShipKey ship, long request, Stage stage, int slot, Opt
         if (request < 0 || slot < -1 || moveGeneration < 0) {
             throw new IllegalArgumentException("invalid warp journal entry for " + ship);
         }
-        if ((stage == Stage.CORRIDOR_INTENT || stage == Stage.PLACE_INTENT) && target.isEmpty()) {
+        Objects.requireNonNull(joining, "joining");
+        if (joining.isPresent() != (stage == Stage.JOIN_INTENT)) {
+            throw new IllegalArgumentException("a join, and only a join, names the bubble it puts her in");
+        }
+        if ((stage == Stage.CORRIDOR_INTENT || stage == Stage.PLACE_INTENT || stage == Stage.JOIN_INTENT)
+                && target.isEmpty()) {
             throw new IllegalArgumentException(stage + " names where the move puts her");
         }
-        if ((stage == Stage.CORRIDOR_INTENT || stage == Stage.IN_CORRIDOR) && slot < 0) {
+        if ((stage == Stage.CORRIDOR_INTENT || stage == Stage.IN_CORRIDOR || stage == Stage.JOIN_INTENT)
+                && slot < 0) {
             throw new IllegalArgumentException(stage + " holds a corridor slot");
         }
     }

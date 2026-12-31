@@ -1,0 +1,394 @@
+{
+    "blend": {
+        "func": "add",
+        "srcrgb": "srcalpha",
+        "dstrgb": "1-srcalpha"
+    },
+    "vertex": "voidcraft:warp_soak",
+    "fragment": "voidcraft:warp_soak",
+    "attributes": [
+        "Position"
+    ],
+    "samplers": [],
+    "uniforms": [
+        {
+            "name": "ModelViewMat",
+            "type": "matrix4x4",
+            "count": 16,
+            "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+            ]
+        },
+        {
+            "name": "ProjMat",
+            "type": "matrix4x4",
+            "count": 16,
+            "values": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0,
+                0,
+                0,
+                1
+            ]
+        },
+        {
+            "name": "At",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Bx",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "By",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.0,
+                1.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Bz",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.0,
+                0.0,
+                1.0
+            ]
+        },
+        {
+            "name": "Reach",
+            "type": "float",
+            "count": 2,
+            "values": [
+                -8.0,
+                4.0
+            ]
+        },
+        {
+            "name": "Ends",
+            "type": "float",
+            "count": 2,
+            "values": [
+                -8.0,
+                4.0
+            ]
+        },
+        {
+            "name": "Wide",
+            "type": "float",
+            "count": 1,
+            "values": [
+                1.0
+            ]
+        },
+        {
+            "name": "Guest",
+            "type": "float",
+            "count": 1,
+            "values": [
+                1.0
+            ]
+        },
+        {
+            "name": "Joiner",
+            "type": "float",
+            "count": 1,
+            "values": [
+                1.0
+            ]
+        },
+        {
+            "name": "Taper",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                1.0
+            ]
+        },
+        {
+            "name": "Sway",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Wind",
+            "type": "float",
+            "count": 4,
+            "values": [
+                0.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Ripple",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Knock",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.0,
+                0.0,
+                1.0
+            ]
+        },
+        {
+            "name": "Unit",
+            "type": "float",
+            "count": 1,
+            "values": [
+                1.0
+            ]
+        },
+        {
+            "name": "Time",
+            "type": "float",
+            "count": 1,
+            "values": [
+                0.0
+            ]
+        },
+        {
+            "name": "Alpha",
+            "type": "float",
+            "count": 1,
+            "values": [
+                0.0
+            ]
+        },
+        {
+            "name": "Inside",
+            "type": "float",
+            "count": 1,
+            "values": [
+                0.0
+            ]
+        },
+        {
+            "name": "Cold",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.12,
+                0.42,
+                1.0
+            ]
+        },
+        {
+            "name": "Bright",
+            "type": "float",
+            "count": 3,
+            "values": [
+                0.62,
+                0.9,
+                1.0
+            ]
+        },
+        {
+            "name": "Meet0",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Pull0",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Soak0",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Meet1",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Pull1",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Soak1",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Meet2",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Pull2",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Soak2",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Meet3",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Pull3",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Soak3",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Meet4",
+            "type": "float",
+            "count": 3,
+            "values": [
+                1.0,
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Pull4",
+            "type": "float",
+            "count": 2,
+            "values": [
+                0.0,
+                0.0
+            ]
+        },
+        {
+            "name": "Soak4",
+            "type": "float",
+            "count": 4,
+            "values": [
+                1.0,
+                0.0,
+                0.0,
+                0.0
+            ]
+        }
+    ]
+}

@@ -59,7 +59,9 @@ damaged when hit.
    it fills. While it fills, the warp field **turns her onto her lane**, leaning into the turn, whether or not her
    thrusters could: a half turn takes about 15 s, a smaller one less, and a short charge turns her faster. The Helm
    cannot steer while the field holds her heading; aborting stops the turn and gives her back. The field is not READY
-   until she points down her lane and is still.
+   until she points down her lane and is still. When another ship stands inside the circle her hull would sweep (a
+   capital hull among her escorts), she is not turned there at all: the crew are told, and she is turned onto her lane
+   as she goes into the corridor (ADR-0171 Amendment 15).
 3. **CONFIRM** (Engineering, or the Captain). The Helm confirms only when nobody is at Engineering or the Captain's
    console.
 4. **ENGAGE** (the Helm), once the field is full and she is slow enough (40 m/s), in open space, out of a gravity
@@ -173,6 +175,192 @@ transit) has none. The client draws it with `TurbulenceMotion` (`WarpVisuals.tur
 or before the tick a save was loaded at is not met again after a restart, so its blows that landed before the save
 are in her saved heat and the rest do not land.
 
+## Warp scanners, wakes and INTERCEPT
+
+A warp scanner ([ADR-0186](decisions/0186-warp-scanners-wakes-and-intercept.md)) reads other ships' forming warp
+fields: charging, ready or spinning up. Every Endeavour carries one on her nose and every Resolution one on her bow,
+in her sensors' class.
+
+| Class | Reads to | Draw | What it reads of a field |
+|---|---|---|---|
+| Light | 5 km | 120 W | that a field is forming, and its bearing and range |
+| Standard | 10 km | 120 W | and its band (charging, ready or spinning up) and how full it is |
+| Capital | 15 km | 120 W | and her coils, her lane, the system it ends in, her drive, and the factor she has set and her top factor |
+| Supercapital | 30 km | 480 W | and the wakes ships leave (15 minutes) |
+| Strategic | 60 km | 1,200 W | and her exact time to arrival; wakes for 30 minutes |
+
+A Riptide field is read from half as far, and its wake lasts a quarter as long. A scanner reads nothing when it is
+destroyed, below half its health, unpowered, or drowned by her own coils running hot; the crew are told which. A ship
+whose stealth hides her from a crew is not read by them, nor is her wake; one who cloaks after she began to spin up is
+shown to them as a warp called off. A forming field is also louder to every other sensor, the fuller it is.
+
+A wake is left where a ship goes to warp and where she comes out. A supercapital scanner names the system at its other
+end. Wakes are kept in the server's memory only and are gone after a restart.
+
+INTERCEPT, from the Helm (or the Captain), takes a field the scanner reads by its handle, and, when her class reads that
+field's lane, plans and confirms the fastest route the ship has charted to the end of that lane, then arms the drive as
+ARM does: every core, factor, power and group rule still applies. The answer gives when each ship would arrive and the
+margin between them; hers is the earliest she could make unless the scanner is strategic. It is refused, in words, when
+the field is no longer read, its lane is not read, it ends where she already is, or no charted route reaches it. Give
+it with `/warp intercept <handle>` or through Lumen. The picture reaches the client (`WarpScanView`); no console draws it
+yet. Since a capital scanner reads a field's factors, the chase page shows SLIPSTREAM's sum for a field before she
+goes.
+
+The star map's warp layer is what the ship's own scanner reads, put on the lanes: each forming field and each wake's
+departure or arrival end, with how old it is and the class of scanner that read it (at most 32, and none older than 30
+minutes). It carries nothing the scanner picture does not: no ship's name, no route, no order. The map's client holds
+it (`NavWarpLayer`); no screen draws it yet.
+
+## The slipstream chase
+
+A faster ship can follow another into warp, catch her in the corridor and break into her bubble
+([ADR-0187](decisions/0187-slipstream-chase.md)). The Helm (or the Captain) orders SLIPSTREAM with a handle her warp
+scanner shows and a side: `/warp slipstream <handle> [behind|above|below]` (behind if none), `/warp slipstream
+cancel`, or Lumen's `warp_order`.
+
+- **What can be chased.** A forming field whose lane her scanner reads, which takes a capital scanner or better, or a
+  departed wake, which takes a supercapital scanner. A drive at rest is armed for that lane first, as INTERCEPT arms
+  it. One already charging or in warp pursues as she is.
+- **The catch.** Once both ships are in her lane the server reckons the catch every second from where each really is.
+  A Warp drive chases one factor above the one it flies (never past 9), Transwarp and Riptide at their own. She must
+  be slower ("her warp is as high as yours"), you must be behind her, she must not be faster on this lane (a Transwarp
+  ship on a long lane can outrun a higher Warp factor), and you must reach her before she reaches the end of her lane.
+  Each refusal says what would change it. Under SLIPSTREAM you fly to her, not to the far end: once level with her you
+  hold station beside her, at her pace, until the tear, so you never pass her or come out before her while the chase
+  lives (ADR-0187 D20).
+- **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
+  One already on her way after her but not yet reckoned is waited for, up to 10 s past the first catch, so chasers
+  that left a moment apart still break in as one. A chase is the warp it was ordered for: when that warp is over, it is.
+  The chase is told from 17 s out, as in the Movie, when her lane has the time: the approach is 340 ticks or what is
+  left before she arrives, never under 6 s, and when even that and the 10 s inside do not fit, her arrival waits for
+  them (about 18 s at most). Every crew of the chase is told each chaser closing, with the seconds to her own tear, from then on (her own crew
+  on the first second their own warp scanner reads). The chasers of one tear come in one after another, each on her own
+  beat (0, 0.45, 0.8, 1.2 and 1.55 s; 0.8 times that by Transwarp, 1.2 times by Riptide). Both crews are told 5 s
+  ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with one hard knock. Every
+  other ship already in her bubble feels it too, at 40% of the shake. A chaser told closing who is outrun for 5 s
+  (she is faster, or the catch would come too late) is told that she got away. A chase that ends before its move is made
+  (cancelled, failed, replaced by another order, or the chaser's warp over) is told as failed to everyone it was told
+  to, and a warning that she was closing is called off, so nobody is left waiting for a ship that is not coming. Her
+  move may come a few seconds after the tick it was told for when the chunks of her place are slow; the film holds at
+  the wall until it does. Once her move into a bubble is journalled she cannot order another chase.
+- **Seeing her coming.** From the moment the tear is locked her crew are sent the far hull of the host and his mates,
+  and their crews hers, until 10 s after the tear, so the picture has them to draw while the ships' chunks come in. A
+  crew told she is closing is sent hers from then. Nothing else of the corridor is sent, and no place is. A ship whose
+  camouflage hides her is not sent, and a camouflaged chaser's break-in is not told to those she is hidden from, as
+  her other warp events are not; nobody can cloak in warp. See [`far-hulls.md`](far-hulls.md).
+- **Inside.** The chaser comes out at her berth beside the host, as in the Movie (behind, above, below, then behind
+  again), moved out only until her hull stands 8 m clear of every hull already in the bubble, and is held still while
+  the break-in film leads her in (8 s). Then her Helm and thrusters are hers again: she flies inside the bubble,
+  relative to the host, who stays its middle and flies the lane. The host and ships that went to warp together stay
+  held. Every ship with another in her bubble may fire, both ways, and sensors work between them; a ship alone in
+  warp may not fire. A tractor beam or a transporter never reaches across the field: the press is refused and her crew
+  is told so. Within 4 m of another hull in the bubble and closing, she is pushed back out once (the engine's own
+  collisions also stay on). She may go up to 1,500 m from the host's middle; past that she drops out of warp alone,
+  at her own point of the lane, and the others ride on. When the host arrives they all come out at his lane's end, each
+  where she is relative to him. When he drops out, aborts, loses his coils or core (a guest's fire can shoot them out),
+  or is lost, every ship that broke in drops out where he got to. One that aborts drops out alone. Cancel the chase
+  before the break-in. Once in, leave by aborting the warp or by flying out past the edge. To fly, close the warp
+  view: while it is open it takes the keys.
+- **The chased crew is warned.** A chased ship whose own warp scanner reads the chaser is shown `VESSEL CLOSING IN
+  SLIPSTREAM - CONTACT 14 S` (the seconds left; how many vessels when more than one). A ship without a scanner that
+  reads gets no warning. At the tear the alert is `WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM`.
+- **A formation leader who chases.** The leader of ships that went to warp together may order SLIPSTREAM. When she
+  breaks into another bubble she leaves her formation as a leader who drops out does: the others keep their places and
+  their own warp and come out on their own end tick, and the first of them in formation order leads the rest, so a
+  chaser of one of them breaks into that ship's bubble. A guest of hers rides on with the new leader. Several of one
+  formation may break into one bubble, each on her own beat and at a place of her own. A chaser never goes to warp
+  in any formation, neither the one of the ship she chases nor one with another chaser, however near she engages,
+  by a resume or after a restart: she flies a warp of her own. A leader who orders SLIPSTREAM leaves her formation at
+  the order.
+- **How many.** One bubble holds `chase_max_ships` ships (default 6), the ships she left with counted. Their players,
+  other riders and blocks are summed against 32, 64 and 24,576, so the capital hulls do not share a bubble. A hull's
+  blocks are counted once each warp, so one built on between warps is counted again.
+- **The Helm chase page.** Each crew is sent the ships in warp their scanner reads, with the server's reckoning for the
+  one they chase, on `voidcraft:warp_chase` (`WarpChaseView` on the client; Lumen's `ship_system_status chase`). The
+  warp panel opens it as the chase page (`WarpChaseScreen`), which sends SLIPSTREAM and its side. A forming field's own warp factor is not read, so only the one chased and a wake show one.
+- **Coming back.** One who logs back in to the corridor after their ship was lost while they were away is brought out
+  onto her lane from anywhere in the corridor, even from a bubble her host still flies.
+
+The scenarios `/voidcraftdev scenario chase [1-5]`, `transwarp-chase` and `riptide-chase` run the Movie's chase by
+themselves: the Kestrel is in warp 8 s before the chasers go after her at a higher factor, and 45 s after the last is
+in she drops out with all of them beside her, and the scenario is over. All of it is set up before the player is
+brought aboard (he is told "Setting up: ..." meanwhile): he comes aboard when she is in warp and every chaser waits
+only to be sent, and goes 5 s later (ADR-0187 D11, as amended on 2026-12-30). One chaser by default; the Kestrel is a
+Resolution. Each line he is told is also a caption on his client (`voidcraft:scenario_caption`). A chase in which
+nobody breaks in says why for each chaser and ends FAILED; one whose server's `seconds_per_light_year` leaves the Kestrel
+too short a warp to be broken into (under 2.9 for Warp and Riptide, 4.3 for Transwarp) is refused at once and says so
+(ADR-0187 D11, as amended again). Their `-quarry` forms put the player aboard the
+ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
+catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way, while he can still catch
+her. Its screen shows the one next step, and his crew takes the chase when he gives no order in 15 s (ADR-0187 D20).
+The number after a fly version's name is the pace its two ships fly at, seconds a light-year: with none 16 by
+Transwarp, 7 by Riptide (their drives charge longer) and 5 by Warp, whatever the server's `seconds_per_light_year`; one too fast is refused with the
+least that fits.
+Each is in the cast picker.
+`scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
+
+## PURSUE and ENGAGE ALL through warp
+
+A ship under PURSUE or ENGAGE ALL whose target goes to warp follows her with no new key
+([ADR-0187 D18](decisions/0187-slipstream-chase.md)). The automation's own Helm seat presses the keys a crew's Helm
+has, so every lease, consent and refusal above still decides:
+
+- It follows by her own warp scanner only: the target's forming field by its handle, or her departed wake. It knows
+  nothing of where the target is going and says nothing of it.
+- SLIPSTREAM when she can be caught (her chase factor, her own factor raised to her top first, beats the target's);
+  else INTERCEPT to the end of the target's lane. A scanner that reads the field but not its lane waits for the wake.
+  It engages only once the target has gone. Out of warp, or once in the target's bubble, the pursuit goes on.
+- CONFIRM is pressed from the Helm, which the drive takes only with nobody at Engineering or in the Captain's chair;
+  otherwise it waits for their sign-off.
+- ENGAGE ALL follows only the target it was fighting; when she cannot be followed it takes the next.
+- Every step and every reason it does not follow (switched off, Fleet Battle, no scanner or a scanner that reads
+  nothing, lane not read, no charge, not faster, the drive's own refusal) is told to her crew once, logged as
+  `WARP-FOLLOW ship=...`, shown on `inspect combat`'s `warp follow:` line, on her Tactical consoles' status words
+  (`WarpFollowWords`) and on the Automation Console.
+- Two Automation Console switches decide it: following a pursuit is on by default, following ENGAGE ALL off
+  ([`automation-console.md`](automation-console.md)). A ship of a Fleet Battle never follows.
+- Whoever holds the Helm's lease decides: a crew member taking the Helm stands the automation down and the follow
+  with it. Across the warp's fenced moves the automation sits down again at the same consoles, or stands down if a
+  crew member took one meanwhile.
+
+## The second galaxy
+
+One lane leaves the Milky Way: `voidcraft:lane/vael-ilith`, 40 ly from Vael to Ilith in Andromeda
+([ADR-0194](decisions/0194-the-second-galaxy.md)). Only Transwarp flies it:
+
+- The planner leaves it out of every route of a ship without a working Transwarp core, both ways, and says why: "no
+  route: the way there is a Transwarp lane, and she has no working Transwarp core" (`NEEDS_TRANSWARP`). A ship that
+  carries a working core is planned the lane whatever drive she is set to; her drive is what refuses (next line).
+- The drive refuses ARM, RESUME, RETURN and an emergency warp on it unless she is set to Transwarp with a working
+  Transwarp core (`NEEDS_TRANSWARP`, not overridable); her checklist shows "Transwarp for this lane".
+- A core that dies on the lane drops her out where she is (`DRIVE_CORE_LOST`), as on any lane. Repair it, and RESUME
+  or RETURN take her on or home. A ship whose core dies at Ilith is repaired there and flies home the same way.
+- Transit: 600 s at a standard drive, 429 s capital, 353 s supercapital, 300 s strategic, 857 s light. Charge: 252 s
+  at the Endeavour's mass, 126 s for the lightest hull and 630 s for the heaviest.
+- Scanners read a field on this lane as on any. INTERCEPT plans through the ship's own planner, so a ship that cannot
+  fly the lane is refused it. A SLIPSTREAM guest rides her host's field and needs no Transwarp core of her own.
+- Andromeda's systems are uncharted until a ship surveys Vael (which charts the lane and Ilith) and then Ilith.
+
+`/voidcraftdev scenario galaxy-crossing` puts the player aboard an Endeavour off Vael, her route to Ilith set and her
+Transwarp field charging, with her charge and transit shortened to a tenth for looking only
+(`/voidcraftdev warp <ship> trip 10`, not saved). `galaxy-crossing-full` is the real length.
+
+Run live on 2026-12-31 on a windowless dedicated server (no client, idle priority; harness
+`snapshots/chase/smoke-galaxy-crossing.py`, outside the repository), 38 of 40 checks passed:
+
+- **The crossing at the real length.** An Endeavour (LIGHT Transwarp core) built 40 km off Vael, the lane and Ilith
+  charted for her: charged in 261 s, `WARP-DEPART`, two `WARP-MOVE` lines (into the corridor, then out on the lane
+  at (-120000, 128.5, -5000000)), out of warp after 866 s in transit, 120,000 m from Ilith's root, 377 components
+  before and after, no `WARP-LOST` or `WARP-RETIRED`.
+- **The way home.** Her Transwarp core broken at Ilith (`setblock ... air`): home to Vael `refused: NEEDS_TRANSWARP`.
+  The core put back, `trip 10`: charged in 30 s, 98 s in transit, out 120,000 m from Vael's root.
+- **A kill mid-lane.** A fresh world, `trip 10`, the server's whole process tree killed at 293 permille of the lane and
+  booted again: `WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at ...`, settled IDLE with
+  `journal: NONE`, back where she was saved off Vael, 377 components, no `WARP-LOST`. No ship was lost or doubled.
+- The two failed checks were the harness's: it expected the planner to refuse a ship set to Warp or Riptide that carries
+  a working Transwarp core, which it rightly plans. The harness now asks her drive to ARM instead (expecting
+  `NEEDS_TRANSWARP`); that corrected check has not been run live. The machine's refusal is `WarpMachineGalaxyLaneTest`.
+
 ## Operators
 
 `config/voidcraft-warp.properties`:
@@ -183,6 +371,8 @@ are in her saved heat and the rest do not land.
 | `seconds_per_light_year` | 30 | 1 to 600 |
 | `arrival_standoff_metres` | 120,000 | 20,000 to 1,000,000 |
 | `arrival_speed` | 120 | 0 to 400 m/s |
+| `chase` | true | ADR-0187's slipstream chase; `-Dvoidcraft.warp.chase=off` too |
+| `chase_max_ships` | 6 | 2 to 6, the ships one shared bubble holds |
 
 `-Dvoidcraft.warp=off` turns the drive off. State is saved in `<world>/voidcraft/warp/warp.dat`; a file the server
 cannot read is set aside and warp is held off for that run. Client switches: `-Dvoidcraft.warp.visuals=off`,

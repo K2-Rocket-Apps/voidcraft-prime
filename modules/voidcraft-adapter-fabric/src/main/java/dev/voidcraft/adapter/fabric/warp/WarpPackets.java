@@ -25,6 +25,17 @@ public final class WarpPackets {
     public static final ResourceLocation EVENT = new ResourceLocation("voidcraft", "warp_event");
     /** The group the ship a crew is aboard goes to warp in, to her crew (the owner's order of 2026-12-29). */
     public static final ResourceLocation GROUP = new ResourceLocation("voidcraft", "warp_group");
+    /** ADR-0186: what a crew's own warp scanner reads, built for each player (their stealth rule included). */
+    public static final ResourceLocation SCAN = new ResourceLocation("voidcraft", "warp_scan");
+    /** ADR-0187: a break-in's cues, to the crews of the chaser and of the bubble she breaks into. */
+    public static final ResourceLocation BREACH = new ResourceLocation("voidcraft", "warp_breach");
+    /** ADR-0187 C9: the Helm chase page, built for each crew from their own scanner and pursuit. */
+    public static final ResourceLocation CHASE = new ResourceLocation("voidcraft", "warp_chase");
+
+    private static final dev.voidcraft.contract.warp.WarpChaseCodec CHASE_CODEC =
+            new dev.voidcraft.contract.warp.WarpChaseCodec();
+    private static final dev.voidcraft.contract.warp.WarpScanCodec SCAN_CODEC =
+            new dev.voidcraft.contract.warp.WarpScanCodec();
 
     private static final WarpCodec CODEC = new WarpCodec();
 
@@ -84,6 +95,69 @@ public final class WarpPackets {
         return new CrewRecord(ship, progress, released);
     }
 
+    /** Writes a warp scanner picture. */
+    public static void write(FriendlyByteBuf buffer, byte[] picture) {
+        buffer.writeByteArray(picture);
+    }
+
+    /** Reads a warp scanner picture, strictly. */
+    public static dev.voidcraft.contract.warp.WarpScanProjection readScan(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > dev.voidcraft.contract.warp.WarpScanCodec.MAX_BYTES + 5) {
+            throw new IllegalArgumentException("warp scan picture exceeds its budget");
+        }
+        var picture = SCAN_CODEC.decode(buffer.readByteArray(dev.voidcraft.contract.warp.WarpScanCodec.MAX_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp scan bytes");
+        }
+        return picture;
+    }
+
+    /**
+     * Sends one player their warp scanner picture, already encoded for them.
+     *
+     * @param player who
+     * @param picture the picture's bytes
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean sendScan(ServerPlayer player, byte[] picture) {
+        if (player == null || !ServerPlayNetworking.canSend(player, SCAN)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, picture);
+        ServerPlayNetworking.send(player, SCAN, buffer);
+        return true;
+    }
+
+    /** Reads a Helm chase page, strictly. */
+    public static dev.voidcraft.contract.warp.WarpChaseProjection readChase(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > dev.voidcraft.contract.warp.WarpChaseCodec.MAX_BYTES + 5) {
+            throw new IllegalArgumentException("warp chase page exceeds its budget");
+        }
+        var page = CHASE_CODEC.decode(buffer.readByteArray(dev.voidcraft.contract.warp.WarpChaseCodec.MAX_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp chase bytes");
+        }
+        return page;
+    }
+
+    /**
+     * Sends one player their crew's Helm chase page, already encoded.
+     *
+     * @param player who
+     * @param page the page's bytes
+     * @return whether the player's client accepted the channel and was sent it
+     */
+    public static boolean sendChase(ServerPlayer player, byte[] page) {
+        if (player == null || !ServerPlayNetworking.canSend(player, CHASE)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        buffer.writeByteArray(page);
+        ServerPlayNetworking.send(player, CHASE, buffer);
+        return true;
+    }
+
     /** Writes a group record. */
     public static void write(FriendlyByteBuf buffer, Warp.Group group) {
         buffer.writeByteArray(CODEC.encode(group));
@@ -109,6 +183,34 @@ public final class WarpPackets {
         FriendlyByteBuf buffer = PacketByteBufs.create();
         write(buffer, group);
         ServerPlayNetworking.send(player, GROUP, buffer);
+        return true;
+    }
+
+    /** Writes a breach cue. */
+    public static void write(FriendlyByteBuf buffer, Warp.Breach cue) {
+        buffer.writeByteArray(CODEC.encode(cue));
+    }
+
+    /** Reads a breach cue, strictly. */
+    public static Warp.Breach readBreach(FriendlyByteBuf buffer) {
+        if (buffer.readableBytes() > WarpCodec.BREACH_BYTES + 5) {
+            throw new IllegalArgumentException("warp breach cue exceeds its budget");
+        }
+        Warp.Breach cue = CODEC.decodeBreach(buffer.readByteArray(WarpCodec.BREACH_BYTES));
+        if (buffer.isReadable()) {
+            throw new IllegalArgumentException("trailing warp breach bytes");
+        }
+        return cue;
+    }
+
+    /** @return whether the player's client accepted the channel and was sent the cue */
+    public static boolean send(ServerPlayer player, Warp.Breach cue) {
+        if (player == null || !ServerPlayNetworking.canSend(player, BREACH)) {
+            return false;
+        }
+        FriendlyByteBuf buffer = PacketByteBufs.create();
+        write(buffer, cue);
+        ServerPlayNetworking.send(player, BREACH, buffer);
         return true;
     }
 

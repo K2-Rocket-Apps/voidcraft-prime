@@ -367,8 +367,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
-  runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (the
+  dogfight and damage-control never move them; the ambush is fought in `voidcraft:space` and carries them there, at the
+  same x, y and z, and back on `stop`, as `scenario warp` does), and runs to an outcome read from committed state;
+  `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
   substituted (ship creation, in-memory scoped damage claims, the repair roster, reactor caps) is
@@ -1134,6 +1136,24 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+  Warp scanners, wakes and INTERCEPT ([ADR-0186](docs/decisions/0186-warp-scanners-wakes-and-intercept.md)):
+  `voidcraft:warp_scanner` (five classes) reads forming fields per class on `voidcraft:warp_scan`, never a ship her
+  stealth hides; `/voidcraftdev warp <ship> scan` prints the picture and each scanner's phase, and `warp <ship> intercept
+  <handle>` (or `/warp intercept <handle>`, `voidcraft:nav.intercept`) arms her for the end of a read field's lane.
+  The slipstream chase ([ADR-0187](docs/decisions/0187-slipstream-chase.md)): `warp <ship> slipstream <handle>
+  [behind|above|below]|cancel` (or `/warp slipstream ...`, `voidcraft:nav.slipstream`) chases a read ship into her
+  bubble; `/voidcraftdev scenario chase [1-5]` (and `chase-quarry`, `transwarp-chase`, `riptide-chase`) runs one by
+  itself, and `chase-fly` gives the player the chaser's Helm. The Helm chase page is `voidcraft:warp_chase`.
+  Inside the bubble a guest flies and fights after her break-in, out to 1,500 m (`BubbleFlight`; ADR-0187 D6, D14
+  to D16; log lines `WARP-FLY`, `WARP-KEEPOUT`, `WARP-EDGE`, `WARP-HELD`).
+  PURSUE and ENGAGE ALL follow their target through warp from ENGAGE ALL's own Helm seat, by her own scanner only
+  (ADR-0187 D18; `WarpPursuit`, `WarpFollowPort`, log `WARP-FOLLOW`, `inspect combat`'s `warp follow:` line, Tactical
+  words `WarpFollowWords`); the Automation Console switches `warp_follow_pursuit` (on) and `warp_follow_engage` (off).
+  The second galaxy ([ADR-0194](docs/decisions/0194-the-second-galaxy.md)): Andromeda, reached by the Transwarp-only
+  lane `voidcraft:lane/vael-ilith` (`Lane.requiredDrive`, `RouteFault`/`Warp.Refusal.NEEDS_TRANSWARP`); the sky names
+  the viewer's galaxy (`SkyProjection.galaxy`, client `ViewerGalaxy`) and the map has a level above the galaxies
+  (`NavMapRequest.KNOWN_SPACE`). `/voidcraftdev scenario galaxy-crossing` (or `-full`) flies an Endeavour there, and
+  `warp <ship> trip <percent>` shortens one ship's charge and transit for looking only (not saved).
 - **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
   Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
   support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker
@@ -1144,6 +1164,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- **Measuring the server's tick**: `-Dvoidcraft.runJfr=<name>.jfr` records from launch (with `-XX:+DebugNonSafepoints`;
+  never attach `jcmd JFR.start` to a server being measured), and `-Dvoidcraft.slowTickLog=<ms>` logs every whole tick
+  over that many ms with its phases on `voidcraft/slow-tick` (`SlowTickLog`). See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Measuring the server's tick").
 - `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
   flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
   velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally

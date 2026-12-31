@@ -2,6 +2,7 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -91,8 +92,8 @@ public final class WeaponRaycast {
      * itself. And an unreadable cell of the firing ship is not a clear path: {@link #cast} answers
      * both with empty, which was harmless while a miss was the only other outcome and is not now
      * that a clear path goes on to strike other ships. A non-resident cell outside the ship's own
-     * block extent is open space, not unknown: the Valkyrien Skies adapter keeps 144 m around a hull
-     * resident (ADR-0030 D2), and a spinal mount's 256-cell walk leaves that margin (ADR-0057 D4).
+     * block extent is open space, not unknown: the Valkyrien Skies adapter keeps two chunks around a
+     * hull resident (ADR-0030 D2 as amended), and a walk past the hull leaves that margin (ADR-0057 D4).
      *
      * @param maxTravelMetres the longest the ray may travel, in metres, positive
      * @return the trace
@@ -210,7 +211,7 @@ public final class WeaponRaycast {
             ShipResult<BlockSample> sample = blocks.sample(ship, cell);
             if (!sample.isAvailable()) {
                 // A cell beyond every block the ship has is open space even when its chunk is not
-                // loaded, which is where a spinal mount's 256-cell walk ends up: past the 144 m the
+                // loaded, which is where any walk past the hull ends up: past the two chunks the
                 // adapter keeps resident (ADR-0030 D2). Only a cell inside the ship's own extent
                 // that cannot be read is unknown, and only residency is forgiven: a ship that is
                 // busy or quarantined is not open space. The extent is asked for lazily, on the
@@ -225,7 +226,7 @@ public final class WeaponRaycast {
                 }
                 return new Trace(Optional.empty(), false);
             }
-            if (sample.orElseThrow().solid()) {
+            if (OpenCells.holdsBlock(sample.orElseThrow())) {
                 // tMaxX/Y/Z, at this point, are each axis's next crossing out of the cell just
                 // entered (the winning axis was just advanced past it above; the other two were
                 // already there), so their minimum is exactly where the ray would next leave this

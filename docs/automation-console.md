@@ -17,6 +17,8 @@ One card per automation the ship already has, with its live state and why:
 | ENGAGE ALL | fighting or not, the rules, how many contacts are engaged and held, or why it last stopped | ENGAGE (weapons free) / STOP |
 | RETURN FIRE | answering, ready, switched off, or **off in Fleet Battle** | ON / OFF switch, saved with the ship |
 | COURSE KEEPER | keeping a course after its pilot stood up, ready, or switched off | ON / OFF switch, saved with the ship |
+| PURSUE WARP FOLLOW | following a pursued ship through warp, ready, switched off, or **held in Fleet Battle**, with the follow's own words | ON / OFF switch, **on** by default |
+| ENGAGE ALL WARP FOLLOW | the same for ENGAGE ALL's target | ON / OFF switch, **off** by default |
 | AUTOPILOT | mode and status, or why it last let go | HOLD / OFF |
 | POINT DEFENSE | how many mounts are AUTO, MANUAL, OFF | AUTO / OFF for every mount |
 | REACTOR AUTO-SCRAM | how many reactors scram at critical heat | none: it is a safety interlock, not switchable |
@@ -75,18 +77,24 @@ stands up, as a pilot's is.
 It cannot fly the stick, fire one mount, choose a target (ENGAGE ALL chooses), claim consoles, override an airlock,
 work a hangar, or announce. A rule knows only the ship's own state: nothing her sensors did not disclose.
 
+A pursuit is the crew's own order to chase one ship, so following her into warp is on unless they switch it off.
+ENGAGE ALL fights whatever is here, and warping after one target takes the ship from the rest of the fight, so it is
+off until they switch it on. See [`warp.md`](warp.md) ("PURSUE and ENGAGE ALL through warp") and
+[ADR-0187 D18](decisions/0187-slipstream-chase.md).
+
 ## Fleet Battle
 
-On a ship a Fleet Battle holds, RETURN FIRE never answers, and custom rules and the console's quick controls are
+On a ship a Fleet Battle holds, neither follows a target through warp, RETURN FIRE never answers, and custom rules and the console's quick controls are
 suspended. ENGAGE ALL, the Helm and everything else the crew presses at the consoles work as always.
 
 ## Saved with the ship
 
 Rules and switches are saved per ship in `<world>/voidcraft/automation/` and come back after a restart (rules armed
-afresh, the journal empty). A copied ship (`ship copy`) does not carry rules.
+afresh, the journal empty). Only switches changed from their defaults are written, so a file from before the warp
+follow switches reads as before. A copied ship (`ship copy`) does not carry rules.
 
 ## For developers
 
-`/voidcraftdev automation <ship> list|add <template>|enable|disable|run|delete <rule>|switch <return_fire|course_keeper|custom_rules> <on|off>`
+`/voidcraftdev automation <ship> list|add <template>|enable|disable|run|delete <rule>|switch <return_fire|course_keeper|custom_rules|warp_follow_pursuit|warp_follow_engage> <on|off>`
 and `/voidcraftdev inspect automation <ship>`; see [`dev-commands.md`](dev-commands.md) ("Ship automation").
 `scripts/automation-console-smoke.sh` is the dedicated-server check.

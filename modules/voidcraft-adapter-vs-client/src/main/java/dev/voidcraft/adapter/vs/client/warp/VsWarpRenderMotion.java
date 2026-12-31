@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.vs.client.warp;
 
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.contract.warp.WarpRenderMotion;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
@@ -8,7 +9,10 @@ import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.LongSupplier;
 import net.minecraft.world.level.Level;
+import org.joml.Matrix4dc;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -39,11 +43,18 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  */
 public final class VsWarpRenderMotion {
 
+    private static LongSupplier clock = System::nanoTime;
+
     private static final Map<Long, Provider> PROVIDERS = new HashMap<>();
     /** How long a moving ship may be missing before her motion is dropped, client ticks. */
     private static final int GONE_TICKS = 40;
 
     private VsWarpRenderMotion() {
+    }
+
+    /** @param frame the time each picture is drawn for: the one the camera and the light round a ship are drawn by */
+    public static void clock(LongSupplier frame) {
+        clock = frame;
     }
 
     private static long keptShip = -1;
@@ -115,6 +126,25 @@ public final class VsWarpRenderMotion {
     }
 
     /**
+     * Where a ship is this frame before anything her motion does to her: what Valkyrien Skies would have drawn her
+     * with. Her tick transform steps twenty times a second; a camera, a light or a tunnel that followed that while her
+     * hull is drawn between the ticks would shake against her.
+     *
+     * @param level the client level
+     * @param shipId the ship
+     * @return her model-to-world matrix, empty when she is not loaded
+     */
+    public static Optional<Matrix4dc> restShipToWorld(Level level, long shipId) {
+        Provider p = PROVIDERS.get(shipId);
+        Matrix4dc rest = p == null ? null : p.rest();
+        if (rest == null) {
+            return VsClientShipTransforms.renderShipToWorld(level, shipId);
+        }
+        Ship ship = level == null ? null : ValkyrienSkies.getShipById(level, shipId);
+        return ship instanceof ClientShip ? Optional.of(rest) : Optional.empty();
+    }
+
+    /**
      * Puts back the providers of ships whose motion has ended. Called once a client tick.
      *
      * @param level the client level
@@ -168,17 +198,28 @@ public final class VsWarpRenderMotion {
     }
 
     /** The wrapping provider: Valkyrien Skies' own interpolation (or the wrapped one's), then the motion on top. */
-    private static final class Provider implements InvocationHandler {
+    static final class Provider implements InvocationHandler {
         /** What Valkyrien Skies is given, which answers through this. */
         private final ClientShipTransformProvider given = answering(ClientShipTransformProvider.class, this);
         private final ClientShipTransformProvider before;
         private volatile WarpRenderMotion motion;
         private ShipTransform held;
+        /** Where she was this frame before her motion, null while she has none. */
+        private volatile Matrix4dc rest;
         /** Client ticks since she was last seen with this provider. */
         private int gone;
 
         Provider(ClientShipTransformProvider before) {
             this.before = before;
+        }
+
+        /** @return where she is before her motion, null when she has none running */
+        Matrix4dc rest() {
+            return motion == null ? null : rest;
+        }
+
+        void move(WarpRenderMotion by) {
+            motion = by;
         }
 
         @Override
@@ -196,17 +237,20 @@ public final class VsWarpRenderMotion {
             return before == null ? null : call(before, method, args);
         }
 
-        private BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
+        BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
             WarpRenderMotion m = motion;
             BodyTransform base = (before != null ? before : DEFAULT)
                     .provideNextRenderTransform(previous, current, partialTick);
             if (m == null || !(base instanceof ShipTransform drawn)) {
                 held = null;
+                rest = null;
                 return base;
             }
+            // Before the motion is asked: it is worked out round where she is in this frame.
+            rest = drawn.getShipToWorld();
             double[] o;
             try {
-                o = m.at(System.nanoTime());
+                o = m.at(clock.getAsLong());
             } catch (RuntimeException failure) {
                 o = null;
             }
@@ -253,11 +297,13 @@ public final class VsWarpRenderMotion {
         // The same pieces as the far hulls' matrix (WarpRenderMatrix.toWorld), so both draw a warping ship alike.
         Quaterniondc rotation = t.getShipToWorldRotation();
         Vector3dc scaling = t.getShipToWorldScaling();
-        Vector3d position = WarpRenderMatrix.position(t.getPositionInWorld(), rotation, scaling, o, new Vector3d());
+        Vector3d position = WarpRenderMatrix.position(t.getPositionInWorld(), t.getPositionInShip(), rotation, scaling,
+                o, new Vector3d());
         Vector3d scale = WarpRenderMatrix.scaling(scaling, o, new Vector3d());
         ShipTransform base = t.copy(position, t.getPositionInShip(), WarpRenderMatrix.rotation(rotation, o), scale);
         return WarpRenderMatrix.stretched(o)
-                ? answering(ShipTransform.class, new Stretched(base, WarpRenderMatrix.stretch(o))) : base;
+                ? answering(ShipTransform.class, new Stretched(base, WarpRenderMatrix.about(
+                        t.getPositionInShip(), o), WarpRenderMatrix.stretch(o))) : base;
     }
 
     /** One transform, its matrices stretched along her bow; everything else is the transform's own. */
@@ -266,9 +312,8 @@ public final class VsWarpRenderMotion {
         private final org.joml.Matrix4d toWorld;
         private final org.joml.Matrix4d toModel;
 
-        Stretched(ShipTransform base, double stretch) {
+        Stretched(ShipTransform base, Vector3dc pivot, double stretch) {
             this.base = base;
-            Vector3dc pivot = base.getPositionInShip();
             this.toWorld = WarpRenderMatrix.stretch(new org.joml.Matrix4d(base.getShipToWorld()), pivot, stretch);
             this.toModel = new org.joml.Matrix4d(toWorld).invert();
         }

@@ -65,6 +65,15 @@ in `<world>/voidcraft/navigation/navigation.dat`.
 So from Sol, FASTEST to Barnard's Star takes the direct lane through the shear and SAFEST goes by Alpha Centauri; Vael
 is charted but has no route until a ship has surveyed Barnard's Star.
 
+**Andromeda** ([ADR-0194](decisions/0194-the-second-galaxy.md)): **Andromeda** > **The Threshold** with **Ilith**
+(Aster, frozen; Morrow, a gas giant) and **Veyra** (Sable, volcanic), 49 ly from the Milky Way's centre. Nothing of it
+is public. One lane reaches it, Vael to Ilith, 40 ly and flown only by Transwarp (`"requires_drive": "transwarp"`);
+an ordinary lane joins Ilith to Veyra. A ship that surveys Vael charts that lane and Ilith; Veyra waits until she
+surveys Ilith. A route for a ship without a working Transwarp core leaves the lane out, both ways, and when that is
+why there is none the planner says `NEEDS_TRANSWARP`. With two galaxies charted the star map has a level above them,
+Known Space (`NavMapRequest.KNOWN_SPACE`), with each galaxy at its centre and the charted lanes between them, and every
+breadcrumb starts there; a map lane says which drive it needs (`MapLane.requiredDrive`, "Transwarp only").
+
 ## Charts for operators
 
 An operator lays charts over the jar's with `<world>/voidcraft/navigation-charts.json`, keyed by id: an entry with the
@@ -111,6 +120,8 @@ id of a shipped one replaces it, any other is added. `/voidcraftdev nav reload` 
   is known.
 - `security` is `secure`, `patrolled`, `contested`, `lawless` or `hostile`. A lane has no security or faction of its
   own.
+- A lane's `requires_drive` is `transwarp` or absent (ADR-0194): with it, only a ship set to Transwarp with a
+  working Transwarp core plans or flies that lane. Any other value refuses the lane.
 
 A file of another schema, or one that is not JSON, is refused whole and the jar's charts stand; a bad element is
 refused by itself and named in the log and in `nav status`.

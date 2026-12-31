@@ -121,6 +121,12 @@ public final class FakeShipWorld {
 
     /** Ships whose block reads refuse every cell outside their own block extent. */
     private final Set<ShipKey> residentOnlyWithinHull = new HashSet<>();
+    /** Ships whose reads and writes refuse a cell further across than so many cells from their extent and hold. */
+    private final Map<ShipKey, Integer> residentWithinHullPlus = new HashMap<>();
+    /** The same for every ship, those not made yet included; below zero, none. */
+    private int everyShipResidentWithinHullPlus = -1;
+    /** What {@link ShipBlockPort#holdResident} last held for each ship. */
+    private final Map<ShipKey, BlockRegion> heldResident = new HashMap<>();
     /**
      * Off by default: most tests here pin the cell-at-a-time path's exact budgets. A harness that
      * stands in for the live server, whose block port reads sections, switches it on.
@@ -804,9 +810,9 @@ public final class FakeShipWorld {
 
     /**
      * Makes a ship's single-cell block reads refuse every cell outside the ship's own block extent
-     * with {@code REGION_NOT_RESIDENT}. That is the far end of a spinal mount's 256-cell walk on a
-     * live server, beyond the 144 m the Valkyrien Skies adapter keeps resident around a hull
-     * (ADR-0030 D2, ADR-0057 D4). Every other read in this fake is resident, which is more
+     * with {@code REGION_NOT_RESIDENT}. That is any walk past the hull on a live server, beyond the
+     * two chunks the Valkyrien Skies adapter keeps resident around it (ADR-0030 D2 as amended,
+     * ADR-0057 D4). Every other read in this fake is resident, which is more
      * permissive than live, and Issue #171's live run found two consumers — a weapon's own-hull walk
      * and the damage pipeline's ray — that only worked because of it. Region reads are not affected.
      *
@@ -814,6 +820,57 @@ public final class FakeShipWorld {
      */
     public void residentOnlyWithinHull(ShipKey key) {
         residentOnlyWithinHull.add(Objects.requireNonNull(key, "key"));
+    }
+
+    /**
+     * Makes a ship's cell reads and writes refuse, with {@code REGION_NOT_RESIDENT}, every cell whose {@code x} or
+     * {@code z} is more than {@code cells} beyond her block extent and what {@link ShipBlockPort#holdResident} holds
+     * for her. That is the live adapter since ADR-0030's fifth amendment: two chunks round the chunks her bound
+     * touches, so 32 cells at the least, and any height. A hold here lasts until the next one replaces it.
+     *
+     * @param key the ship
+     * @param cells how far beyond her extent and hold a cell is still resident
+     */
+    public void residentWithinHullPlus(ShipKey key, int cells) {
+        if (cells < 0) {
+            throw new IllegalArgumentException("cells must not be negative: " + cells);
+        }
+        residentWithinHullPlus.put(Objects.requireNonNull(key, "key"), cells);
+    }
+
+    /**
+     * {@link #residentWithinHullPlus(ShipKey, int)} for every ship, those this world has not made yet included, so a
+     * ship built and written to in the tick she is made is held to it from her first write.
+     *
+     * @param cells how far beyond a ship's extent and hold a cell is still resident
+     */
+    public void everyShipResidentWithinHullPlus(int cells) {
+        if (cells < 0) {
+            throw new IllegalArgumentException("cells must not be negative: " + cells);
+        }
+        everyShipResidentWithinHullPlus = cells;
+    }
+
+    /** @return what the last {@link ShipBlockPort#holdResident} for the ship held, if anything */
+    public Optional<BlockRegion> heldResident(ShipKey key) {
+        return Optional.ofNullable(heldResident.get(Objects.requireNonNull(key, "key")));
+    }
+
+    private boolean beyondResidency(FakeShip ship, BlockCell cell) {
+        Integer margin = residentWithinHullPlus.get(ship.key());
+        if (margin == null && everyShipResidentWithinHullPlus >= 0) {
+            margin = everyShipResidentWithinHullPlus;
+        }
+        if (margin == null) {
+            return false;
+        }
+        return !withinPlus(blockExtentOf(ship).orElse(null), cell, margin)
+                && !withinPlus(heldResident.get(ship.key()), cell, margin);
+    }
+
+    private static boolean withinPlus(BlockRegion region, BlockCell cell, int margin) {
+        return region != null && cell.x() >= region.min().x() - margin && cell.x() <= region.max().x() + margin
+                && cell.z() >= region.min().z() - margin && cell.z() <= region.max().z() + margin;
     }
 
     /** Takes a ship out of the loaded set and durably suspends it, as the quiesce protocol does. */
@@ -908,6 +965,29 @@ public final class FakeShipWorld {
         movedSecond.actors().putAll(second.actors());
         ships.put(b, movedFirst);
         ships.put(a, movedSecond);
+    }
+
+    /**
+     * Begins a fenced move, as the warp's corridor move and its turn on the spot do (ADR-0171): the ship is fenced
+     * into RECONCILING, and stays there until {@link #settleFencedMove}.
+     *
+     * @param key the ship
+     */
+    public void beginFencedMove(ShipKey key) {
+        transition(require(key), ShipLifecycleState.RECONCILING, LifecycleReason.DIMENSION_CHANGED);
+    }
+
+    /**
+     * Ends a fenced move where it put the ship: ACTIVE again, under a new handle.
+     *
+     * @param key the ship
+     * @param at where the move put her
+     */
+    public void settleFencedMove(ShipKey key, WorldPoint at) {
+        FakeShip ship = require(key);
+        ship.frame(new ShipFrame(ship.frame().dimension(), ship.frame().modelAnchor(), at, ship.frame().rotation(),
+                ship.frame().scale()));
+        transition(ship, ShipLifecycleState.ACTIVE, LifecycleReason.INDEX_BUILD_PUBLISHED);
     }
 
     /** Moves a ship to another dimension the way ADR-0002 requires: through RECONCILING. */
@@ -1449,6 +1529,16 @@ public final class FakeShipWorld {
         }
 
         @Override
+        public boolean holdResident(ShipHandle handle, BlockRegion region) {
+            Objects.requireNonNull(region, "region");
+            if (blockReadRefusalFor(handle).isPresent()) {
+                return false;
+            }
+            heldResident.put(handle.ship(), region);
+            return true;
+        }
+
+        @Override
         public long maxSampleRegionCells() {
             return MAX_SAMPLE_REGION_CELLS;
         }
@@ -1465,7 +1555,8 @@ public final class FakeShipWorld {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             if (residentOnlyWithinHull.contains(handle.ship())
-                    && !blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false)) {
+                    && !blockExtentOf(ship).map(extent -> extent.contains(cell)).orElse(false)
+                    || beyondResidency(ship, cell)) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, handle));
             }
             return ShipResult.of(sampleOf(ship, cell));
@@ -1568,7 +1659,8 @@ public final class FakeShipWorld {
                 return refuse(refusal.get());
             }
             FakeShip ship = ships.get(plan.ship().ship());
-            if (!ship.regionResident()) {
+            if (!ship.regionResident()
+                    || plan.mutations().stream().anyMatch(mutation -> beyondResidency(ship, mutation.cell()))) {
                 return ShipResult.unavailable(ShipFault.of(FaultCode.REGION_NOT_RESIDENT, plan.ship()));
             }
             boolean added = false;

@@ -87,7 +87,7 @@ final class MovieSky {
         double[] up = {0, 1, 0};
         double[] right = {-travel[1], 0, travel[0]};
         try {
-            long now = System.nanoTime();
+            long now = WarpFrame.now();
             double[][] lean = WarpStorm.lean(lean(right, up, ahead, now / 1e9, sway), now);
             double clock = calm ? seconds * 0.25 : seconds;
             if (space > 0 && !WarpStorm.sky(pose, lean, clock, space, true, now)
@@ -109,7 +109,7 @@ final class MovieSky {
             if (!Double.isNaN(snap) && snap > -2.8) {
                 // Where the Movie's bridge has it, from wherever aboard they look: she crouches back from it, and at
                 // the snap is thrown through it.
-                double[] at = off(h, WarpMotion.bowFromBridge(snap, System.nanoTime() / 1e9, calm), la);
+                double[] at = off(h, WarpMotion.bowFromBridge(snap, WarpFrame.now() / 1e9, calm), la);
                 WarpGpu.strings(pose, at, h.right(), h.up(), h.bow(), h.bowScale(), snap, WarpGpu.BOW,
                         WarpMotion.tension(snap), 0, 0.72 * (snap > 0 ? 0.75 : 1), width, BOW_BLUE, BOW_AMBER);
                 if (snap > 0 && space <= 0 && !calm) {

@@ -239,6 +239,13 @@ public final class ComponentClassStats {
                 dev.voidcraft.model.warp.WarpFactors.top(grade)));
     }
 
+    /** A warp scanner (ADR-0186): how far it reads a forming warp field, and its draw. */
+    public static ComponentClassTooltip warpScanner(ComponentGrade grade) {
+        return tooltip(grade, stat("tooltip.voidcraft.stat.warp_scanner",
+                dev.voidcraft.model.warp.WarpScannerClasses.rangeMetres(grade) / 1000,
+                dev.voidcraft.model.warp.WarpScannerClasses.drawWatts(grade)));
+    }
+
     /** An artificial-gravity generator: its field's reach and its draw (ADR-0079). */
     public static ComponentClassTooltip gravityGenerator(ComponentGrade grade) {
         return tooltip(grade, stat("tooltip.voidcraft.stat.gravity_field", GravityFieldRatings.radiusBlocks(grade),

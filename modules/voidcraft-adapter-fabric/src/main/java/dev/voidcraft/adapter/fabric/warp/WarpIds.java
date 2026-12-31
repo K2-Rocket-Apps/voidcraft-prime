@@ -3,8 +3,9 @@ package dev.voidcraft.adapter.fabric.warp;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The warp coils' and drive cores' ids (Issue #43, ADR-0171; ADR-0185), kept apart from {@link WarpRegistrations} so
- * they can be read without constructing the blocks: {@code ClientAssetCompletenessTest} reads ids by reflection.
+ * The warp coils', drive cores' and warp scanners' ids (Issue #43, ADR-0171; ADR-0185; ADR-0186), kept apart from
+ * {@link WarpRegistrations} so they can be read without constructing the blocks: {@code ClientAssetCompletenessTest}
+ * reads ids by reflection.
  */
 public final class WarpIds {
 
@@ -40,6 +41,16 @@ public final class WarpIds {
             new ResourceLocation("voidcraft", "riptide_core_supercapital");
     public static final ResourceLocation RIPTIDE_CORE_STRATEGIC =
             new ResourceLocation("voidcraft", "riptide_core_strategic");
+
+    /** The standard warp scanner (ADR-0186): {@code voidcraft:warp_scanner}. */
+    public static final ResourceLocation WARP_SCANNER = new ResourceLocation("voidcraft", "warp_scanner");
+    public static final ResourceLocation WARP_SCANNER_LIGHT = new ResourceLocation("voidcraft", "warp_scanner_light");
+    public static final ResourceLocation WARP_SCANNER_CAPITAL =
+            new ResourceLocation("voidcraft", "warp_scanner_capital");
+    public static final ResourceLocation WARP_SCANNER_SUPERCAPITAL =
+            new ResourceLocation("voidcraft", "warp_scanner_supercapital");
+    public static final ResourceLocation WARP_SCANNER_STRATEGIC =
+            new ResourceLocation("voidcraft", "warp_scanner_strategic");
 
     private WarpIds() {
     }

@@ -41,7 +41,7 @@ velocity, at most 256 chunks; tickets are given back 16 a tick. Every ticketed c
 chunks about twelve chunks round it, and a `voidcraft:space` chunk is 64 sections: a wider preparation, given back in
 one tick, had the server save thousands of fresh chunks on its own thread at once (live, 2026-11-22: 7,740 chunks
 loaded at a jump against a baseline of a few hundred), and the watchdog stopped it. A move waits until every ticketed chunk is built (`getChunkNow`, which never blocks;
-`hasChunk` on the server thread waits for a scheduled chunk), up to 200 ticks, and says so if it goes anyway.
+`hasChunk` on the server thread waits for a scheduled chunk), however long that takes (Amendment 13), and says so every 200 ticks.
 Seen live: riders whose movement packets reached unbuilt chunks of the 64-section `voidcraft:space` stalled the server
 thread for seconds. A rider is judged out of the bubble only after 40 consecutive ticks outside it.
 
@@ -501,6 +501,153 @@ Opus 5.6 replayed the owner's playtest in a real client. Two faults remained.
   over 10 ly of lane.
 - `warp.dat` is schema 4 (a factor and the core at arm appended); the crew's warp state is `WarpCodec` version 5.
   Schema 3 files load as the top factor and no recorded core, so a warp in flight in an old save carries on.
+
+## Amendment 11 (2026-12-29): warp scanners, wakes and INTERCEPT
+
+[ADR-0186](0186-warp-scanners-wakes-and-intercept.md) lets a crew see another ship's warp:
+
+- A warp scanner (`voidcraft:warp_scanner`, five classes, 5 to 60 km) reads forming fields, reduced to its class, on
+  `voidcraft:warp_scan`, never a ship her stealth hides from that crew. A ship that cloaks after her spin-up is sent to
+  those she is now hidden from as a cancelled spin-up, and her `DEPART` is withheld from them.
+- A ship leaves a wake where she goes to warp and comes out, read from supercapital up; wakes are not saved.
+- A forming field adds to her emission signature, the fuller the louder.
+- The Helm's INTERCEPT (`voidcraft:nav.intercept`) arms her for the end of a read field's lane through the ordinary
+  `ARM`; it adds four refusals (`NO_WARP_READING`, `LANE_NOT_READ`, `ALREADY_THERE`, `NO_INTERCEPT_ROUTE`), none
+  overridable. `warp.dat` and `WarpCodec` are unchanged.
+
+## Amendment 12 (2026-12-30): a move that changes no block keeps what was built from her blocks
+
+Seen in play (2026-12-29): the USS Cosco (1.18 million blocks,
+41,293 components) froze for seconds at ENGAGE, at the corridor jump and at the arrival. Each of a warp's three moves
+(the turn onto her lane at ENGAGE, the jump into the corridor, the drop-out) fences her through the transfer's
+fence (`LifecycleReason.DIMENSION_CHANGED`) and resumes her, and on each resume her power topology rebuilt every
+network from nothing (39% of the turn's tick in `PowerTopologyScheduler.pumpP4`; the new network ids then remade the
+emissive plan, 10% more) and her compartments queued every cell of her to be classified again.
+
+- **She is still a new incarnation.** The fence and its new epoch stay: a station command, a physics frame, a power or
+  compartment mutation or a damage plan stamped with the handle from before the move is still refused
+  (`EPOCH_MISMATCH`, stale structure events dropped), and nothing is solvable for her while she is fenced. Doing
+  without the new incarnation would let a frame computed for her old pose act on the new one, which is the hazard
+  ADR-0002 D4 and ADR-0003 fence against.
+- **What depends only on her blocks is carried across the fence when the fence changed none of them.** Her power
+  index is carried when it was whole for her graph's version as the fence fell and the graph is at that version when
+  she is resumed (`AbstractConnectivityEngine.markOwnershipValid`); her published power view is then hers again with
+  the same network ids (`PowerTopologyScheduler.markOwnershipValid`), so allocation, the emissive plan and every
+  consumer of the ids see what they saw before. A mutation during the fence, a rebuild the fence cut short or a
+  re-attach rebuilds as before. Her compartment mirror is carried when the fence was a transfer's and dropped no
+  queued work (`CompartmentTopologySystem`): a transfer moves her with every block where it was in her own frame. A
+  structure event or damage plan refused as stale during the fence, queued work the fence dropped, or any other
+  reconciliation still queues the whole ship.
+- **Sameness is tested, not assumed.** `PowerFenceCarryTest` compares the carried view with a fresh rebuild of the same
+  graph (networks, isolation, contributions and aggregates) in both engines, and shows the old handle refused;
+  `CompartmentFenceCarryTest` checks the carried mirror against the world and the flood oracle, and that dropped work,
+  a change during the fence and a change under the old handle are each classified.
+- Components were already carried: their discovery only marks ownership on the fence.
+
+## Amendment 13 (2026-12-30): her chunks are asked for over ticks, and she waits for them before the snap
+
+Seen in the windowless Cosco run (`snapshots/evidence/cosco-warp2`): the corridor jump took a 4.4 s tick and the
+arrival 2.6 s, about two thirds of each in the chunk system (`ChunkHolder.updateFutures`, `ChunkMap.schedule`). The
+warp had ticketed at most 256 chunks round each place (a radius capped at 8 chunks; the Cosco reaches about 21), so
+her physics residency (`VsShipAdapter.keepPhysicsResident`, her whole footprint at once) asked for the other 1,600 or
+so in the tick she was put there.
+
+- **Her whole footprint is prepared.** `WarpFootprint` gives every chunk her hull can stand in at a place, whatever
+  her heading: her furthest corner from her anchor plus the bubble's margin, ring by ring from the middle, along a
+  drop-out's coast, capped at 4,096 (the residency's own cap). `WarpFootprintTest` checks that what her residency asks
+  for at every heading is among them.
+- **Asked for over ticks, early.** `ChunkTicketMeter` puts at most `PLACES_PER_TICK` (32) warp tickets down a tick and
+  gives back `RELEASES_PER_TICK` (16), counting holders so a shared chunk is ticketed once. The corridor place is held
+  from ARM, the arrival from DEPART; the Cosco's 1,849 take 58 ticks.
+- **What waits, waits before the snap.** A move whose chunks are not all ticketed and built is not made, however long
+  that takes (it says so every `CHUNK_WAIT_TICKS`); before, it went ahead after 200 ticks. She never arrives on ground
+  that is not there.
+
+## Amendment 14 (2026-12-30): a turn in place is a teleport, and a placed player is not swept through her hull
+
+Seen in play (2026-12-29, `snapshots/evidence/cosco-play15`): right after ENGAGE the server thread was not heard from
+for about 8 s (20:16:12 to 20:16:20). His game was singleplayer and its render thread drew on at 25 to 30 ms a frame,
+and the Issue #599 frame versions either side are consecutive (v23755, v23756), so the server thread itself stalled;
+there was no pause. ENGAGE's turn onto her lane (`alignForEngage`, 88 degrees) is a warp move that changes only her
+rotation, and the server put her pilot back on her turned deck, 239.6 m from where he had stood, in the ENGAGE tick.
+His client heard of the placement before her turned transform: Valkyrien Skies sends that at the tick's end. The last
+lines the server thread logged before it went silent were Valkyrien Skies packets from him, and it logged his feet
+239.5 m from where it held them (`DISAGREES`).
+
+Two paths make that doubled position, and nothing on either counted a turn as a teleport:
+
+- **Valkyrien Skies' report in her frame.** While a client counts its player as on a ship it sends
+  `PacketPlayerShipMotion`, its position in her frame, worked out with the transform it holds. The server puts the
+  player at that point through its own (`VSGamePackets`: `setPos(ship.shipToWorld(relative))`, at once or at the tail
+  of the next `handleMovePlayer`, with no sweep). With the placement received and her old transform still held, that
+  is the placement carried round her by the turn a second time.
+- **The client's dragger.** Every client guard (`VsEntityDragging`, `VsClientDragGuard`,
+  `ShipTeleportInterpolationMixin`) looked only at her position, so when her turned transform came the dragger carried
+  him round by the turn too.
+
+Either way the next vanilla movement packet moves the player between the placement and the doubled spot.
+Valkyrien Skies 2.4.11 switches vanilla's movement checks off (`enableMovementChecks=false` skips "moved too quickly"
+and "moved wrongly" in `handleMovePlayer`), so that 240 m is moved by `Entity.move`, and its ship collision
+(`EntityShipCollisionUtils.adjustEntityMovementForShipCollisions`) sweeps the player's body through the Cosco's blocks.
+That sweep is the likeliest cause of the 8 s. **It is not reproduced and its cost is not measured.** Headless runs of
+`snapshots/cosco-hang.sh` (a protocol participant aboard, the 70 to 90 degree turn, reports of 127.2 m and 148.0 m sent
+with the guard off) never reach it: the participant sends no `PacketChangeKnownShips`, so Valkyrien Skies counts it
+colliding with a ship it does not know (`isCollidingWithUnloadedShips`), logs "moved while colliding with unloaded
+ships!" and sends it back before any sweep. Those runs' JFR show no sample in `handleMovePlayer` and no server-thread
+gap over 1.3 s after boot.
+
+- **The client counts a turn too.** A change of more than `VsEntityDragging.TELEPORT_DEGREES` (30) in one tick is a
+  teleport: no ship turns faster than the Halcyon's 4.5 degrees a tick, and a client five ticks behind sees 22.5 at
+  once. The network interpolation snaps such a turn, so the dragger sees it whole in one tick and forgets the drag, as
+  it already did for a jump. A turn onto her lane of under 30 degrees is still eased and can still carry a player
+  partly round; the server guard below is what bounds that.
+- **The server does not sweep a settling player far.** For `PlacementSettle.SETTLE_NANOS` (3 s) from the end of the
+  tick that placed a player (`ShipCrewCarrier.place`, which records where), a report more than `MAX_METRES` (8) from
+  where the server holds them is answered as vanilla answers a move too quick, by a teleport and no move
+  (`ServerGamePacketListenerPlacementMixin`). The teleport goes to whichever end is nearer the placement: the server's
+  place when the client was carried round, the report when Valkyrien Skies' report in her frame moved the server's
+  player first. Cancelling the packet also skips Valkyrien Skies' tail application of a queued report for it.
+  `-Dvoidcraft.placementSettle=off` leaves it to Valkyrien Skies, for the before half of a measured run.
+- Neither half has been run in a game window: the owner was playing, and a headless participant cannot reach the
+  sweep. `PlacementSettleTest` (both ends, the window, the 8 m bound) and `VsEntityDraggingTest` (the turn) are their
+  tests. Whether the 8 s is gone needs a play run of an emergency Cosco warp with the `=` camera, judged by the
+  server's tick log and `PLACE-SETTLE` lines.
+
+## Amendment 15 (2026-12-30): she is not swung through the ships around her
+
+The live run of 2026-12-30 (02:08) refused the Cosco's ENGAGE as `TOO_FAST` while she was READY and nobody flew her.
+Amendment 7 swings a ship in place onto her lane while she charges, and Amendment 14 turns her in place as she engages.
+The circle a 523 m by 266 m hull sweeps about her centre is 293 m across the half-diagonal; the fleet scenario lays its
+corvettes 58 to 150 m from her. On the headless fleet warp her swing began at 09:25:56 (`WARP-TURN turn=-135
+ticks=260`); the flight trace has corvette 5 (58 m off her beam) taking a 58.4 m/s residual at 09:26:10 and the Cosco
+one of 45.07 m/s at 09:26:14, and her pose went to 40.6 m/s and then coasted at 13.5 m/s (a capital hull has no drag).
+Over 40 m/s is a `TOO_FAST` refusal; under it, the engage is taken with her still drifting. With one busy process per
+core the same swing put 24.8 m/s into corvette 5 and threw it off at 52 m/s.
+
+- Before she is swung, and again before either hard turn or turn in place at engage, `WarpRuntime.crowding` asks the
+  ship locator which hulls stand in that circle (`WarpTurnRoom`: a level disc of her horizontal half-diagonal with
+  margin, at the heights she spans; a hull counts when its box's nearest point is inside it). A ship there leaves her
+  unturned: the swing is marked as one the field does not turn, so no torque is published and she is held still at
+  engage, and `WARP-TURN ... not swung: N other ship(s) in her turning circle` or `WARP-ALIGN ... not turned in place`
+  is logged. The crew are told when the lane is more than the align tolerance off. The corridor move already carries
+  the lane's heading and places her riders turned with her, so she still comes out bow first.
+- What it does not do: a ship that comes into the circle after the swing has begun is not seen until engage; world
+  blocks (an asteroid, a station) in the circle are not looked for; and she leaves the place she charged in on her old
+  heading rather than turned, which only a player watching her go can see.
+- The circle's box is asked for in tiles (`WarpTurnRoom.queries`) no larger than the locator answers for, and a tile it
+  does not answer counts as crowded. The first run with the check in asked for the Cosco's 594 m box whole; the Valkyrien
+  Skies locator refuses any edge over 256 m (`REQUEST_TOO_LARGE`), the refusal was read as nobody there, and she was
+  swung again (`WARP-TURN turn=-135 ticks=260`, then `WARP-ALIGN turn=-55`). `clearArrival` reads the same refusal the
+  same way for a hull that large, so a capital ship's arrival is never stepped clear of another; that is older than
+  this amendment and is not changed here.
+- `WarpTurnRoomTest` (nine cases: her circle, the corvette off her beam, a ship far off, in the corner of the box but
+  outside the circle, above and below, another dimension, the query box, her tiles, a tall hull's tiles) was red as a
+  compile error before each method existed.
+- After, on the same headless fleet warp: `WARP-TURN ship=ship#1 request=1 turn=-135 not swung: 2 other ship(s) in her
+  turning circle` at ARM, `WARP-ALIGN ... not turned in place` at engage, every flight-trace summary of the Cosco and
+  the five corvettes `max_speed=0.000 max_residual=0.0000` from ARM to the corridor, ENGAGE taken at READY, both moves
+  with `riders=1`, and her arrival on her lane at heading -135.0 and at rest. No chunk of hers was forgotten by the
+  participant; from ARM to the end no tick reached 1 s (worst 888 ms, the autosave) at 20.0 ticks a second.
 
 ## Evidence
 

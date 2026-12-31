@@ -189,6 +189,7 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_GROUP));
         bus.register(new RecordingHandler(StationCommandKinds.TRACTOR_AUTO_CATCH));
+        bus.register(new RecordingHandler(StationCommandKinds.NAV_INTERCEPT));
         bus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
         bus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
         bus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
@@ -204,6 +205,8 @@ class StationCommandBusTest {
         bus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
         // #976 declares Engineering's emergency power mode; this suite submits none.
         bus.register(new RecordingHandler(StationCommandKinds.POWER_SET_EMERGENCY_MODE));
+        // ADR-0187 declares the Helm's SLIPSTREAM; this suite submits none.
+        bus.register(new RecordingHandler(StationCommandKinds.NAV_SLIPSTREAM));
         bus.start();
         seat(PILOT_SESSION, PILOT, helmStation);
         seat(CHIEF_SESSION, CHIEF, engineering);
@@ -528,6 +531,7 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_SET_AUTO_LEVEL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_GROUP));
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_AUTO_CATCH));
+            narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_INTERCEPT));
             narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SET_ROUTE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.WEAPON_SET_ENGAGE_ALL));
             narrowBus.register(new RecordingHandler(StationCommandKinds.VIEWSCREEN_REQUEST_VIEW));
@@ -541,6 +545,8 @@ class StationCommandBusTest {
             narrowBus.register(new RecordingHandler(StationCommandKinds.TRACTOR_RELEASE_TARGET));
             narrowBus.register(new RecordingHandler(StationCommandKinds.COMMAND_CLAIM_CONSOLE));
             narrowBus.register(new RecordingHandler(StationCommandKinds.POWER_SET_EMERGENCY_MODE));
+            // ADR-0187 declares the Helm's SLIPSTREAM; this suite submits none.
+            narrowBus.register(new RecordingHandler(StationCommandKinds.NAV_SLIPSTREAM));
             narrowBus.start();
             for (long sequence = 1; sequence <= 6; sequence++) {
                 narrowBus.submit(helmEnvelope(PILOT_SESSION, sequence), tick);

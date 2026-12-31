@@ -1,6 +1,7 @@
 package dev.voidcraft.contract.navigation;
 
 import dev.voidcraft.model.celestial.CelestialKey;
+import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.navigation.ChartLevel;
 import dev.voidcraft.model.navigation.DestinationTier;
 import dev.voidcraft.model.navigation.DisclosedFeature;
@@ -13,6 +14,7 @@ import dev.voidcraft.model.navigation.RoutePreference;
 import dev.voidcraft.model.navigation.SecurityLevel;
 import dev.voidcraft.model.navigation.StaleReason;
 import dev.voidcraft.model.planet.CubeFace;
+import dev.voidcraft.model.warp.Warp;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -46,6 +48,8 @@ import java.util.OptionalDouble;
  * @param confirmed the ship's confirmed route, when she has one
  * @param contacts the ships her own sensors hold in this frame, where their positions are disclosed (Issue #43)
  * @param markers places her crew must find again in this frame: someone who fell out of her warp bubble (Issue #43)
+ * @param warp the warp layer: fields and wakes her own warp scanner reads, in this frame (ADR-0186, the master
+ *     plan's section 8)
  */
 public record NavMapView(
         long catalogRevision,
@@ -63,7 +67,8 @@ public record NavMapView(
         Optional<Selection> selection,
         Optional<Confirmed> confirmed,
         List<MapContact> contacts,
-        List<MapMarker> markers) {
+        List<MapMarker> markers,
+        List<MapWarpTrace> warp) {
 
     /** The most contacts one view draws. */
     public static final int MAX_CONTACTS = 32;
@@ -71,6 +76,10 @@ public record NavMapView(
     public static final int MAX_MARKERS = 8;
     /** The longest marker label. */
     public static final int MAX_MARKER_LABEL = 24;
+    /** The most warp traces one view draws. */
+    public static final int MAX_WARP = 32;
+    /** The oldest a trace is told: the oldest wake a warp scanner keeps (ADR-0186). */
+    public static final int MAX_TRACE_AGE_TICKS = 30 * 60 * 20;
 
     /** A view with no contacts: a frame her sensors are not drawn in. */
     public NavMapView(long catalogRevision, long chartsRevision, Place focus, Frame frame, long worldScale,
@@ -79,6 +88,44 @@ public record NavMapView(
             Optional<Confirmed> confirmed) {
         this(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children, page, pages, shipAt,
                 shipPlace, lanes, selection, confirmed, List.of(), List.of());
+    }
+
+    /** A view with no warp layer: a ship with no warp scanner, or nothing read. */
+    public NavMapView(long catalogRevision, long chartsRevision, Place focus, Frame frame, long worldScale,
+            List<Place> breadcrumb, List<MapNode> children, int page, int pages, Optional<MapPoint> shipAt,
+            Optional<Place> shipPlace, List<MapLane> lanes, Optional<Selection> selection,
+            Optional<Confirmed> confirmed, List<MapContact> contacts, List<MapMarker> markers) {
+        this(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children, page, pages, shipAt,
+                shipPlace, lanes, selection, confirmed, contacts, markers, List.of());
+    }
+
+    /** What a warp trace is. <b>Append-only.</b> */
+    public enum WarpTraceKind { FIELD, DEPARTED, ARRIVED }
+
+    /**
+     * One thing her own warp scanner reads (ADR-0186, the master plan's section 8): a field forming, or a wake one
+     * end of a warp left. Nothing names whose it is; its place is the rounded bearing and range her crew were
+     * already shown, or, among the stars, a point on its lane near the end it is at.
+     *
+     * @param at where, in the view's frame
+     * @param kind a field, or which end of a warp
+     * @param ageTicks how long ago it was read, 0 for a field read now
+     * @param sensor the class of the warp scanner that read it
+     * @param drive which drive made it, where the class reads that
+     * @param lane the index in {@link #lanes()} of the lane it lies on, or -1
+     */
+    public record MapWarpTrace(MapPoint at, WarpTraceKind kind, int ageTicks, ComponentGrade sensor,
+            Optional<Warp.Kind> drive, int lane) {
+        public MapWarpTrace {
+            Objects.requireNonNull(at, "at");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(sensor, "sensor");
+            Objects.requireNonNull(drive, "drive");
+            if (ageTicks < 0 || ageTicks > MAX_TRACE_AGE_TICKS || lane < -1 || lane >= MAX_LANES) {
+                throw new IllegalArgumentException("a trace's age is 0 to " + MAX_TRACE_AGE_TICKS
+                        + " ticks and its lane -1 or a lane's index");
+            }
+        }
     }
 
     /**
@@ -216,13 +263,21 @@ public record NavMapView(
      * @param to the index of the other
      * @param level what the ship knows of the lane
      * @param blocked whether a known obstacle blocks it
+     * @param requiredDrive the only drive that flies it (ADR-0194), never Warp; empty for a lane any drive flies
      */
-    public record MapLane(int from, int to, ChartLevel level, boolean blocked) {
+    public record MapLane(int from, int to, ChartLevel level, boolean blocked, Optional<Warp.Kind> requiredDrive) {
         public MapLane {
             Objects.requireNonNull(level, "level");
-            if (from < 0 || to < 0 || from == to || level == ChartLevel.UNCHARTED) {
+            Objects.requireNonNull(requiredDrive, "requiredDrive");
+            if (from < 0 || to < 0 || from == to || level == ChartLevel.UNCHARTED
+                    || requiredDrive.filter(kind -> kind == Warp.Kind.NORMAL).isPresent()) {
                 throw new IllegalArgumentException("bad map lane");
             }
+        }
+
+        /** A lane any drive flies. */
+        public MapLane(int from, int to, ChartLevel level, boolean blocked) {
+            this(from, to, level, blocked, Optional.empty());
         }
     }
 
@@ -348,8 +403,9 @@ public record NavMapView(
         Objects.requireNonNull(confirmed, "confirmed");
         contacts = List.copyOf(Objects.requireNonNull(contacts, "contacts"));
         markers = List.copyOf(Objects.requireNonNull(markers, "markers"));
+        warp = List.copyOf(Objects.requireNonNull(warp, "warp"));
         if (breadcrumb.size() > MAX_BREADCRUMB || children.size() > MAX_CHILDREN || lanes.size() > MAX_LANES
-                || contacts.size() > MAX_CONTACTS || markers.size() > MAX_MARKERS) {
+                || contacts.size() > MAX_CONTACTS || markers.size() > MAX_MARKERS || warp.size() > MAX_WARP) {
             throw new IllegalArgumentException("a view is bounded");
         }
         if (page < 0 || pages < 1 || page >= pages || worldScale < 0) {
@@ -360,12 +416,17 @@ public record NavMapView(
                 throw new IllegalArgumentException("a lane joins two of this page's children");
             }
         }
+        for (MapWarpTrace trace : warp) {
+            if (trace.lane() >= lanes.size()) {
+                throw new IllegalArgumentException("a trace lies on one of this view's lanes");
+            }
+        }
     }
 
     /**
      * This view with each route option cut to its last leg and the confirmed route to none: what is sent when the
      * whole view would not fit the per-seat byte budget. The options keep their figures and digests, so a route
-     * can still be compared and confirmed.
+     * can still be compared and confirmed. Its contacts, markers and warp layer are kept.
      *
      * @return the trimmed view
      */
@@ -379,6 +440,6 @@ public record NavMapView(
         Optional<Confirmed> lighter = confirmed.map(c -> new Confirmed(c.destination(), c.preference(), c.status(),
                 c.reason(), List.of(), c.seconds(), c.digest()));
         return new NavMapView(catalogRevision, chartsRevision, focus, frame, worldScale, breadcrumb, children, page,
-                pages, shipAt, shipPlace, lanes, trimmed, lighter);
+                pages, shipAt, shipPlace, lanes, trimmed, lighter, contacts, markers, warp);
     }
 }

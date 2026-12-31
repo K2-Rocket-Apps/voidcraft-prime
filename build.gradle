@@ -275,6 +275,7 @@ sourceSets {
         // Adapter fixtures must accompany the platform tests compiled by this root project.
         resources.srcDir(file("modules/voidcraft-adapter-vs/src/test/resources"))
         resources.srcDir(file("modules/voidcraft-adapter-fabric-client/src/test/resources"))
+        resources.srcDir(file("modules/voidcraft-client/src/test/resources"))
     }
 }
 

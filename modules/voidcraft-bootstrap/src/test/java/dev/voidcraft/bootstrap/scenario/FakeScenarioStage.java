@@ -54,6 +54,17 @@ final class FakeScenarioStage implements ScenarioStage {
     private final Map<UUID, ObserverSnapshot> securing = new HashMap<>();
     private final Map<UUID, ObserverSnapshot> pendingSecureRejoin = new HashMap<>();
     private Guard guard;
+    private Optional<BuildTuning> tuning = Optional.empty();
+
+    /** Gives the stage a server's build tuning, as {@code FabricScenarioStage.configureBuild} does. */
+    void configureBuild(BuildTuning given) {
+        tuning = Optional.of(given);
+    }
+
+    @Override
+    public Optional<BuildTuning> buildTuning() {
+        return tuning;
+    }
 
     /** One player kept off one volume, mirroring {@code FabricScenarioStage.Guard}. */
     private record Guard(UUID player, DimensionKey dimension, BlockRegion volume) {
@@ -232,6 +243,41 @@ final class FakeScenarioStage implements ScenarioStage {
 
     void goOffline(UUID player) {
         offline.add(player);
+    }
+
+    /** Carried players a return is owed to, who were away when it was due, as FabricScenarioStage keeps them. */
+    private final Map<UUID, ObserverSnapshot> pendingReturn = new HashMap<>();
+    /** Players {@link #boardPlayerAcross} carried and nothing has returned yet, FabricScenarioStage's boardedFrom. */
+    private final Set<UUID> boardedAcross = new HashSet<>();
+    /** The production rule for a carried observer who logs out while the run stands. */
+    private final dev.voidcraft.application.scenario.CarriedObservers carried =
+            new dev.voidcraft.application.scenario.CarriedObservers();
+
+    /**
+     * A player logs out, as {@code FabricScenarioStage.leaving} has it: their game mode is put back before the game
+     * saves them, wherever they stand.
+     */
+    void logOut(UUID player) {
+        offline.add(player);
+        ObserverSnapshot secured = securing.remove(player);
+        if (secured != null) {
+            gameModes.put(player, secured.gameMode());
+            carried.leaving(player, Optional.of(secured),
+                    boardedAcross.contains(player) && !pendingReturn.containsKey(player));
+        }
+    }
+
+    /** They log back in, as {@code FabricScenarioStage.joined} has it: owed a return, they are put back. */
+    void logIn(UUID player) {
+        comeOnline(player);
+        ObserverSnapshot owed = pendingReturn.remove(player);
+        if (owed != null) {
+            returnPlayerAcross(owed);
+        }
+        carried.joining(player).ifPresent(again -> {
+            securing.put(player, again);
+            gameModes.put(player, "creative");
+        });
     }
 
     void comeOnline(UUID player) {
@@ -641,9 +687,58 @@ final class FakeScenarioStage implements ScenarioStage {
         standing.put(player, at);
     }
 
+    /**
+     * The dimension each player is in, as the game would know it: the overworld until {@link #boardPlayerAcross}
+     * carries them elsewhere, and back when {@link #returnPlayerAcross} returns them.
+     */
+    private final Map<UUID, DimensionKey> dimensions = new HashMap<>();
+
+    /**
+     * Puts a player in a dimension, as if they had gone there themselves before asking for a scenario.
+     *
+     * @param player the player
+     * @param dimension where they are
+     */
+    void enter(UUID player, DimensionKey dimension) {
+        dimensions.put(player, dimension);
+    }
+
+    /** @return the dimension a player is in now: the overworld unless a scenario carried them across */
+    DimensionKey dimensionOf(UUID player) {
+        return dimensions.getOrDefault(player, FakeShipWorld.OVERWORLD);
+    }
+
     @Override
     public Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension) {
-        return offline.contains(player) ? Optional.empty() : Optional.ofNullable(standing.get(player));
+        if (offline.contains(player) || !dimensionOf(player).equals(dimension)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(standing.get(player));
+    }
+
+    @Override
+    public Optional<ObserverSnapshot> boardPlayerAcross(UUID player, DimensionKey dimension, WorldPoint feet,
+            WorldPoint lookAt) {
+        DimensionKey from = dimensionOf(player);
+        Optional<ObserverSnapshot> boardedFrom = boardPlayer(player, dimension, feet, lookAt);
+        boardedFrom.ifPresent(before -> dimensions.put(player, dimension));
+        boardedFrom.ifPresent(before -> boardedAcross.add(player));
+        // Where they stood before, in the dimension they stood in, as the game's crossing records it.
+        return boardedFrom.map(before -> new ObserverSnapshot(player, from, before.position(), before.yaw(),
+                before.pitch(), before.gameMode()));
+    }
+
+    @Override
+    public boolean returnPlayerAcross(ObserverSnapshot snapshot) {
+        if (!returnPlayer(snapshot)) {
+            if (offline.contains(snapshot.player())) {
+                pendingReturn.put(snapshot.player(), snapshot);
+            }
+            return false;
+        }
+        boardedAcross.remove(snapshot.player());
+        dimensions.put(snapshot.player(), snapshot.dimension());
+        return true;
     }
 
     @Override
@@ -722,6 +817,7 @@ final class FakeScenarioStage implements ScenarioStage {
     @Override
     public boolean restoreObserverGameMode(ObserverSnapshot snapshot) {
         if (securing.remove(snapshot.player()) == null) {
+            carried.released(snapshot.player());
             return true;
         }
         if (offline.contains(snapshot.player())) {
@@ -748,6 +844,14 @@ final class FakeScenarioStage implements ScenarioStage {
         announcedTo.add(player);
     }
 
+    /** Every caption the run put on the picture, in order. */
+    final List<dev.voidcraft.contract.scenario.ScenarioCaption> captions = new ArrayList<>();
+
+    @Override
+    public void caption(Optional<UUID> player, dev.voidcraft.contract.scenario.ScenarioCaption caption) {
+        captions.add(caption);
+    }
+
     /** @return who each announcement was addressed to, in order, empty for the log alone */
     List<Optional<UUID>> announcedTo() {
         return List.copyOf(announcedTo);
@@ -761,6 +865,23 @@ final class FakeScenarioStage implements ScenarioStage {
     @Override
     public OptionalLong lastServerTickNanos() {
         return OptionalLong.empty();
+    }
+
+    private long clockStep;
+    private long clockNow;
+
+    /** Makes {@link #nanoTime} advance by exactly this much each time it is read, from then on. */
+    void steppedClock(long nanosPerRead) {
+        clockStep = nanosPerRead;
+    }
+
+    @Override
+    public long nanoTime() {
+        if (clockStep == 0) {
+            return System.nanoTime();
+        }
+        clockNow += clockStep;
+        return clockNow;
     }
 
     /** @return chunks forced by the scenario, not counting the operator's own */

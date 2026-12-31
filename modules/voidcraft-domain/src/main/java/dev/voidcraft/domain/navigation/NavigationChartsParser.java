@@ -49,7 +49,7 @@ public final class NavigationChartsParser {
     private static final Set<String> DESTINATION = Set.of("id", "tier", "parent", "name", "centre_ly",
             "band", "altitude_m", "arrival_radius_m", "surface_radius_m", "site", "public", "features",
             "security", "faction");
-    private static final Set<String> LANE = Set.of("id", "from", "to", "public", "features");
+    private static final Set<String> LANE = Set.of("id", "from", "to", "public", "features", "requires_drive");
     private static final Set<String> FEATURE = Set.of("category", "label", "severity", "concealment", "blocking");
     private static final Set<String> SITE = Set.of("face", "u", "v");
 
@@ -157,7 +157,25 @@ public final class NavigationChartsParser {
         requireOnly(object, LANE);
         return new Lane(key(required(object, "id")), key(required(object, "from")), key(required(object, "to")),
                 details(object, false), object.string("public").map(text -> named(ChartLevel.class, text))
-                        .orElse(ChartLevel.UNCHARTED));
+                        .orElse(ChartLevel.UNCHARTED), requiredDrive(object));
+    }
+
+    /**
+     * ADR-0194: the drive a lane needs. Only Transwarp gates a lane in this build: plain Warp flies every lane, and a
+     * Riptide-only lane has no meaning yet, so it is refused rather than read as something nobody wrote. A schema 1
+     * file keeps its number: a reader before this field refuses the one lane that names it, by name, and keeps the
+     * rest, so it never flies the lane as an ordinary one.
+     */
+    private static Optional<dev.voidcraft.model.warp.Warp.Kind> requiredDrive(JsonValue.Obj object) {
+        if (object.get("requires_drive").isEmpty()) {
+            return Optional.empty();
+        }
+        String text = required(object, "requires_drive");
+        if (!text.equalsIgnoreCase("transwarp")) {
+            throw new IllegalArgumentException("requires_drive \"" + text + "\" is not transwarp, the only drive a lane"
+                    + " may need");
+        }
+        return Optional.of(dev.voidcraft.model.warp.Warp.Kind.TRANSWARP);
     }
 
     private static NavDetails details(JsonValue.Obj object, boolean withSecurity) {

@@ -164,6 +164,40 @@ public final class FarHullPass {
         return !WarpCorridorView.blind(minecraft.level.dimension(), camera.x, camera.z);
     }
 
+    /**
+     * @return whether a break-in's hulls ({@link BreachHulls}) can be drawn: the pass has not failed, no shader pack,
+     *     and a level; the far-hull setting does not matter, as they are no distant ships
+     */
+    static boolean usable() {
+        return !failed && !GraphicsSettingsHolder.effective().shaderFallback() && Minecraft.getInstance().level != null;
+    }
+
+    /** @return what draws far hulls */
+    static FarHullRenderer renderer() {
+        return renderer;
+    }
+
+    /**
+     * A break-in's hull's mesh of one level, uploaded now if the frame's budget still allows it (the one the far
+     * hulls share), and marked used this frame.
+     *
+     * @param shape the level
+     * @return its mesh, or null when it is not up and cannot go up this frame
+     */
+    static FarHullRenderer.Mesh breachMesh(FarHullLevel shape) {
+        FarHullRenderer.Mesh mesh = MESHES.mesh(shape);
+        if (mesh == null || mesh.stale()) {
+            if (MESHES.affords(shape.quadCount())) {
+                MESHES.put(shape, renderer.upload(shape), shape.quadCount());
+                mesh = MESHES.mesh(shape);
+            }
+        }
+        if (mesh != null) {
+            MESHES.used(shape, frame);
+        }
+        return mesh;
+    }
+
     private static boolean active() {
         return !failed && ShipLodSettingsStore.get().enabled() && !GraphicsSettingsHolder.effective().shaderFallback()
                 && Minecraft.getInstance().level != null;
@@ -493,6 +527,15 @@ public final class FarHullPass {
     private static void release() {
         Map<FarHullLevel, Boolean> live = new IdentityHashMap<>();
         for (FarHullStore.Hull hull : FarHullClient.store().hulls()) {
+            for (int level = 0; level < 3; level++) {
+                FarHullLevel shape = hull.drawable(level);
+                if (shape != null) {
+                    live.put(shape, Boolean.TRUE);
+                }
+            }
+        }
+        for (FarHullStore.Hull hull : FarHullClient.breachStore().hulls()) {
+            // A break-in's hulls keep theirs while held; once the server lets one go, so are they freed.
             for (int level = 0; level < 3; level++) {
                 FarHullLevel shape = hull.drawable(level);
                 if (shape != null) {

@@ -10,8 +10,9 @@ public interface WarpRenderMotion {
 
     /**
      * @param nanos the frame's clock
-     * @return {port, up, bow, stretch, shown, roll} in model metres, bow scale, visibility and radians,
-     *     or null when the motion is over
+     * @return {port, up, bow, stretch, shown, roll} in model metres, bow scale, visibility and radians; with two more,
+     *     how far her bow is swung toward her model {@code x} and up; with three more, her middle in her model, which
+     *     she is then turned about; or null when the motion is over
      */
     double[] at(long nanos);
 
