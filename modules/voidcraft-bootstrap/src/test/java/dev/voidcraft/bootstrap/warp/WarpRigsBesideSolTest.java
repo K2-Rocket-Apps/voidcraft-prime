@@ -14,7 +14,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class WarpRigsBesideSolTest {
 
     private static final Pattern SERVER = Pattern.compile(
-            "\\./gradlew runServer[^\\n]*|\"\\./gradlew\", \"runServer\"[^]]*]|gradle\\(\"runServer\"\\) \\+ \\[[^]]*]");
+            "\\./gradlew runServer[^\\n]*|\"\\./gradlew\", \"runServer\"[^]]*]"
+                    + "|gradle\\(\"runServer\"\\) \\+ \\[[^]]*]");
 
     @ParameterizedTest
     @ValueSource(strings = {"verification/warp-crew/capture.sh", "verification/warp-visuals/capture.sh",
