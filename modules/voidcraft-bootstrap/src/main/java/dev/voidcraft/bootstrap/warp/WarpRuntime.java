@@ -2700,7 +2700,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
     }
 
-    private static boolean inBubble(BlockRegion extent, ModelPoint local) {
+    static boolean inBubble(BlockRegion extent, ModelPoint local) {
         return local.x() >= extent.min().x() - BUBBLE_MARGIN && local.x() <= extent.max().x() + 1 + BUBBLE_MARGIN
                 && local.y() >= extent.min().y() - BUBBLE_MARGIN
                 && local.y() <= extent.max().y() + 1 + 2 * BUBBLE_MARGIN
