@@ -22,6 +22,8 @@ import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.persistence.warp.WarpSaveCodec;
@@ -77,6 +79,10 @@ class WarpRejoinTest {
     @TempDir
     private Path world;
 
+    private WarpRuntime current;
+    private ShipKey vessel;
+    private ShipFrame deck;
+
     /** She warped to a planet and was taken down to it: her place is over the ground, not at those numbers in space. */
     @Test
     void whoComesBackToAShipThatWarpedAndThenLandedIsPutAboardHerThere() throws IOException {
@@ -127,6 +133,43 @@ class WarpRejoinTest {
         assertEquals(1, kept.size());
     }
 
+    @Test
+    void aCommandWhileTheEngineIsMovingHerTakesThePlayerOffTheRoster() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        set(WarpRuntime.class, current, "settling", java.util.Collections.singletonMap(vessel, null));
+        Vec3 target = player.position().add(8_000, 0, 0);
+        set(Entity.class, player, "position", target);
+        current.serverTeleport(player);
+        set(WarpRuntime.class, current, "settling", Map.of());
+        finishMove();
+        assertEquals(target, player.position());
+    }
+
+    @Test
+    void aPlayerWhoChangedWorldDoesNotComeBackWithTheDeck() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        set(Entity.class, player, "level", level(GROUND));
+        player.in = "minecraft:overworld";
+        finishMove();
+        assertEquals("minecraft:overworld", player.in);
+    }
+
+    @Test
+    void aPlayerWhoDiedDuringTheMoveIsNotRepositioned() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        player.died = true;
+        Vec3 death = player.position().add(0, 0, 3);
+        set(Entity.class, player, "position", death);
+        finishMove();
+        assertEquals(death, player.position());
+    }
+
+    private void finishMove() throws ReflectiveOperationException {
+        var place = WarpRuntime.class.getDeclaredMethod("placeRiders", ShipKey.class, ShipFrame.class, Rotation.class);
+        place.setAccessible(true);
+        place.invoke(current, vessel, deck, deck.rotation());
+    }
+
     private Returning rejoined(DimensionKey now, boolean planet, WarpJournal.Stage stage) throws IOException {
         FakeShipWorld fleet = new FakeShipWorld();
         ShipKey ship = fleet.addPlateShip(now, new WorldPoint(150_900, 100, 4_250), 1.0);
@@ -167,6 +210,9 @@ class WarpRejoinTest {
                         unmade(HelmSystem.class), key -> List.of(), key -> false, key -> List.of(),
                         (key, message) -> { }, key -> { }, (key, alarm) -> { }, who -> Optional.empty()),
                 world, WarpConfig.defaults());
+        current = runtime;
+        vessel = ship;
+        deck = fleet.frameOf(ship);
         runtime.useCrewReturn((one, aboard, feet) -> kept.add(feet + " at " + one.position()));
 
         if (stage == WarpJournal.Stage.PLACE_INTENT || stage == WarpJournal.Stage.CORRIDOR_INTENT) {
@@ -197,14 +243,20 @@ class WarpRejoinTest {
     private static final class Returning extends ServerPlayer {
 
         private String in;
+        private boolean died;
 
         private Returning(MinecraftServer server, ServerLevel level, GameProfile profile) {
             super(server, level, profile);
         }
 
         @Override
+        public void resetFallDistance() {
+            // This player has no fall statistics.
+        }
+
+        @Override
         public boolean isAlive() {
-            return true;
+            return !died;
         }
 
         @Override
