@@ -217,7 +217,13 @@ public final class Warp {
         /** ADR-0187: at her tear the ship she caught was being recovered by the server, so she could not be joined. */
         HOST_RECOVERING("the ship you caught is being recovered by the server", "wait, then SLIPSTREAM her again"),
         /** ADR-0187: at her tear her own warp had ended or moved on (an abort, a drop-out, a new warp). */
-        OWN_WARP_ENDED("your own warp ended before the break-in", "go to warp and SLIPSTREAM her again");
+        OWN_WARP_ENDED("your own warp ended before the break-in", "go to warp and SLIPSTREAM her again"),
+        /**
+         * ADR-0194: the lane is one only Transwarp flies (the lane to Andromeda), and she is not set to Transwarp or
+         * has no working Transwarp core. Physical: no emergency warp overrides it. Appended.
+         */
+        NEEDS_TRANSWARP("this lane is flown only by Transwarp, with a working Transwarp core",
+                "repair or fit a Transwarp core, and choose Transwarp");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -241,7 +247,7 @@ public final class Warp {
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
                         NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
                         NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER,
-                        NOT_GONE_YET, HOST_LEFT_WARP, HOST_RECOVERING, OWN_WARP_ENDED -> false;
+                        NOT_GONE_YET, HOST_LEFT_WARP, HOST_RECOVERING, OWN_WARP_ENDED, NEEDS_TRANSWARP -> false;
             };
         }
 

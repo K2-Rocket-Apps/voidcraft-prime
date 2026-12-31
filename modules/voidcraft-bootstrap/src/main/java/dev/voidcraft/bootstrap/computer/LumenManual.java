@@ -115,7 +115,10 @@ final class LumenManual {
                 + " fastest and a safest route, each a list of legs, some needing warp. Confirming a route makes it"
                 + " the ship's one confirmed route; the server plans it again when it is confirmed, so a route the"
                 + " charts no longer support is refused or marked stale. The autopilot and the warp drive fly the"
-                + " confirmed route's legs.");
+                + " confirmed route's legs. A second galaxy, Andromeda, is reached by one lane, from Vael to Ilith,"
+                + " that only Transwarp flies: a ship without a working Transwarp core is told there is no route"
+                + " for that reason. Surveying Vael charts that lane and Ilith; the rest of Andromeda is charted by"
+                + " going there. With both galaxies charted the star map has a level above them, Known Space.");
         TOPICS.put("warp", "The warp drive flies a confirmed route's warp leg. The Helm arms it (the drive checks"
                 + " her systems and charges the field), Engineering confirms it (on a ship with nobody at Engineering"
                 + " or in the Captain's chair the Helm may confirm), and once the field is full the Helm engages. Abort"
@@ -128,7 +131,9 @@ final class LumenManual {
                 + " overrides anything physical: it needs at least one working coil, a producing reactor, navigation, a"
                 + " usable route and destination, open space clear of gravity wells and blockers, and a full field;"
                 + " only the working coils charge and carry her. She is as vulnerable as ever while it charges and"
-                + " spins up, and it fails, as any warp does, when power, coils or the destination are lost.");
+                + " spins up, and it fails, as any warp does, when power, coils or the destination are lost. A lane"
+                + " only Transwarp flies, such as Vael to Ilith, is refused to any other drive, emergency or not; a"
+                + " Transwarp core lost on it drops her out, and once it is repaired she resumes or returns.");
         TOPICS.put("warp_scanner", "A warp scanner reads other ships' forming warp fields (charging, ready or"
                 + " spinning up) out to " + scannerRange(ComponentGrade.LIGHT) + " light, "
                 + scannerRange(ComponentGrade.STANDARD) + " standard, " + scannerRange(ComponentGrade.CAPITAL)

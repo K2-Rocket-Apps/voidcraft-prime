@@ -1146,6 +1146,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   PURSUE and ENGAGE ALL follow their target through warp from ENGAGE ALL's own Helm seat, by her own scanner only
   (ADR-0187 D18; `WarpPursuit`, `WarpFollowPort`, log `WARP-FOLLOW`, `inspect combat`'s `warp follow:` line, Tactical
   words `WarpFollowWords`); the Automation Console switches `warp_follow_pursuit` (on) and `warp_follow_engage` (off).
+  The second galaxy ([ADR-0194](docs/decisions/0194-the-second-galaxy.md)): Andromeda, reached by the Transwarp-only
+  lane `voidcraft:lane/vael-ilith` (`Lane.requiredDrive`, `RouteFault`/`Warp.Refusal.NEEDS_TRANSWARP`); the sky names
+  the viewer's galaxy (`SkyProjection.galaxy`, client `ViewerGalaxy`) and the map has a level above the galaxies
+  (`NavMapRequest.KNOWN_SPACE`). `/voidcraftdev scenario galaxy-crossing` (or `-full`) flies an Endeavour there, and
+  `warp <ship> trip <percent>` shortens one ship's charge and transit for looking only (not saved).
 - **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
   Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
   support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker

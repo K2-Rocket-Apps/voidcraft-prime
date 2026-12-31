@@ -96,4 +96,23 @@ class StarfieldTest {
         // Equal-area bands: |b| < 0.2 and |b| > 0.8 each cover a fifth of the sphere.
         assertTrue(onBand > 1.5 * offBand, onBand + " stars on the band, " + offBand + " near its poles");
     }
+
+    /** Andromeda has stars of its own, thickest along its own band; home's are the ones they always were. */
+    @Test
+    void eachGalaxyHasItsOwnStars() {
+        List<SkyDraw.Point> home = Starfield.generate(2_400, false, GalaxyBackdrop.Sky.MILKY_WAY);
+        List<SkyDraw.Point> there = Starfield.generate(2_400, false, GalaxyBackdrop.Sky.ANDROMEDA);
+        assertEquals(Starfield.generate(2_400), home);
+        assertEquals(there, Starfield.generate(2_400, false, GalaxyBackdrop.Sky.ANDROMEDA));
+        assertEquals(there.subList(0, 800), Starfield.generate(800, false, GalaxyBackdrop.Sky.ANDROMEDA));
+        for (int i = 0; i < 100; i++) {
+            assertTrue(there.get(i).direction().dot(home.get(i).direction()) < 0.999999, "star " + i);
+        }
+        assertTrue(near(there, GalaxyBackdrop.Sky.ANDROMEDA) > 1.4 * near(home, GalaxyBackdrop.Sky.ANDROMEDA));
+        assertTrue(near(home, GalaxyBackdrop.Sky.MILKY_WAY) > 1.4 * near(there, GalaxyBackdrop.Sky.MILKY_WAY));
+    }
+
+    private static long near(List<SkyDraw.Point> stars, GalaxyBackdrop.Sky sky) {
+        return stars.stream().filter(star -> Math.abs(star.direction().dot(sky.normal())) < 0.12).count();
+    }
 }

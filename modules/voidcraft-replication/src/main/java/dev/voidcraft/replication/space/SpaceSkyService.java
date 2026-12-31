@@ -863,6 +863,15 @@ public final class SpaceSkyService {
     }
 
     /**
+     * ADR-0194: which galaxy each observer's sky names, by where they are.
+     *
+     * @param lookup which galaxy a point is in
+     */
+    public void useGalaxyAt(SkyProjector.GalaxyLookup lookup) {
+        projector.useGalaxyAt(lookup);
+    }
+
+    /**
      * Place an observer at their authoritative position and return their sky if it needs sending, decided for
      * them (ADR-0109 D9, D11). The position first earns any discovery (every hidden anomaly whose field holds it),
      * and then the sky is projected for what this player has discovered and without the ship they are aboard, so

@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.space.GalaxyBackdrop.Sky;
+import dev.voidcraft.contract.space.SkyProjection;
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
+import java.util.Optional;
 import java.util.zip.CRC32;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +59,37 @@ class GalaxyBackdropTest {
             blue += arm & 0xFF;
         }
         assertTrue(blue > 1.2 * red, blue + " against " + red);
+    }
+
+    /** ADR-0194: what the server names decides the picture, and one it does not know looks like home. */
+    @Test
+    void theSkyIsTheOneOfTheGalaxyTheViewerStandsIn() {
+        assertEquals(Sky.ANDROMEDA, Sky.of(named(ViewerGalaxy.ANDROMEDA)));
+        assertEquals(Sky.MILKY_WAY, Sky.of(named(ViewerGalaxy.MILKY_WAY)));
+        assertEquals(Sky.MILKY_WAY, Sky.of(named(new CelestialKey("myserver", "triangulum"))));
+        assertEquals(Sky.MILKY_WAY, Sky.of(SkyProjection.omitted()));
+        assertEquals(Sky.MILKY_WAY, Sky.of(null));
+    }
+
+    /** Several threads paint a strip each, so that the sky is ready soon after she arrives. */
+    @Test
+    void stripsMakeTheSamePictureAsOnePainting() {
+        int[] strips = new int[64 * 33];
+        for (int part = 3; part >= 0; part--) {
+            GalaxyBackdrop.paintStrip(Sky.ANDROMEDA, 64, 33, false, part, 4, strips);
+        }
+        assertArrayEquals(GalaxyBackdrop.paint(Sky.ANDROMEDA, 64, 33, false), strips);
+    }
+
+    private static SkyProjection named(CelestialKey galaxy) {
+        return new SkyProjection(true, 1L, List.of(), 0, Optional.of(galaxy));
+    }
+
+    /** The charts have Andromeda at (49, 1, 3) light-years from home, so home lies the other way from there. */
+    @Test
+    void homeHangsWhereTheChartsHaveIt() {
+        double far = Math.sqrt(49 * 49 + 1 + 9);
+        assertEquals(1, GalaxyBackdrop.HOME_SEEN.dot(new WorldVector(-49 / far, -1 / far, -3 / far)), 1e-9);
     }
 
     @Test

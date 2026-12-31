@@ -774,6 +774,7 @@ public final class WarpVisuals {
             case NOT_CHARGED -> "field charged";
             case NOT_LINED_UP -> "bow on her lane";
             case NO_DRIVE_CORE -> "drive core";
+            case NEEDS_TRANSWARP -> "Transwarp for this lane";
             default -> check.name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }

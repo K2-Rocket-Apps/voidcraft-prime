@@ -108,7 +108,7 @@ public final class WarpCommandHandler implements StationCommandHandler {
             case ROUTE_SUPERSEDED -> StationFaultCode.SUPERSEDED;
             case INSUFFICIENT_POWER, NOT_CHARGED -> StationFaultCode.INSUFFICIENT_RESOURCE;
             case DISABLED, UNAVAILABLE, NO_DRIVE, COIL_DAMAGED, CORE_OFFLINE, NAVIGATION_LOST, NO_FUNCTIONAL_COIL,
-                    NO_DRIVE_CORE, LANE_NOT_READ -> StationFaultCode.COMPONENT_UNAVAILABLE;
+                    NO_DRIVE_CORE, LANE_NOT_READ, NEEDS_TRANSWARP -> StationFaultCode.COMPONENT_UNAVAILABLE;
             default -> StationFaultCode.WRONG_CONTEXT;
         };
     }

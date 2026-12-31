@@ -268,6 +268,9 @@ public final class WarpMachine {
         if (!facts.driveCores().available(record.kind())) {
             return refuse(record, Refusal.NO_DRIVE_CORE);
         }
+        if (!facts.laneFlownBy(facts.route().warpLeg().orElseThrow(), record.kind())) {
+            return refuse(record, Refusal.NEEDS_TRANSWARP);
+        }
         return begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
     }
 
@@ -286,6 +289,10 @@ public final class WarpMachine {
         }
         WarpLeg dropped = record.interrupted().orElseThrow();
         WarpLeg leg = back ? dropped.returnedFrom(dropped.startPermille()) : dropped;
+        if (!facts.laneFlownBy(leg, record.kind())) {
+            // ADR-0194: out on a lane only Transwarp flies, she goes on or back by Transwarp alone.
+            return refuse(record, Refusal.NEEDS_TRANSWARP);
+        }
         return begin(record, leg, facts, tick);
     }
 
@@ -328,6 +335,10 @@ public final class WarpMachine {
                 if (block != Refusal.NONE) {
                     return refuse(record, block);
                 }
+                if (!facts.laneFlownBy(facts.route().warpLeg().orElseThrow(), record.kind())) {
+                    // ADR-0194: an emergency warp that would go by Warp for want of a core cannot take this lane.
+                    return refuse(record, Refusal.NEEDS_TRANSWARP);
+                }
                 Step armed = begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
                 WarpRecord.Builder b = armed.record().edit();
                 b.emergency = true;
@@ -344,6 +355,10 @@ public final class WarpMachine {
                 Refusal block = physicalBlock(record, facts);
                 if (block != Refusal.NONE) {
                     return refuse(record, block);
+                }
+                if (record.leg().isPresent() && !facts.laneFlownBy(record.leg().get(), record.kind())) {
+                    // ADR-0194: her core is gone and the fallback, Warp, does not fly this lane.
+                    return refuse(record, Refusal.NEEDS_TRANSWARP);
                 }
                 WarpRecord.Builder b = record.edit();
                 b.emergency = true;
@@ -954,6 +969,7 @@ public final class WarpMachine {
             Refusal route = routeRefusal(facts);
             checks.add(new Check(Refusal.NO_ROUTE, route == Refusal.NONE));
         }
+        laneCheck(record, facts, checks);
         checks.add(new Check(Refusal.NO_DRIVE, facts.drive().coils() > 0 && facts.drive().damaged() == 0));
         if (record.way() != Kind.NORMAL) {
             checks.add(coreCheck(record, facts));
@@ -978,6 +994,18 @@ public final class WarpMachine {
         return checks;
     }
 
+    /**
+     * ADR-0194: on a lane that needs a drive, a line saying whether she flies it: the leg in hand, else the route's.
+     * An ordinary lane has no such line.
+     */
+    private static void laneCheck(WarpRecord record, WarpFacts facts, List<Check> checks) {
+        Optional<WarpLeg> leg = record.leg().isPresent() && record.state().busy() ? record.leg()
+                : facts.route().warpLeg();
+        leg.filter(l -> facts.laneRules().requiredDrive(l.lane()).isPresent()).ifPresent(l -> checks.add(
+                new Check(Refusal.NEEDS_TRANSWARP, facts.laneFlownBy(l, record.state().busy() ? record.way()
+                        : record.kind()))));
+    }
+
     /** ADR-0185: the check her chosen drive's core passes when it works and is served. */
     private Check coreCheck(WarpRecord record, WarpFacts facts) {
         return new Check(Refusal.NO_DRIVE_CORE, facts.driveCores().available(record.way())
@@ -1000,6 +1028,7 @@ public final class WarpMachine {
         if (!midLane) {
             checks.add(new Check(Refusal.NO_ROUTE, routeRefusal(facts) == Refusal.NONE));
         }
+        laneCheck(record, facts, checks);
         checks.add(new Check(Refusal.NO_FUNCTIONAL_COIL, facts.drive().functional() > 0
                 && facts.drive().chargeWatts() > 0));
         if (record.way() != Kind.NORMAL) {
@@ -1130,6 +1159,9 @@ public final class WarpMachine {
             return Refusal.NO_DRIVE_CORE;
         }
         WarpLeg leg = record.leg().orElseThrow();
+        if (!facts.laneFlownBy(leg, record.way())) {
+            return Refusal.NEEDS_TRANSWARP;
+        }
         if (leg.routeDigest() == 0) {
             return Refusal.NONE;
         }
@@ -1164,6 +1196,10 @@ public final class WarpMachine {
         }
         if (facts.drive().coils() == 0) {
             return Refusal.NO_DRIVE;
+        }
+        if (record.leg().isPresent() && record.state().busy()
+                && !facts.laneFlownBy(record.leg().get(), record.way())) {
+            return Refusal.NEEDS_TRANSWARP;
         }
         if (record.leg().isEmpty() || !record.state().busy() || record.leg().get().routeDigest() == 0) {
             return Refusal.NONE;

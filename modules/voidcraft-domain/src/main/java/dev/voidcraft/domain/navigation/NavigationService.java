@@ -105,6 +105,40 @@ public final class NavigationService {
         plans.clear(ship);
     }
 
+    /**
+     * ADR-0194: the galaxy a point is in, for the sky: the chart root of the system whose root is nearest, so a ship
+     * dropped out between the galaxies is under the sky of the one she is nearer.
+     *
+     * @param at a point in {@code voidcraft:space}
+     * @param tick the server tick
+     * @return the galaxy, empty when no charted system is placed
+     */
+    public Optional<CelestialKey> galaxyAt(dev.voidcraft.model.space.WorldPoint at, long tick) {
+        Objects.requireNonNull(at, "at");
+        NavigationCatalog current = catalog;
+        CelestialKey nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (CelestialKey system : current.systems()) {
+            Optional<dev.voidcraft.model.space.WorldPoint> root = space.worldPositionOf(system, tick);
+            if (root.isEmpty()) {
+                continue;
+            }
+            double dx = root.get().x() - at.x();
+            double dy = root.get().y() - at.y();
+            double dz = root.get().z() - at.z();
+            double squared = dx * dx + dy * dy + dz * dz;
+            if (squared < best) {
+                best = squared;
+                nearest = system;
+            }
+        }
+        if (nearest == null) {
+            return Optional.empty();
+        }
+        List<CelestialKey> chain = current.ancestorsOf(nearest);
+        return chain.isEmpty() ? Optional.empty() : Optional.of(chain.get(0));
+    }
+
     /** @return the catalog now in force */
     public NavigationCatalog catalog() {
         return catalog;

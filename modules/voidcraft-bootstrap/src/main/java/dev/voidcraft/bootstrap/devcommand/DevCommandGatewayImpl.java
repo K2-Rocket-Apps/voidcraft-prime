@@ -188,7 +188,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
         if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")
                 && !word.equals("factor") && !word.equals("scan") && !word.equals("intercept")
-                && !word.equals("slipstream")) {
+                && !word.equals("slipstream") && !word.equals("trip")) {
             intentOf(word);
         }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
@@ -230,6 +230,21 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             CommandPayload payload = slipstreamOf(words);
             return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
                     dev.voidcraft.model.station.StationCommandKinds.NAV_SLIPSTREAM, payload)));
+        }
+        if (word.equals("trip")) {
+            // ADR-0194: her charge and transit shortened for looking only, not saved.
+            int percent;
+            try {
+                percent = words.length == 3 ? Integer.parseInt(words[2]) : -1;
+            } catch (NumberFormatException notANumber) {
+                percent = -1;
+            }
+            try {
+                return List.of(runtime.shortenTrip(key, percent));
+            } catch (IllegalArgumentException outOfRange) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp <ship> trip <1-100>, the share"
+                        + " of her real charge and transit she is flown, for looking only");
+            }
         }
         if (word.equals("turbulence")) {
             return List.of(runtime.turbulenceNow(key, words.length > 2 ? Integer.parseInt(words[2])
