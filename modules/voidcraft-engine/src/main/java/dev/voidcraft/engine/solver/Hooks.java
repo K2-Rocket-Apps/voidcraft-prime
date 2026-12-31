@@ -213,7 +213,11 @@ final class Hooks {
     private boolean add(Touching pair, Hook hook, PushSolve solve, double dt) {
         Mover driver = driver(pair, hook);
         Mover taker = pair.against(driver);
-        double[] at = placed(driver, hook.place);
+        // Withdrawal is measured in the rotating axes of the driven face. The derivative
+        // there is the difference of the two velocities at the caught point. Evaluating
+        // at the driver instead adds (spinDriver - spinTaker) cross the current gap.
+        // Use that same caught point for both impulses so the total torque is zero.
+        double[] at = placed(taker, hook.deepest);
         double[] way = turned(driver, hook.way);
         // Measure from the real start poses. Extrapolating back from the free half-step
         // counts part of an outside acceleration even when the hook has cancelled it.
@@ -267,8 +271,8 @@ final class Hooks {
         // Each sample pulls only until it has withdrawn, even when the centroid is stationary.
         double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
-        double[] u = turn(driver, span.u());
-        double[] v = turn(driver, span.v());
+        double[] u = turn(taker, span.caughtU());
+        double[] v = turn(taker, span.caughtV());
         for (int point = 0; point < 4; point++) {
             if ((hook.clear & (1 << point)) != 0) {
                 continue;
