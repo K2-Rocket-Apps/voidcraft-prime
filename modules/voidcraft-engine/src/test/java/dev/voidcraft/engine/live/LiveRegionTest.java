@@ -15,6 +15,7 @@ import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.rule.BreakRules;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -82,6 +83,38 @@ class LiveRegionTest {
         restored.open();
         assertThrows(IllegalArgumentException.class, () -> restored.clock().time(SHIP));
         assertEquals(1, restored.clock().time(replacement).tick());
+    }
+
+    @Test
+    void aSplitInheritsTheParentClockBeforeChargingThisTickOnce() {
+        EngineRegion ships = new EngineRegion(RegionConfig.STANDARD, LabTables.named("today"),
+                GroundSource.space(), List.of());
+        LabHull bar = LabHull.box("bar", LabTables.block("voidcraft:hull_plating"), 1, 1, 31);
+        ships.add(BodyStart.hull(SHIP, bar.with(ships.table()),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
+        var game = new LiveRegion(ships, Runnable::run, Map.of(SHIP, new ShipTime(10, 2, 0)));
+        for (int i = 0; i < 2; i++) {
+            game.seal(StepInput.NONE, true);
+            game.open();
+        }
+        ships.removeCell(SHIP, new BlockCell(0, 0, 10));
+        game.seal(StepInput.NONE, true);
+        game.open();
+        assertEquals(2, game.clock().times().size());
+        game.clock().times().values().forEach(time -> assertEquals(new ShipTime(13, 2, 9), time));
+        game.seal(StepInput.NONE, true);
+        game.open();
+        game.clock().times().values().forEach(time -> assertEquals(new ShipTime(14, 2, 12), time));
+    }
+
+    @Test
+    void anInvalidClockCannotCommitEvenOneWorldWrite() {
+        var game = new LiveRegion(region, Runnable::run, Map.of(SHIP, new ShipTime(Long.MAX_VALUE, 2, 0)));
+        game.seal(StepInput.NONE, true);
+        assertThrows(ArithmeticException.class, () -> game.open(tick -> {
+            throw new AssertionError("wrote before checking the new clock");
+        }));
+        assertEquals(0, game.view().step());
     }
 
     @Test
