@@ -1,8 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.farhull;
 
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.farhull.FarHullNetworking;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
 import dev.voidcraft.client.farhull.FarHullBlockStore;
 import dev.voidcraft.client.farhull.FarHullLevels;
 import dev.voidcraft.client.farhull.FarHullOwnership;
@@ -150,7 +149,8 @@ public final class FarHullClient {
         registered = true;
         ShipLodSettingsStore.load(FabricLoader.getInstance().getConfigDir());
         // A far hull the far pass draws in a warp keeps the engine's partial copy of her away too (FarHullWarps).
-        VsShipHide.installDrawnFar(id -> drawnFarView.contains(id) || FarHullWarp.warps().hidesEngineCopy(id));
+        ClientShips.engine().installDrawnFar(id ->
+                drawnFarView.contains(id) || FarHullWarp.warps().hidesEngineCopy(id));
         ClientPlayNetworking.registerGlobalReceiver(FarHullNetworking.MOTION, (client, handler, buf, sender) -> {
             FarHullWire.Motion motion;
             try {
@@ -247,7 +247,7 @@ public final class FarHullClient {
             if (!DRAWN_FAR.isEmpty()) {
                 DRAWN_FAR.clear();
                 drawnFarView = Set.of();
-                VsShipHide.refresh();
+                ClientShips.engine().refreshHiddenShips();
             }
             return;
         }
@@ -260,9 +260,9 @@ public final class FarHullClient {
         ClientLevel here = level;
         // Her far copy at rest stands aside while a warp motion draws her (the engine's or the far pass's), and while
         // her arrival is awaited.
-        Set<Long> far = decide(OWNERS, STORE.hulls(), id -> VsClientNearHulls.loaded(here, id),
-                id -> VsClientNearHulls.coverage(here, id),
-                id -> dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion.moving(id)
+        Set<Long> far = decide(OWNERS, STORE.hulls(), id -> ClientShips.engine().nearHullLoaded(here, id),
+                id -> ClientShips.engine().nearHullCoverage(here, id),
+                id -> ClientShips.engine().warpMoving(id)
                         || warps.keepsFarCopyAway(id, nanos), FarHullPass.drawing(), now);
         for (long id : DRAWN_FAR) {
             if (!far.contains(id)) {
@@ -276,7 +276,7 @@ public final class FarHullClient {
         }
         if (handedBack) {
             // The engine's ship lists stay empty until its next frustum update: ask for one so she is drawn at once.
-            VsShipHide.refresh();
+            ClientShips.engine().refreshHiddenShips();
         }
         if (ClientPlayNetworking.canSend(FarHullNetworking.REQUEST)) {
             Vec3 eye = client.gameRenderer.getMainCamera().getPosition();

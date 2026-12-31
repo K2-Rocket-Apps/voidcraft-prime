@@ -2,7 +2,7 @@ package dev.voidcraft.bootstrap.pointdefense;
 
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseFireBroadcast;
 import dev.voidcraft.adapter.fabric.pointdefense.PointDefenseFirePacket;
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.pointdefense.PointDefenseFireHook;
 import dev.voidcraft.domain.pointdefense.PointDefenseVolleyEvent;
 import dev.voidcraft.model.fault.ShipResult;
@@ -33,13 +33,13 @@ import net.minecraft.server.MinecraftServer;
 public final class PointDefenseFireBroadcastHook implements PointDefenseFireHook {
 
     private final MinecraftServer server;
-    private final VsShipAdapter ships;
+    private final ReplicatedShips ships;
 
     /**
      * @param server the running server, used to find the players near a firing mount
      * @param ships the adapter that owns the {@code ShipKey}-to-engine-id mapping and transforms
      */
-    public PointDefenseFireBroadcastHook(MinecraftServer server, VsShipAdapter ships) {
+    public PointDefenseFireBroadcastHook(MinecraftServer server, ReplicatedShips ships) {
         this.server = Objects.requireNonNull(server, "server");
         this.ships = Objects.requireNonNull(ships, "ships");
     }

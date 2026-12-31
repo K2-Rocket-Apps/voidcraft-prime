@@ -1,6 +1,6 @@
 package dev.voidcraft.bootstrap.presentation;
 
-import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
@@ -51,6 +51,7 @@ public class BlockPhaseProjection<P extends Enum<P> & StringRepresentable> {
     }
 
     private final MinecraftServer server;
+    private final ProjectedShips ships;
     private final EnumProperty<P> property;
     private final Budget budget = new Budget();
     private final Map<ShipKey, Map<BlockCell, P>> shown = new HashMap<>();
@@ -58,10 +59,12 @@ public class BlockPhaseProjection<P extends Enum<P> & StringRepresentable> {
 
     /**
      * @param server the running server
+     * @param ships marks changes to block appearance as projections
      * @param property the block-state property written
      */
-    protected BlockPhaseProjection(MinecraftServer server, EnumProperty<P> property) {
+    protected BlockPhaseProjection(MinecraftServer server, ProjectedShips ships, EnumProperty<P> property) {
         this.server = Objects.requireNonNull(server, "server");
+        this.ships = Objects.requireNonNull(ships, "ships");
         this.property = Objects.requireNonNull(property, "property");
     }
 
@@ -135,7 +138,7 @@ public class BlockPhaseProjection<P extends Enum<P> & StringRepresentable> {
         if (!budget.take()) {
             return false;
         }
-        VsShipAdapter.runProjectedStateMutation(() -> level.setBlock(position, target, Block.UPDATE_CLIENTS));
+        ships.runProjectedStateMutation(() -> level.setBlock(position, target, Block.UPDATE_CLIENTS));
         return true;
     }
 

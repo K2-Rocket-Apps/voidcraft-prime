@@ -193,8 +193,12 @@ public final class Warp {
          * chase). Appended, as every refusal after it, so no refusal's wire number moves.
          */
         NOT_FASTER("her warp is as high as yours", "raise your warp factor"),
-        /** ADR-0187: you would reach her less than 10 s before she arrives, or after; a break-in needs that long. */
-        CATCH_TOO_LATE("she arrives before you could break into her bubble", "INTERCEPT her at her arrival instead"),
+        /**
+         * ADR-0187 D20: she is at the end of her lane before you could reach her. A catch any time before that is a
+         * catch: her arrival waits for the break-in.
+         */
+        CATCH_TOO_LATE("she reaches the end of her lane before you could reach her",
+                "INTERCEPT her at her arrival instead"),
         /** ADR-0187: your chase factor is the higher, but on this lane her drive is the faster (Transwarp). */
         SHE_IS_FASTER("her drive is faster than yours on this lane", "INTERCEPT her at her arrival instead"),
         /** ADR-0187: you are already further down her lane than she is, so you never come up behind her. */

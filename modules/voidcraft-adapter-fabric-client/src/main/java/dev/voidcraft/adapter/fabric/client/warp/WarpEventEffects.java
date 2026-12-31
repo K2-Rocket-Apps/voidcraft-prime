@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -209,7 +210,7 @@ final class WarpEventEffects {
     /** The bubble round the hull a warp event names by where it happened: {centre, across, up, along}. */
     private static java.util.Optional<double[][]> hullAt(Warp.Event e, Vec3 camera, double swell) {
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        return dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.shipAt(client.level, e.x(), e.y(), e.z())
+        return ClientShips.engine().shipAt(client.level, e.x(), e.y(), e.z())
                 .flatMap(id -> hull(client.level, id, camera, swell));
     }
 
@@ -226,8 +227,8 @@ final class WarpEventEffects {
      */
     private static java.util.Optional<double[][]> hull(net.minecraft.world.level.Level level, long id, Vec3 camera,
             double swell) {
-        var toWorld = dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.renderShipToWorld(level, id);
-        var extent = dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms.blockExtent(level, id);
+        var toWorld = ClientShips.engine().renderShipToWorld(level, id);
+        var extent = ClientShips.engine().blockExtent(level, id);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return java.util.Optional.empty();
         }

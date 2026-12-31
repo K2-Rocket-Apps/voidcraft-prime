@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 
 /**
  * The client's one live {@link ThrusterPlumeEffects} store and its own tick clock, mirroring

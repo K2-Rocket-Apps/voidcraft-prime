@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.domain.vessel.ShipPlateException;
+import dev.voidcraft.domain.vessel.ShipPlatePlan;
+import dev.voidcraft.domain.vessel.ShipPlateSpawn;
 import dev.voidcraft.model.space.DimensionKey;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -65,7 +68,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * class does the same thing through Minecraft's own item API:
  *
  * <ol>
- *   <li>build a deterministic {@link VsTestShipPlan 7x7 stone plate} in the world, refusing rather
+ *   <li>build a deterministic {@link ShipPlatePlan 7x7 stone plate} in the world, refusing rather
  *       than overwriting anything that is not already replaceable;
  *   <li>look the assembler item up in {@code BuiltInRegistries.ITEM} by its registry id;
  *   <li>call {@link Item#useOn} with a {@link UseOnContext} aimed at the plate's centre block.
@@ -86,7 +89,7 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * then discovered by {@link VsShipAdapter#reconcileLifecycle()} on a later tick through
  * {@code getLoadedShips()} — the same path, in the same order, with the same
  * {@code DISCOVERED -> ACTIVE} promotion gate, as a ship a player assembled by hand. That is why
- * {@link VsTestShipSpawn} carries an engine id and no Voidcraft identity: at the instant this method
+ * {@link ShipPlateSpawn} carries an engine id and no Voidcraft identity: at the instant this method
  * returns, Voidcraft correctly does not have one yet.
  */
 public final class VsTestShipFixture {
@@ -135,21 +138,21 @@ public final class VsTestShipFixture {
      * use, neither of which is safe from anywhere else.
      *
      * @param dimension the dimension to build in
-     * @param plan where the plate goes, from {@link VsTestShipPlan#inFrontOf} or explicit coordinates
+     * @param plan where the plate goes, from {@link ShipPlatePlan#inFrontOf} or explicit coordinates
      * @return what was created
-     * @throws VsTestShipSpawnException when the site is unusable or the engine created no ship
+     * @throws ShipPlateException when the site is unusable or the engine created no ship
      */
-    public VsTestShipSpawn spawn(DimensionKey dimension, VsTestShipPlan plan) {
+    public ShipPlateSpawn spawn(DimensionKey dimension, ShipPlatePlan plan) {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(plan, "plan");
         if (!server.isSameThread()) {
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "a test ship may only be spawned from the server thread; this ran on "
                             + Thread.currentThread().getName());
         }
         ServerLevel level = levelOf(dimension);
         if (level == null) {
-            throw new VsTestShipSpawnException("no loaded level for dimension " + dimension);
+            throw new ShipPlateException("no loaded level for dimension " + dimension);
         }
         // The item lookup happens before anything touches the world or Valkyrien Skies, so a server
         // that cannot do this at all says so without having placed a block first.
@@ -187,7 +190,7 @@ public final class VsTestShipFixture {
             LOGGER.error(
                     "Valkyrien Skies ship assembly threw for the Voidcraft test plate at {} {} {}",
                     plan.centreX(), plan.centreY(), plan.centreZ(), failed);
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "the Valkyrien Skies ship assembler failed on the test plate at "
                             + plan.centreX() + " " + plan.centreY() + " " + plan.centreZ()
                             + (orphans.isEmpty()
@@ -203,7 +206,7 @@ public final class VsTestShipFixture {
         if (created.isEmpty()) {
             // Nothing was assembled, so the plate is still sitting in the world and is ours to undo.
             restore(level, plan, topY, replaced);
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "Valkyrien Skies did not create a ship from the test plate at "
                             + plan.centreX() + " " + plan.centreY() + " " + plan.centreZ()
                             + "; the blocks have been put back. Check the server log for a Valkyrien "
@@ -214,7 +217,7 @@ public final class VsTestShipFixture {
             // has already moved the plate's blocks into shipyard space, so writing the captured
             // states back would not undo anything — it would only stamp air over a site the engine
             // has already emptied while leaving the ships behind. Naming them is the useful act.
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "Valkyrien Skies created " + created.size() + " ships from one test plate at "
                             + plan.centreX() + " " + plan.centreY() + " " + plan.centreZ()
                             + " (ids " + created + "). That is not a result this command can claim, and"
@@ -224,7 +227,7 @@ public final class VsTestShipFixture {
         long engineShipId = created.get(0);
         int consumed = consumedPlateCells(level, plan);
         int absorbed = emptiedSince(level, occupiedRingBefore);
-        if (consumed != VsTestShipPlan.PLATE_BLOCK_COUNT || absorbed > 0) {
+        if (consumed != ShipPlatePlan.PLATE_BLOCK_COUNT || absorbed > 0) {
             // Not a refusal: the ship exists and the blocks are already gone, so there is nothing to
             // undo and refusing would only hide it. What matters is that it is said out loud, at
             // error level and in the reply, instead of the command reporting the plan back as if it
@@ -235,7 +238,7 @@ public final class VsTestShipFixture {
                             + " footprint at {} {} {}. The assembler's footprint is hard-coded upstream"
                             + " and appears to have changed; treat surrounding terrain as absorbed.",
                     consumed,
-                    VsTestShipPlan.PLATE_BLOCK_COUNT,
+                    ShipPlatePlan.PLATE_BLOCK_COUNT,
                     absorbed,
                     plan.centreX(),
                     plan.centreY(),
@@ -245,14 +248,14 @@ public final class VsTestShipFixture {
                 "Voidcraft developer test ship assembled: Valkyrien Skies ship {} from a {}x{} {} plate at"
                         + " {} {} {} in {}",
                 engineShipId,
-                VsTestShipPlan.PLATE_EDGE,
-                VsTestShipPlan.PLATE_EDGE,
+                ShipPlatePlan.PLATE_EDGE,
+                ShipPlatePlan.PLATE_EDGE,
                 BuiltInRegistries.BLOCK.getKey(PLATE_BLOCK),
                 plan.centreX(),
                 plan.centreY(),
                 plan.centreZ(),
                 dimension);
-        return new VsTestShipSpawn(
+        return new ShipPlateSpawn(
                 engineShipId,
                 plan.centreX(),
                 plan.centreY(),
@@ -270,10 +273,10 @@ public final class VsTestShipFixture {
      *
      * <p>Read before the plate is placed. Anything in this list that is air afterwards was taken by
      * the assembler, which is the only evidence available that its hard-coded footprint still matches
-     * the one {@link VsTestShipPlan} assumes — the item exposes no radius, returns the same
+     * the one {@link ShipPlatePlan} assumes — the item exposes no radius, returns the same
      * {@code InteractionResult} whatever it does, and reports nothing about what it consumed.
      */
-    private static List<BlockPos> occupiedRingCells(ServerLevel level, VsTestShipPlan plan) {
+    private static List<BlockPos> occupiedRingCells(ServerLevel level, ShipPlatePlan plan) {
         List<BlockPos> occupied = new ArrayList<>();
         plan.forEachRingCell((x, y, z) -> {
             BlockPos position = new BlockPos(x, y, z);
@@ -285,7 +288,7 @@ public final class VsTestShipFixture {
     }
 
     /** How many of the plate's own cells the assembler emptied. */
-    private static int consumedPlateCells(ServerLevel level, VsTestShipPlan plan) {
+    private static int consumedPlateCells(ServerLevel level, ShipPlatePlan plan) {
         int[] consumed = {0};
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         plan.forEachPlateCell((x, y, z) -> {
@@ -320,9 +323,9 @@ public final class VsTestShipFixture {
      * assemblable plate at y=318 in the overworld. {@link #requireClearAndCapture} clamps its
      * headroom scan to the world instead.
      */
-    private static void requireInsideBuildHeight(ServerLevel level, VsTestShipPlan plan) {
+    private static void requireInsideBuildHeight(ServerLevel level, ShipPlatePlan plan) {
         if (!plan.isInsideBuildHeight(level.getMinBuildHeight(), level.getMaxBuildHeight())) {
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "the test plate would sit outside the buildable height of " + level.dimension().location()
                             + " (y " + plan.centreY() + ", limits " + level.getMinBuildHeight() + " to "
                             + (level.getMaxBuildHeight() - 1) + ")");
@@ -339,11 +342,11 @@ public final class VsTestShipFixture {
      * before any block is placed because the item's own guard would only refuse after this class had
      * already written a plate into somebody else's claim.
      */
-    private void requireOutsideShipyard(ServerLevel level, VsTestShipPlan plan) {
+    private void requireOutsideShipyard(ServerLevel level, ShipPlatePlan plan) {
         for (int chunkX = plan.minChunkX(); chunkX <= plan.maxChunkX(); chunkX++) {
             for (int chunkZ = plan.minChunkZ(); chunkZ <= plan.maxChunkZ(); chunkZ++) {
                 if (ValkyrienSkies.api().isChunkInShipyard(level, chunkX, chunkZ)) {
-                    throw new VsTestShipSpawnException(
+                    throw new ShipPlateException(
                             "chunk " + chunkX + ", " + chunkZ + " is inside the far coordinate region "
                                     + "Valkyrien Skies reserves for shipyard blocks; pick a site in the "
                                     + "ordinary world instead");
@@ -361,14 +364,14 @@ public final class VsTestShipFixture {
      * assembler moves those blocks into shipyard space — with no drops and nothing in the log to say
      * why. Mobs, armour stands, item frames, and dropped items have the same problem.
      */
-    private static void requireNothingStandingThere(ServerLevel level, VsTestShipPlan plan, int topY) {
+    private static void requireNothingStandingThere(ServerLevel level, ShipPlatePlan plan, int topY) {
         AABB site = new AABB(
                 plan.minX(), plan.centreY(), plan.minZ(),
                 plan.maxX() + 1.0, topY + 1.0, plan.maxZ() + 1.0);
         List<Entity> present = level.getEntities((Entity) null, site, entity -> true);
         if (!present.isEmpty()) {
             Entity first = present.get(0);
-            throw new VsTestShipSpawnException(
+            throw new ShipPlateException(
                     "the test plate site is occupied by " + present.size() + " entit"
                             + (present.size() == 1 ? "y" : "ies") + ", starting with "
                             + first.getName().getString() + " at "
@@ -390,21 +393,21 @@ public final class VsTestShipFixture {
      * enough: placing the plate sends neighbour updates upward, so a two-block plant whose lower half
      * the plate replaced loses its upper half too, and a one-layer rollback would put back a lower
      * half that immediately breaks itself. Restoring ascending in y — which
-     * {@link VsTestShipPlan#forEachSiteCell} guarantees — is the other half of that.
+     * {@link ShipPlatePlan#forEachSiteCell} guarantees — is the other half of that.
      *
      * <p>The headroom scan is clamped to the world's own ceiling rather than allowed to refuse past
      * it, so a plate near the build limit is still buildable — it just has less room above it.
      */
-    private static List<BlockState> requireClearAndCapture(ServerLevel level, VsTestShipPlan plan, int topY) {
+    private static List<BlockState> requireClearAndCapture(ServerLevel level, ShipPlatePlan plan, int topY) {
         List<BlockState> replaced = new ArrayList<>();
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         plan.forEachSiteCell(topY, (x, y, z) -> {
             BlockState state = level.getBlockState(cursor.set(x, y, z));
             if (!state.isAir() && !state.canBeReplaced()) {
-                throw new VsTestShipSpawnException(
-                        "the test plate needs a clear " + VsTestShipPlan.PLATE_EDGE + "x"
-                                + VsTestShipPlan.PLATE_EDGE + " site with "
-                                + VsTestShipPlan.HEADROOM_LAYERS + " layers of headroom, but "
+                throw new ShipPlateException(
+                        "the test plate needs a clear " + ShipPlatePlan.PLATE_EDGE + "x"
+                                + ShipPlatePlan.PLATE_EDGE + " site with "
+                                + ShipPlatePlan.HEADROOM_LAYERS + " layers of headroom, but "
                                 + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " is at "
                                 + x + " " + y + " " + z + ". Move somewhere open and try again.");
             }
@@ -417,7 +420,7 @@ public final class VsTestShipFixture {
     // World mutation
     // -----------------------------------------------------------------
 
-    private static void placePlate(ServerLevel level, VsTestShipPlan plan) {
+    private static void placePlate(ServerLevel level, ShipPlatePlan plan) {
         BlockState plate = PLATE_BLOCK.defaultBlockState();
         plan.forEachPlateCell((x, y, z) -> level.setBlock(new BlockPos(x, y, z), plate, Block.UPDATE_ALL));
     }
@@ -434,7 +437,7 @@ public final class VsTestShipFixture {
      */
     private List<Long> restoreIfNothingWasAssembled(
             ServerLevel level,
-            VsTestShipPlan plan,
+            ShipPlatePlan plan,
             int topY,
             List<BlockState> replaced,
             Set<Long> before,
@@ -455,14 +458,14 @@ public final class VsTestShipFixture {
     /**
      * Puts back what {@link #requireClearAndCapture} recorded, in the order it recorded it.
      *
-     * <p>Both walk the same {@link VsTestShipPlan#forEachSiteCell}, so the two orders cannot drift
+     * <p>Both walk the same {@link ShipPlatePlan#forEachSiteCell}, so the two orders cannot drift
      * apart and the index cannot run past the end — which is the only thing that makes
      * {@code get(index++)} safe to write here. Best effort rather than perfect: a two-block plant put
      * back beside a neighbour that has since changed can still break itself, and no captured
      * {@code BlockState} carries a fluid's flow state or a block entity's contents.
      */
     private static void restore(
-            ServerLevel level, VsTestShipPlan plan, int topY, List<BlockState> replaced) {
+            ServerLevel level, ShipPlatePlan plan, int topY, List<BlockState> replaced) {
         int[] index = {0};
         plan.forEachSiteCell(topY, (x, y, z) ->
                 level.setBlock(new BlockPos(x, y, z), replaced.get(index[0]++), Block.UPDATE_ALL));
@@ -490,7 +493,7 @@ public final class VsTestShipFixture {
      * Fabric API. The alternative public constructor takes a non-null {@code Player}, which this
      * command deliberately does not have.
      */
-    private static void useAssemblerOn(ServerLevel level, VsTestShipPlan plan, Item assembler) {
+    private static void useAssemblerOn(ServerLevel level, ShipPlatePlan plan, Item assembler) {
         BlockPos centre = new BlockPos(plan.centreX(), plan.centreY(), plan.centreZ());
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(centre), Direction.UP, centre, false);
         assembler.useOn(new UseOnContext(
@@ -512,7 +515,7 @@ public final class VsTestShipFixture {
      */
     private static Item assemblerItem() {
         return BuiltInRegistries.ITEM.getOptional(SHIP_ASSEMBLER_ITEM).orElseThrow(() ->
-                new VsTestShipSpawnException(
+                new ShipPlateException(
                         "no item is registered as " + SHIP_ASSEMBLER_ITEM + "; the installed Valkyrien "
                                 + "Skies build does not provide the ship assembler under that id, so this "
                                 + "command has no supported way to create a ship. Assemble one by hand "
@@ -653,7 +656,7 @@ public final class VsTestShipFixture {
      */
     public boolean holdStill(long engineShipId, boolean still) {
         if (!server.isSameThread()) {
-            throw new VsTestShipSpawnException("a test ship may only be held from the server thread");
+            throw new ShipPlateException("a test ship may only be held from the server thread");
         }
         ServerShip ship = engineShip(engineShipId);
         if (ship == null) {
@@ -685,7 +688,7 @@ public final class VsTestShipFixture {
      */
     public boolean turn(long engineShipId, double yawDegrees) {
         if (!server.isSameThread()) {
-            throw new VsTestShipSpawnException("a test ship may only be turned from the server thread");
+            throw new ShipPlateException("a test ship may only be turned from the server thread");
         }
         if (!Double.isFinite(yawDegrees)) {
             throw new IllegalArgumentException("yaw must be finite, not " + yawDegrees);
@@ -833,7 +836,7 @@ public final class VsTestShipFixture {
      */
     public boolean delete(long engineShipId) {
         if (!server.isSameThread()) {
-            throw new VsTestShipSpawnException("a test ship may only be deleted from the server thread");
+            throw new ShipPlateException("a test ship may only be deleted from the server thread");
         }
         ServerShip ship = engineShip(engineShipId);
         if (ship == null) {
@@ -866,7 +869,7 @@ public final class VsTestShipFixture {
     private Set<Long> engineShipIds() {
         ServerShipWorld shipWorld = ValkyrienSkies.api().getServerShipWorld(server);
         if (shipWorld == null) {
-            throw new VsTestShipSpawnException("Valkyrien Skies has no server ship world for this server");
+            throw new ShipPlateException("Valkyrien Skies has no server ship world for this server");
         }
         Set<Long> ids = new HashSet<>();
         for (ServerShip ship : shipWorld.getAllShips()) {

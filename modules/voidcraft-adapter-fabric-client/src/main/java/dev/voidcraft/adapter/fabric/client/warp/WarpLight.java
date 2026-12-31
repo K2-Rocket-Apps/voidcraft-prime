@@ -9,8 +9,8 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.client.warp.RiptideMotion;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpVisuals;
@@ -196,7 +196,7 @@ public final class WarpLight {
     static void hull(WorldRenderContext context, Long ship, WarpHull hull, double[] centre, double stretch,
             double seconds, HullLight light, double cut, int gone) {
         if (light.amount() <= 0.004 || RenderPass.secondary() || !ready()
-                || ship != null && VsShipHide.hides(ship)) {
+                || ship != null && ClientShips.engine().hides(ship)) {
             return;
         }
         ShaderInstance shader = WarpShaders.hull;

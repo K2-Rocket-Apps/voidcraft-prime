@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.presentation;
 
 import dev.voidcraft.adapter.fabric.warp.WarpScannerPhase;
+import dev.voidcraft.bootstrap.engine.ProjectedShips;
 import dev.voidcraft.domain.sensor.WarpScannerTypes.Blindness;
 import java.util.Objects;
 import net.minecraft.server.MinecraftServer;
@@ -29,8 +30,11 @@ public final class WarpScannerProjection extends BlockPhaseProjection<WarpScanne
         return readsBy && holdsField ? WarpScannerPhase.READING : WarpScannerPhase.IDLE;
     }
 
-    /** @param server the running server */
-    public WarpScannerProjection(MinecraftServer server) {
-        super(server, WarpScannerPhase.PROPERTY);
+    /**
+     * @param server the running server
+     * @param ships marks changes to block appearance as projections
+     */
+    public WarpScannerProjection(MinecraftServer server, ProjectedShips ships) {
+        super(server, ships, WarpScannerPhase.PROPERTY);
     }
 }

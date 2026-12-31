@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.client.warp;
 
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -34,31 +35,13 @@ import org.valkyrienskies.mod.api.ValkyrienSkies;
  * are metres in that space, before her scale.
  *
  * <p><b>Through her jump.</b> At the snap the server moves her hull into its subspace corridor: her transform jumps
- * thousands of metres. A motion that {@link Motion#holdsThroughJump holds} keeps drawing her where she was until it
+ * thousands of metres. A motion that {@link WarpRenderMotion#holdsThroughJump holds} draws her there until it
  * ends, for as long as her client ship is still loaded, so she is seen to stretch and go rather than vanish.
  *
  * <p>Only the client thread calls this; Valkyrien Skies calls the provider on the render thread, which is the same.
  * No Valkyrien Skies type appears in a public signature.
  */
 public final class VsWarpRenderMotion {
-
-    /** A transform that moves further than this between frames has jumped (the teleport threshold of Issue #791). */
-    public static final double JUMP_METRES = 2_000;
-
-    /** What one ship's hull does, frame by frame. */
-    public interface Motion {
-        /**
-         * @param nanos the frame's clock
-         * @return {x, y, z, stretch, shown, roll}: metres along her own model axes ({@code z} her bow), her stretch
-         *     along her bow, 1 to draw her or 0 to hide her, and her roll about her bow in radians; with two more, how
-         *     far her bow is swung toward her model {@code x} and up; with three more, her middle in her model, which
-         *     she is then turned about; or null when the motion is over
-         */
-        double[] at(long nanos);
-
-        /** @return whether her hull is held where she was when her transform jumps (her departure) */
-        boolean holdsThroughJump();
-    }
 
     private static LongSupplier clock = System::nanoTime;
 
@@ -91,7 +74,7 @@ public final class VsWarpRenderMotion {
         }
         ShipTransform at = client.getTransform();
         if (keptShip != shipId || kept == null
-                || kept.getPositionInWorld().distance(at.getPositionInWorld()) <= JUMP_METRES) {
+                || kept.getPositionInWorld().distance(at.getPositionInWorld()) <= WarpRenderMotion.JUMP_METRES) {
             keptShip = shipId;
             kept = at;
         }
@@ -111,7 +94,7 @@ public final class VsWarpRenderMotion {
      * @param motion what she does
      * @return whether she is loaded and the motion was set
      */
-    public static boolean start(Level level, long shipId, Motion motion) {
+    public static boolean start(Level level, long shipId, WarpRenderMotion motion) {
         if (level == null || motion == null) {
             return false;
         }
@@ -219,7 +202,7 @@ public final class VsWarpRenderMotion {
         /** What Valkyrien Skies is given, which answers through this. */
         private final ClientShipTransformProvider given = answering(ClientShipTransformProvider.class, this);
         private final ClientShipTransformProvider before;
-        private volatile Motion motion;
+        private volatile WarpRenderMotion motion;
         private ShipTransform held;
         /** Where she was this frame before her motion, null while she has none. */
         private volatile Matrix4dc rest;
@@ -235,7 +218,7 @@ public final class VsWarpRenderMotion {
             return motion == null ? null : rest;
         }
 
-        void move(Motion by) {
+        void move(WarpRenderMotion by) {
             motion = by;
         }
 
@@ -255,7 +238,7 @@ public final class VsWarpRenderMotion {
         }
 
         BodyTransform render(ShipTransform previous, ShipTransform current, double partialTick) {
-            Motion m = motion;
+            WarpRenderMotion m = motion;
             BodyTransform base = (before != null ? before : DEFAULT)
                     .provideNextRenderTransform(previous, current, partialTick);
             if (m == null || !(base instanceof ShipTransform drawn)) {
@@ -278,7 +261,9 @@ public final class VsWarpRenderMotion {
             }
             ShipTransform from = drawn;
             if (m.holdsThroughJump()) {
-                if (held != null && held.getPositionInWorld().distance(drawn.getPositionInWorld()) > JUMP_METRES) {
+                if (held != null
+                        && held.getPositionInWorld().distance(drawn.getPositionInWorld())
+                                > WarpRenderMotion.JUMP_METRES) {
                     from = held;
                 } else {
                     held = drawn;

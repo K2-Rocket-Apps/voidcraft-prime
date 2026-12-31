@@ -159,7 +159,7 @@ each `component#N`.
 | `/voidcraftdev ship here` | Reports the ship under the invoking player, or refuses if not standing on one. |
 | `/voidcraftdev ship spawnfixture` | Builds a deterministic 7×7 stone plate six blocks in front of the invoking player and assembles it into a real Valkyrien Skies ship. Player-only. See below. |
 | `/voidcraftdev ship spawnfixture <x> <y> <z>` | The same, with the plate's centre block given explicitly, so it works from the server console. |
-| `/voidcraftdev ship spawn <endeavour\|drone\|strake\|halcyon\|tempest\|cosco\|...>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), its shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), or (`cosco`) her million-block sister the *USS Cosco*, built the same way ([`uss-cosco.md`](uss-cosco.md)). Every kind is listed when an unknown one is named. It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. |
+| `/voidcraftdev ship spawn <endeavour\|endeavour2\|endeavour3\|endeavour4\|endeavour5\|resolution\|resolution2\|resolution3\|resolution4\|resolution5\|drone\|strake\|halcyon\|tempest\|cosco\|bastion\|horizon\|thessaly\|concordance\|aeternum>` | Builds a whole ship beside the invoking player on clear ground: the sandbox's *Endeavour* (every console, light phasers and light tractor, her starboard airlock minded as you walk up, her cores capped at 450 W), her four refits (`endeavour2` CAPITAL, `endeavour3` STANDARD, `endeavour4` SUPERCAPITAL, `endeavour5` STRATEGIC), the five [Resolution variants](uss-resolution.md), the sandbox's shielded target drone, the *USS Strake* (STANDARD ~10k blade escort with phasers and tractor; [`uss-strake.md`](uss-strake.md)), the single-seat *Halcyon* runabout flown from one Conn seat ([`halcyon.md`](halcyon.md)), the capital *USS Tempest* (the sandbox's plan, streamed build, automatic doors and split buses, her airlocks minded; [`uss-tempest.md`](uss-tempest.md)), the million-block [USS Cosco](uss-cosco.md), the capital assault warship *USS Bastion* ([`uss-bastion.md`](uss-bastion.md)), the four-deck standard cruiser *USS Horizon* ([`uss-horizon.md`](uss-horizon.md)), the supercapital *USS Thessaly* ([`uss-thessaly.md`](uss-thessaly.md)), the strategic flagship *USS Concordance* ([`uss-concordance.md`](uss-concordance.md)), or the strategic dreadnought *USS Aeternum*, which is not release-ready yet ([`uss-aeternum.md`](uss-aeternum.md)). It does **not** start, stop or touch a running scenario or any ship one holds, so it works during `scenario sandbox`, `fleet` and the rest, aboard the USS Cosco included. See "Spawning a ship beside you" below. Every kind is listed when an unknown one is named. |
 | `/voidcraftdev ship spawn <kind> <x> <y> <z>` | The same, beside a named point, so it works from the server console. |
 | `/voidcraftdev ship spawned` | Lists the ships `ship spawn` made, numbered, with each one's ship id and whether it is built or still building. |
 | `/voidcraftdev ship despawn <number\|all>` | Takes a spawned ship away with her pad and every chunk her build force-loaded. Only ships `ship spawn` and `ship copy` made; a scenario's ships go with `scenario stop`. |
@@ -255,7 +255,7 @@ each `component#N`.
 | `/voidcraftdev scenario riptide [<ships>] [watch]` | The same by Riptide: light wraps her hull and she dives through space as if it were water. |
 | `/voidcraftdev scenario chase [1-5]` | [ADR-0187](decisions/0187-slipstream-chase.md)'s slipstream chase, told as the Movie tells it, which runs by itself; its title says CHASE. In open space the Kestrel, a Resolution, goes to warp for Alpha Centauri at factor 1 and is in warp for 8 s before 1 to 5 chasers (1 by default) go after her together at a higher factor. All of that is set up before you are brought aboard: you wait where you stood and are told "Setting up: ...", and are brought aboard when she is in warp and every chaser is charged, confirmed and turned; you go 5 s later, and are told who you are, whom you chase and that = shows it as the Movie does. The log's `CHASE-STAGE` lines give the timing in run ticks. Each chaser carries a capital warp scanner in place of her own and orders SLIPSTREAM on the Kestrel's field, on the sides behind, above, below, behind, behind (berths 0 to 4). You are on the bridge of the first chaser. Every chaser flies a warp of her own, in no group. The chase is told from 17 s before the tear, and they break in one after another, each on her beat, and take their berths beside her. 45 s after the last is in, the Kestrel drops out of warp and all come out beside her; the scenario is over then and does not start over (its ships stay until `scenario stop`). Chat tells each beat in the Movie's words, a chaser whose scanner never read her (she stays behind) and a chase that failed and why. A chase in which nobody breaks in tells each chaser why and ends FAILED, not COMPLETED; with a `seconds_per_light_year` too low for her warp to be broken into (under 2.9, or 4.3 by Transwarp; the default is 30) it is refused at once with the setting that would do. `cast chaser_2=...` flies two chasers, and so on. A player's bare command opens the cast picker: `quarry` and `chaser_1` to `chaser_5`, each an Endeavour or a Resolution |
 | `/voidcraftdev scenario chase-quarry [1-5]` | The same from the Kestrel's bridge: you are brought aboard when she and the chasers are charged, she goes to warp 5 s later, you are told the ships closing in, and see and feel her wall give from inside |
-| `/voidcraftdev scenario chase-fly` | You fly the chase. You are brought to the Helm a second after the Kestrel is in warp; you have the Endeavour's Helm, whose supercapital scanner reads her wake, and give every order yourself on the Helm's chase page (factor, SLIPSTREAM, side). Nothing is done for you but the crew's readiness (the drive's way and the confirm). Your warp has to be faster than hers: when you are half way to her she goes one factor faster, once. Catch her and you break into her bubble and ride with her 45 s; let her outrun you and she gets away. Either way the scenario says so and is over. Once you are through her wall (8 s after the tear) the Helm is yours inside her bubble (ADR-0187 D6): fly and fight beside her (close the warp view to fly), but keep within 1,500 m of her middle, or you drop out of warp alone and the scenario is over. Cast roles `quarry` and `chaser` |
+| `/voidcraftdev scenario chase-fly` | You fly the chase. You are brought to the Helm a second after the Kestrel is in warp; you have the Endeavour's Helm, whose supercapital scanner reads her wake, and give every order yourself on the Helm's chase page (factor, SLIPSTREAM, side). The crew sees to your readiness (the drive's way and the confirm), the screen shows the one next step with the seconds left, and when you have given no order 15 s after you are at the Helm your crew takes the chase and says so; any order of yours wins (ADR-0187 D20). Your warp has to be faster than hers: when you are half way to her she goes one factor faster, once, if you can still catch her after it. Catch her and you break into her bubble and ride with her 45 s; let her outrun you and she gets away. Either way the scenario says so and is over. Once you are through her wall (8 s after the tear) the Helm is yours inside her bubble (ADR-0187 D6): fly and fight beside her (close the warp view to fly), but keep within 1,500 m of her middle, or you drop out of warp alone and the scenario is over. Cast roles `quarry` and `chaser` |
 | `/voidcraftdev scenario transwarp-chase [1-5]`, `riptide-chase [1-5]` (and their `-quarry` and `-fly` forms) | The same chases by Transwarp or Riptide: every ship goes that way, and the beats between break-ins are 0.8 times (Transwarp) or 1.2 times (Riptide) the Warp ones. A Riptide field is read from half as far, which the ships' spacing (under 1 km) allows |
 | `/voidcraftdev scenario <name> <count>` | The same with the scenario's own size: `scenario fleet 3` fights three corvettes. Only a scenario that takes a size accepts one (`fleet`: 1 to 8, default 5); any other refuses the number. [ADR-0063 D11](decisions/0063-shield-balance-impact-localization-and-combat-presentation.md). |
 | `/voidcraftdev scenario <name> <x> <y> <z> [<count>]` | The same from the server console, staged beside the named position; nobody is moved. |
@@ -1073,8 +1073,8 @@ aboard (by seat or by room) and whether her exterior is hidden from them.
 
 Issue #661's hull surface index ([ADR-0164](decisions/0164-hull-surface-index.md)): for a demanded hull, which cells
 near a ship-local box are occupied and which face outside air, labelled `UNKNOWN` or `STALE` whenever it does not
-know. Nothing is read for a hull nobody demands; until the collision broad phase (#645) demands ships itself, this
-command is how a hull gets held:
+know. Nothing is read for a hull nobody demands. The collision tracker (#645) demands the hulls it checks; this
+command holds one by hand:
 
 ```
 /voidcraftdev surface <ship> demand            hold her for 600 ticks; her sections are read 32 a tick, shared
@@ -1839,8 +1839,9 @@ busy, destroyed, a match ship, crew limits, incompatible state, queue full, hull
 the crew's clients are told on `voidcraft:planet_transition`. Every answer is logged as `PLANET-REQUEST`, every record
 sent as `PLANET-PROGRESS` (with its recipient count), and every non-player passenger placed as `PLANET-PASSENGER`.
 `planet status` adds the switches (`config/voidcraft-planets.properties`), the queue and the last answers. A hull over
-512 blocks or four occupied shipyard columns, a mounted non-player entity, or an arrival with no clear candidate is
-refused before any engine call; a seated player is stood up, and other entities aboard cross with her. Each transfer
+4,096 blocks or 16 occupied shipyard columns (ADR-0170 Amendment 1), a mounted non-player entity, or an arrival with no
+clear candidate is refused before any engine call; a seated player is stood up, and other entities aboard cross with
+her. Each transfer
 logs `PLANET-MOTION`, `PLANET-EVIDENCE`, `PLANET-COST` and `PLANET-TICKS` lines on `voidcraft/planet`.
 `-Dvoidcraft.planet.faultPause=<STAGE|SAVE_PARTIAL|SAVED>` (developer flag only) holds a transfer at that durable
 point so a harness can kill the server there. `scripts/planet-transition-smoke.py` is the live acceptance, judged by
@@ -1870,8 +1871,9 @@ the physics and work ledgers. The physics line labels the ideal rebound and idea
 observed ledger; work's `error=0` means `generated = pending + reserved + consumed + released`. The conversion
 line gives the current calibration version and any historical slice versions and EU; the patch rows are the
 retained contact anchors. The selected witness names its own point and A cell, even if more anchors arrived than the
-episode retained. Later shield (#672), hull-field (#674), material and cell mutation (#651) and consequence issues
-own their corresponding lines; this build does not claim those stages have run.
+episode retained. The closing lines name the shield (#672), hull-field (#674) and material (#651) stages without their
+results: `/voidcraftdev collision stats` prints what the kinetic shield and the ground crash did. Hull fields under
+impact (#674) are not built.
 
 At most 16 closed episodes are kept per ship, for at most 256 ships, and the witness-decision cache holds at most
 1,024 ships. The command prints these caps and each episode's patch, slice and transition caps. Histories and
@@ -1883,8 +1885,9 @@ the episode book accepted it; its last book event is printed separately.
 deferral counts, ledger mismatches, consumed joules since reset, and the current pending/reserved balances. The
 1,200-server-tick window reports collision work in P1 registration and ingestion, P3 discovery and episode processing, and P10
 episode persistence as time and as a share of the measured whole server tick; physics-thread capture is outside
-that measurement. `reset` clears counters and timing, not collision state. Cells mutated are not yet available
-until #651 lands. A saturated consumed-joule total is marked with `+` instead of wrapping negative.
+that measurement. `reset` clears counters and timing, not collision state. Cells mutated are on the
+`ground crash #651` and `ship crash #669` lines. A saturated consumed-joule total is marked with `+` instead of
+wrapping negative.
 
 The `voidcraft/collision` logger emits one line per episode transition at DEBUG, or at INFO with
 `-Dvoidcraft.bridgeDiagnostics=true`. The Bug Recorder's authorized server trace adds episode open, commit and
@@ -2089,13 +2092,14 @@ split across three modules along the existing `StationGateway`/`BridgeStationBri
   tree and every `Component`-based chat reply, reaching the live gateway through
   `DevCommandBridge` — a static seam installed by `VoidcraftBootstrap.startRuntime` and cleared by
   `stopRuntime`, exactly like `BridgeStationBridge` already does for the station protocol.
-- **`voidcraft-adapter-vs`** (`VsTestShipFixture`, `VsTestShipPlan`, `VsTestShipSpawn`,
-  `VsTestShipSpawnException`): `ship spawnfixture`'s world and engine half. It lives here rather than
-  in the transport module because knowing how a Valkyrien Skies ship comes into existence is
-  Valkyrien Skies knowledge, and AGENTS.md keeps that behind the adapter boundary even when — as
-  here — it is expressed entirely in Minecraft types. `VsTestShipPlan` is the placement arithmetic
-  split out as a pure value with no Minecraft or Valkyrien Skies reference, so the part most likely
-  to contain a coordinate mistake is unit tested in a plain JVM (`VsTestShipPlanTest`) rather than
-  only inside a running game. The composition root reaches it through `DevShipSpawner`, a one-method
-  bootstrap-side interface whose only reason to exist is that the live implementation needs a running
-  server and the rest of this package is tested without one.
+- **`voidcraft-adapter-vs`** (`VsTestShipFixture`): `ship spawnfixture`'s world and engine half. It lives
+  here rather than in the transport module because knowing how a Valkyrien Skies ship comes into
+  existence is Valkyrien Skies knowledge, and AGENTS.md keeps that behind the adapter boundary even
+  when — as here — it is expressed entirely in Minecraft types.
+- **`voidcraft-domain`** (`dev.voidcraft.domain.vessel`: `ShipPlatePlan`, `ShipPlateSpawn`,
+  `ShipPlateException`): what is asked for and what comes back, as pure values any engine can use.
+  `ShipPlatePlan` is the placement arithmetic, so the part most likely to contain a coordinate mistake
+  is unit tested in a plain JVM (`ShipPlatePlanTest`) rather than only inside a running game. The
+  composition root reaches the fixture through its own `ShipPlates` interface, and this suite through
+  `DevShipSpawner`, a one-method interface whose only reason to exist is that the live implementation
+  needs a running server and the rest of this package is tested without one.

@@ -6,10 +6,10 @@ says `warp=REQUIRED`, and the warp drive flies that leg.
 
 ## Which ships have it
 
-Warp coils are blocks in five classes (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`,
-`voidcraft:warp_coil_capital`, `_supercapital`, `_strategic`) fed from the ship's power network. The Endeavours 1 to 5,
-the Resolutions 1 to 5, the Bastion and the Strake are built with them; the Tempest, the Cosco and the Halcyon are not.
-Any hull with coils on a powered network can warp.
+Warp coils are blocks (`voidcraft:warp_coil_light`, `voidcraft:warp_coil`, `voidcraft:warp_coil_capital`,
+`voidcraft:warp_coil_supercapital`, `voidcraft:warp_coil_strategic`) fed from the ship's power network. The five
+Endeavours, the five Resolutions, the Strake, Horizon, Bastion, Thessaly, Concordance and Aeternum carry coils.
+The Tempest, the Cosco and the Halcyon do not. Any hull with coils on a powered network can warp.
 
 | Class | Charge | Sustain | Top factor | Speed at the top |
 |---|---|---|---|---|
@@ -224,13 +224,16 @@ cancel`, or Lumen's `warp_order`.
 - **The catch.** Once both ships are in her lane the server reckons the catch every second from where each really is.
   A Warp drive chases one factor above the one it flies (never past 9), Transwarp and Riptide at their own. She must
   be slower ("her warp is as high as yours"), you must be behind her, she must not be faster on this lane (a Transwarp
-  ship on a long lane can outrun a higher Warp factor), and the catch must come at least 10 s before she arrives. Each
-  refusal says what would change it.
+  ship on a long lane can outrun a higher Warp factor), and you must reach her before she reaches the end of her lane.
+  Each refusal says what would change it. Under SLIPSTREAM you fly to her, not to the far end: once level with her you
+  hold station beside her, at her pace, until the tear, so you never pass her or come out before her while the chase
+  lives (ADR-0187 D20).
 - **The break-in.** Chasers that would catch her within 10 s of one another go together, on the latest of their ticks.
   One already on her way after her but not yet reckoned is waited for, up to 10 s past the first catch, so chasers
   that left a moment apart still break in as one. A chase is the warp it was ordered for: when that warp is over, it is.
-  The chase is told from 17 s out, as in the Movie: no tear comes sooner than 340 ticks after the catch is reckoned,
-  and every crew of the chase is told each chaser closing, with the seconds to her own tear, from then on (her own crew
+  The chase is told from 17 s out, as in the Movie, when her lane has the time: the approach is 340 ticks or what is
+  left before she arrives, never under 6 s, and when even that and the 10 s inside do not fit, her arrival waits for
+  them (about 18 s at most). Every crew of the chase is told each chaser closing, with the seconds to her own tear, from then on (her own crew
   on the first second their own warp scanner reads). The chasers of one tear come in one after another, each on her own
   beat (0, 0.45, 0.8, 1.2 and 1.55 s; 0.8 times that by Transwarp, 1.2 times by Riptide). Both crews are told 5 s
   ahead, the strain builds, and both ships go to red alert. The wall tears on the tick, with one hard knock. Every
@@ -288,7 +291,9 @@ nobody breaks in says why for each chaser and ends FAILED; one whose server's `s
 too short a warp to be broken into (under 2.9 for Warp and Riptide, 4.3 for Transwarp) is refused at once and says so
 (ADR-0187 D11, as amended again). Their `-quarry` forms put the player aboard the
 ship being chased, and `chase-fly` (`transwarp-chase-fly`, `riptide-chase-fly`) gives the player the chaser's Helm to
-catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way. Each is in the cast picker.
+catch, or lose, a Kestrel already in warp, who goes one factor faster once he is half way, while he can still catch
+her. Its screen shows the one next step, and his crew takes the chase when he gives no order in 15 s (ADR-0187 D20).
+Each is in the cast picker.
 `scenario warp [1-7]` is the group warp, and says so (see [`dev-commands.md`](dev-commands.md), "Warp").
 
 ## PURSUE and ENGAGE ALL through warp

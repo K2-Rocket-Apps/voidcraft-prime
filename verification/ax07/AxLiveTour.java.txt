@@ -1,6 +1,16 @@
 package dev.voidcraft.adapter.fabric.client.personal;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.personal.AxMode;
+import dev.voidcraft.adapter.fabric.personal.AxSettings;
+import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
+import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
+import dev.voidcraft.model.personal.PersonalWeaponTuning;
+import net.fabricmc.fabric.impl.client.itemgroup.CreativeGuiExtensions;
+import net.fabricmc.fabric.impl.itemgroup.FabricItemGroup;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
@@ -54,13 +64,14 @@ public final class AxLiveTour implements ClientModInitializer {
     private void end() {
         phase = 3;
         recording = false;
-        try { stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
-        MemoryUtil.memFree(pixels);
+        try { if (stream != null) stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
+        if (pixels != null) MemoryUtil.memFree(pixels);
         System.out.println("AX LIVE DONE " + frames);
         mc.stop();
     }
 
     private int attempts;
+    private final boolean players = Boolean.getBoolean("ax.players");
 
     private void observe() {
         mc.options.pauseOnLostFocus = false;
@@ -82,6 +93,21 @@ public final class AxLiveTour implements ClientModInitializer {
             mc.options.hideGui = true;
             signal("joined");
             phase = 2;
+        } else if (players && phase == 2 && has("test-locked") && !has("locked")) {
+            if (mc.player.hasPermissions(2) || !mc.player.getMainHandItem().is(PersonalCombatRegistrations.ANNIHILATOR)
+                    || !PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("locked fixture");
+            signal("locked");
+        } else if (players && phase == 2 && has("player-test")) {
+            playerShots();
+            phase = 3;
+        } else if (players && phase == 3 && !steps.isEmpty()) {
+            steps.remove().run();
+        } else if (players && phase == 3 && has("pistol") && !has("side-pistol")) {
+            snap("side-pistol.png");
+            signal("side-pistol");
+        } else if (players && phase == 3 && has("rifle") && !has("side-rifle")) {
+            snap("side-rifle.png");
+            signal("side-rifle");
         } else if (phase == 2 && has("side")) {
             mc.gui.getChat().clearMessages(false);
             if (Math.abs(mc.gameRenderer.getMainCamera().getYRot() - 90) > 1)
@@ -113,6 +139,10 @@ public final class AxLiveTour implements ClientModInitializer {
     }
 
     @Override public void onInitializeClient() {
+        if (players) {
+            net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
+                    client -> GLFW.glfwHideWindow(client.getWindow().getWindow()));
+        }
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         if (observer) {
             net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.END.register(ctx -> grab());
@@ -172,10 +202,11 @@ public final class AxLiveTour implements ClientModInitializer {
                     signal("bound");
                 } catch (Exception e) { throw new IllegalStateException(e); }
             });
-            script();
+            if (players) playerSetup(); else script();
         } else if (phase == 2) {
             if (has("bound") && !has("listening") && mc.player.tickCount > 135) signal("listening");
-            if (!has("joined")) return;
+            if (!has("joined") || (players && has("player-test") && !has("tested"))) return;
+            if (players && has("test-locked") && !has("locked")) return;
             if (!steps.isEmpty()) steps.remove().run();
             else if (!has("done")) signal("done");
             else if (has("ack")) end();
@@ -226,6 +257,144 @@ public final class AxLiveTour implements ClientModInitializer {
             mc.options.keyUse.setDown(false);
         });
         command("tp @s 0.5 96 0.5 0 0", 6);
+    }
+
+    private void menu() {
+        var tabs = mc.level.registryAccess().registryOrThrow(Registries.CREATIVE_MODE_TAB);
+        var tab = tabs.get(new net.minecraft.resources.ResourceLocation("voidcraft", "main"));
+        var screen = new CreativeModeInventoryScreen(mc.player, mc.level.enabledFeatures(), true);
+        mc.setScreen(screen);
+        for (var group : java.util.List.of(tab, tabs.getOrThrow(CreativeModeTabs.COMBAT))) {
+            var items = group.getDisplayItems();
+            if (items.stream().filter(i -> i.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)).count() != 1
+                    || items.stream().anyMatch(i -> i.is(PersonalCombatRegistrations.ANNIHILATOR))) {
+                throw new AssertionError("AX-07 menu " + group.getDisplayName());
+            }
+        }
+        try {
+            var pages = (CreativeGuiExtensions) screen;
+            int target = ((FabricItemGroup) tab).getPage();
+            while (pages.fabric_currentPage() < target) {
+                int before = pages.fabric_currentPage();
+                pages.fabric_nextPage();
+                if (before == pages.fabric_currentPage()) throw new AssertionError("missing tab page");
+            }
+            var select = CreativeModeInventoryScreen.class.getDeclaredMethod("selectTab", CreativeModeTab.class);
+            select.setAccessible(true);
+            select.invoke(screen, tab);
+            mc.gui.getChat().clearMessages(false);
+            // Hover the actual slot in the hidden client without moving the desktop cursor.
+            var slot = screen.getMenu().slots.stream()
+                    .filter(v -> v.getItem().is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER))
+                    .findFirst().orElseThrow();
+            var x = mc.mouseHandler.getClass().getDeclaredField("xpos");
+            var y = mc.mouseHandler.getClass().getDeclaredField("ypos");
+            x.setAccessible(true);
+            y.setAccessible(true);
+            double scale = mc.getWindow().getGuiScale();
+            x.setDouble(mc.mouseHandler, ((screen.width - 195) / 2 + slot.x + 8) * scale);
+            y.setDouble(mc.mouseHandler, ((screen.height - 136) / 2 + slot.y + 8) * scale);
+        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        System.out.println("AX MENU PASS");
+    }
+
+    private void snap(String name) {
+        net.minecraft.client.Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), c -> {});
+    }
+
+    private void playerSetup() {
+        command("gamerule sendCommandFeedback false", 2);
+        command("function voidcraft:ax07_range", 12);
+        step(15, this::menu);
+        step(5, () -> snap("menu.png"));
+        step(5, () -> mc.setScreen(null));
+        command("voidcraft annihilator", 20);
+        step(2, () -> {
+            var held = mc.player.getMainHandItem();
+            if (!held.is(PersonalCombatRegistrations.ANNIHILATOR)
+                    || AxSettings.of(held).multiplier() != 65536) throw new AssertionError("grant " + held);
+            System.out.println("AX GRANT PASS");
+        });
+        command("tp @s 4 96 -2 45 0", 4);
+        step(24, () -> {
+            if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("dev trigger");
+        });
+        step(2, () -> System.out.println("AX NONOP BEGIN"));
+        command("data merge entity @e[tag=ax07_dummy,sort=nearest,limit=1,x=0,y=96,z=8] {Health:100f}", 5);
+        command("gamemode survival AXCamera", 4);
+        command("tp AXCamera 0.5 96 0.5 0 0", 4);
+        command("item replace entity AXCamera hotbar.0 with voidcraft:annihilator", 20);
+        step(12, () -> signal("test-locked"));
+        command("item replace entity AXCamera hotbar.0 with voidcraft:annihilator_player"
+                + "{ax07_profile:[I;0,65536,50,96,20,16,0,80,115,144,250,80]}", 12);
+        command("give AXCamera voidcraft:phaser_power_pack", 15);
+        step(1, () -> signal("player-test"));
+        command("tp AXCamera -1.65 96 2.25 -123 9", 3);
+        command("fill -4 104 -3 4 104 6 air", 3);
+        command("time set noon", 6);
+        command("tp @s 0.5 96 0.5 0 0", 4);
+        step(3, () -> mc.gui.getChat().clearMessages(false));
+        for (String type : new String[]{"pistol", "rifle"}) {
+            command("item replace entity @s hotbar.0 with voidcraft:phaser_" + type, 47);
+            step(18, () -> {
+                recording = Boolean.getBoolean("ax.film");
+                snap(type + ".png");
+                signal(type);
+            });
+            step(3, () -> {
+                if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("phaser trigger " + type);
+            });
+            step(17, () -> snap(type + "-fire.png"));
+            step(13, () -> mc.options.keyUse.setDown(true));
+            step(7, () -> snap(type + "-aim.png"));
+            step(12, () -> mc.options.keyUse.setDown(false));
+            next();
+            step(2, () -> PersonalWeaponClient.onAttackPressed(mc));
+            step(17, () -> snap(type + "-max.png"));
+            step(1, () -> recording = false);
+        }
+    }
+
+    private void playerShots() {
+        if (mc.player.hasPermissions(2)) throw new AssertionError("peer privileged");
+        mc.options.hideGui = false;
+        command("voidcraft annihilator", 12);
+        step(1, () -> mc.gui.getChat().clearMessages(false));
+        step(10, () -> {
+            if (mc.player.getInventory().items.stream().anyMatch(i -> i.is(PersonalCombatRegistrations.ANNIHILATOR)))
+                throw new AssertionError("unauthorized grant");
+            var buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            AxSettings.write(buf, dev.voidcraft.model.personal.AxProfile.preset(3, 3));
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(AxSettings.CHANNEL, buf);
+        });
+        var rifle = PersonalWeaponTuning.rifle();
+        long total = rifle.capacitorCapacityMilli() + rifle.cellCapacityMilli();
+        for (var mode : AxMode.values()) {
+            if (mode != AxMode.PENETRATOR) next();
+            step(1, () -> {
+                var held = mc.player.getMainHandItem();
+                if (!held.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)
+                        || !AxSettings.of(held).equals(mode.playerProfile())) throw new AssertionError("profile " + held);
+                if (!PersonalWeaponClient.onAttackPressed(mc)) throw new AssertionError("trigger");
+            });
+            step(2, () -> PersonalWeaponClient.onAttackPressed(mc));
+            if (mode == AxMode.HEAVY_BEAM) step(2, () -> snap("beam.png"));
+            total -= mode.playerTuning().shot(mode.setting()).orElseThrow().energyEu() * 1000L;
+            long expected = total;
+            step(20, () -> {
+                var state = PersonalWeaponStacks.read(mc.player.getMainHandItem(), rifle, mc.level.getGameTime());
+                if (state.cellMilli() + state.capacitorMilli() != expected) throw new AssertionError(mode + " " + state);
+                System.out.println("AX PAID " + mode + " " + state);
+            });
+        }
+        step(20, () -> KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_GRAVE_ACCENT)));
+        step(2, () -> {
+            var state = PersonalWeaponStacks.read(mc.player.getMainHandItem(), rifle, mc.level.getGameTime());
+            if (state.cellMilli() != rifle.cellCapacityMilli()) throw new AssertionError("pack swap " + state);
+            System.out.println("AX SWAP PASS");
+            mc.options.hideGui = true;
+            signal("tested");
+        });
     }
 
     private void script() {

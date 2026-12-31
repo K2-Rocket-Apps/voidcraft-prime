@@ -1,9 +1,32 @@
 # AX-07 Annihilator
 
-Use the same Voidcraft Prime Fabric build on Minecraft 1.20.1 on the server and both clients. The item is restricted to permission level 2 or higher. Enable cheats in a disposable superflat world.
+Use the same Voidcraft Prime Fabric build on Minecraft 1.20.1 on the server and both clients.
+
+## Player AX-07
+
+Open **Creative inventory → Voidcraft → AX-07 Annihilator** or look in **Combat**. This is `voidcraft:annihilator_player`. A Survival player can use it without operator permissions once issued. There is no player recipe yet.
+
+Attack fires, Use aims and Sneak + Use cycles modes. Apostrophe and semicolon select the next and previous modes. Press the grave accent key to swap in a fuller **Phaser Rifle Power Pack**. Rebind these under Controls. Watch the capacitor, pack and heat on the HUD.
+
+| Mode | Energy per press | Minimum interval at 20 TPS | Unarmored direct damage | Result |
+| --- | ---: | ---: | ---: | --- |
+| Penetrator | 30 EU | 1.2 s | 18 HP | One 96 m ray |
+| Scatter | 30 EU | 0.9 s | 3.6 HP per ray | Five diverging 48 m rays, up to 18 HP combined |
+| Heavy Beam | 24 EU | 0.7 s | 4.8 HP per pulse | Tracks aim at ticks 0, 4 and 8, up to 14.4 HP at 96 m |
+| Super Torpedo | 44 EU | 2 s | 26.4 HP | Traveling round at 96 m with a three-block ship blast radius |
+
+The server spends the full burst cost on trigger and transfers 1 EU per tick from the 300 EU rifle pack into
+the 60 EU capacitor. Switching modes or putting the gun away interrupts any remaining pulses. The firing
+interval carries across mode changes, and the normal heat lockout still applies. Shield absorption, material
+resistance and armor reduce damage. The player item always uses 1× ship energy, even in operator hands.
+Copied developer settings have no effect. The torpedo blast radius applies to ships. Personnel take direct hits.
+
+## Developer AX-07
+
+Run `/voidcraft annihilator` as a level 4 operator with an empty inventory slot. This grants the existing `voidcraft:annihilator` to the caller. It remains restricted to permission level 2 or higher for use, and is excluded from both creative tabs. Enable cheats in a disposable superflat world.
 
 ```mcfunction
-/give @s voidcraft:annihilator
+/voidcraft annihilator
 /function voidcraft:ax07_range
 ```
 
@@ -47,9 +70,12 @@ Use a graphical Windows session, JDK 17, configured Loom assets and Python with 
 ```powershell
 python verification/ax07/assets_test.py
 .\gradlew.bat --offline --max-workers=4 -I verification/ax07/launch.gradle axClasspath
+python verification/ax07/live.py --player
 python verification/ax07/live.py
 python verification/ax07/encode.py <printed-run-directory> <output-directory>
 ```
+
+The `--player` run checks both creative tabs, the operator grant and discharge, refusal of a transferred developer item, a Survival peer firing all modes with a copied developer profile, repeated triggers during cooldown, energy consumption and a power pack swap. It saves menu and beam screenshots in the respective test clients, then captures both phasers at rest, firing, aimed and from the side. Add `--film` to capture the first-person phaser sequences as raw RGB frames. The plain run records the developer test.
 
 The harness adds a temporary client entry point only in the copied development resources, creates a new world under build, and connects a second development client on 127.0.0.1. No external listener is opened. It uses the bound mode key and normal attack handler. The checks include actual movement with bob enabled, server discharges and impacts, penetration, a rejected cell swap and observer cue reception. After the recorded section the harness tries to configure and fire as a non-operator, then authorizes the second local test player for simultaneous beam fire. It sets an empty legacy item to 99 heat with both lockouts set, checks consecutive discharges at maximum heat, waits for thermal recovery, opens the settings panel, launches a longer-range torpedo and tests opt-in delay. None of the test entry points ship in the mod. Only one capture should run at a time. Allow around 13 GB for raw frames. The encoder uses actual framebuffer images stamped with client tick and partial tick. It retains the final first-person movement trial, resamples by nearest frame at 60 fps and mixes the mod's Ogg files at the logged cue times. Game playback is muted in the capture profiles. The output contains no desktop audio or music.
 

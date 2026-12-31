@@ -7,10 +7,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
-import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.shield.ShieldImpactEffects;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;
@@ -152,7 +151,7 @@ public final class ShieldFieldRenderer {
             events.forgetUnseen(now);
             events.ships().forEach(ship -> lit.putIfAbsent(ship, List.of()));
         }
-        dropHidden(lit, events, VsShipHide::hides);
+        dropHidden(lit, events, ClientShips.engine()::hides);
         if (lit.isEmpty()) {
             return;
         }
@@ -167,9 +166,9 @@ public final class ShieldFieldRenderer {
         Vector3d up = new Vector3d(upward.x(), upward.y(), upward.z());
         List<Bubble> bubbles = new ArrayList<>();
         for (Map.Entry<Long, List<ShieldBubbleSpec>> ship : lit.entrySet()) {
-            Optional<Matrix4dc> shipToWorld = VsClientShipTransforms.renderShipToWorld(
+            Optional<Matrix4dc> shipToWorld = ClientShips.engine().renderShipToWorld(
                     context.world(), ship.getKey());
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(context.world(), ship.getKey());
+            Optional<BlockRegion> extent = ClientShips.engine().blockExtent(context.world(), ship.getKey());
             if (shipToWorld.isEmpty() || extent.isEmpty()) {
                 // Skipped for this frame only: a ship can be absent from the client for a frame —
                 // mid load, or the impact packet beat its spawn — and its events expire on their own.

@@ -15,6 +15,9 @@ public final class AxSettings {
     }
 
     public static AxProfile of(ItemStack stack) {
+        if (stack.is(PersonalCombatRegistrations.ANNIHILATOR_PLAYER)) {
+            return AxMode.of(stack).playerProfile();
+        }
         int mode = AxMode.of(stack).ordinal();
         if (stack.getTag() != null && stack.getTag().contains(KEY)) {
             try {

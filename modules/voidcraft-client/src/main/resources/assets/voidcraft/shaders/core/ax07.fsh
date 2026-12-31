@@ -38,6 +38,31 @@ void main() {
         vec3 span=b-a;
         float len=max(length(span),.001);
         vec3 axis=span/len;
+        if (k==13.) {
+            // Hand phasers already have geometry for the white core. Add a traveling pressure
+            // front, a pair of short helical discharge strands and local bounce on visible surfaces.
+            float w=Width[i];
+            float strength=.30+6.*w;
+            float power=strength*(1.-smoothstep(.08,1.,u));
+            float contact=clamp(dot(world-a,axis),0.,len);
+            light+=power*c*(.54*fog(length(world-a-axis*contact),1.4+6.*w)
+                +1.15*fog(length(world-a),2.6)+gain*1.65*fog(length(world-b),2.2+9.*w));
+            float cosT=dot(axis,ray);
+            float h=clamp((dot(a,ray)*cosT-dot(a,axis))/max(.00001,1.-cosT*cosT),0.,len);
+            vec3 foot=a+h*axis;
+            float depth=dot(ray,foot);
+            if (depth>.05 && depth<wall+.06) {
+                vec3 offset=foot-ray*depth;
+                float r=length(offset);
+                float front=gaussian((h-len*min(1.,.08+u*2.1))/(.4+.08*len));
+                float phase=8.*h-5.*age;
+                float helix=dot(offset/max(.0001,r),vec3(sin(phase),cos(phase),sin(phase+.8)));
+                float filament=gaussian((r-w*(1.5+.46*helix))/(.18*w+.002));
+                plasma+=power*c*(.4*front*gaussian(r/(w*2.7))+.38*filament
+                    *smoothstep(.25,1.,h)+.086*gaussian(r/(w*3.5)));
+            }
+            continue;
+        }
         if (k<4.5) {
             // Finite capsule: closest point on its axis to this pixel's viewing ray.
             float cosT=dot(axis,ray);

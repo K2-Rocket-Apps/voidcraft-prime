@@ -171,7 +171,8 @@ public final class PersonalWeaponAnimation {
         if (ax) {
             AnnihilatorRenderer.draw(entity, poses, buffers, light, false, Minecraft.getInstance().getFrameTime());
         } else {
-            PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, false);
+            PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, false,
+                    entity, Minecraft.getInstance().getFrameTime());
         }
         poses.popPose();
         return true;
@@ -324,7 +325,8 @@ public final class PersonalWeaponAnimation {
         if (ax) {
             AnnihilatorRenderer.draw(player, poses, buffers, light, true, partialTick);
         } else {
-            PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, true);
+            PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, true,
+                    player, partialTick);
         }
         poses.popPose();
         poses.popPose();
@@ -400,7 +402,7 @@ public final class PersonalWeaponAnimation {
         PersonalWeaponClientState.ShotMemo shot = PersonalWeaponClientState.lastShot(entity.getId());
         double sinceShot = shot == null ? 1000.0 : PersonalWeaponClientState.now() - shot.tick() + partialTick;
         boolean self = entity == client.player;
-        PersonalWeaponTuning tuning = phaser.tuning();
+        PersonalWeaponTuning tuning = phaser.tuning(stack);
         long now = entity.level().getGameTime();
         PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
                 now);

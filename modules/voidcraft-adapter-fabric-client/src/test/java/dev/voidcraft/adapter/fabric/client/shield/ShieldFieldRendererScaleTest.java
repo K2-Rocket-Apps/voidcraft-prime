@@ -3,7 +3,7 @@ package dev.voidcraft.adapter.fabric.client.shield;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.voidcraft.adapter.vs.client.shield.ShieldBubbleGeometry;
+import dev.voidcraft.client.shield.ShieldBubbleGeometry;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldBubbleSpec;
 import dev.voidcraft.model.shield.ShieldFieldGeometry;

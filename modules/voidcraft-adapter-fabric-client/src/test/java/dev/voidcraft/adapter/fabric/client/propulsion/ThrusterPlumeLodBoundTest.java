@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.propulsion.ThrusterPlumeBroadcast;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;

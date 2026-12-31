@@ -8,8 +8,9 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
-import dev.voidcraft.adapter.vs.client.space.HullBox;
+import dev.voidcraft.client.space.HullBox;
 import dev.voidcraft.client.space.SpaceMotes;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
@@ -118,7 +119,8 @@ public final class SpaceMotesRenderer {
      */
     public static List<SpaceMotes.Mote> outdoors(ClientLevel level, Vec3 position, double velocityX, double velocityY,
             double velocityZ, boolean motionReduced) {
-        List<HullBox> hulls = HullBox.near(level, position, SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
+        List<HullBox> hulls = ClientShips.engine().nearbyHulls(level, position,
+                SpaceMotes.FAR_FADE_METRES + SpaceMotes.MAX_STREAK);
         SpaceMotes.Indoors roofs = SpaceMotes.underRoofs(
                 (x, z) -> level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z));
         return SpaceMotes.outdoors(

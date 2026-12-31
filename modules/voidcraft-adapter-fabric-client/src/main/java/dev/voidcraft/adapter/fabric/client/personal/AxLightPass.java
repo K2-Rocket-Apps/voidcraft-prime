@@ -117,12 +117,42 @@ final class AxLightPass {
             TINT[j + 2] = (color & 255) / 255f;
             TINT[j + 3] = fx.life();
         }
+        // Same depth copy and light budget as the AX. Native ribbons remain the long-range fallback.
+        if (count < LIMIT && PersonalWeaponClientState.hasBeams()) {
+            var beams = PersonalWeaponClientState.beams();
+            int room = Math.min(4, LIMIT - count);
+            for (int i = beams.size() - 1; i >= 0 && room > 0; --i) {
+                var beam = beams.get(i);
+                float age = PersonalWeaponClientState.now() - beam.startTick() + tick;
+                if (age < 0 || age >= 7 || Math.min(beam.origin().distanceToSqr(eye),
+                        beam.endpoint().distanceToSqr(eye)) > 48 * 48) {
+                    continue;
+                }
+                Vec3 muzzle = PersonalWeaponClient.muzzleOf(ctx.world(), beam.shooterEntityId(), beam.family(),
+                        tick).orElse(beam.origin());
+                var style = dev.voidcraft.client.personal.PersonalBeamStyles.of(beam.family(), beam.setting());
+                int color = style.glowColorArgb();
+                int j = count * 4;
+                vector(START, j, muzzle.subtract(eye), age);
+                vector(END, j, beam.endpoint().subtract(eye), 13);
+                WIDTH[count] = (float) style.glowHalfWidthMetres();
+                INTENSITY[count] = beam.hit() ? 1 : 0;
+                TINT[j] = (color >> 16 & 255) / 255f;
+                TINT[j + 1] = (color >> 8 & 255) / 255f;
+                TINT[j + 2] = (color & 255) / 255f;
+                TINT[j + 3] = 7;
+                count++;
+                room--;
+            }
+        }
         if (rocketDrawn) {
             Minecraft.getInstance().renderBuffers().bufferSource().endBatch();
         }
         if (count != 0) {
             composite(ctx, count);
-            AxParticles.draw(ctx, effects);
+            if (!effects.isEmpty()) {
+                AxParticles.draw(ctx, effects);
+            }
         }
     }
 

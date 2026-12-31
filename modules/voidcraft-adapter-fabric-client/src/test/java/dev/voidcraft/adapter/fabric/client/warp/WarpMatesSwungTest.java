@@ -2,7 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.voidcraft.adapter.vs.client.warp.WarpRenderMatrix;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The light on a hull that breaks in, and all that is hung on it, lies where her blocks are drawn: {@link WarpMates}
- * works out the one and Valkyrien Skies' matrix ({@link WarpRenderMatrix}) the other.
+ * works out the one and the ship engine's matrix ({@code ClientShips.engine().warpToWorld}) the other.
  */
 class WarpMatesSwungTest {
 
@@ -25,7 +25,7 @@ class WarpMatesSwungTest {
         Vector3d position = new Vector3d(40_123.5, 196.25, -2_017.75);
         Quaterniond lies = new Quaterniond().rotateY(2.1).rotateX(-0.35).rotateZ(0.2);
         Vector3d one = new Vector3d(1, 1, 1);
-        Vector3d at = WarpRenderMatrix.toWorld(position, inShip, lies, one, new double[] {0, 0, 0, 1, 1, 0},
+        Vector3d at = ClientShips.engine().warpToWorld(position, inShip, lies, one, new double[] {0, 0, 0, 1, 1, 0},
                 new Matrix4d()).transformPosition(new Vector3d(middle));
         WarpHull h = new WarpHull(three(at), three(lies.transform(new Vector3d(1, 0, 0))),
                 three(lies.transform(new Vector3d(0, 1, 0))), three(lies.transform(new Vector3d(0, 0, 1))),
@@ -42,8 +42,9 @@ class WarpMatesSwungTest {
                             "the others have it in their pose already");
                     WarpMates.Placed light = WarpMates.swung(h, flat, by);
                     Matrix4d moved = WarpMates.moved(light.hull(), light.o());
-                    Matrix4d blocks = WarpRenderMatrix.toWorld(position, inShip, lies, one, new double[] {o[0], o[1],
-                        o[2], stretch, 1, roll, turn[0], turn[1], middle.x, middle.y, middle.z}, new Matrix4d());
+                    Matrix4d blocks = ClientShips.engine().warpToWorld(position, inShip, lies, one,
+                            new double[] {o[0], o[1], o[2], stretch, 1, roll, turn[0], turn[1], middle.x, middle.y,
+                                middle.z}, new Matrix4d());
                     for (Vector3d p : new Vector3d[] {new Vector3d(), new Vector3d(0, 0, 32), new Vector3d(13, 7, -32),
                         new Vector3d(-13, -7, 5)}) {
                         Vector3d drawn = blocks.transformPosition(new Vector3d(middle).add(p));

@@ -4,8 +4,8 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu;
 import dev.voidcraft.adapter.fabric.bridge.OperationsMasterButtons;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.AlertPalette;
 import dev.voidcraft.client.bridge.ConsolePalette;
@@ -198,7 +198,7 @@ public final class OperationsConsoleScreen extends AbstractContainerScreen<Opera
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
-        return VsClientShipTransforms.shipCarrying(minecraft.player);
+        return ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     @Override

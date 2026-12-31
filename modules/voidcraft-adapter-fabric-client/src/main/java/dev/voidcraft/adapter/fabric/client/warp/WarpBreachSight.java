@@ -1,7 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
-import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.warp.WarpShots;
 import dev.voidcraft.model.warp.Warp;
 import java.util.List;
@@ -60,7 +60,7 @@ final class WarpBreachSight implements WarpBreach.Sight {
 
     @Override
     public boolean hides(long id) {
-        return VsShipHide.hides(id);
+        return ClientShips.engine().hides(id);
     }
 
     @Override

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.farhull.BreachHulls;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient;
@@ -15,9 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
 import dev.voidcraft.client.warp.WarpFollow;
-import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -127,7 +126,7 @@ public final class WarpClient {
                     WarpAudio.onShudder();
                 } else {
                     if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
-                            && place != null && place.near(event)) {
+                            && DEPARTURE.hull() != null && DEPARTURE.hull().near(event)) {
                         // Only those she leaves behind are told she has gone.
                         stepOff(client);
                     }
@@ -169,11 +168,11 @@ public final class WarpClient {
                 VISUALS.heard(heard);
             }
             if (client.player != null) {
-                VsClientDragGuard.guard(client.player).ifPresent(ship -> LOGGER.info(
+                ClientShips.engine().releaseFromTeleportedShip(client.player).ifPresent(ship -> LOGGER.info(
                         "WARP-CLIENT drag guard: forgot ship {} (placed away from her, or she teleported)", ship));
                 if (DIAGNOSTICS && VISUALS.current().state() != Warp.State.IDLE
                         && client.player.tickCount % 20 == 0) {
-                    VsClientDragGuard.describe(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
+                    ClientShips.engine().describeShips(client).forEach(line -> LOGGER.info("WARP-CLIENT {}", line));
                 }
             }
         });
@@ -212,7 +211,7 @@ public final class WarpClient {
         WarpCamera.register();
         WarpWindows.register();
         // Until the engine holds the other ship of a break-in, she is drawn from her far hull.
-        VsWarpRenderMotion.clock(WarpFrame::now);
+        ClientShips.engine().warpClock(WarpFrame::now);
         WarpBreach.standIn(new WarpBreach.StandIn() {
             @Override
             public Optional<double[]> size(long id) {
@@ -313,13 +312,7 @@ public final class WarpClient {
     /** The trip that has gone on without this player, by its request; -1 none. */
     private static long over = -1;
     private static long overShip = -1;
-    /** Where she is while she spins up with them aboard, kept through her jump: one left behind sees her go from here.
-     */
-    private static WarpHull place;
-    private static long placeOf = -1;
-    /** How long her render transform is kept after her spin-up, ticks. */
-    private static final int KEPT_TICKS = 60;
-    private static int unspun;
+    private static final WarpDeparture DEPARTURE = new WarpDeparture(() -> ClientShips.engine().forgetWarpPlace());
 
     /**
      * Ends the warp at once, picture and sound, for a player it has gone on without: dead, in another dimension, or
@@ -353,8 +346,9 @@ public final class WarpClient {
             return;
         }
         left = aboard.isPresent() ? 0 : left + 1;
-        if (!moved && client.player.isAlive() && VISUALS.current().state() == Warp.State.ENGAGING && place != null
-                && WarpStepOff.now(left, WarpHold.pastBubble(client.player), place.centre(),
+        if (!moved && client.player.isAlive() && VISUALS.current().state() == Warp.State.ENGAGING
+                && DEPARTURE.hull() != null
+                && WarpStepOff.now(left, WarpHold.pastBubble(client.player), DEPARTURE.hull().centre(),
                         WarpHold.ridden(client.level).map(WarpHull::centre),
                         new double[] {client.player.getX(), client.player.getY(), client.player.getZ()})) {
             stepOff(client);
@@ -373,26 +367,18 @@ public final class WarpClient {
 
     /**
      * Keeps where the ship they are aboard is while she spins up; her jump, which parts them, does not move it. Her
-     * render transform is kept a little past the spin-up ({@link #KEPT_TICKS}), so that a sighting that first draws her
-     * a tick or two after the jump is told still starts her from where she was (review, 2026-12-28).
+     * render transform survives spin-up for {@link WarpDeparture#KEPT_TICKS} ticks. A late sighting still draws her
+     * from where she was when the jump began.
      */
     private static void remember(Minecraft client) {
         if (VISUALS.current().state() != Warp.State.ENGAGING) {
-            place = null;
-            if (++unspun == KEPT_TICKS) {
-                VsWarpRenderMotion.forgetPlace();
-            }
+            DEPARTURE.idle();
             return;
         }
-        unspun = 0;
+        DEPARTURE.engaging();
         long ship = WarpHold.riddenShip();
-        VsWarpRenderMotion.remember(client.level, ship);
-        WarpHold.ridden(client.level).filter(h -> place == null || placeOf != ship
-                || Math.abs(h.centre()[0] - place.centre()[0]) + Math.abs(h.centre()[2] - place.centre()[2])
-                < VsWarpRenderMotion.JUMP_METRES).ifPresent(h -> {
-                    place = h;
-                    placeOf = ship;
-                });
+        ClientShips.engine().rememberWarpPlace(client.level, ship);
+        WarpHold.ridden(client.level).ifPresent(hull -> DEPARTURE.see(ship, hull));
     }
 
     /**
@@ -414,8 +400,9 @@ public final class WarpClient {
         left = 0;
         WarpCamera.off();
         WarpHold.forget();
+        WarpHull place = DEPARTURE.hull();
         MovieOutside.steppedOff(place.event(Warp.EventKind.ENGAGE, trip.heading(), trip.way()), trip.clock(), now,
-                placeOf, place);
+                DEPARTURE.ship(), place);
     }
 
     /** How much of the shake reaches a crew member her artificial gravity and inertial dampers hold. */
@@ -503,7 +490,7 @@ public final class WarpClient {
             return java.util.Optional.empty();
         }
         return WarpHold.aboard(client.player)
-                .flatMap(id -> dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms
+                .flatMap(id -> ClientShips.engine()
                         .renderShipToWorld(client.level, id))
                 .flatMap(toWorld -> {
                     org.joml.Vector3d bow = toWorld.transformDirection(new org.joml.Vector3d(0, 0, 1));
@@ -520,6 +507,7 @@ public final class WarpClient {
         FOLLOW.forget();
         steppedOff = false;
         lastGroup = null;
+        DEPARTURE.disconnected();
         MovieWarpAudio.forgetTrip();
         WarpScanView.forget();
         WarpHullModel.clear();
