@@ -106,6 +106,16 @@ public final class TransportWindows {
         }
     }
 
+    /**
+     * Ends a manual window through the same raise gate as a timeout.
+     *
+     * @param ship the admitted ship
+     * @param region the selected shield region
+     */
+    public void closeManual(ShipHandle ship, ShieldRegion region) {
+        ledger.closeManual(ship.ship(), region).ifPresent(this::raise);
+    }
+
     private void raise(TransportWindowLedger.Window window) {
         if (raiseGate.deferRaise(window.ship())) {
             return;

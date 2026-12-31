@@ -687,6 +687,21 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [ ] Verify GUNS against a real port bank on cooldown and a ready
+      starboard bank. The lamps now follow the family and sector of
+      each mount. A mixed bank stays lit because the report does not
+      identify which physical block is ready.
+- [ ] In SHIELDS, open two manual windows and close one early. Compare
+      the violet label, seconds, retained charge, banner and bubble
+      from GUNS and SHIELDS. Confirm a second close cannot reopen it,
+      an active transport retains its window, a seat change clears
+      the readout, and the target shield is unaffected. Compare the
+      compact request keys, colour row and overcharge values. Check
+      window, boost and power cues against game.js and sound.js.
+- [ ] Run TacticalHoloWordsTest, TacticalButtonIdTest and
+      TransportWindowLedgerTest with the new cases. Source checks
+      resolved 275 Tactical labels and six separate close keys.
+      The client run and local build are pending.
 - [x] TARGET now lays out the arrows, contact name and range from
       the unrounded table width. The disclosed range reserves its
       space before the name types on. Checked title and range

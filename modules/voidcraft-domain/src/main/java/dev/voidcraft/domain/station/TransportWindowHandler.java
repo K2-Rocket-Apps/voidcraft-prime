@@ -43,6 +43,10 @@ public final class TransportWindowHandler implements StationCommandHandler {
     public Optional<StationFault> apply(AdmittedCommand command) {
         CommandPayload.TransportWindowPayload window =
                 (CommandPayload.TransportWindowPayload) command.envelope().payload();
+        if (window.closing()) {
+            windows.closeManual(command.envelope().ship(), window.region());
+            return Optional.empty();
+        }
         ShieldResult<Boolean> result = windows.open(command.envelope().ship(), window.region(),
                 window.durationTicks(), command.tick().tick());
         if (result.isAvailable()) {

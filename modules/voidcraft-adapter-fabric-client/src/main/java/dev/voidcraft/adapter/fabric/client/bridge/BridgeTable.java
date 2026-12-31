@@ -30,6 +30,7 @@ final class BridgeTable {
     private Box area;
     private double build;
     final double[] charge = new double[6];
+    int windowMask;
     int selectedFace;
     boolean firing;
     boolean outOfFight;
@@ -853,6 +854,7 @@ final class BridgeTable {
             } else if (own && !shields) {
                 g.pass(BridgePrograms.GLASS);
                 barrels.observe(f.ship.orElse(-1L), f.nowMs);
+                barrels.readBanks(f.readiness.isPresent() ? f.readiness.get().banks() : List.of());
                 for (var mount : barrels.lamps()) {
                     double min = f.own.orElseThrow().metres() > 150 ? .95 : 1.2;
                     double r = surface.unit * (mount.family() == dev.voidcraft.client.tactical.holo.WeaponFamily.SPINAL
@@ -863,10 +865,13 @@ final class BridgeTable {
                     boolean defense = mount.family() == WeaponFamily.POINT_DEFENSE
                             || mount.family() == WeaponFamily.FLAK;
                     boolean chosen = mount.family() == gun;
-                    var card = f.board.card(mount.family());
-                    boolean loading = card.isPresent() && card.get().ready() == 0;
+                    boolean unavailable = barrels.unavailable(mount.bankIndex());
+                    if (mount.bankIndex() < 0 && !defense) {
+                        var card = f.board.card(mount.family());
+                        unavailable = card.isPresent() && card.get().ready() == 0;
+                    }
                     double alpha = defense ? gun == null ? 150. / 255 : 0
-                            : gun != null && !chosen ? .10 : loading ? .42 : 1;
+                            : gun != null && !chosen ? .10 : unavailable ? .42 : 1;
                     if (alpha > 0) {
                         cube(mount.x(), mount.y(), mount.z(), r, defense ? SYSTEM[6] : BridgeIcon.tint(mount.family()),
                                 alpha, !calm && barrels.hot(mount, f.nowMs) ? 4 : chosen ? 1 : 0);
@@ -1281,6 +1286,9 @@ final class BridgeTable {
 
     // If a partial bank has no face identifiers, draw a neutral surface without assigning outages.
     private float level(int side) {
+        if (token == -2 && (windowMask & (1 << side)) != 0) {
+            return 0;
+        }
         return charge[side] < 0 ? .65f : (float) charge[side];
     }
 

@@ -482,6 +482,21 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
     public static final int BUTTON_TACTICAL_WINDOW_DENY = 49;
 
     /**
+     * @param region the selected face
+     * @return the Tactical close key, split around the mount, viewer and fire-control ranges
+     */
+    public static int tacticalCloseWindowButton(dev.voidcraft.model.shield.ShieldRegion region) {
+        return switch (region) {
+            case FORWARD -> 76;
+            case AFT -> 77;
+            case PORT -> 78;
+            case STARBOARD -> 79;
+            case DORSAL -> 125;
+            case VENTRAL -> 126;
+        };
+    }
+
+    /**
      * Defense (ADR-0148): the first of the Defense Console's nine keys, ids 60 to 70. 60 and 61 switch hull
      * polarization off and on; 62 to 65 set its power level 1 to 4; 68, 69 and 70 order the stealth field off, to
      * camouflage and to cloak. 66 and 67 are unused: breach containment has no switch, it is up whenever the ship has
@@ -2492,6 +2507,13 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         dev.voidcraft.model.station.StationCommandKind kind;
         CommandPayload payload;
         dev.voidcraft.model.shield.ShieldRegion[] regions = dev.voidcraft.model.shield.ShieldRegion.values();
+        for (var region : regions) {
+            if (buttonId == tacticalCloseWindowButton(region)) {
+                return Optional.of(gateway.submit(new CommandEnvelope(session, NEXT_SEQUENCE.incrementAndGet(),
+                        StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW, handle, host.station().orElseThrow(),
+                        CommandTarget.NONE, CommandPayload.TransportWindowPayload.close(region)), now));
+            }
+        }
         if (buttonId >= BUTTON_TACTICAL_WINDOW_BASE && buttonId < BUTTON_TACTICAL_WINDOW_BASE + regions.length) {
             kind = StationCommandKinds.SHIELD_OPEN_TRANSPORT_WINDOW;
             payload = new CommandPayload.TransportWindowPayload(regions[buttonId - BUTTON_TACTICAL_WINDOW_BASE],

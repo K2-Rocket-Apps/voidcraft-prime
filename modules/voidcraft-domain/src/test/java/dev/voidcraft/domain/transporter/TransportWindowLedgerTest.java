@@ -15,6 +15,24 @@ class TransportWindowLedgerTest {
     private static final ShipKey SHIP = new ShipKey(5);
 
     @Test
+    void tacticalCanCloseOnlyItsOwnManualRegionOnce() {
+        var ledger = new TransportWindowLedger();
+        var other = new ShipKey(11);
+        var manual = new TransportWindowLedger.Window(SHIP, ShieldRegion.AFT, 0, 100);
+        var bound = new TransportWindowLedger.Window(SHIP, ShieldRegion.PORT, 0, 200,
+                java.util.Optional.of(new TransportWindowLedger.Binding(other,
+                        new dev.voidcraft.model.component.ComponentKey(3))));
+        ledger.open(manual);
+        ledger.open(bound);
+        assertTrue(ledger.closeManual(other, ShieldRegion.AFT).isEmpty());
+        assertTrue(ledger.closeManual(SHIP, ShieldRegion.PORT).isEmpty());
+        assertEquals(manual, ledger.closeManual(SHIP, ShieldRegion.AFT).orElseThrow());
+        assertTrue(ledger.closeManual(SHIP, ShieldRegion.AFT).isEmpty());
+        assertTrue(ledger.isOpen(SHIP, ShieldRegion.PORT, 50));
+        assertEquals(java.util.List.of(bound), ledger.closeDue(200));
+    }
+
+    @Test
     @DisplayName("a window is open until its closing tick, a later one extends it, and it closes once")
     void openExtendClose() {
         TransportWindowLedger ledger = new TransportWindowLedger();

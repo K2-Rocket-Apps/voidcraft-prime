@@ -2,14 +2,20 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.weapon.WeaponFireClientState;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
+import dev.voidcraft.contract.tactical.BankReadiness;
+import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** Shot traces in table coordinates, from this ship's actual weapon packets. */
 final class TacticalBarrels {
-    record Lamp(WeaponFamily family, double x, double y, double z) {
+    record Lamp(WeaponFamily family, double x, double y, double z, int bankIndex) {
     }
 
     record Beam(Lamp lamp, long at, double dx, double dy, double dz) {
@@ -18,8 +24,30 @@ final class TacticalBarrels {
     private static final WeaponKind[] KINDS = WeaponKind.values();
     private final List<Lamp> lights = new ArrayList<>();
     private final List<Beam> recent = new ArrayList<>();
+    private final boolean[] held = new boolean[WeaponBank.COUNT];
     private long last = -1;
     private double cx, cy, cz, metre;
+
+    static int bankIndex(WeaponFamily family, BlockFacing facing) {
+        var bank = family.bank().orElse(null);
+        if (bank == null) {
+            return -1;
+        }
+        var forward = new ModelVector(facing.stepX(), facing.stepY(), facing.stepZ());
+        return new WeaponBank(bank, BankSector.of(forward)).index();
+    }
+
+    // A bank identifies a side and family, never individual slots in a mixed bank.
+    void readBanks(List<BankReadiness> rows) {
+        Arrays.fill(held, false);
+        for (var row : rows) {
+            held[row.bank().index()] = row.ready() == 0;
+        }
+    }
+
+    boolean unavailable(int index) {
+        return index >= 0 && held[index];
+    }
 
     void build(OwnShipHull.Model model, BlockRegion bounds) {
         lights.clear();
@@ -33,9 +61,10 @@ final class TacticalBarrels {
         }
         for (var mount : model.mounts()) {
             var at = mount.cell();
-            lights.add(bounds == null ? new Lamp(mount.family(), mount.x(), mount.y(), mount.z())
+            int bank = bankIndex(mount.family(), mount.facing());
+            lights.add(bounds == null ? new Lamp(mount.family(), mount.x(), mount.y(), mount.z(), bank)
                     : new Lamp(mount.family(), (at.x() + .5 - cx) * metre,
-                            (at.y() + .5 - cy) * metre, (at.z() + .5 - cz) * metre));
+                            (at.y() + .5 - cy) * metre, (at.z() + .5 - cz) * metre, bank));
         }
         if (bounds == null) {
             metre = 0;
@@ -43,7 +72,7 @@ final class TacticalBarrels {
     }
 
     void defense(WeaponFamily family, double x, double y, double z) {
-        lights.add(new Lamp(family, x, y, z));
+        lights.add(new Lamp(family, x, y, z, -1));
     }
 
     List<Lamp> lamps() {

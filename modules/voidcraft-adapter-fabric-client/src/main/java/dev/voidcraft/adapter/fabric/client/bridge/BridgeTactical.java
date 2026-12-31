@@ -33,11 +33,14 @@ import dev.voidcraft.model.sensor.SensorMode;
 import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks.Action;
 import dev.voidcraft.model.sensor.SubsystemClass;
 import dev.voidcraft.model.shield.ShieldColour;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.targeting.TargetGroup;
+import dev.voidcraft.model.transporter.TransporterShipStatus;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -57,6 +60,7 @@ final class BridgeTactical {
     private List<Part> parts;
     private AimSpec.Salvo selection;
     private int face, overlay;
+    private final Windows windows = new Windows();
     private final TacticalContactSheet sheet = new TacticalContactSheet();
     private boolean sheetOpen;
     final BridgeGlass.KeyMotion motion = new BridgeGlass.KeyMotion();
@@ -375,6 +379,9 @@ final class BridgeTactical {
 
     private void drawDesk(TacticalHoloFrame frame, Minecraft client) {
         f = frame;
+        windows.read(screen.bound(), f.ship.orElse(0L), TransporterStatusClient.received(), f.nowMs,
+                TransporterStatusClient.status());
+        ownTable.windowMask = windows.mask;
         g = new BridgeGlass(f, motion);
         fleetSources.clear();
         fleetDestinations.clear();
@@ -424,6 +431,14 @@ final class BridgeTactical {
         updateInset(completed || wasFiring && !volley.active() && "no_live_parts".equals(volley.stoppedBy()));
         cues.tick(f, selection, parts, volley.active(), completed);
         recordEvents();
+        if (page == HoloPage.DEFENSE && windows.opened != 0) {
+            for (int side = 0; side < 6; side++) {
+                if ((windows.opened & (1 << side)) != 0) {
+                    announce(Component.translatable("voidcraft.tactical.bridge.window_open", faceName(side))
+                            .getString(), VIOLET, false);
+                }
+            }
+        }
         if (completed) {
             targetTable.completedAt = f.nowMs;
             announce(t("cant_fight_now"), GOLD, true);
@@ -481,23 +496,23 @@ final class BridgeTactical {
                     firingView(client, box);
                 }
             } else if (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE) {
-                int left = box.x() + g.u(5), mid = box.y() + g.u(10.5);
+                double left = box.x() + 5 * g.k, mid = 32.5 * g.k;
                 String title = t("your_ship");
-                g.p.shade(box.x(), box.y(), box.right(), box.y() + g.u(24), 0x02070c, .8, .8, 0, 0);
-                BridgeIcon.SHIP.draw(g, left + g.u(5.5), mid, g.u(11), GREEN, 1);
-                g.text(title, left + g.u(15), mid, box.w() / 2, GREEN);
+                g.p.shade(box.x(), 22 * g.k, box.right(), 46 * g.k, 0x02070c, .8, .8, 0, 0);
+                BridgeIcon.SHIP.draw(g, left + 5.5 * g.k, mid, 11 * g.k, GREEN, 1);
+                g.text(title, left + 15 * g.k, mid, box.w() / 2, GREEN);
                 // Guns.title displays the mean charge of the six faces, including collapsed faces.
-                var charges = HoloDefensePage.charges(f);
+                var charges = ownCharges();
                 if (charges != null && f.readout.orElseThrow().tactical().regions().size() == 6) {
                     int percent = (int) (Math.round(java.util.Arrays.stream(charges).sum() * 1000) / 60);
-                    g.text(percent + "%", left + g.u(23 + length(title)), mid, g.u(39), 0x45c8ff);
+                    g.text(percent + "%", left + (22 + length(title)) * g.k, mid, 39 * g.k, 0x45c8ff);
                 }
                 shipsKey(box);
                 if (page == HoloPage.DEFENSE) {
                     faceLabels(box);
                 }
             }
-            if (page == HoloPage.TARGET || page == HoloPage.BATTLESPACE) {
+            if (page == HoloPage.TARGET || page == HoloPage.BATTLESPACE || page == HoloPage.DEFENSE) {
                 drawBanners(box);
             }
             foot(box);
@@ -2966,6 +2981,80 @@ final class BridgeTactical {
         }
     }
 
+    // The transporter packet is seat-scoped and has no ship id. Wait for a new publication on every binding.
+    static final class Windows {
+        private final int[] seconds = new int[6];
+        private long ship, sequence, at;
+        private boolean bound;
+        private int mask, manual;
+        int opened;
+        Optional<TransporterShipStatus> status = Optional.empty();
+
+        void read(boolean live, long current, long received, long now, Optional<TransporterShipStatus> report) {
+            opened = 0;
+            if (!live || !bound || ship != current) {
+                bound = live;
+                ship = current;
+                sequence = received;
+                clear();
+                return;
+            }
+            if (sequence == received) {
+                if (status.isPresent() && now - at >= 2000) {
+                    clear();
+                }
+                return;
+            }
+            sequence = received;
+            at = now;
+            int before = status.isPresent() ? mask : -1;
+            clear();
+            status = report;
+            if (status.isEmpty()) {
+                return;
+            }
+            for (var window : status.get().windows()) {
+                if (window.ticksLeft() > 0) {
+                    int side = window.region().ordinal();
+                    seconds[side] = 1 + (window.ticksLeft() - 1) / 20;
+                    mask |= 1 << side;
+                    if (!window.forTransport()) {
+                        manual |= 1 << side;
+                    }
+                }
+            }
+            opened = mask & ~before;
+        }
+
+        private void clear() {
+            status = Optional.empty();
+            mask = manual = 0;
+            java.util.Arrays.fill(seconds, 0);
+        }
+
+        int seconds(int index) {
+            return seconds[index];
+        }
+
+        boolean manual(int index) {
+            return (manual & (1 << index)) != 0;
+        }
+    }
+
+    // A transport window suppresses protection, but the face still stores charge.
+    private double[] ownCharges() {
+        var charge = HoloDefensePage.charges(f);
+        if (charge != null && windows.mask != 0) {
+            for (var row : f.readout.orElseThrow().tactical().regions()) {
+                int n = row.region().ordinal();
+                if (windows.seconds(n) > 0 && !row.collapsed()) {
+                    charge[n] = row.chargePermille() * .001;
+                }
+            }
+        }
+        return charge;
+    }
+
     private boolean boosted(int index) {
         return f.readout.stream().flatMap(r -> r.tactical().regions().stream())
                 .anyMatch(row -> row.region().ordinal() == index && row.overchargeTargetPermille() > 1000);
@@ -2973,7 +3062,7 @@ final class BridgeTactical {
 
     private void faces(double y, boolean large) {
         int[] order = {0, 4, 2, 1, 5, 3};
-        double[] charges = HoloDefensePage.charges(f);
+        double[] charges = large ? ownCharges() : HoloDefensePage.charges(f);
         double k = g.k;
         double pitch = (g.side.width() + k) / 3;
         for (int i = 0; i < 6; i++) {
@@ -2982,8 +3071,9 @@ final class BridgeTactical {
                     y + i / 3 * 15 * k, pitch - 3 * k, 13 * k);
             double x = at.x(), top = at.y(), right = x + at.w();
             double fraction = charges == null ? 0 : Math.min(1, charges[n]);
-            String value = charges == null ? "?" : Integer.toString((int) (fraction * 100 + 1e-8));
+            String value = charges == null ? "?" : Long.toString(Math.round(charges[n] * 1000) / 10);
             if (large) {
+                int seconds = windows.seconds(n);
                 g.button(at, table.shieldTint(), face == n, charges != null);
                 g.text(faceName(n), x + 5 * k, top + 7.5 * k, at.w() * .7, face == n ? WHITE : blend(INK, CYAN, .12));
                 if (boosted(n)) {
@@ -2993,10 +3083,11 @@ final class BridgeTactical {
                 g.fill(x + 5 * k, top + 16 * k, width, 4 * k, 0x02070b, .8);
                 if (charges != null) {
                     g.fill(x + 5 * k, top + 16 * k, width * fraction, 4 * k,
-                            fraction > .6 ? GREEN : fraction > .3 ? GOLD : RED, 1);
+                            seconds > 0 ? VIOLET : fraction > .6 ? GREEN : fraction > .3 ? GOLD : RED, 1);
                 }
-                String display = charges == null ? value : value + "%";
-                g.right(display, right - 3 * k, top + 17.5 * k, 26 * k, charges != null && fraction == 0 ? RED : WHITE);
+                String display = seconds > 0 ? t("window_seconds", seconds) : charges == null ? value : value + "%";
+                int colour = seconds > 0 ? VIOLET : charges != null && fraction == 0 ? RED : WHITE;
+                g.right(display, right - 3 * k, top + 17.5 * k, 26 * k, colour);
             } else {
                 int tint = charges != null && fraction == 0 ? RED : 0x45c8ff;
                 g.paint(x, top, at.w(), at.h(), 3, tint, blend(0x0a1a24, tint, .12), 0x060f16, 1, .9, .7);
@@ -3011,83 +3102,109 @@ final class BridgeTactical {
     }
 
     private void faceLabels(Box box) {
-        double[] charges = HoloDefensePage.charges(f);
+        double[] charges = ownCharges();
         if (charges == null) {
             return;
         }
+        double k = g.k;
+        double edge = box.x() + (full ? box.w() : g.tableWidth);
+        double bottom = g.h - (g.h / k >= 330 ? 44 : 30) * k;
+        double[] point = new double[4];
         for (int i = 0; i < 6; i++) {
             int index = i;
-            double[] point = new double[4];
             if (!table.face(i, point)) {
                 continue;
             }
-            String caption = (face == i ? faceName(i) + " " : "") + Math.round(charges[i] * 100) + "%";
-            int width = g.u(length(caption) + 8);
-            int x = Math.max(box.x() + width / 2 + 2, Math.min(box.right() - width / 2 - 2, (int) point[0]));
-            int y = Math.max(box.y() + g.u(34), Math.min(box.bottom() - g.u(10), (int) point[1]));
-            int tint = charges[i] <= 0 ? RED : face == i ? WHITE : table.shieldTint();
-            Box label = new Box(x - width / 2, y - g.u(7), width, g.u(14));
+            boolean open = windows.seconds(i) > 0;
+            String caption = open ? faceName(i) + " " + t("open")
+                    : (face == i ? faceName(i) + " " : "") + Math.round(charges[i] * 1000) / 10 + "%";
+            double width = (length(caption) + 7) * k;
+            double pad = width * .5 + 2 * k;
+            double x = Math.max(box.x() + pad, Math.min(edge - pad, point[0]));
+            double y = Math.max(56 * k, Math.min(bottom - 10 * k, point[1]));
+            int tint = open ? VIOLET : charges[i] <= 0 ? RED : face == i ? WHITE : table.shieldTint();
             double alpha = face == i ? 1 : .9;
-            g.paint(label.x(), label.y(), width, label.h(), 3, tint, 0x08161f, 0x040a10,
+            g.paint(x - width * .5, y - 7 * k, width, 14 * k, 3, tint, 0x08161f, 0x040a10,
                     .88 * alpha, alpha, face == i ? 1.2 : .7);
-            g.print(caption, x + .5 * g.k, y, width - 4, 1, tint, 1);
-            g.hit(new Box(label.x() - g.u(2), y - g.u(9), width + g.u(4), g.u(18)), () -> face = index, null);
+            double opacity = g.p.alpha;
+            g.p.alpha *= alpha;
+            g.print(caption, x + k, y, width, 1, tint, 1);
+            g.p.alpha = opacity;
+            g.hit(new KeyRect(x - pad, y - 9 * k, pad * 2, 18 * k).bounds(), () -> face = index, null);
         }
     }
 
     private void shields() {
-        var charges = HoloDefensePage.charges(f);
+        var charges = ownCharges();
         boolean boost = boosted(face);
         var power = ShieldPowerControl.of(f.readout);
         boolean raise = power.offered().orElse(false);
         int down = charges == null ? 0 : (int) java.util.Arrays.stream(charges).filter(c -> c <= 0).count();
         String hint = down == 0 ? t("then_make_it_stronger")
                 : down == 1 ? t("side_down", down) : t("sides_down_charging", down);
-        int y = raise ? heading(t("shields_are_down"), t("no_shield_protection"), RED)
-                : heading(t("click_a_side_of_your_ship"), hint);
+        if (raise) {
+            heading(t("shields_are_down"), t("no_shield_protection"), RED);
+        } else {
+            heading(t("click_a_side_of_your_ship"), hint);
+        }
         g.row(0);
         faces(g.side.controls(), true);
         g.row(1);
-        y += g.u(57);
+        double k = g.k, left = g.side.x(), w = g.side.width(), half = (w - 3 * k) * .5;
+        double top = g.side.controls() + 57 * k;
         boolean active = !raise && charges != null;
-        g.pictured(cell(b, 0, 2, y, g.u(27)), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
-                GOLD, boost, active ? send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)) : null, true);
-        g.pictured(cell(b, 1, 2, y, g.u(27)), BridgeIcon.WINDOW, t("open_a_window"), VIOLET,
-                false, active ? send(BUTTON_TACTICAL_WINDOW_BASE + face) : null, true);
-        y += g.u(35);
+        g.stack(new KeyRect(left, top, half, 27 * k), BridgeIcon.UP, boost ? t("stop_boost") : t("make_stronger"),
+                GOLD, boost, active ? send(BUTTON_TACTICAL_OVERCHARGE_BASE + face * 2 + (boost ? 0 : 1)) : null);
+        var status = windows.status;
+        boolean open = windows.seconds(face) > 0;
+        boolean manual = windows.manual(face);
+        int key = manual ? tacticalCloseWindowButton(ShieldRegion.values()[face]) : BUTTON_TACTICAL_WINDOW_BASE + face;
+        String label = manual ? t("close_window") : open ? t("in_transport") : t("open_a_window");
+        g.stack(new KeyRect(left + half + 3 * k, top, half, 27 * k), BridgeIcon.WINDOW, label, VIOLET, open,
+                manual || active && status.isPresent() && !open ? send(key) : null);
+        top += 31 * k;
         g.row(2);
-        rule(t("when_friends_ask_to_beam_in"), y);
-        y += g.u(6);
-        var status = TransporterStatusClient.status();
+        String heading = t("when_friends_ask_to_beam_in");
+        g.text(heading, left, top + 3.5 * k, w, DIM);
+        double start = (length(heading) + 3) * k;
+        g.fill(left + start, top + 3 * k, Math.max(0, w - start), .6 * k, CYAN, .25);
+        top += 10 * k;
         boolean auto = status.isPresent() && status.get().autoApprove();
         if (status.filter(value -> !value.requests().isEmpty()).isPresent()) {
-            g.key(cell(b, 0, 2, y, g.u(20)), t("approve"), GREEN, false, send(BUTTON_TACTICAL_WINDOW_APPROVE));
-            g.key(cell(b, 1, 2, y, g.u(20)), t("deny"), RED, false, send(BUTTON_TACTICAL_WINDOW_DENY));
+            boolean own = status.get().requests().get(0).fromOwnShip();
+            g.text(own ? t("our_ship_asks") : t("friend_asks"), left, top + 8.5 * k, w - 90 * k, VIOLET);
+            windowReply(left + w - 88 * k, top, 42 * k, t("let_in"), GREEN, BUTTON_TACTICAL_WINDOW_APPROVE);
+            windowReply(left + w - 43 * k, top, 43 * k, t("no"), RED, BUTTON_TACTICAL_WINDOW_DENY);
         } else {
-            g.selector(new Box(b.x(), y, b.w(), g.u(20)), new String[] {t("open_by_itself"), t("ask_me")},
+            g.selector(new KeyRect(left, top, w, 20 * k), new String[] {t("open_by_itself"), t("ask_me")},
                     status.isEmpty() ? -1 : auto ? 0 : 1, GOLD, false,
                     !auto && status.isPresent() ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null,
                     auto ? send(BUTTON_TACTICAL_WINDOW_AUTO) : null);
         }
-        y += g.u(24);
+        top += 24 * k;
         g.row(3);
         int slot = 0;
         for (var colour : List.of(ShieldColour.BLUE, ShieldColour.GREEN, ShieldColour.VIOLET, ShieldColour.AMBER)) {
-            Box at = new Box(b.x() + slot++ * g.u(20), y, g.u(17), g.u(22));
+            var at = new KeyRect(left + slot++ * 20 * k, top, 17 * k, 22 * k);
             boolean chosen = f.readout.flatMap(r -> r.tactical().colour()).orElse(null) == colour;
             int tint = BridgeTable.shieldTint(colour);
             g.button(at, tint, chosen, true);
-            Box gem = new Box(at.x() + g.u(4), at.y() + g.u(6), g.u(9), g.u(10));
-            g.paint(gem.x(), gem.y(), gem.w(), gem.h(), 2, tint, tint, blend(tint, 0, .35), 1, 0, .8);
-            g.hit(at, send(BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId()), null);
+            g.paint(at.x() + 4 * k, top + 6 * k, 9 * k, 10 * k, 2, tint, tint, blend(tint, 0, .35), 1, 0, .8);
+            g.hit(at.bounds(), send(BUTTON_TACTICAL_SHIELD_COLOUR_BASE + colour.wireId()), null);
         }
-        g.pictured(new Box(b.x() + g.u(82), y, b.w() - g.u(82), g.u(22)), BridgeIcon.SHIELDS,
+        g.pair(new KeyRect(left + 82 * k, top, w - 82 * k, 22 * k), BridgeIcon.SHIELDS,
                 raise ? t("raise_shields") : t("lower_shields"), raise ? GREEN : RED, false,
                 power.offered().isPresent() ? send(raise ? BUTTON_TACTICAL_SHIELD_ON
-                        : BUTTON_TACTICAL_SHIELD_OFF) : null, false);
-        y += g.u(26);
+                        : BUTTON_TACTICAL_SHIELD_OFF) : null);
         g.endRow();
-        history(y + g.u(5));
+        history((int) Math.round(top + 31 * k));
+    }
+
+    private void windowReply(double x, double y, double width, String label, int colour, int key) {
+        var rect = new KeyRect(x, y, width, 20 * g.k);
+        g.button(rect, colour, false, true);
+        g.print(label, x + width * .5 + g.k, y + 10 * g.k, width - 3 * g.k, 1, blend(INK, colour, .12), 1);
+        g.hit(rect.bounds(), send(key), null);
     }
 
     private record Entry(long at, String message, int tint) {
@@ -3119,37 +3236,38 @@ final class BridgeTactical {
             double age = (f.nowMs - item.at) * .001, life = item.large ? 2.6 : 1.7;
             double in = f.config.motionReduced() ? 1 : 1 - Math.pow(1 - Math.min(1, age / .22), 3);
             double fade = Math.min(1, (life - age) / .35);
-            int size = item.large && length(item.text) * 2 * g.k < box.w() - 16 * g.k ? 2 : 1;
+            int size = item.large && (length(item.text) - 1) * 2 * g.k < box.w() - 16 * g.k ? 2 : 1;
             double h = (size == 2 ? 25 : 14) * g.k, y = box.y() + box.h() * (item.large ? .4 : .66) - h * .5;
             if (item != first && item.large == first.large) {
                 y -= h + 3 * g.k;
             }
             double mid = box.x() + box.w() * .5, w = box.w() * in;
             g.pass(BridgePrograms.GLASS);
-            for (int j = 0; j < 64; j++) {
-                double a = (1 - Math.abs((j + .5) / 32 - 1)) * fade;
-                double left = mid + (j - 32) * w / 64;
-                g.fill(left, y, w / 64, h, 0x03080c, .86 * a);
-                g.fill(left, y, w / 64, g.k, item.colour, a);
-                g.fill(left, y + h - g.k, w / 64, g.k, item.colour, a);
+            double left = mid - w * .5, right = mid + w * .5;
+            g.p.shade(left, y, mid, y + h, 0x03080c, 0, .86 * fade, .86 * fade, 0);
+            g.p.shade(mid, y, right, y + h, 0x03080c, .86 * fade, 0, 0, .86 * fade);
+            g.p.additive();
+            for (int edge = 0; edge < 2; edge++) {
+                double top = y + edge * (h - g.k);
+                g.p.shade(left, top, mid, top + g.k, item.colour, 0, fade, fade, 0);
+                g.p.shade(mid, top, right, top + g.k, item.colour, fade, 0, 0, fade);
             }
             double wobble = 0;
             if (!f.config.motionReduced() && !f.config.flashReduced()) {
                 if (age < .35) {
-                    g.p.additive();
                     for (int j = 0; j < 30; j++) {
                         double q = age / .35, x = box.x() + box.w() * q - (30 - j) * g.k;
                         if (x >= box.x()) {
                             g.fill(x, y, g.k, h, blend(item.colour, WHITE, j / 30.), .7 * (1 - q) * j / 30);
                         }
                     }
-                    g.p.normal();
                 }
                 wobble = item.large && age < .5 && Math.sin(age * 70) > .3 ? 1.2 * g.k : 0;
             }
+            g.p.normal();
             double alpha = g.p.alpha;
             g.p.alpha *= in * fade;
-            g.print(item.text, mid + wobble, y + h * .5, box.w() - 16 * g.k, size,
+            g.print(item.text, mid + wobble + size * .5 * g.k, y + h * .5, box.w() - (16 - size) * g.k, size,
                     item.large ? blend(item.colour, WHITE, .55) : WHITE, 1);
             g.p.alpha = alpha;
         }

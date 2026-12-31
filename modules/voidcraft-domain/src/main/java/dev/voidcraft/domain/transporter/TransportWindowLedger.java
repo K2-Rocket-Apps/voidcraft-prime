@@ -67,6 +67,19 @@ public final class TransportWindowLedger {
     }
 
     /**
+     * @param ship the ship at this seat
+     * @param region the requested region
+     * @return the window to raise, empty for a stale key or a window managed by a transport
+     */
+    public java.util.Optional<Window> closeManual(ShipKey ship, ShieldRegion region) {
+        Window window = open.getOrDefault(ship, Map.of()).get(region);
+        if (window == null || window.boundTo().isPresent() || !closeNow(window)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(window);
+    }
+
+    /**
      * Takes one window out of the ledger now, its transport over.
      *
      * @param window the window

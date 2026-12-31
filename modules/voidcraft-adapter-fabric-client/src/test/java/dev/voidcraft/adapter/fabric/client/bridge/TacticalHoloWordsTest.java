@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -9,16 +10,22 @@ import dev.voidcraft.client.tactical.holo.HoloCam;
 import dev.voidcraft.client.tactical.holo.HoloPage;
 import dev.voidcraft.client.tactical.holo.WeaponFamily;
 import dev.voidcraft.client.tactical.holo.WeaponsBoard;
+import dev.voidcraft.contract.tactical.BankHold;
+import dev.voidcraft.contract.tactical.BankReadiness;
 import dev.voidcraft.contract.tactical.LauncherReadiness;
 import dev.voidcraft.contract.tactical.MagazineReadiness;
 import dev.voidcraft.contract.tactical.PowerFeed;
 import dev.voidcraft.contract.tactical.WeaponMountReadiness;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.ewar.InterferenceBand;
+import dev.voidcraft.model.firecontrol.BankFamily;
 import dev.voidcraft.model.firecontrol.BankSector;
+import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.power.ThermalAlarmLevel;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.shield.ShieldRegion;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.transporter.TransporterShipStatus;
 import dev.voidcraft.model.weapon.WeaponKind;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -41,6 +48,57 @@ import org.junit.jupiter.api.Test;
  * from an enum must be there for each of its constants.
  */
 class TacticalHoloWordsTest {
+
+    @Test
+    void shieldWindowsWaitForThisMenuAndExpireWithTheirReport() {
+        var windows = new BridgeTactical.Windows();
+        var status = new TransporterShipStatus(List.of(
+                new TransporterShipStatus.Window(ShieldRegion.PORT, 21, false),
+                new TransporterShipStatus.Window(ShieldRegion.DORSAL, 20, true)), List.of(), true, List.of());
+        windows.read(true, 100, 3, 0, Optional.of(status));
+        assertTrue(windows.status.isEmpty());
+        windows.read(true, 100, 4, 500, Optional.of(status));
+        assertEquals(0, windows.opened);
+        assertEquals(2, windows.seconds(2));
+        assertEquals(1, windows.seconds(4));
+        assertEquals(0, windows.seconds(3));
+        assertTrue(windows.manual(2));
+        assertFalse(windows.manual(4));
+        windows.read(true, 100, 4, 2600, Optional.of(status));
+        assertEquals(0, windows.seconds(2));
+        windows.read(true, 101, 5, 2700, Optional.of(status));
+        assertTrue(windows.status.isEmpty());
+        windows.read(true, 101, 6, 3200, Optional.of(status));
+        assertTrue(windows.manual(2));
+        windows.read(true, 101, 7, 3700, Optional.of(TransporterShipStatus.NONE));
+        assertEquals(0, windows.seconds(2));
+        windows.read(true, 101, 8, 4200, Optional.of(status));
+        assertEquals((1 << 2) | (1 << 4), windows.opened);
+        windows.read(true, 101, 8, 4250, Optional.of(status));
+        assertEquals(0, windows.opened);
+        windows.read(false, 101, 9, 4300, Optional.of(status));
+        assertTrue(windows.status.isEmpty());
+        assertEquals(0, windows.seconds(4));
+    }
+
+    @Test
+    void gunLampsDimOnlyTheSideWhoseEntireBankIsUnavailable() {
+        var barrels = new TacticalBarrels();
+        var port = new BankReadiness(new WeaponBank(BankFamily.PHASER, BankSector.PORT),
+                2, 0, 2, 0, ComponentGrade.STANDARD, BankHold.COOLING, 0, 3, 0);
+        var mixed = new BankReadiness(new WeaponBank(BankFamily.PHASER, BankSector.STARBOARD),
+                2, 1, 2, 1, ComponentGrade.STANDARD, BankHold.COOLING, 0, 2, 0);
+        int left = TacticalBarrels.bankIndex(WeaponFamily.PHASERS, BlockFacing.EAST);
+        int right = TacticalBarrels.bankIndex(WeaponFamily.PHASERS, BlockFacing.WEST);
+        int beam = TacticalBarrels.bankIndex(WeaponFamily.BEAMS, BlockFacing.EAST);
+        barrels.readBanks(List.of(port, mixed));
+        assertTrue(barrels.unavailable(left));
+        assertFalse(barrels.unavailable(right));
+        assertFalse(barrels.unavailable(beam));
+        assertEquals(-1, TacticalBarrels.bankIndex(WeaponFamily.NULLSTAR, BlockFacing.SOUTH));
+        barrels.readBanks(List.of());
+        assertFalse(barrels.unavailable(left));
+    }
 
     @Test
     void contactHeaderKeepsThreeUnitGapsAndReservesTheLiveRangeBeforeTyping() {

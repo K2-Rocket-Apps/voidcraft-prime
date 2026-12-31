@@ -81,6 +81,9 @@ class TacticalButtonIdTest {
         // Plan section 12.3, D-07: the transport window keys.
         for (int region = 0; region < ShieldRegion.values().length; region++) {
             ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_BASE + region);
+            int close = BridgeStationBlockEntity.tacticalCloseWindowButton(ShieldRegion.values()[region]);
+            assertTrue(ViewerButtons.requestOf(close).isEmpty());
+            ids.add(close);
         }
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_AUTO);
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_APPROVE);
@@ -126,6 +129,19 @@ class TacticalButtonIdTest {
         ids.add(TacticalBankButtons.POINT_DEFENSE_OFF_ALL);
         ids.add(TacticalBankButtons.PHASERS);
         return ids;
+    }
+
+    @Test
+    void closingAWindowCannotBecomeAnOpenOrAnExtension() {
+        for (var region : ShieldRegion.values()) {
+            var close = CommandPayload.TransportWindowPayload.close(region);
+            assertEquals(region, close.region());
+            assertTrue(close.closing());
+            assertEquals(0, close.durationTicks());
+            assertThrows(IllegalArgumentException.class, () -> new CommandPayload.TransportWindowPayload(region, 0));
+            assertThrows(IllegalArgumentException.class,
+                    () -> new CommandPayload.TransportWindowPayload(region, 1, true));
+        }
     }
 
     @Test

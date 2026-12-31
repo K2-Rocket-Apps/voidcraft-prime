@@ -546,8 +546,12 @@ final class BridgeGlass {
 
     // Guns.three uses the same spring as the targeting switches, without the lower glow.
     void selector(Box box, String[] names, int selected, int tint, boolean glow, Runnable... actions) {
+        selector(new KeyRect(box.x(), box.y(), box.w(), box.h()), names, selected, tint, glow, actions);
+    }
+
+    void selector(KeyRect box, String[] names, int selected, int tint, boolean glow, Runnable... actions) {
         double x = box.x(), y = box.y(), w = box.w() / (double) names.length, h = box.h();
-        double offset = keys.slide(box, selected, f.config.motionReduced());
+        double offset = keys.slide(box.bounds(), selected, f.config.motionReduced());
         paint(x, y, box.w(), h, 4, 0x2f7f9c, 0x0b1b26, 0x050e15, .96, .7, .8);
         if (selected >= 0) {
             double start = x + offset * w + k;
@@ -560,12 +564,10 @@ final class BridgeGlass {
             }
         }
         for (int i = 0; i < names.length; i++) {
-            int left = box.w() * i / names.length;
-            int right = box.w() * (i + 1) / names.length;
             if (actions[i] != null) {
-                hit(new Box(box.x() + left, box.y(), right - left, box.h()), actions[i], null);
+                hit(new KeyRect(x + i * w, y, w, h).bounds(), actions[i], null);
             }
-            print(names[i], x + (i + .5) * w + .5 * k, y + h * .5, w - 3 * k, 1, i == selected ? WHITE : DIM, 1);
+            print(names[i], x + (i + .5) * w + k, y + h * .5, w - 2 * k, 1, i == selected ? WHITE : DIM, 1);
         }
     }
 
@@ -662,6 +664,15 @@ final class BridgeGlass {
             icon.draw(this, left + 5.5 * k, centre, 11 * k, selected ? WHITE : tint, action == null ? .4 : 1);
             text(name, left + 14 * k, centre, at.w(), ink);
         }
+        hit(at.bounds(), action, null);
+    }
+
+    void stack(KeyRect at, BridgeIcon icon, String name, int tint, boolean selected, Runnable action) {
+        button(at, tint, selected, action != null);
+        double x = at.x() + at.w() * .5, y = at.y() + (at.h() - 21 * k) * .5;
+        icon.draw(this, x, y + 5.5 * k, 11 * k, selected ? WHITE : tint, action == null ? .4 : 1);
+        print(name, x + k, y + 16.5 * k, at.w() - k, 1,
+                action == null ? DIM : selected ? WHITE : blend(INK, tint, .12), 1);
         hit(at.bounds(), action, null);
     }
 
