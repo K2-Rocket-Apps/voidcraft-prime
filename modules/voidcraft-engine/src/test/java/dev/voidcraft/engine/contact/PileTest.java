@@ -22,6 +22,7 @@ import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.Approach;
@@ -62,6 +63,22 @@ class PileTest {
         // Both endpoints miss. Halfway through the step the two blocks would overlap by 5.5 cm.
         StepResult hit = region.step(StepInput.NONE);
         assertEquals(1, hit.groups().stream().mapToInt(group -> group.touches().size()).sum());
+    }
+
+    @Test
+    void returningCornersCanBiteBeforeTheirOldContactExpires() {
+        EngineRegion region = region(GroundSource.space());
+        LabHull block = box(ARMOR, 1, 1, 1);
+        add(region, ONE, BodyKind.HULL, block, Small.at(0, 0, 0, 0));
+        add(region, TWO, BodyKind.HULL, block, Small.at(-0.999, 0, 0.936, 0));
+        region.step(StepInput.NONE);
+        region.step(StepInput.of(new ForceFrame(TWO, 2, WorldVector.ZERO, WorldVector.ZERO,
+                new WorldVector(-660, 0, 0), WorldVector.ZERO)));
+        // The corner sweeps from x = -0.010 to +0.157. It overlaps by 54 mm on z
+        // on entry and passes the edge before the middle of this step.
+        region.step(StepInput.of(new ForceFrame(TWO, 3, WorldVector.ZERO, WorldVector.ZERO,
+                new WorldVector(10_660, 0, 10_000), WorldVector.ZERO)));
+        assertTrue(region.view().body(ONE).motion().velocity().x() > 0.0);
     }
 
     private static final int SECOND = 60;

@@ -8,6 +8,7 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabHull;
@@ -72,6 +73,71 @@ class HookMemoryTest {
         assertEquals(0, left.taken);
         assertTrue(left.firstDrives);
         assertEquals(shallow.first, left.first);
+    }
+
+    @Test
+    void aTwistCanPullTheEdgesClearOfTheBite() {
+        // Leave a gap between the faces to isolate the hooks from further crushing at the edges.
+        LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        EngineBody first = new EngineBody(BodyStart.hull(ONE, hull.with(TABLE),
+                new BodyMotion(new WorldPoint(0, 0, -1.01), Rotation.IDENTITY, WorldVector.ZERO,
+                        new WorldVector(0, 0, 20))), TABLE);
+        EngineBody second = new EngineBody(BodyStart.hull(TWO, hull.with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO,
+                        new WorldVector(0, 0, -20))), TABLE);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 0);
+        hook.second = hook.first;
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 1};
+        hook.deepest = new double[] {0.5, 0.5, -0.01};
+        caught.hooks.add(hook);
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        List<EngineBody> after = run(next, List.of(first, second), 1, 6);
+        // The .225 m bite has run out after the samples at radius sqrt(1/6)
+        // turn through 2 asin(.225 / (2 r)). Even along the arc this takes under 42 kJ.
+        double spin = after.get(0).motion().spin().z();
+        double work = 1000.0 / 6 * (400 - spin * spin);
+        assertTrue(work > 30_000 && work < 42_000, "work against twisting " + work);
+        assertTrue(spin > 10);
+    }
+
+    @Test
+    void twoTeethShareTheLastWorkOfOnePlate() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -10), WorldVector.ZERO)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        for (int x = 0; x < 2; x++) {
+            Hook hook = new Hook();
+            hook.first = new BlockCell(x, 0, 0);
+            hook.second = new BlockCell(0, 0, 0);
+            hook.firstDrives = true;
+            hook.area = 0.5;
+            hook.depth = 0.2;
+            hook.way = new double[] {0, 0, 1};
+            hook.place = new double[] {0.75 + 0.5 * x, 0.5, 1};
+            hook.deepest = new double[] {0.25 + 0.5 * x, 0.5, 0};
+            caught.hooks.add(hook);
+        }
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
+                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
+        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
+        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
+        assertEquals(1, after.bodies().size());
     }
 
     private static RegionSolver solver() {
