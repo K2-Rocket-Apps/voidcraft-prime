@@ -261,9 +261,29 @@ class CrashJudgeTest {
 
     @Test
     void markedOverlapIsCountedAndNotRefused() {
-        HandMadeRun run = new HandMadeRun(6).mark(B, 0).move(A, -4.4, 6).step();
+        HandMadeRun run = new HandMadeRun(6).mark(B, 0, Optional.of(A)).move(A, -4.4, 6).step();
         assertEquals(List.of(), faults(run));
         assertEquals(25, run.judge.finish().marked());
+    }
+
+    @Test
+    void aGroundMarkCannotHideAnOverlapWithAnotherShip() {
+        HandMadeRun run = new HandMadeRun(6).mark(B, 0, Optional.empty()).move(A, -4.4, 6).step();
+        assertTrue(run.judge.finish().has(Fault.Kind.OVERLAP));
+    }
+
+    @Test
+    void liftingTheExemptionRechecksEvenAStationaryPair() {
+        HandMadeRun run = new HandMadeRun(6).mark(B, 0, Optional.of(A)).move(A, -4.4, 6).step();
+        run.unmark().step();
+        assertTrue(run.judge.finish().has(Fault.Kind.OVERLAP));
+    }
+
+    @Test
+    void aDifferentExemptionForTheSameBlockIsADifferentStory() {
+        Story ground = new HandMadeRun(6).mark(B, 0, Optional.empty()).step().judge.story();
+        Story ship = new HandMadeRun(6).mark(B, 0, Optional.of(A)).step().judge.story();
+        assertEquals(Optional.of(Fault.Kind.ORDER), ground.differsFrom(ship).map(Fault::kind));
     }
 
     @Test
