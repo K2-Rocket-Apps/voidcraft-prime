@@ -27,6 +27,7 @@ final class BridgeGlass {
     final int w, h;
     final Box table, rail;
     final Rail side;
+    final double tableWidth;
     final double k;
     final double time;
     double entering;
@@ -165,8 +166,8 @@ final class BridgeGlass {
         side = Rail.place(w, h, k, slide);
         rail = side.panel().bounds();
         int top = u(22);
-        table = new Box(0, top, (int) Math.round(side.panel().x() - slide - 4 * k),
-                h - top - u(h >= u(330) ? 44 : 30));
+        tableWidth = side.panel().x() - slide - 4 * k;
+        table = new Box(0, top, (int) Math.round(tableWidth), h - top - u(h >= u(330) ? 44 : 30));
     }
 
     /** Desk.place, Deck.say and Tac.keys share the same logical panel origin. */
@@ -599,6 +600,16 @@ final class BridgeGlass {
     }
 
     /** Keep fractional desk coordinates for the paint. Round only the two limits of the hit area. */
+    /** Tac.head measures the arrow keys and title from the desk, before rounding for hit testing. */
+    record ContactStrip(KeyRect previous, KeyRect name, KeyRect next, double capabilitiesY) {
+        static ContactStrip place(double x, double width, double k) {
+            double top = 25 * k, height = 21 * k;
+            return new ContactStrip(new KeyRect(x + 3 * k, top, height, height),
+                    new KeyRect(x + 27 * k, top, width - 54 * k, height),
+                    new KeyRect(x + width - 24 * k, top, height, height), top + 30.5 * k);
+        }
+    }
+
     record KeyRect(double x, double y, double w, double h) {
         Box bounds() {
             int left = (int) Math.round(x), top = (int) Math.round(y);

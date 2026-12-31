@@ -687,6 +687,19 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] TARGET now lays out the arrows, contact name and range from
+      the unrounded table width. The disclosed range reserves its
+      space before the name types on. Checked title and range
+      separation in a separate calculation with the actual glyph
+      widths, 461 logical widths, six scales and four range strings.
+      Pending selection previews require the requested tracked token
+      and a current report. Only the neutral capability labels appear
+      until designation. No prior target's marks or controls are reused.
+- [ ] Run the new contact layout and preview tests. On the next live
+      recording compare the first 250 ms after a direct pick and NEXT.
+      Confirm that a pending unconfirmed NEXT shows no name, that
+      checks and crosses wait for designation, and that the distance,
+      icon and arrows stay put as the name appears.
 - [x] Run 170 stopped on confirmed Disable at 72.042 s. LOCKED, DEEP
       quality 792, 25 shots and 19 hits. Checked all 1,949 captured
       frames and decoded A/V. Verified all six pages at normal and

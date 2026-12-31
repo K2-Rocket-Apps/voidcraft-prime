@@ -996,10 +996,10 @@ final class BridgeTactical {
                 ? upper(f.words(reading)) : t("unknown");
     }
 
-    private void contactArrow(Box key, BridgeIcon icon, Runnable action) {
+    private void contactArrow(KeyRect key, BridgeIcon icon, Runnable action) {
         g.button(key, CYAN, false, true);
-        icon.draw(g, key.x() + key.w() * .5, key.y() + key.h() * .5, g.u(11), INK, 1);
-        g.hit(key, action, null);
+        icon.draw(g, key.x() + key.w() * .5, key.y() + key.h() * .5, 11 * g.k, INK, 1);
+        g.hit(key.bounds(), action, null);
     }
 
     static String contactTitle(String name, long millis, boolean still) {
@@ -1009,15 +1009,36 @@ final class BridgeTactical {
         return name.substring(0, (int) Math.min(name.length(), millis / 30));
     }
 
+    static String fittedContact(String name, double room, long millis, boolean still) {
+        if (length(name) - 1 > room) {
+            while (name.length() > 1 && length(name + ".") - 1 > room) {
+                name = name.substring(0, name.length() - 1).trim();
+            }
+            name += ".";
+        }
+        return contactTitle(name, millis, still);
+    }
+
+    private void contactLabel(KeyRect key, String label, String distance, int relation, long age) {
+        double mid = key.y() + key.h() * .5;
+        double rangeWidth = Math.min(key.w() * .3, Math.max(0, length(distance) - 1) * g.k);
+        double room = key.w() - 32 * g.k - rangeWidth;
+        BridgeIcon.CONTACT.draw(g, key.x() + 10.5 * g.k, mid, 11 * g.k, relation, 1);
+        g.text(fittedContact(label, room / g.k, age, f.config.motionReduced()),
+                key.x() + 20 * g.k, mid, room + g.k, WHITE);
+        g.right(distance, key.x() + key.w() - 5 * g.k, mid, rangeWidth + g.k, DIM);
+    }
+
     private final double[] lostAbility = new double[4];
     private long abilityAt, abilityToken;
 
     private void targetCard(Box box) {
-        int x = box.x() + g.u(3), y = box.y() + g.u(3), h = g.u(21);
-        int r = box.right() - g.u(3), edge = box.y() + g.u(32);
-        g.p.shade(box.x(), box.y(), box.right(), edge, 0x02070c, .94, .94, .72, .72);
-        g.p.shade(box.x(), edge, box.right(), edge + g.u(10), 0x02070c, .72, .72, 0, 0);
-        contactArrow(new Box(x, y, h, h), BridgeIcon.LEFT, () -> {
+        double stripWidth = full ? box.w() : g.tableWidth;
+        var header = ContactStrip.place(box.x(), stripWidth, g.k);
+        double edge = 54 * g.k, right = box.x() + stripWidth;
+        g.p.shade(box.x(), 22 * g.k, right, edge, 0x02070c, .94, .94, .72, .72);
+        g.p.shade(box.x(), edge, right, edge + 10 * g.k, 0x02070c, .72, .72, 0, 0);
+        contactArrow(header.previous(), BridgeIcon.LEFT, () -> {
             var ships = f.contacts.contacts();
             for (int i = 0; i < ships.size(); i++) {
                 if (ships.get(i).selected()) {
@@ -1027,30 +1048,25 @@ final class BridgeTactical {
             }
             screen.send(BUTTON_TACTICAL_DESIGNATE_NEXT);
         });
-        contactArrow(new Box(r - h, y, h, h), BridgeIcon.RIGHT, send(BUTTON_TACTICAL_DESIGNATE_NEXT));
-        Box name = new Box(x + g.u(24), y, r - x - g.u(48), h);
-        int relation = f.designated == null || table.warming
-                ? CYAN : f.relationRgb(f.designated.relation().orElse(null));
+        contactArrow(header.next(), BridgeIcon.RIGHT, send(BUTTON_TACTICAL_DESIGNATE_NEXT));
+        var name = header.name();
+        var shown = table.warming ? incomingContact() : f.designated;
+        int relation = shown == null ? CYAN : f.relationRgb(shown.relation().orElse(null));
         g.button(name, relation, false, true);
-        g.hit(name, () -> show(HoloPage.BATTLESPACE), null);
+        g.hit(name.bounds(), () -> show(HoloPage.BATTLESPACE), null);
+        if (shown == null) {
+            String prompt = t(table.warming ? "scanning_her" : "pick_a_ship");
+            g.print(prompt, name.x() + name.w() * .5 + g.k, name.y() + name.h() * .5,
+                    name.w(), 1, table.warming ? DIM : WHITE, 1);
+            return;
+        }
         if (table.warming) {
-            incoming(name, box);
+            incoming(shown, header, box, relation);
             return;
         }
-        if (f.designated == null) {
-            g.print(t("pick_a_ship"), name.x() + name.w() * .5, y + h * .5, name.w(), 1, WHITE, 1);
-            return;
-        }
-        BridgeIcon.CONTACT.draw(g, name.x() + 10.5 * g.k, y + h * .5, g.u(11), relation, 1);
-        String label = contactTitle(upper(f.designatedLabel()), table.buildMillis(f.designated.token().value()),
-                f.config.motionReduced());
-        g.text(label, name.x() + g.u(20), y + h * .5, name.w() * .68, WHITE);
-        g.right(range(), name.right() - g.u(6), y + h * .5, name.w() * .3, DIM);
-        double baseline = 55.5 * g.k;
-        double px = box.x() + 5 * g.k;
-        String caption = t("she_can");
-        g.text(caption, px, baseline, 54 * g.k, DIM);
-        px += (length(caption) + 5) * g.k;
+        contactLabel(name, upper(f.designatedLabel()), range(), relation, table.buildMillis(shown.token().value()));
+        double baseline = header.capabilitiesY();
+        double px = capabilityCaption(box, baseline);
         long token = f.designated.token().value();
         double dt = Math.min(.1, Math.max(0, f.nowMs - abilityAt) * .001);
         double step = token != abilityToken || f.config.motionReduced() ? 1 : 1 - Math.exp(-8 * dt);
@@ -1058,7 +1074,7 @@ final class BridgeTactical {
         abilityAt = f.nowMs;
         var report = contact(f);
         boolean deep = report != null && report.tier() == dev.voidcraft.model.sensor.ScanTier.DEEP;
-        String[] names = {t("move"), t("shoot"), t("shield"), t("see")};
+        String[] names = capabilityLabels();
         int i = 0;
         for (TargetGroup group : List.of(TargetGroup.PROPULSION, TargetGroup.WEAPONS,
                 TargetGroup.SHIELDS, TargetGroup.SENSORS)) {
@@ -1085,7 +1101,7 @@ final class BridgeTactical {
             }
             double width = length(names[i]) - 1;
             g.text(names[i], px + 10 * g.k, baseline, (width + 1) * g.k,
-                     !known ? DIM : works ? INK : blend(RED, WHITE, .3));
+                    !known ? DIM : works ? INK : blend(RED, WHITE, .3));
             lostAbility[i] += ((known && !works ? 1 : 0) - lostAbility[i]) * step;
             if (known && lostAbility[i] > .02) {
                 g.fill(px + 9 * g.k, baseline - .5 * g.k, (width + 2) * g.k * lostAbility[i], g.k, RED, .95);
@@ -1218,36 +1234,49 @@ final class BridgeTactical {
                 ? WHITE : charge == 0 ? RED : 0x45c8ff;
     }
 
-    private void incoming(Box header, Box box) {
+    private String[] capabilityLabels() {
+        return new String[] {t("move"), t("shoot"), t("shield"), t("see")};
+    }
+
+    private double capabilityCaption(Box box, double baseline) {
+        double x = box.x() + 5 * g.k;
+        String caption = t("she_can");
+        g.text(caption, x, baseline, 54 * g.k, DIM);
+        return x + (length(caption) + 5) * g.k;
+    }
+
+    private OverlayContact incomingContact() {
         long current = f.seatDesignates() ? f.designated.token().value() : -1;
         long expected = table.reveal.preview(current, f.nowMs);
-        int mid = header.y() + header.h() / 2;
-        if (expected > 0 && f.reportHeldTicks <= 40) {
-            for (var ship : f.contacts.contacts()) {
-                if (ship.token().value() != expected || !ship.drawable() || ship.dashed()
-                        || ship.ageTicks() > 40 - f.reportHeldTicks) {
-                    continue;
-                }
-                BridgeIcon.CONTACT.draw(g, header.x() + 10.5 * g.k, mid, g.u(11),
-                        f.relationRgb(ship.relation().orElse(null)), 1);
-                long lead = table.reveal.warming(current, f.nowMs, f.config.motionReduced());
-                g.text(contactTitle(name(ship), lead, f.config.motionReduced()),
-                        header.x() + g.u(20), mid, header.w() * .68, WHITE);
-                if (ship.positioned()) {
-                    double d = Math.hypot(Math.hypot(ship.positionX() - f.ownX, ship.positionZ() - f.ownZ),
-                            ship.positionY() - f.ownY);
-                    g.right(upper(TacticalHoloFrame.range(d)), header.right() - 5, mid, header.w() * .3, DIM);
-                }
-                if (!sheetOpen && lead > 0) {
-                    var tier = f.science.isEmpty() ? null
-                            : TacticalReveal.previewTier(expected, f.science.get().knowledge().contacts(),
-                                    f.reportHeldTicks);
-                    incomingReadout(box, lead * .001, tier);
-                }
-                return;
+        if (expected <= 0 || f.foreignTarget) {
+            return null;
+        }
+        for (var ship : f.contacts.contacts()) {
+            if (ship.drawable() && TacticalReveal.current(expected, ship.token().value(), ship.state(),
+                    ship.ageTicks(), f.reportHeldTicks)) {
+                return ship;
             }
         }
-        g.text(t("scanning_her"), header.x() + g.u(18), mid, header.w() * .68, DIM);
+        return null;
+    }
+
+    private void incoming(OverlayContact ship, ContactStrip header, Box box, int relation) {
+        long current = f.seatDesignates() ? f.designated.token().value() : -1;
+        long lead = table.reveal.warming(current, f.nowMs, f.config.motionReduced());
+        String distance = ship.positioned() ? upper(TacticalHoloFrame.range(f.rangeOf(ship))) : "";
+        contactLabel(header.name(), name(ship), distance, relation, lead);
+        // The old designation still owns parts and shield state. Draw labels only until the server replies.
+        double px = capabilityCaption(box, header.capabilitiesY());
+        for (String label : capabilityLabels()) {
+            double advance = length(label) * g.k;
+            g.text(label, px + 10 * g.k, header.capabilitiesY(), advance, DIM);
+            px += advance + 15 * g.k;
+        }
+        if (!sheetOpen && lead > 0) {
+            var tier = f.science.isEmpty() ? null : TacticalReveal.previewTier(ship.token().value(),
+                    f.science.get().knowledge().contacts(), f.reportHeldTicks);
+            incomingReadout(box, lead * .001, tier);
+        }
     }
 
     // Start the frame with the contact bar. No controls, ability checks or rows from the old designation.

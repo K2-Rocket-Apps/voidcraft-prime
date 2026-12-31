@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.contract.sensor.ContactProjection;
 import dev.voidcraft.model.sensor.Confidence;
@@ -15,6 +17,16 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class TacticalRevealTest {
+    @Test
+    void headerPreviewNeedsTheExactTrackedContactWithinTheReportWindow() {
+        assertTrue(TacticalReveal.current(5, 5, ContactState.TRACKED, 35, 5));
+        assertFalse(TacticalReveal.current(5, 2, ContactState.TRACKED, 0, 1));
+        assertFalse(TacticalReveal.current(5, 5, ContactState.DEGRADED, 0, 1));
+        assertFalse(TacticalReveal.current(5, 5, ContactState.TRACKED, 35, 6));
+        assertFalse(TacticalReveal.current(5, 5, ContactState.TRACKED, 0, -1));
+        assertFalse(TacticalReveal.current(0, 0, ContactState.TRACKED, 0, 0));
+    }
+
     @Test
     void incomingBadgeCanOnlyUseThePickedContactsCurrentTier() {
         var old = new ContactProjection(new ContactToken(2), ContactState.TRACKED, ScanTier.DEEP, Confidence.FULL,

@@ -35,10 +35,14 @@ final class TacticalReveal {
         return warming(disclosed, now, false) >= 0 ? wanted : 0;
     }
 
+    static boolean current(long wanted, long token, ContactState state, int age, int held) {
+        return wanted > 0 && wanted == token && state == ContactState.TRACKED
+                && held >= 0 && held <= 40 && age >= 0 && age <= 40 - held;
+    }
+
     static ScanTier previewTier(long wanted, List<ContactProjection> reports, int held) {
         for (var report : reports) {
-            if (report.token().value() == wanted && report.state() == ContactState.TRACKED
-                    && held >= 0 && held <= 40 && report.ageTicks() <= 40 - held) {
+            if (current(wanted, report.token().value(), report.state(), report.ageTicks(), held)) {
                 return report.tier();
             }
         }

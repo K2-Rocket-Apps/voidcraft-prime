@@ -43,6 +43,24 @@ import org.junit.jupiter.api.Test;
 class TacticalHoloWordsTest {
 
     @Test
+    void contactHeaderKeepsThreeUnitGapsAndReservesTheLiveRangeBeforeTyping() {
+        double k = 4. / 3;
+        var header = BridgeGlass.ContactStrip.place(0, 368 * k, k);
+        assertEquals(9, header.previous().x() * 2.25, 1e-8);
+        assertEquals(75, header.name().y() * 2.25, 1e-8);
+        assertEquals(942, header.name().w() * 2.25, 1e-8);
+        assertEquals(3 * k, header.name().x() - header.previous().x() - header.previous().w(), 1e-8);
+        assertEquals(3 * k, header.next().x() - header.name().x() - header.name().w(), 1e-8);
+        assertEquals(365 * k, header.next().x() + header.next().w(), 1e-8);
+        assertEquals(55.5 * k, header.capabilitiesY(), 1e-8);
+        String label = "#4 HOSTILE";
+        int room = BridgeGlass.length("#4.") - 1;
+        assertEquals("#4.", BridgeTactical.fittedContact(label, room, 999, false));
+        assertEquals("#4", BridgeTactical.fittedContact(label, room, 60, false));
+        assertEquals(label, BridgeTactical.fittedContact(label, BridgeGlass.length(label) - 1, 0, true));
+    }
+
+    @Test
     void fightAllUsesTheExactPanelCentreAndReversesTheStripeMotionOnHold() {
         var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
         var guns = rail.actionRow(2 * 34 + 34 + 24, 31);
