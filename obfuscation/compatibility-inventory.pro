@@ -266,6 +266,7 @@
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowAnswerPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransportWindowPolicyPayload { *; }
+-keep class dev.voidcraft.model.station.CommandPayload$TransportWindowReleasePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransporterBeaconPayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransporterCorePayload { *; }
 -keep class dev.voidcraft.model.station.CommandPayload$TransporterDeployPayload { *; }
