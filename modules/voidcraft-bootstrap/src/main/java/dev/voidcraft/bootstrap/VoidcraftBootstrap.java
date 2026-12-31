@@ -4088,6 +4088,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // the match runtime (Issue #313, ADR-0122) builds its ships with them; the developer scenarios, hangars and
         // ship spawns that also use them are still composed only behind the flag, below.
         damage.addCommitObserver(scenarioDamage);
+        damage.addSubmitObserver(scenarioDamage);
+        scenarioDamage.diagnoseWith(handle -> ships.state().frameOf(handle).value());
         ShipPlates scenarioShips = ships.plates();
         ScenarioSystems scenarioSystems = new ScenarioSystems(
                 stationGateway, stations, bridgeStatus, registry, power, allocation, reactors,

@@ -284,7 +284,7 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(CombatSteps.salvo("warden-torpedo-b", warden, raiderB));
         steps.add(CombatSteps.awaitRounds("salvo-lands", raiderB, List.of(warden, raiderA, raiderB)));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "salvo-assess", "Raider B's power to settle", 200,
-                r -> { },
+                r -> diagnoseAim(r, warden, raiderB, salvos[0]),
                 r -> {
                     if (CombatSteps.dark(r.context(), raiderB)) {
                         return StepOutcome.DONE;
@@ -296,6 +296,53 @@ public final class AmbushScenario implements ScenarioDefinition {
         steps.add(ScenarioStep.act(ScenarioLifecycle.RUNNING, "outcome-proof", "add the ambush's proof to the outcome",
                 r -> r.outcome(r.outcome() + "; " + proof[0])));
         return steps;
+    }
+
+    /**
+     * With {@code -Dvoidcraft.bridgeDiagnostics=true}, where the salvo's torpedo was steered: the Warden's lock
+     * solution on B against B's true centre of mass, both in B's own model frame, with the range and the solution's
+     * sigma (the grid the sensors snap a belief to). A guided round steers at that belief, never at the truth.
+     */
+    private static void diagnoseAim(ScenarioRun r, CrewedShip warden, CrewedShip raiderB, int salvo) {
+        if (!Boolean.getBoolean("voidcraft.bridgeDiagnostics") && !AIM_LOG.isDebugEnabled()) {
+            return;
+        }
+        ScenarioContext ctx = r.context();
+        ScenarioReadouts read = new ScenarioReadouts(ctx.systems());
+        Optional<dev.voidcraft.model.space.ShipFrame> b = read.frame(raiderB.ship(ctx));
+        Optional<dev.voidcraft.model.space.ShipFrame> w = read.frame(warden.ship(ctx));
+        Optional<dev.voidcraft.domain.targeting.TargetSolution> solution =
+                read.lockSolution(warden.gunner(), raiderB.ship(ctx).key());
+        if (b.isEmpty() || w.isEmpty() || solution.isEmpty()) {
+            aim("aim salvo {} at B: unread (frame B {}, frame Warden {}, solution {})", salvo, b.isPresent(),
+                    w.isPresent(), solution.isPresent());
+            return;
+        }
+        dev.voidcraft.model.space.ShipFrame frame = b.orElseThrow();
+        dev.voidcraft.domain.targeting.TargetSolution s = solution.orElseThrow();
+        dev.voidcraft.model.space.ModelPoint believed = frame.toModel(s.aimPoint());
+        dev.voidcraft.model.space.ModelPoint com = frame.modelAnchor();
+        aim("aim salvo {} at B: believed=({}) com=({}) error=({}) sigma={} range={} quality={} B at {} Warden at {}",
+                salvo, three(believed.x(), believed.y(), believed.z()), three(com.x(), com.y(), com.z()),
+                three(believed.x() - com.x(), believed.y() - com.y(), believed.z() - com.z()),
+                String.format(java.util.Locale.ROOT, "%.3f", s.positionSigmaMetres()),
+                String.format(java.util.Locale.ROOT, "%.2f",
+                        frame.worldAnchor().distanceTo(w.orElseThrow().worldAnchor())),
+                s.quality().partsPerThousand(), frame.worldAnchor(), w.orElseThrow().worldAnchor());
+    }
+
+    private static final org.slf4j.Logger AIM_LOG = org.slf4j.LoggerFactory.getLogger("voidcraft/scenario-damage");
+
+    private static void aim(String format, Object... args) {
+        if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
+            AIM_LOG.info(format, args);
+        } else {
+            AIM_LOG.debug(format, args);
+        }
+    }
+
+    private static String three(double x, double y, double z) {
+        return String.format(java.util.Locale.ROOT, "%.2f, %.2f, %.2f", x, y, z);
     }
 
     /**

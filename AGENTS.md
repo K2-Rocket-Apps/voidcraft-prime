@@ -375,7 +375,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0058](docs/decisions/0058-one-command-combat-scenarios.md).
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
-  siblings, which run on every build.
+  siblings, which run on every build. With `-Dvoidcraft.bridgeDiagnostics=true` the logger
+  `voidcraft/scenario-damage` writes every hit on a scenario's ship and what it cut, in her own cells, and the
+  ambush's aim at Raider B before each salvo ([ADR-0058](docs/decisions/0058-one-command-combat-scenarios.md)
+  Amendment 2), so a live fight and an in-process one compare hit by hit.
 - **Scenario casts** ([ADR-0138](docs/decisions/0138-scenario-casts.md)): `tow`, `capture` and `dogfight` cast their
   ships in parts (tower/towed/runner/shielded, capturer/captured/shielded, fighter/opponent). A player's bare command
   opens the cast picker (one holographic dropdown a part, `HoloDropdown`); `scenario <name> cast [<role>=<ship> ...]

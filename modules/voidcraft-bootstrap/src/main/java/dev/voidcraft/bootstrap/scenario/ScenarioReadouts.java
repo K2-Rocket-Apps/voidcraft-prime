@@ -356,6 +356,17 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * The solution a seat's lock on a ship guides by: where its sensors believe she is, which a guided round steers at.
+     *
+     * @param seat the seat
+     * @param target the ship locked
+     * @return the solution, empty while the seat holds no lock with one
+     */
+    public Optional<dev.voidcraft.domain.targeting.TargetSolution> lockSolution(CrewSeat seat, ShipKey target) {
+        return systems.locks().of(observer(seat), target).flatMap(LockRecord::solution);
+    }
+
+    /**
      * The ship a seat has designated, as the Launch key reads it.
      *
      * @param seat the seat
