@@ -279,7 +279,8 @@ class WarpRejoinTest {
                 stage == WarpJournal.Stage.NONE ? Optional.empty() : Optional.of(WorldPoint.ORIGIN), 2);
         Files.write(file, WarpSaveCodec.encode(new WarpSaveCodec.Saved(0,
                 List.of(new WarpSaveCodec.ShipEntry(record, journal)),
-                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(), inTransit || away == WhileAway.TURN ? 2 : 0)))));
+                List.of(new WarpJournal.CrewRecord(WHO, ship, FEET.x(), FEET.y(), FEET.z(),
+                        inTransit || away == WhileAway.TURN ? 2 : 0)))));
         ServerLevel space = level(SPACE);
         Returning player = unmade(Returning.class);
         set(Entity.class, player, "uuid", WHO);

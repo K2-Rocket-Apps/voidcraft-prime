@@ -145,7 +145,8 @@ public final class PlanetTransitionClient {
             int screen = minecraft.getWindow().getGuiScaledWidth();
             var entry = new WarpStripPlace.Box(left - 6, wanted - 4, left + barWidth + 6, wanted + height);
             var picture = new WarpStripPlace.Box(0, 0, ScienceHud.right(), ScienceHud.bottom());
-            var alerts = new WarpStripPlace.Box(Math.min(screen, ShipAlertHud.left()), 0, screen, ShipAlertHud.bottom());
+            var alerts = new WarpStripPlace.Box(Math.min(screen, ShipAlertHud.left()), 0, screen,
+                    ShipAlertHud.bottom());
             y = WarpStripPlace.orbitTop(entry, picture, alerts, WarpClient.stripDrawn()) + 4;
         }
         int bottom = y + height;
