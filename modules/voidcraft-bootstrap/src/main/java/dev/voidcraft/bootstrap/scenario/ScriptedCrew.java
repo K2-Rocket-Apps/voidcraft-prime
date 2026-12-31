@@ -447,6 +447,20 @@ public final class ScriptedCrew {
     }
 
     /**
+     * The Operations console's master tractor key (ADR-0119 Amendment 1): one order for every emitter aboard, at the
+     * seat's designation when it has one and down each emitter's axis when not; the server picks those in position
+     * and changes the mode of every beam already held.
+     *
+     * @param gunner the seat
+     * @param mode the key
+     * @return what the press came to; refused locally with {@code NO_TRACTOR_EMITTER} on a ship with none
+     */
+    public CrewAction tractorAll(CrewSeat gunner, dev.voidcraft.model.tractor.TractorMode mode) {
+        return press(gunner, "pressed Tractor " + mode.name().toLowerCase(java.util.Locale.ROOT) + " ALL EMITTERS",
+                TractorPresets.modeAll(systems.bridge(), gunner.session(), gunner.ship(), gunner.role(), mode));
+    }
+
+    /**
      * Tactical's tractor strength for one emitter slot.
      *
      * @param gunner the Tactical seat

@@ -142,12 +142,12 @@ press. A towing emitter reads `TOW n m`, a docking one `DOCK n m` and then `DOCK
 [`helm-console.md`](helm-console.md).
 
 **Operations emitter pages.** NEXT EMITTERS below the first two rows cycles through
-T1-T2, T3-T4 and T5-T6, wrapping to the first pair. The page label shows the real emitter
+the pairs T1-T2 to T11-T12, wrapping to the first pair. The page label shows the real emitter
 slot and total. The server synchronizes each player's open menu page and maps the existing
 two tractor key IDs to the selected slots, so Hold, Pull, Push, Release, Tow, Dock, strength
 and length work on the displayed pair. Tactical's original two-row report and IDs are
-unchanged. Operations receives at most six detailed rows; use the developer command below
-for any emitter after T6.
+unchanged. Operations receives at most twelve detailed rows (tractor v2; it was six); use the
+developer command below for any emitter after T12.
 
 **Operations master keys** ([ADR-0119](decisions/0119-operations-console.md) Amendment 1). Under the emitter
 pages, the **ALL EMITTERS** row orders every emitter aboard at once: **Hold**, **Pull**, **Push**, **Tow**, **Dock**
@@ -181,6 +181,55 @@ reaches any emitter, not only T1 and T2:
 See [`dev-commands.md`](dev-commands.md) ("Towing with a tractor beam") for a walkthrough and
 `scripts/block-built-tractor-smoke.sh` for the automated run on two hand-built hulls.
 
+## The emitter cycle, groups and automatic levels (tractor v2)
+
+**The cycle.** An emitter is no longer a switch. Every emitter runs one cycle, and the console, the wire and
+the beam's look all read it (`TractorEmitterPhase`): `COLD` → `BOOTING` → `READY` → `CHARGING` → `LATCHING` →
+`HOLDING`, then on a release `WARM` → `CLOSING` → `COLD`. A standard emitter boots for 1.8 s (36 ticks) and
+charges for 1.2 s (24 ticks) from cold; a light one 24 + 16 ticks, a capital one 48 + 32, a supercapital one
+60 + 40 and a strategic one 72 + 48 (`TractorCycleTiming`). A beam that lets go is `WARM` for 5 s
+(`WARM_TICKS`) and can latch again at once, at most one warm re-latch every 10 s. With **Stay armed** on an
+emitter waits `READY` instead of folding. A **quick start** (a standard emitter's 20 ticks, no boot) is taken
+when the ship already holds the hull or has just lost it. `TRIPPED` is the overheat lockout, held until the heat
+falls to 300 of 1,000; `OFFLINE` is the crew's Power switch off; `NO_POWER` is under 25 % served for a second.
+
+**Standby draw.** While waiting an emitter draws a share of its engaged draw: `COLD` 5 %, `BOOTING` 50 %,
+`READY` 25 %, `CHARGING` 100 %, `WARM` 25 %, `CLOSING` 25 % (`TractorTuning`'s `*_DRAW_PERMILLE`). Charging
+also heats it, 5 a tick.
+
+**The crew's switches** (`tractor.set_switch`, on one emitter or on every emitter aboard): **Arm**, **Stay
+armed**, **Auto re-latch** (on by default for Hold, Pull, Tow and Dock, off for Push, so a push never grabs
+the hull back) and **Power**.
+
+**Groups.** Every hull a ship holds is a group: its beams share one number on the wire.
+At an automatic level the group calls help when a beam's strain passes half its limit (one call a second at
+most), brings every beam back on the same tick after a snap (the **sync latch**: a warm beam waits up to a
+second, `SYNC_HOLD`, for the beam charging beside it), hands a beam over to a cooler emitter when it passes
+heat 600, and keeps one emitter open as a **standby** when the hull is fighting the beam (its own engines
+pulling). It gives up after 10 s without a hold (`CANT_HOLD`). Six beams at most on one hull.
+
+**Levels** (`tractor.set_auto_level`): **Manual** (each emitter is the crew's), **Auto group** (the default)
+and **Auto catch**. The Operations console's group keys (`tractor.group`) engage or release the seat's
+designated hull: at Manual every emitter in position takes it, at an automatic level one lead goes (an emitter
+already warm on her first, then ready, booting, cold; then the cooler; then key order) and the group calls the
+rest.
+
+**Auto catch** (`tractor.auto_catch`): at Auto catch the ship catches the ships on her list (at most eight,
+each with a mode) when they come into reach, one tried a tick and each at most once a second
+(`CATCH_RETRY_TICKS`). Only ships of her own crew are caught: the same owner, or a ship one of them crews;
+two server ships with no owner may catch each other, a player's ship and an unowned ship may not
+(`TractorCatchConsent`, `CATCH_CONSENT`).
+
+**Kept settings.** The level, the switches (by the emitter's cell, so a rebuilt emitter keeps them) and the
+catch list are saved per ship in `<world>/voidcraft/tractor/ship-<id>.dat` (`TractorSettingsPersister`, CRC32
+framed, written atomically; on Windows the directory force is skipped as every other store does). A file that
+cannot be read is set aside as `.unreadable` and the ship starts at the defaults. A ship at the defaults has no
+file.
+
+**What the console is told.** Tactical readiness v6 carries each row's cycle (phase, percent through it,
+flags, group number, heat) and, to Operations seats only, the ship's level and catch list, each listed ship
+named only as that seat knows her. Lumen has the same keys in one tool, `tractor_group`.
+
 ## What stops a beam
 
 An engage is refused, and a held beam is broken, with a named reason; `inspect tractor` shows each
@@ -196,7 +245,8 @@ emitter's last one and when.
 | `NO_DOCK_POINT`, `DOCK_UNFIT` | Dock on a ship with no hangar bay, or on a hull that is not a bay's own craft (or whose bay is busy) |
 | `NO_DESIGNATION`, `NO_LOCK`, `SELF_TARGET` | a designated engage with nothing to aim at: no designation this seat can still see, no guiding lock on it yet, or this ship itself |
 | `TARGET_PROTECTED` | the server's damage claims do not allow this interaction |
-| `LINK_CAP` | eight beams per ship, 128 per server |
+| `LINK_CAP` | twelve beams per ship, 128 per server, and at most six on one target |
+| `CATCH_CONSENT`, `CATCH_LIST_FULL` | auto catch: the listed ship is not her own crew's, or a ninth ship was listed |
 | `OVERSTRAINED` | something pulled harder than the beam for long enough (a main engine at full burn) |
 | `POWER_LOST`, `EMITTER_OVERHEATED`, `EMITTER_OFFLINE`, `EMITTER_DESTROYED` | the emitter's own state |
 | `ATTACHMENT_LOST`, `TARGET_GONE`, `SOURCE_LIFECYCLE`, `VIEW_LOST`, `NUMERIC_FAULT` | the latched cell, either ship, or the physics view went away, or the physics answered a number the spring could not use |
@@ -253,6 +303,27 @@ the shielded hull is refused `TARGET_SHIELDED`, the corvette running on its main
 hold off `OVERSTRAINED`, and the drone is held, reeled in to the standoff, towed while the tug's pilot
 flies, and pushed until the beam lets go `PUSHED_CLEAR`. See
 [`quick-combat-scenarios.md`](quick-combat-scenarios.md) ("Tow").
+
+## Trying it: the movie scenarios (tractor v2)
+
+`/voidcraftdev scenario towline`, `scenario pushoff` and `scenario bringin` play the tractor film's three stories
+on the production systems (`TractorFilmScenario`), on a Tug given a second bow emitter at Auto group: E1 and E2,
+both looking ahead, stacked over her spine a deck above the bow row, so that a hull reeled in close and swung to one
+side is neither hidden by the bow thrusters nor out of one beam's arc before the other's:
+
+- **towline**: the gunner sets E1 and E2 to 30 % strength (450 kN a beam) and E1 holds the Corvette ahead; her
+  pilot runs, asking about 520 kN of the beam, so one beam strains; the group calls E2 and the two hold her (any
+  snap between is followed by both latching on one tick). At full strength one standard beam holds her alone. She
+  cuts her engine; the crew reel her in to 30 m on both beams with the master Pull key, hold her there with
+  the master Hold key and let her go, and both go warm.
+- **pushoff**: the dead Drone held, reeled in to the standoff and pushed clear (`PUSHED_CLEAR`); the beam is warm
+  and does not grab her back, since auto re-latch is off for Push.
+- **bringin**: the Drone caught from cold, reeled in, carried under a Helm burn and let go; the beam goes warm,
+  closes and is cold again.
+
+Every beat is read from the committed links and the emitters' samples, so the times are the game's, not the
+film's. The film's Cosco, Halcyon, bay dock and warp arrival are not in them (a Tug stands in, as in `scenario
+tow`). `TractorFilmScenarioIntegrationTest` runs all three in process.
 
 ## Trying it: `scenario capture`
 
