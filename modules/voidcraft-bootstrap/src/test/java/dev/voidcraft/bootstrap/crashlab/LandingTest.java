@@ -280,9 +280,9 @@ class LandingTest {
             lowest = stack.lowest();
             stack.bare().ifPresent(load -> System.out.printf(Locale.ROOT,
                     "%s under %s, combined centre (%.2f, %.2f): keel holds %.2f MN, weight %.2f MN,"
-                            + " %d feet below and %d between%n",
+                            + " deck holds %.2f MN, cargo %.2f MN, %d feet below and %d between%n",
                     name, stack.upper().name(), load.x(), load.z(), load.support() / 1e6, load.weight() / 1e6,
-                    stack.lowest().feet().size(), stack.riding().feet().size()));
+                    load.deck() / 1e6, load.cargo() / 1e6, stack.lowest().feet().size(), stack.riding().feet().size()));
             if (stack.bare().isEmpty()) {
                 System.out.printf(Locale.ROOT, "%s under %s, no bare seat, %d feet below and %d between%n", name,
                         stack.upper().name(), lowest.feet().size(), stack.riding().feet().size());

@@ -26,11 +26,11 @@ import java.util.stream.Stream;
  */
 public record Seat(int x, int z, int height, int cells, double share, Load load) {
 
-    /** The force the keel can balance at the combined centre of mass, and the weight there, both in newtons. */
-    public record Load(double x, double z, double support, double weight) {
+    /** Force that each interface can balance at the centre of the load above it, in newtons. */
+    public record Load(double x, double z, double support, double weight, double deck, double cargo) {
 
         boolean holds() {
-            return support >= LabKeel.SPARE * weight;
+            return support >= LabKeel.SPARE * weight && deck >= LabKeel.SPARE * cargo;
         }
     }
 
@@ -83,12 +83,15 @@ public record Seat(int x, int z, int height, int cells, double share, Load load)
         double bothX = (back.x * back.kilograms + (keel.x + x) * keel.kilograms) / both;
         double bothZ = (back.z * back.kilograms + (keel.z + z) * keel.kilograms) / both;
         if (share < LabKeel.SPARE || !LabKeel.around(touching, keel.x, keel.z)
-                || !LabKeel.around(ground.lowest, bothX, bothZ)
-                || level && LabKeel.level(touching, pushes, keel.x, keel.z) < LabKeel.SPARE * weight) {
+                || !LabKeel.around(ground.lowest, bothX, bothZ)) {
+            return Optional.empty();
+        }
+        double deck = LabKeel.level(touching, pushes, keel.x, keel.z);
+        if (level && deck < LabKeel.SPARE * weight) {
             return Optional.empty();
         }
         Load load = new Load(bothX, bothZ, LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ),
-                both * LabKeel.GRAVITY);
+                both * LabKeel.GRAVITY, deck, weight);
         return level && !load.holds() ? Optional.empty()
                 : Optional.of(new Seat(x, z, height, touching.size(), share, load));
     }
