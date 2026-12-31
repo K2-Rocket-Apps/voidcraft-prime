@@ -84,6 +84,56 @@ class HookMemoryTest {
     }
 
     @Test
+    void bothFacesOfAWornCornerHoldTheirOwnShareOfTheLoad() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, -0.9), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        a.before[2] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        PushSolve solve = new PushSolve(new Mover[] {a, b});
+        Touching pair = new Touching(a, b, caught);
+        pair.look(new Marks(), 0);
+        Patches patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        Hooks hooks = new Hooks(giving);
+        assertEquals(2, patches.list.size());
+        for (Patches.Patch patch : patches.list) {
+            assertEquals(0.1, patch.face, 1e-8);
+            hooks.worn(patch, solve, 5000);
+        }
+        hooks.hook();
+        hooks.add(pair, solve, RegionConfig.STEP);
+        // Two perpendicular 0.1 m² strips at 180 kPa, for a sixtieth of a second.
+        assertEquals(600, hooks.pulls.stream().mapToDouble(pull -> pull.maximum).sum(), 1e-6);
+        assertEquals(2, caught.hooks.size());
+    }
+
+    @Test
+    void aCornerStillOnTwoFacesAfterOneBlockBreaksKeepsBothBites() {
+        HookList hooks = new HookList();
+        Hook x = new Hook();
+        x.first = new BlockCell(0, 0, 0);
+        x.second = new BlockCell(5, 0, 0);
+        x.depth = 0.2;
+        x.area = 0.1;
+        x.firstDrives = true;
+        x.way = new double[] {1, 0, 0};
+        Hook z = x.copy();
+        z.first = new BlockCell(1, 0, 0);
+        z.way = new double[] {0, 0, 1};
+        hooks.add(x);
+        hooks.add(z);
+        hooks.lost(true, x.first, hook -> z.first);
+        assertEquals(2, hooks.size());
+    }
+
+    @Test
     void wearingTheNextPlateCannotDetachAStillPullingHookFromItsNeighbour() {
         Mover first = new Mover(box(ONE, new WorldPoint(1.01, 0, -4.99), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);
