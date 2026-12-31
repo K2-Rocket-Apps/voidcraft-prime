@@ -578,11 +578,10 @@ final class GroupStep {
             double travel = Reach.travel(pair.one, pair.other, seconds, first);
             if (travel > 0.0) {
                 double most = careful ? CAREFUL_TRAVEL : hard(pair) ? HARD_TRAVEL : TRAVEL;
-                // A coarse first sample can load two faces at once, turning the smaller body before
-                // the second face bites. Resolve the first hull contact on the scale of a catching edge.
+                // As a hull folds, each new edge can start another hit. A hook on one pair
+                // of blocks says nothing about how quickly a corner elsewhere may catch.
                 double parts = travel / most;
-                if (pair.other.body != null && !pair.hull
-                        && (pair.contact == null || pair.contact.quiet > 0 || !pair.contact.hooked())) {
+                if (pair.other.body != null) {
                     double hull = pair.one.shields.isEmpty() && pair.other.shields.isEmpty() ? travel
                             : Reach.travel(pair.one, pair.other, seconds, first, false);
                     parts = Math.max(parts, hull / Patches.SCRATCH);
@@ -682,7 +681,6 @@ final class GroupStep {
             int from = patches.list.size();
             patches.add(pair, dt);
             if (patches.list.size() > from) {
-                pair.hull = true;
                 pair.touched = true;
                 if (pair.contact == null) {
                     begin(pair, patches.begin(pair, patches.list.subList(from, patches.list.size())));

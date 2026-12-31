@@ -17,8 +17,6 @@ final class Touching {
     final boolean oneIsFirst;
     /** Null until the first touch. */
     LiveContact contact;
-    /** A hull face has been resolved in this step, independently of a shield. */
-    boolean hull;
     /** This contact supplied a load to a hull in this step, independently of its remembered hit. */
     boolean strained;
     boolean touched;
