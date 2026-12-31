@@ -45,7 +45,7 @@ File counts include the server and client ship engine boundaries and the changes
 |---|---|
 | Commits on `develop` | **2,251** through `251c42d0c` |
 | ADR Markdown files in `docs/decisions/` | **192** |
-| Java files under `modules/` | **3,836 production** (`src/main`) and **1,954 test-source** (`src/test`) |
+| Java files under `modules/` | **3,839 production** (`src/main`) and **1,962 test-source** (`src/test`) |
 | Blockstate JSON definitions | **218** |
 | Top-level directories under `verification/` | **183** |
 | Tracked files under `scripts/` | **221** |

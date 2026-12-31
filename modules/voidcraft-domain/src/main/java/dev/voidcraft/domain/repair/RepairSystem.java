@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.repair;
 
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.component.ComponentListener;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
@@ -15,7 +16,9 @@ import dev.voidcraft.model.atmosphere.DamageControlTaskContext;
 import dev.voidcraft.model.atmosphere.DamageControlTaskKind;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
+import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentCause;
@@ -206,6 +209,10 @@ public final class RepairSystem implements
         }
         TaskFingerprint fingerprint = TaskFingerprint.of(ship.ship(), kind, target);
         RepairTaskId existing = taskByTarget.get(fingerprint);
+        if (existing == null && rebuild(kind) && target instanceof RepairTarget.Block block) {
+            // What was lost here first is what is owed, not what stood in its hole since.
+            existing = rebuildAt(ship.ship(), block.cell()).map(RepairTask::id).orElse(null);
+        }
         if (existing != null) {
             return Optional.of(existing);
         }
@@ -272,6 +279,35 @@ public final class RepairSystem implements
         return List.copyOf(cells);
     }
 
+    /**
+     * Whether damage took the block from a cell and its rebuild is not settled yet: asked by component discovery, which
+     * must not take a block that was put back by hand for the wreck of the one that was lost.
+     *
+     * @param ship the ship
+     * @param cell the cell
+     * @return true from the loss until the rebuild is settled
+     */
+    public boolean lostBlockAt(ShipKey ship, BlockCell cell) {
+        return rebuildAt(ship, cell).isPresent();
+    }
+
+    /**
+     * Whether the block damage took from a cell is still owed there, whatever the cell holds now: asked by component
+     * discovery, so a destroyed component keeps its destroyed record while water runs into its hole and out again.
+     *
+     * @param ship the ship
+     * @param cell the cell
+     * @return true from the loss until the cell is rebuilt; a cell that cannot be read is taken to be owed still
+     */
+    public boolean owesRebuild(ShipKey ship, BlockCell cell) {
+        Optional<RepairTask> owed = rebuildAt(ship, cell);
+        if (owed.isEmpty()) {
+            return false;
+        }
+        var sampled = blocks.sample(owed.orElseThrow().ship(), cell);
+        return !sampled.isAvailable() || stillOwed(owed.orElseThrow(), sampled.orElseThrow());
+    }
+
     @Override
     public void onComponentEvent(ComponentEvent event) {
         Objects.requireNonNull(event, "event");
@@ -315,7 +351,7 @@ public final class RepairSystem implements
         List<RepairTaskId> refills = List.copyOf(pendingRefills);
         pendingRefills.clear();
         for (RepairTaskId id : refills) {
-            changed += settleRefill(id);
+            changed += settleRefill(id, tick);
         }
         return changed;
     }
@@ -338,9 +374,11 @@ public final class RepairSystem implements
                 || record.operatingState() != ComponentOperatingState.OPERATIONAL;
         RepairTarget target = new RepairTarget.Component(record.key(), record.revision(), record.placement().cell());
         int changed = 0;
-        if (!damaged) {
+        Optional<RepairFaultCode> fault = damaged && handle != null
+                ? componentFault(handle, record) : Optional.empty();
+        if (!damaged || fault.orElse(null) == RepairFaultCode.STALE_TARGET) {
             changed += dropComponentTasks(key, ship, RepairKind.COMPONENT);
-        } else if (handle != null && !covered(ship, record) && blockStands(handle, record.placement().cell())
+        } else if (handle != null && fault.isEmpty()
                 && !taskByTarget.containsKey(TaskFingerprint.of(ship, RepairKind.COMPONENT, target))
                 && report(handle, RepairKind.COMPONENT, target, COMPONENT_DAMAGE_CAUSE, tick).isPresent()) {
             changed++;
@@ -363,26 +401,39 @@ public final class RepairSystem implements
      * took its block with it is rebuilt as a block, and the rebuild removes the destroyed record.
      */
     private boolean covered(ShipKey ship, ComponentRecord record) {
-        for (RepairKind kind : RepairKind.values()) {
-            if (rebuild(kind) && taskByTarget.containsKey(
-                    TaskFingerprint.of(ship, kind, new RepairTarget.Block(record.placement().cell())))) {
-                return true;
-            }
-        }
-        return false;
+        return rebuildAt(ship, record.placement().cell()).isPresent();
     }
 
-    private boolean blockStands(ShipHandle ship, BlockCell cell) {
-        var sampled = blocks.sample(ship, cell);
-        return sampled.isAvailable() && !vacant(sampled.orElseThrow().type());
+    /** The rebuild owed at one cell, whichever kind of block was lost there. */
+    private Optional<RepairTask> rebuildAt(ShipKey ship, BlockCell cell) {
+        RepairTarget target = new RepairTarget.Block(cell);
+        for (RepairKind kind : RepairKind.values()) {
+            RepairTaskId id = rebuild(kind) ? taskByTarget.get(TaskFingerprint.of(ship, kind, target)) : null;
+            if (id != null) {
+                return Optional.ofNullable(tasks.get(id));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** A later hit can take the block between reporting component damage and committing the repair. */
+    private Optional<RepairFaultCode> componentFault(ShipHandle ship, ComponentRecord record) {
+        if (covered(ship.ship(), record)) {
+            return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        var sampled = blocks.sample(ship, record.placement().cell());
+        if (!sampled.isAvailable()) {
+            return Optional.of(RepairFaultCode.SHIP_UNAVAILABLE);
+        }
+        return vacant(sampled.orElseThrow().type()) ? Optional.of(RepairFaultCode.STALE_TARGET) : Optional.empty();
     }
 
     /**
-     * Whether a cell still owes its hull: empty, or held only by an emergency breach field (ADR-0148), which is
-     * energy over a hole and repairs nothing. Placing plating into the field is the repair.
+     * Whether a cell still owes its hull: empty, flooded or burning ({@link OpenCells}), or held only by an emergency
+     * breach field (ADR-0148), which is energy over a hole and repairs nothing. Placing plating into it is the repair.
      */
     private static boolean vacant(BlockTypeId standing) {
-        return standing.equals(BlockTypeId.AIR) || standing.equals(BREACH_FIELD);
+        return OpenCells.isOpen(standing) || standing.equals(BREACH_FIELD);
     }
 
     private static final MaterialCatalog DAMAGE_MATERIALS = ProductionMaterialCatalog.create();
@@ -391,6 +442,19 @@ public final class RepairSystem implements
     private static boolean canReplaceDamage(RepairTask task, BlockTypeId standing) {
         return vacant(standing) || (!standing.equals(task.replacement())
                 && DAMAGE_MATERIALS.profileOf(task.replacement()).remnant().equals(standing));
+    }
+
+    /**
+     * Whether a rebuild is still owed with this in its cell. The lost block closed the cell, and a chest, a fence or a
+     * torch put there does not, so none of them is the rebuild; nor is a temporary emergency cable, which expires.
+     * Whatever is put in the place of a block that let air past itself is.
+     */
+    private static boolean stillOwed(RepairTask task, BlockSample standing) {
+        if (canReplaceDamage(task, standing.type()) || standing.type().equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+            return true;
+        }
+        return !ProductionSealCatalog.closes(standing) && !standing.type().equals(task.replacement())
+                && ProductionSealCatalog.closes(new BlockSample(standing.cell(), task.replacement(), true));
     }
 
     private static final BlockTypeId BREACH_FIELD = new BlockTypeId("voidcraft", "breach_field");
@@ -413,7 +477,7 @@ public final class RepairSystem implements
         return dropped;
     }
 
-    private int settleRefill(RepairTaskId id) {
+    private int settleRefill(RepairTaskId id, TickStamp tick) {
         RepairTask task = tasks.get(id);
         if (task == null || !(task.target() instanceof RepairTarget.Block block)) {
             return 0;
@@ -422,13 +486,12 @@ public final class RepairSystem implements
         if (!sampled.isAvailable()) {
             return 0;
         }
-        BlockTypeId standing = sampled.orElseThrow().type();
-        // Rebuilt by hand. A temporary emergency cable over a lost conduit is not a rebuild: it
-        // expires, and the conduit is still owed.
-        if (canReplaceDamage(task, standing) || standing.equals(PowerTypes.EMERGENCY_CABLE_BLOCK)) {
+        if (stillOwed(task, sampled.orElseThrow())) {
             return 0;
         }
+        // Rebuilt by hand. Discovery may not have reached the cell yet, and must find no wreck there when it does.
         interruptTask(id, RepairFaultCode.STALE_TARGET);
+        clearDestroyedComponentAt(task, block.cell(), tick);
         discard(id);
         return 1;
     }
@@ -533,7 +596,7 @@ public final class RepairSystem implements
         if (sampled.orElseThrow().type().equals(PowerTypes.EMERGENCY_CABLE_BLOCK)
                 && emergencyCables.orElseThrow().contains(ship, cell)) {
             kind = RepairKind.MAINTAIN_EMERGENCY_CABLE;
-        } else if (sampled.orElseThrow().type().equals(BlockTypeId.AIR)) {
+        } else if (OpenCells.isOpen(sampled.orElseThrow().type())) {
             kind = RepairKind.EMERGENCY_CABLE;
         } else {
             return Optional.empty();
@@ -936,6 +999,18 @@ public final class RepairSystem implements
         // again mid-repair is refused at commit by the health fence (ActiveRepair#startHealth).
         if (!current.placement().cell().equals(target.cell())) {
             return Optional.of(RepairFaultCode.STALE_TARGET);
+        }
+        // Registered components can be repaired directly. A destroyed record can also be a
+        // placeholder for a lost block, and a rebuild always supersedes component work.
+        if (task.kind() == RepairKind.COMPONENT) {
+            if (current.operatingState() == ComponentOperatingState.DESTROYED) {
+                Optional<RepairFaultCode> fault = componentFault(task.ship(), current);
+                if (fault.isPresent()) {
+                    return fault;
+                }
+            } else if (covered(task.ship().ship(), current)) {
+                return Optional.of(RepairFaultCode.STALE_TARGET);
+            }
         }
         if (task.kind() == RepairKind.COOLANT_PATH) {
             return coolant.filter(port -> port.needsRepair(task.ship(), current.key())).isPresent()

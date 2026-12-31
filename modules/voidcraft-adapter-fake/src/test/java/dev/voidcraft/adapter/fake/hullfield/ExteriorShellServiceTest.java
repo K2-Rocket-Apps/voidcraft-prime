@@ -78,6 +78,20 @@ class ExteriorShellServiceTest {
     }
 
     @Test
+    void waterAgainstTheHullDoesNotBuryItOrTurnIntoHullInsideTheRoom() {
+        Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 9, 7, 13);
+        BlockCell plate = new BlockCell(9, 3, 6);
+        BlockCell outside = plate.offset(1, 0, 0);
+        BlockCell inside = plate.offset(-1, 0, 0);
+        blocks.put(outside, new BlockTypeId("minecraft", "water"));
+        blocks.put(inside, new BlockTypeId("minecraft", "fire"));
+        ExteriorShell shell = scan(add(blocks));
+        assertTrue(shell.isExterior(plate));
+        assertFalse(shell.isExterior(outside));
+        assertTrue(shell.isInterior(inside));
+    }
+
+    @Test
     @DisplayName("an open breach exposes the room behind it; a breach field closes it again without being hull")
     void breachExposesAndAFieldSeals() {
         Map<BlockCell, BlockTypeId> blocks = hollowBox(0, 0, 0, 9, 7, 13);
