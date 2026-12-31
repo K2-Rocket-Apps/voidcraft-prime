@@ -765,11 +765,24 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             return gravity != null && gravity.held(player);
         });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.standing(player);
+        });
         dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             if (gravity != null) {
                 gravity.serverMoved(player);
             }
+        });
+        // The crew her field holds walk her decks, and nothing else: her flight is neither hunger nor travel.
+        dev.voidcraft.adapter.fabric.gravity.CrewTravel.carriedBy(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.deckUnder(player);
+        });
+        dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.footing(player);
         });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
@@ -777,6 +790,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.registerNetworking();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> shipEngine.setHeldCrew(null));
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         ServerTickEvents.END_SERVER_TICK.register(server ->
@@ -1270,7 +1284,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 discoveryCatalog,
                 ships.blocks(),
                 ships.lifecycle());
-        // ADR-0148: a breach field stands in a destroyed cell; what was destroyed there stays destroyed.
+        // A breach field proves a hole. Water or fire alone cannot tell a hit from a manual removal.
         discovery.useVacantFillers(dev.voidcraft.domain.hullfield.HullFieldTypes.BREACH_FIELD_BLOCK::equals);
         ShieldSystem shields = new ShieldSystem(
                 registry, Optional.of(discovery.journal()), Optional.of(ships.blocks()));
@@ -1411,7 +1425,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.addCommitObserver(hullFieldSystem);
         damage.useHullFields(hullFieldSystem);
         hullFields = hullFieldSystem;
-        discovery.useVacantCells(hullFieldSystem::ownsHole);
         // The owner's ruling: a Fleet Battle allows neither camouflage nor the cloak; survival allows both.
         hullFieldSystem.forbidStealthWhere(ship -> matchSides.sideOf(ship).isPresent());
         // Issue #43 (the owner, 2026-11-22): a cloaked ship cannot go to warp (a warp blocker below), and a ship in
@@ -1983,6 +1996,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
         registry.addCommitListener(repairs);
         ships.blocks().addStructureListener(repairs);
         burnRepairs.set(repairs);
+        // ADR-0038, ADR-0148: a cell a field owns, or whose lost block is still owed, is a hole whatever is in it.
+        discovery.useVacantCells((ship, cell) -> hullFieldSystem.ownsHole(ship, cell)
+                || repairs.owesRebuild(ship, cell));
+        // ADR-0038: a component block put back by hand in the hole of a lost one is a new component.
+        discovery.useLostCells(repairs::lostBlockAt);
         // No automation principal is registered until trusted server automation state exists.
         ServerAutomationActors automationActors = new ServerAutomationActors(ships.directory());
         ships.lifecycle().addLifecycleListener(automationActors);
@@ -3347,6 +3365,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     gravity.placed(player, ship, feet);
                 }
             });
+            composedPlanets.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+                }
+            });
             composedPlanets.useHeldFeet((player, ship) -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 Optional<Long> engine = ships.engineIdFor(ship);
@@ -3565,6 +3589,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        // Kept until the server has stopped, not until the runtime has: the players are saved in between.
+        shipEngine.setHeldCrew(crewGravity);
         dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,

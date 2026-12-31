@@ -17,7 +17,15 @@
     "VsDepartureWatchMixin",
     "VsTeleportDragMixin",
     "VsShipReportFrameMixin",
-    "ServerPlayerHeldUseReachMixin"
+    "ServerPlayerHeldUseReachMixin",
+    "ServerLevelCrossingHoldMixin",
+    "PlayerHeldCrewDropMixin",
+    "ProjectileHeldCrewMixin",
+    "AbstractArrowShotPathMixin",
+    "ProjectileUtilShotPathMixin",
+    "ServerPlayerDeckPositionMixin",
+    "MinecraftServerShipsMovedMixin",
+    "LevelShipObstructionMixin"
   ],
   "injectors": {
     "defaultRequire": 1

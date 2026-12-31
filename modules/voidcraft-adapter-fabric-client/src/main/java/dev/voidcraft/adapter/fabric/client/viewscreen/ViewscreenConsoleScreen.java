@@ -5,7 +5,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleAlertStrip;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleTypography;
@@ -90,7 +90,7 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
     private Optional<Long> ship() {
         return minecraft == null || minecraft.player == null
                 ? Optional.empty()
-                : VsClientShipTransforms.shipCarrying(minecraft.player);
+                : ClientShips.engine().shipCarrying(minecraft.player);
     }
 
     private void send(int buttonId) {

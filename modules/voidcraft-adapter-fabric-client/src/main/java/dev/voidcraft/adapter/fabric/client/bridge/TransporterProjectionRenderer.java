@@ -5,8 +5,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterClient;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.transporter.HoloOrbitCamera;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.transporter.TransporterHoloMode;
@@ -131,7 +131,7 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
         nearest.sort(Comparator.comparingDouble(Pending::distanceSquared));
         Matrix4f projection = RenderSystem.getProjectionMatrix();
         for (Pending pending : nearest.subList(0, Math.min(MAX_DRAWN, nearest.size()))) {
-            Optional<Long> owner = VsClientShipTransforms.shipOwningPlacedBlock(level, pending.pos());
+            Optional<Long> owner = ClientShips.engine().shipOwningPlacedBlock(level, pending.pos());
             if (owner.isEmpty()) {
                 continue;
             }

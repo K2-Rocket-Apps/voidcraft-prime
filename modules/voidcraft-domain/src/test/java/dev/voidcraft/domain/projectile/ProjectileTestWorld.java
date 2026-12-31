@@ -56,7 +56,13 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
     private ShipKey solidShip;
     private int solidHalfExtentCells = 15;
     private final Map<ShipKey, Integer> extraSolidShips = new LinkedHashMap<>();
+    private final Map<BlockCell, BlockTypeId> placed = new LinkedHashMap<>();
     private java.util.function.Function<WorldPoint, Optional<ShipKey>> claims;
+
+    /** Puts a block in a cell of every solid ship, a solid sample whatever it is, as the Ship API answers. */
+    void place(BlockCell cell, BlockTypeId type) {
+        placed.put(cell, type);
+    }
 
     /** Registers an ACTIVE ship at a position with a (possibly zero) velocity. */
     void registerShip(ShipKey key, WorldPoint position, WorldVector velocity) {
@@ -252,6 +258,10 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
         boolean solid = Math.abs(cell.x()) <= halfExtent
                 && Math.abs(cell.y()) <= halfExtent
                 && Math.abs(cell.z()) <= halfExtent;
+        BlockTypeId put = placed.get(cell);
+        if (put != null) {
+            return ShipResult.of(new BlockSample(cell, put, true));
+        }
         return ShipResult.of(solid ? new BlockSample(cell, STONE, true) : BlockSample.empty(cell));
     }
 

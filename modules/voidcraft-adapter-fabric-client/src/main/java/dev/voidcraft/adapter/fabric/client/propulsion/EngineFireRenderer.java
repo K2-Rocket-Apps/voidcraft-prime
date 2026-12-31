@@ -9,7 +9,7 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.propulsion.EngineShaders.Part;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
-import dev.voidcraft.adapter.vs.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import java.util.ArrayList;
 import java.util.Comparator;

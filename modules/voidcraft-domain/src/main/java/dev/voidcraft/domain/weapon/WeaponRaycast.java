@@ -2,6 +2,7 @@ package dev.voidcraft.domain.weapon;
 
 import dev.voidcraft.domain.ship.ShipBlockPort;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -225,7 +226,7 @@ public final class WeaponRaycast {
                 }
                 return new Trace(Optional.empty(), false);
             }
-            if (sample.orElseThrow().solid()) {
+            if (OpenCells.holdsBlock(sample.orElseThrow())) {
                 // tMaxX/Y/Z, at this point, are each axis's next crossing out of the cell just
                 // entered (the winning axis was just advanced past it above; the other two were
                 // already there), so their minimum is exactly where the ray would next leave this

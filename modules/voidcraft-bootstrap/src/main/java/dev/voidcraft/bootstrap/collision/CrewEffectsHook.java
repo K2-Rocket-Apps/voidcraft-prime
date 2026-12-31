@@ -16,6 +16,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,14 +31,18 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * Issue #681 (D5, ADR-0079 Amendment 5): after P8 has committed this tick's crash slices, each hull's admitted pulses
- * reach the players aboard her, only while the {@code crewEffects} gate allows it in her dimension and her damage
- * protection does not refuse the contact. A player her field holds stands; one in her seat sits; one aboard and held
- * by nothing floats. Effects are status effects and vanilla damage: nobody is moved or teleported.
+ * reach the players and the mobs aboard her, only while the {@code crewEffects} gate allows it in her dimension and
+ * her damage protection does not refuse the contact. A player her field holds stands; one in her seat sits; one aboard
+ * and held by nothing floats. A mob on her deck stands, one riding or in a seat sits. Effects are status effects and
+ * vanilla damage: nobody is moved or teleported.
  */
 public final class CrewEffectsHook {
 
@@ -110,7 +115,7 @@ public final class CrewEffectsHook {
         }
         CrewGravityHook held = gravity.get();
         List<CrewEffects.Crew> crew = new ArrayList<>();
-        Map<UUID, ServerPlayer> players = new HashMap<>();
+        Map<UUID, LivingEntity> bodies = new HashMap<>();
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             if (player.isSpectator() || !player.isAlive()) {
                 continue;
@@ -118,21 +123,32 @@ public final class CrewEffectsHook {
             Optional<CrewEffects.Crew> member = locate(player, pulse.ship(), engine.get(), frame.get(), held);
             if (member.isPresent()) {
                 crew.add(member.get());
-                players.put(player.getUUID(), player);
+                bodies.put(player.getUUID(), player);
             }
         }
+        // After the players: only so many are assessed for one pulse, and a hold full of sheep must not come first.
+        ModelVector worldUp = frame.get().toModel(new WorldVector(0, 1, 0));
+        for (Mob mob : ships.mobsAboard(pulse.ship())) {
+            crew.add(new CrewEffects.Crew(mob.getUUID(),
+                    frame.get().toModel(new WorldPoint(mob.getX(), mob.getY(), mob.getZ())), worldUp,
+                    mob.isPassenger() ? CrewJolt.Posture.SEATED : CrewJolt.Posture.STANDING));
+            bodies.put(mob.getUUID(), mob);
+        }
         for (CrewEffects.Felt felt : effects.resolve(pulse, crew, tick)) {
-            ServerPlayer player = players.get(felt.crew().id());
+            LivingEntity body = bodies.get(felt.crew().id());
             CrewJolt.Outcome outcome = felt.outcome();
+            if (outcome.tier() == CrewJolt.Tier.NONE && !(body instanceof ServerPlayer)) {
+                continue;
+            }
             LOG.info("crew {} {} {} {} felt={} absorbed={} health={} generator={} episode={} pulse={} tick={}",
-                    pulse.ship(), player.getGameProfile().getName(), outcome.tier(), felt.crew().posture(),
+                    pulse.ship(), nameOf(body), outcome.tier(), felt.crew().posture(),
                     String.format(Locale.ROOT, "%.2f", outcome.felt()),
                     String.format(Locale.ROOT, "%.2f", outcome.absorbed()),
                     String.format(Locale.ROOT, "%.2f", outcome.health()),
                     felt.generator().map(Object::toString).orElse("none"), pulse.pulse().episode().text(),
                     pulse.pulse().pulse(), tick);
-            applyTier(player, outcome);
-            if (outcome.tier() != CrewJolt.Tier.NONE) {
+            applyTier(body, outcome);
+            if (outcome.tier() != CrewJolt.Tier.NONE && body instanceof ServerPlayer player) {
                 // E2 (#684): the player's own client shakes by what they felt; nobody else is told.
                 float sent = (float) Math.min(CrewJoltWire.MAX_FELT, Math.max(0, outcome.felt()));
                 if (CollisionEventNetworking.sendJolt(player, CrewJoltWire.encode(
@@ -163,27 +179,32 @@ public final class CrewEffectsHook {
         return Optional.empty();
     }
 
-    private static void applyTier(ServerPlayer player, CrewJolt.Outcome outcome) {
+    private static String nameOf(LivingEntity body) {
+        return body instanceof ServerPlayer player ? player.getGameProfile().getName()
+                : EntityType.getKey(body.getType()).toString();
+    }
+
+    private static void applyTier(LivingEntity body, CrewJolt.Outcome outcome) {
         switch (outcome.tier()) {
             case NONE, JOLT -> {
                 // A jolt is felt, not suffered: E2's shake and sound carry it.
             }
-            case STAGGER -> player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 1, false,
+            case STAGGER -> body.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 1, false,
                     false, true));
-            case KNOCKDOWN -> knockdown(player);
+            case KNOCKDOWN -> knockdown(body);
             case INJURY -> {
-                knockdown(player);
+                knockdown(body);
                 if (outcome.health() > 0) {
-                    player.hurt(player.level().damageSources().flyIntoWall(), (float) outcome.health());
+                    body.hurt(body.level().damageSources().flyIntoWall(), (float) outcome.health());
                 }
             }
         }
     }
 
-    private static void knockdown(ServerPlayer player) {
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 3, false, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 0, false, false, true));
-        player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0, false, false, true));
+    private static void knockdown(LivingEntity body) {
+        body.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 3, false, false, true));
+        body.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 60, 0, false, false, true));
+        body.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0, false, false, true));
     }
 
     /** @return one line for {@code collision stats} */

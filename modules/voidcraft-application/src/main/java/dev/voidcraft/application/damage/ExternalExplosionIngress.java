@@ -15,8 +15,7 @@ import dev.voidcraft.model.damage.MaterialProfile;
 import dev.voidcraft.model.shield.ShieldFrequencyTuning;
 import dev.voidcraft.model.shield.ShieldBubbleShape;
 import dev.voidcraft.model.shield.ShieldClassifier;
-import dev.voidcraft.model.block.BlockSample;
-import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
@@ -578,8 +577,7 @@ public final class ExternalExplosionIngress {
             if (!sampled.isAvailable()) {
                 return true;
             }
-            BlockSample sample = sampled.orElseThrow();
-            return sample.solid() && !sample.type().equals(BlockTypeId.AIR);
+            return OpenCells.holdsBlock(sampled.orElseThrow());
         }
     }
 }

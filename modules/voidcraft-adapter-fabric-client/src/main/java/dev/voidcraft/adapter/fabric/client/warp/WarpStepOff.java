@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import java.util.Optional;
 
 /**
@@ -26,7 +27,7 @@ final class WarpStepOff {
     /** How far past her bubble one must be to step off on the first tick out, metres. */
     static final double EDGE_METRES = 1.5;
     /** Further than any ship flies in a tick: a jump's distance. */
-    static final double JUMP_METRES = dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion.JUMP_METRES;
+    static final double JUMP_METRES = WarpRenderMotion.JUMP_METRES;
 
     private WarpStepOff() {
     }

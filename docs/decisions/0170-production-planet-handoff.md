@@ -82,7 +82,8 @@ chunk loads, then named as not having survived to the move. The world chunks und
 the transfer's own tickets (and recovery's) so an unloaded chunk is never mistaken for a lost passenger. When any
 entity was moved, both levels are saved once more, destination first, before the receipt. Players keep ADR-0163's
 placement and the durable crew record: a player who logged out aboard any ship that could cross is placed aboard on
-rejoin only if her ship crossed while she was away; otherwise she wakes where she was saved.
+rejoin only if her ship crossed while she was away; otherwise she wakes where she was saved. A server that stops with
+players aboard counts as their logout (`PlanetRuntime.stop`).
 
 ### D5. The arrival obstruction walk
 
@@ -343,3 +344,22 @@ to 1,706 m/s with a 100 km rendezvous reach, can be gone in about a minute.
 
 Cause 2 was found only by the live run: with causes 1 and 3 fixed and their unit tests green, the ship still sat beside
 Luna. `verification/issue-870-luna-mars/` is that run, on Windows with a real GPU.
+
+### A8. Nothing changes a hull's blocks while she crosses (2026-12-22)
+
+One block changed on a ship in the middle of a crossing, a layer of snow for example, could end it badly. The hull is
+counted before the move and again after it, and the two counts must match (`TransferManifest`). A change before the
+fence was refused as `HULL_CHANGED` and ended the crossing. A change after the move could not be told from damage the
+move did, so the transfer was quarantined, and a quarantine stops the server.
+
+- **From her fence until she is handed back, nobody else changes her blocks.** `VsCrossingHold` holds the chunks of
+  her claim: `Level.setBlock` and `destroyBlock` answer that nothing changed, and random and scheduled ticks in those
+  chunks wait. The transfer port begins and ends it (`VsShipTransfer.Host.hold`), it covers a hull found again after a
+  restart, and it goes with the server. The hold is short: a crossing is fenced for about a second.
+- **A change just before the fence costs a new count, not the crossing.** `PlanetTransferCoordinator` goes back to
+  `PREPARING` when a fence is refused for a hull that has changed and is otherwise the same ship, and `PlanetRuntime`
+  surveys her again. The block may also have moved her centre of mass, where her pose is anchored, so the move is
+  checked between the two poses it is made with, not against the one recorded when she was admitted.
+
+A chest's contents are not blocks: what a player moves in or out of one during that second is still counted as a
+change. `scripts/people-aboard-smoke.py server --cases 9` lays a snow layer on her deck at every stage, down and up.

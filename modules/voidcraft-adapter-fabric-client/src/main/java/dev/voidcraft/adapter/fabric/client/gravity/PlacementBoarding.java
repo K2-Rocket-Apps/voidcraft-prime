@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
+import dev.voidcraft.client.gravity.PlacedFeet;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,14 +60,18 @@ public final class PlacementBoarding {
         return waited < WAIT_TICKS ? Step.WAIT : Step.GIVE_UP;
     }
 
+    /** Carrying must never move a player to the old transform and thereby make it appear current. */
+    static boolean canCarry(double metresApart) {
+        return step(metresApart, 0) == Step.BOARD;
+    }
+
     /**
      * Where the server last put this client's player in a ship's own frame, until they board there or it is dropped,
      * and how long it has waited for her transform. Not thread safe; the client thread owns it.
      */
     public static final class Pending {
 
-        private Optional<ModelPoint> at = Optional.empty();
-        private long ship;
+        private final PlacedFeet feet = new PlacedFeet();
         private int waited;
 
         /**
@@ -80,22 +85,22 @@ public final class PlacementBoarding {
             Objects.requireNonNull(placedAt, "placedAt");
             if (placedAt.isPresent()) {
                 // A move's packet arrives before this one, so the placement is the latest word, and waits afresh.
-                at = placedAt;
-                this.ship = ship;
+                feet.put(ship, placedAt.orElseThrow());
                 waited = 0;
             } else if (!held) {
-                forget();
+                onTeleport();
             }
         }
 
         /** The server moved the player: a placement named before the move no longer describes where they are. */
         public void onTeleport() {
-            forget();
+            feet.forget();
+            waited = 0;
         }
 
         /** A disconnect: nothing is carried. */
         public void forget() {
-            at = Optional.empty();
+            feet.arrived();
             waited = 0;
         }
 
@@ -104,7 +109,22 @@ public final class PlacementBoarding {
          * @return where to board her, when the server placed them on her
          */
         public Optional<ModelPoint> on(long serverShip) {
-            return ship == serverShip ? at : Optional.empty();
+            return feet.on(serverShip);
+        }
+
+        /** The deck wait survives a server release and reacquisition, independently of the short warp wait. */
+        boolean waitForShip(long serverShip) {
+            return feet.step(serverShip, false, false) == PlacedFeet.Step.WAIT;
+        }
+
+        /** Only called after the transform has passed the warp distance check. */
+        boolean waitForDeck(long serverShip, boolean ready) {
+            return feet.step(serverShip, true, ready) == PlacedFeet.Step.CARRY;
+        }
+
+        /** A login placement may need to be carried with a moving deck before its chunks arrive. */
+        Optional<ModelPoint> carried(long serverShip) {
+            return feet.carried(serverShip);
         }
 
         /**
@@ -117,9 +137,14 @@ public final class PlacementBoarding {
          */
         public Step tick(double metresApart) {
             Step step = step(metresApart, waited);
+            // A correction restarts the short warp wait. The same ship still has one boarding deadline
+            // across missing transforms, stale transforms and absent deck chunks.
+            if (step == Step.WAIT && !feet.waitForTransform()) {
+                step = Step.GIVE_UP;
+            }
             switch (step) {
                 case WAIT -> waited++;
-                case GIVE_UP -> forget();
+                case GIVE_UP -> onTeleport();
                 case BOARD -> waited = 0;
             }
             return step;
@@ -127,7 +152,7 @@ public final class PlacementBoarding {
 
         /** A boarding was tried, from the placement or from where they are: the placement is used up. */
         public void spent() {
-            at = Optional.empty();
+            feet.forget();
         }
 
         /** @return how many ticks the placement has waited */

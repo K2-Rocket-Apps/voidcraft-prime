@@ -179,6 +179,27 @@ final class ShipEngineBindingBytecodeTest {
         assertEquals(List.of(), analyse(work, sources));
     }
 
+    @Test
+    void onlyTheClientBindingMayHoldTheAdapter(@TempDir Path work) throws IOException {
+        Map<String, String> sources = new LinkedHashMap<>();
+        sources.put("dev/voidcraft/adapter/vs/client/shield/VsClientShipTransforms.java",
+                "package dev.voidcraft.adapter.vs.client.shield;\npublic class VsClientShipTransforms { }\n");
+        String field = " { dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms ships; }\n";
+        sources.put("dev/voidcraft/adapter/fabric/client/ship/VsClientShipEngine.java",
+                "package dev.voidcraft.adapter.fabric.client.ship;\nfinal class VsClientShipEngine" + field);
+        sources.put("dev/voidcraft/adapter/fabric/client/ship/ClientShips.java",
+                "package dev.voidcraft.adapter.fabric.client.ship;\nfinal class ClientShips" + field);
+        sources.put("dev/voidcraft/adapter/fabric/client/ShieldRenderer.java",
+                "package dev.voidcraft.adapter.fabric.client;\nfinal class ShieldRenderer" + field);
+        sources.put("dev/voidcraft/client/ShieldPage.java",
+                "package dev.voidcraft.client;\nfinal class ShieldPage" + field);
+        String adapter = " dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms";
+        assertEquals(List.of(
+                "dev.voidcraft.adapter.fabric.client.ShieldRenderer SHIP_ENGINE_OUTSIDE_BINDING" + adapter,
+                "dev.voidcraft.adapter.fabric.client.ship.ClientShips SHIP_ENGINE_OUTSIDE_BINDING" + adapter,
+                "dev.voidcraft.client.ShieldPage DISALLOWED_MODULE_DEPENDENCY" + adapter), analyse(work, sources));
+    }
+
     private static List<String> analyseHook(Path work, String body) throws IOException {
         Map<String, String> sources = new LinkedHashMap<>();
         sources.put("dev/voidcraft/bootstrap/Hook.java",

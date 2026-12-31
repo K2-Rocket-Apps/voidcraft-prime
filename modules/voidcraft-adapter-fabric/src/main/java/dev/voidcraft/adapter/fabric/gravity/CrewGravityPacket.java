@@ -95,6 +95,14 @@ public final class CrewGravityPacket {
     }
 
     /**
+     * @param player a player online
+     * @return whether their client can be told: it names its channels a moment after it joins
+     */
+    public static boolean reaches(ServerPlayer player) {
+        return ServerPlayNetworking.canSend(player, CHANNEL);
+    }
+
+    /**
      * Sends one player their state, when their client can receive it.
      *
      * <p>A client that has not yet registered the channel (it is still joining) is not sent
@@ -106,7 +114,7 @@ public final class CrewGravityPacket {
      * @return true when the packet went out
      */
     public static boolean send(ServerPlayer player, Payload payload) {
-        if (player == null || !ServerPlayNetworking.canSend(player, CHANNEL)) {
+        if (player == null || !reaches(player)) {
             return false;
         }
         FriendlyByteBuf buf = PacketByteBufs.create();

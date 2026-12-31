@@ -194,6 +194,13 @@ public final class PlanetTransferCoordinator {
         if (action == Action.FENCE) {
             if (cancelled && !recovering) { terminal(Outcome.CANCELLED); return; }
             var result = ports.fence(record.manifest(), recovering, tick);
+            if (!recovering && result.progress() == Progress.REFUSED && result.request().equals(request.id())
+                    && result.handle().equals(handle)) {
+                // Her hull changed after it was counted, or she is busy. Nothing is fenced and nothing has moved, so
+                // nothing is in doubt: she is prepared again, until the same deadline cancels the crossing.
+                action = Action.PREPARE;
+                return;
+            }
             if (!result.request().equals(request.id()) || !result.handle().ship().equals(handle.ship())
                     || result.handle().epoch().value() < record.manifest().fenced().epoch().value()
                     || !recovering && result.handle().epoch().value() <= request.expected().epoch().value()
@@ -315,8 +322,8 @@ public final class PlanetTransferCoordinator {
                 || now.bodyTick() != tick.tick()
                 || !now.source().frame().dimension().equals(request.source().frame().dimension())
                 || !now.destination().frame().dimension().equals(request.destination().frame().dimension())
-                || !now.source().frame().modelAnchor().equals(request.source().frame().modelAnchor())
-                || !now.destination().frame().modelAnchor().equals(request.destination().frame().modelAnchor())
+                // Both at her centre of mass as it is now: a block changed since she was admitted may have moved it.
+                || !now.source().frame().modelAnchor().equals(now.destination().frame().modelAnchor())
                 || !now.source().frame().isUnitScale() || !now.destination().frame().isUnitScale()) {
             fail(Fault.CONFLICT); return;
         }

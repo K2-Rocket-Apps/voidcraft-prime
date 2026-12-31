@@ -335,14 +335,14 @@ public final class WovenWeather {
         List<Object> loaded = new ArrayList<>();
         if (middle != null) {
             BlockPos low = ON_DECK;
-            Matrix4d worldToShip = new Matrix4d().translate(low.getX() + 7.5, low.getY() + 30.0, low.getZ() + 30.0)
-                    .translate(-middle.x, -middle.y, -middle.z);
+            Matrix4d shipToWorld = new Matrix4d().translate(middle.x, middle.y, middle.z)
+                    .translate(-low.getX() - 7.5, -low.getY() - 30.0, -low.getZ() - 30.0);
             Type each = element(ships.getType().getMethod("getLoadedShips").getGenericReturnType());
             loaded.add(answering((Class<?>) each, Map.of("getId", 1L,
                     "getShipAABB", new AABBi(low.getX(), low.getY(), low.getZ(), low.getX() + 15, low.getY() + 60,
                             low.getZ() + 60),
                     "getChunkClaimDimension", "minecraft:dimension:voidcraft:space",
-                    "getRenderTransform", Map.of("getWorldToShip", worldToShip))));
+                    "getRenderTransform", Map.of("getShipToWorld", shipToWorld))));
         }
         ships.set(client(), answering(ships.getType(), Map.of("getLoadedShips", Map.of("iterator", loaded))));
     }

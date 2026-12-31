@@ -7,9 +7,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.hull.HullRegistrations;
 import dev.voidcraft.adapter.fabric.warp.WarpCoilBlock;
-import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -172,7 +172,7 @@ final class WarpWindows {
             return;
         }
         Optional<Matrix4dc> toWorld = WarpHullModel.toWorld(level, ship);
-        Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+        Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
         if (toWorld.isEmpty() || extent.isEmpty()) {
             return;
         }
@@ -250,7 +250,7 @@ final class WarpWindows {
      */
     static float[] outline(Level level, Long ship, WarpHull hull) {
         if (ship != null && level != null) {
-            Optional<BlockRegion> extent = VsClientShipTransforms.blockExtent(level, ship);
+            Optional<BlockRegion> extent = ClientShips.engine().blockExtent(level, ship);
             if (extent.isPresent()) {
                 Panes panes = SHIPS.computeIfAbsent(ship, id -> new Panes());
                 if (panes.outline == null) {
