@@ -42,8 +42,9 @@ class ChaseShotsTest {
         for (Warp.Kind way : new Warp.Kind[] {Warp.Kind.NORMAL, Warp.Kind.RIPTIDE}) {
             MovieChase.Chase chase = MovieChase.chase(way, 0);
             for (double t = 0; t < ChaseRoad.END; t += 0.1) {
-                if (ChaseShots.from(way, t) == ChaseShots.From.CHASER) {
-                    WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), true, t);
+                if (ChaseShots.from(way, ChaseShots.Viewer.coming(t), t) == ChaseShots.From.CHASER) {
+                    WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t),
+                            ChaseShots.Viewer.coming(t), t);
                     double lean = Math.asin(chase.roads().get(0).pose(t, false).axes()[0][1]) * 0.6;
                     assertEquals(lean, s.roll(), 1e-9, way + " at " + t);
                     assertEquals(0.47 / 0.42, s.zoom(), 1e-9);
@@ -52,6 +53,73 @@ class ChaseShotsTest {
             }
         }
         assertTrue(most > 0.1, "she banks as she comes: " + most);
+    }
+
+    /**
+     * Who flies the chase is shown her own ship first, whenever it begins, for the Movie's 4.2 s, and never looks out
+     * of the ship she is after: the Movie's own cuts for a chase one flies ({@code flyNow}, {@code JC}).
+     */
+    @Test
+    void whoChasesIsShownHerOwnShipFirst() {
+        for (Warp.Kind way : Warp.Kind.values()) {
+            for (double began = 0; began <= 13.4; began += 0.1) {
+                double holds = way == Warp.Kind.TRANSWARP ? Math.min(began + 4.2, ChaseRoad.RIP + 0.6) : began + 4.2;
+                double since = began;
+                int cuts = 0;
+                for (double t = began; t < ChaseRoad.END; t += 0.05) {
+                    String when = way + " begun at " + began + ", at " + t;
+                    ChaseShots.Viewer her = ChaseShots.Viewer.coming(t - began);
+                    ChaseShots.From from = ChaseShots.from(way, her, t);
+                    assertTrue(t >= holds || from == ChaseShots.From.CHASER, when + ": her own ship first");
+                    assertFalse(from == ChaseShots.From.CHASED, when);
+                    assertFalse(ChaseShots.aboardHer(WarpShots.Angle.MOVIE, way, her, t), when);
+                    ChaseShots.Viewer then = ChaseShots.Viewer.coming(t - 0.05 - began);
+                    if (t > began && from != ChaseShots.from(way, then, t - 0.05)) {
+                        assertTrue(t - since > 1.4, when + ": a shot of " + (t - since) + " s is a flash");
+                        assertFalse(ChaseShots.cut(WarpShots.Angle.MOVIE, way, her, t) == ChaseShots.cut(
+                                WarpShots.Angle.MOVIE, way, then, t - 0.05), when + ": a cut has its own number");
+                        since = t;
+                        cuts++;
+                    }
+                }
+                assertTrue(cuts >= 3, way + " begun at " + began + " cuts " + cuts);
+                assertEquals(ChaseShots.From.OUTSIDE, ChaseShots.from(way, ChaseShots.Viewer.coming(28 - began), 28));
+            }
+            assertEquals(ChaseShots.From.OUTSIDE, ChaseShots.from(way, ChaseShots.Viewer.CHASED, 0), way
+                    + ": the chased as before");
+        }
+    }
+
+    /** While her own ship is held she is near and in the picture; by Transwarp the tunnel's own camera has her. */
+    @Test
+    void herOwnShipIsNearInTheFirstShot() {
+        double side = Math.toDegrees(Math.atan(0.47 * 16 / 9));
+        for (Warp.Kind way : Warp.Kind.values()) {
+            for (int cast = 0; cast < MovieChase.casts(); cast++) {
+                MovieChase.Chase chase = MovieChase.chase(way, cast);
+                for (double began = 0; began <= 13.4; began += 0.6) {
+                    for (double t = began; t < began + 4; t += 0.1) {
+                        ChaseShots.Scene scene = chase.scene(t);
+                        WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, scene,
+                                ChaseShots.Viewer.coming(t - began), t);
+                        String when = way + " cast " + cast + " begun at " + began + ", at " + t;
+                        if (way == Warp.Kind.TRANSWARP) {
+                            assertTrue(s == null || t >= ChaseRoad.RIP + 0.6, when);
+                            continue;
+                        }
+                        ChaseShots.Seen own = scene.first();
+                        double[] bow = new double[3];
+                        double far = 0;
+                        for (int a = 0; a < 3; a++) {
+                            bow[a] = own.at()[a] + own.tan()[a] * own.size()[2] * 0.5;
+                            far += Math.pow(s.eye()[a] - own.at()[a], 2);
+                        }
+                        assertTrue(off(s, bow) < side, when + ": " + off(s, bow));
+                        assertTrue(Math.sqrt(far) < 2 * chase.stage().longest(), when + ": " + Math.sqrt(far));
+                    }
+                }
+            }
+        }
     }
 
     /** However big the chased ship is, whoever looks back from her sees who is after them. */
@@ -63,8 +131,9 @@ class ChaseShotsTest {
                 MovieChase.Chase chase = MovieChase.chase(way, cast);
                 for (double t = 0; t < ChaseRoad.END; t += 0.1) {
                     boolean wall = way == Warp.Kind.TRANSWARP && t < ChaseRoad.RIP + 1.8;
-                    if (!wall && ChaseShots.aboardHer(WarpShots.Angle.MOVIE, way, false, t)) {
-                        WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), false, t);
+                    if (!wall && ChaseShots.aboardHer(WarpShots.Angle.MOVIE, way, ChaseShots.Viewer.CHASED, t)) {
+                        WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t),
+                                ChaseShots.Viewer.CHASED, t);
                         double off = off(s, chase.scene(t).first().at());
                         assertTrue(off < side, way + " cast " + cast + " at " + t + ": " + off);
                     }
@@ -83,7 +152,8 @@ class ChaseShotsTest {
                 for (WarpShots.Angle angle : WarpShots.Angle.values()) {
                     for (double t = 0; t < ChaseRoad.END; t += 0.1) {
                         ChaseShots.Scene scene = chase.scene(t);
-                        WarpShots.Shot s = ChaseShots.shot(angle, scene, chaser, t);
+                        WarpShots.Shot s = ChaseShots.shot(angle, scene, chaser ? ChaseShots.Viewer.coming(t)
+                                : ChaseShots.Viewer.CHASED, t);
                         if (s == null) {
                             continue;
                         }
@@ -122,8 +192,10 @@ class ChaseShotsTest {
         for (int cast = 0; cast < MovieChase.casts(); cast++) {
             MovieChase.Chase chase = MovieChase.chase(Warp.Kind.TRANSWARP, cast);
             for (double t = 4.7; t < 11.3; t += 0.2) {
-                assertTrue(ChaseShots.outside(WarpShots.Angle.MOVIE, Warp.Kind.TRANSWARP, false, t), "outside at " + t);
-                WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t).in(aspect), false, t);
+                assertTrue(ChaseShots.outside(WarpShots.Angle.MOVIE, Warp.Kind.TRANSWARP,
+                        ChaseShots.Viewer.CHASED, t), "outside at " + t);
+                WarpShots.Shot s = ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t).in(aspect),
+                        ChaseShots.Viewer.CHASED, t);
                 double[] hole = chase.roads().get(0).hole();
                 double[] away = chase.roads().get(0).away();
                 double head = ChaseRoad.head(t) * chase.stage().length();
@@ -152,7 +224,8 @@ class ChaseShotsTest {
     }
 
     private static double[] eye(MovieChase.Chase chase, double t) {
-        return ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t), false, t).eye();
+        return ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(t),
+                                ChaseShots.Viewer.CHASED, t).eye();
     }
 
     /** How far from the middle of the picture a place is, degrees. */
@@ -176,8 +249,10 @@ class ChaseShotsTest {
         for (Warp.Kind way : Warp.Kind.values()) {
             MovieChase.Chase chase = MovieChase.chase(way, 0);
             double last = chase.roads().get(0).clock(BreachFilm.last(way));
-            assertNotNull(ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(last - 0.1), false, last - 0.1), way + "");
-            assertNull(ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(last + 0.1), false, last + 0.1), way + "");
+            assertNotNull(ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(last - 0.1),
+                    ChaseShots.Viewer.CHASED, last - 0.1), way + "");
+            assertNull(ChaseShots.shot(WarpShots.Angle.MOVIE, chase.scene(last + 0.1),
+                    ChaseShots.Viewer.CHASED, last + 0.1), way + "");
         }
     }
 }
