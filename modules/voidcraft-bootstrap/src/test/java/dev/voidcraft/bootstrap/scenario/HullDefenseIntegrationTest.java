@@ -767,6 +767,23 @@ class HullDefenseIntegrationTest {
     }
 
     /** Holes her starboard side where a room lies behind the plating, and answers the cells the blast took. */
+    @Test
+    void aNeighbouringFieldCannotTakeAHitThroughAnOpenFitting() {
+        Rig rig = new Rig("strake");
+        List<BlockCell> taken = holeIntoARoom(rig);
+        rig.run(120, () -> sealed(rig, taken));
+        assertTrue(sealed(rig, taken));
+        BlockCell gap = taken.get(0);
+        BlockCell neighbour = taken.stream().filter(c -> !c.equals(gap) && Math.abs(c.x() - gap.x()) <= 1
+                && Math.abs(c.y() - gap.y()) <= 1 && Math.abs(c.z() - gap.z()) <= 1).findFirst().orElseThrow();
+        rig.flood(gap, new BlockTypeId("minecraft", "chest"));
+        rig.run(40, () -> false);
+        assertTrue(rig.fields().planImpact(rig.handle(), neighbour.centreInModel(), Optional.empty(), 1,
+                rig.harness.tick()).isPresent());
+        assertTrue(rig.fields().planImpact(rig.handle(), gap.centreInModel(), Optional.empty(), 1,
+                rig.harness.tick()).isEmpty());
+    }
+
     private static List<BlockCell> holeIntoARoom(Rig rig) {
         rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
         rig.lowerShields();
