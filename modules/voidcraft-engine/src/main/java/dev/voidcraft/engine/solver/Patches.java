@@ -120,6 +120,7 @@ final class Patches {
 
     private final Giving giving;
     private final PushSolve solve;
+    private boolean hooked;
     private final FaceClip clip = new FaceClip();
     private final Map<Mover, Map<Long, Giver>> givers = new HashMap<>();
     final List<Giver> order = new ArrayList<>();
@@ -160,6 +161,7 @@ final class Patches {
 
     /** Adds every patch between two bodies. */
     void add(Touching pair, double dt) {
+        hooked = pair.contact != null && pair.contact.hooked();
         for (int at = 0; at < pair.count; at++) {
             int ax = pair.cells[6 * at];
             int ay = pair.cells[6 * at + 1];
@@ -390,7 +392,7 @@ final class Patches {
                 patch.z - holder.centre[2]);
         solve.arm(solve.armTwo, patch.number, patch.x - owner.centre[0], patch.y - owner.centre[1],
                 patch.z - owner.centre[2]);
-        if (pair.contact != null && pair.contact.hooked()) {
+        if (hooked) {
             Hooks.turning(solve, patch.number, holder, solve.armOne, 0.5 * dt);
             Hooks.turning(solve, patch.number, owner, solve.armTwo, -0.5 * dt);
         }

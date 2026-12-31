@@ -30,6 +30,9 @@ final class PushSolve {
     private final double[] bowl;
     private final double[] slope;
     private final double[] step;
+    /** Scratch for one patch. Only one pair of arms is needed during assembly. */
+    private final double[] firstLever = new double[18];
+    private final double[] secondLever = new double[18];
 
     int count;
     int[] one = new int[64];
@@ -273,6 +276,14 @@ final class PushSolve {
             if (pushing == 0.0 && rising == 0.0 && held == 0.0) {
                 continue;
             }
+            // A saturated normal impulse is constant. It affects the slope but adds no curvature.
+            if (rising == 0.0 && held == 0.0) {
+                for (int row = 0; row < 3; row++) {
+                    f[row] = pushing * normal[3 * patch + row];
+                }
+                add(patch, f, null);
+                continue;
+            }
             for (int row = 0; row < 3; row++) {
                 double n = normal[3 * patch + row];
                 f[row] = pushing * n + held * now[4 * patch + 1 + row];
@@ -330,17 +341,21 @@ final class PushSolve {
     private void add(int patch, double[] f, double[] t) {
         int a = place[one[patch]];
         int b = place[two[patch]];
-        double[] first = a < 0 ? null : lever(armOne, patch, 1.0);
-        double[] second = b < 0 ? null : lever(armTwo, patch, -1.0);
+        double[] first = a < 0 ? null : lever(firstLever, armOne, patch, 1.0);
+        double[] second = b < 0 ? null : lever(secondLever, armTwo, patch, -1.0);
         if (first != null) {
             slope(a, first, f);
-            shape(a, first, a, first, t);
+            if (t != null) {
+                shape(a, first, a, first, t);
+            }
         }
         if (second != null) {
             slope(b, second, f);
-            shape(b, second, b, second, t);
+            if (t != null) {
+                shape(b, second, b, second, t);
+            }
         }
-        if (first != null && second != null) {
+        if (t != null && first != null && second != null) {
             if (a > b) {
                 shape(a, first, b, second, t);
             } else {
@@ -350,11 +365,21 @@ final class PushSolve {
     }
 
     /** Three rows of six: how the speed of a point follows from a body's speed and spin. */
-    private static double[] lever(double[] arms, int patch, double s) {
+    private static double[] lever(double[] out, double[] arms, int patch, double s) {
         double x = s * arms[3 * patch];
         double y = s * arms[3 * patch + 1];
         double z = s * arms[3 * patch + 2];
-        return new double[] {s, 0, 0, 0, z, -y, 0, s, 0, -z, 0, x, 0, 0, s, y, -x, 0};
+        // The other nine entries are structural zeros throughout the life of the scratch array.
+        out[0] = s;
+        out[4] = z;
+        out[5] = -y;
+        out[7] = s;
+        out[9] = -z;
+        out[11] = x;
+        out[14] = s;
+        out[15] = y;
+        out[16] = -x;
+        return out;
     }
 
     private void slope(int at, double[] lever, double[] f) {
@@ -369,7 +394,9 @@ final class PushSolve {
             double y = rows[i] * t[1] + rows[6 + i] * t[4] + rows[12 + i] * t[7];
             double z = rows[i] * t[2] + rows[6 + i] * t[5] + rows[12 + i] * t[8];
             int row = (rowAt + i) * size + columnAt;
-            for (int j = 0; j < 6; j++) {
+            // Cholesky factorisation reads only the lower triangle.
+            int end = rowAt == columnAt ? i + 1 : 6;
+            for (int j = 0; j < end; j++) {
                 bowl[row + j] += x * columns[j] + y * columns[6 + j] + z * columns[12 + j];
             }
         }
