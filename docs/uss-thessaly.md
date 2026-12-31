@@ -57,7 +57,7 @@ Measured from the built blueprint and pinned by `OriginalHullTest.herManifestIsT
 | Computer core | 1 |
 | Hull cameras | 4 |
 | Airlocks | 2, port and starboard amidships on deck 1 |
-| Supercapital power conduit | 6,736 cells |
+| Supercapital power conduit | 6,763 cells |
 
 Plus the 12 bridge stations (Helm, Tactical, Captain, Viewscreen, Operations and the side consoles), an Engineering
 console in each plant and the Transporter Operations console.

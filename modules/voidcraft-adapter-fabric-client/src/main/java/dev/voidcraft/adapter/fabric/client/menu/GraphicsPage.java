@@ -92,7 +92,7 @@ final class GraphicsPage implements MenuPage {
                     value -> currentTargets().withHullSparksPerTick(value));
         });
         form.card(text("terrain.card"), () -> {
-            TreeSet<Integer> distances = new TreeSet<>(List.of(0, 32, 64, 96, 128, 192));
+            TreeSet<Integer> distances = new TreeSet<>(List.of(0, 32, 64, 96, 128, 192, 256, 384, 512));
             distances.add(settings.terrainLod().chunks());
             List<Integer> values = List.copyOf(distances);
             List<Component> options = values.stream()
@@ -106,6 +106,44 @@ final class GraphicsPage implements MenuPage {
                         screen.rebuild();
                     }));
             form.help(text("terrain.distance.help"));
+            form.liveParagraph(2, dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass::status,
+                    () -> MenuForm.NOTE);
+            List<Integer> targets = List.of(0, 60, 120, 144);
+            List<Component> rates = targets.stream().<Component>map(fps -> fps == 0
+                    ? text("off") : Component.translatable("screen.voidcraft.menu.graphics.terrain.fps", fps)).toList();
+            form.row(text("terrain.adaptive"), box -> MenuPage.choice(box, rates,
+                    targets.indexOf(settings.terrainLod().targetFps()), index -> {
+                        GraphicsSettings current = GraphicsSettingsHolder.get();
+                        GraphicsSettingsHolder.set(current.withTerrainLod(
+                                current.terrainLod().withTargetFps(targets.get(index))));
+                        screen.rebuild();
+                    }));
+            form.help(text("terrain.adaptive.help"));
+            if (settings.terrainLod().targetFps() != 0) {
+                form.liveParagraph(2, () -> {
+                    var budget = dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass.adaptiveBudget();
+                    return Component.translatable("screen.voidcraft.menu.graphics.terrain.adaptive.status",
+                            budget.cpuPressure(), budget.gpuPressure(), text("terrain.adaptive."
+                                    + budget.bottleneck().name().toLowerCase(java.util.Locale.ROOT)));
+                }, () -> MenuForm.NOTE);
+            }
+        });
+        // Issue #999: how far away ships are drawn by the far-hull pass, and why they are not when they cannot be.
+        form.card(text("ships.card"), () -> {
+            var ships = dev.voidcraft.adapter.fabric.client.farhull.ShipLodSettingsStore.get();
+            int[] choices = dev.voidcraft.client.farhull.ShipLodSettings.CHOICES;
+            List<Component> labels = java.util.Arrays.stream(choices).<Component>mapToObj(km -> km == 0
+                    ? text("off") : Component.translatable("screen.voidcraft.menu.graphics.ships.km", km)).toList();
+            int selected = java.util.stream.IntStream.range(0, choices.length)
+                    .filter(i -> choices[i] == ships.distanceKm()).findFirst().orElse(0);
+            form.row(text("ships.distance"), box -> MenuPage.choice(box, labels, selected, chosen -> {
+                dev.voidcraft.adapter.fabric.client.farhull.ShipLodSettingsStore.set(
+                        new dev.voidcraft.client.farhull.ShipLodSettings(choices[chosen]));
+                screen.rebuild();
+            }));
+            form.help(text("ships.distance.help"));
+            form.liveParagraph(2, dev.voidcraft.adapter.fabric.client.farhull.FarHullClient::status,
+                    () -> MenuForm.NOTE);
         });
         form.card(text("effects.card"), () -> {
             form.row(text("shield.style"), box -> MenuPage.choice(box,

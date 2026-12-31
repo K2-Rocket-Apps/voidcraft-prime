@@ -35,7 +35,7 @@ python3 - "${bootstrap}" <<'PY'
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text()
-anchor = "        ThrusterLoopClient.registerAll();\n"
+anchor = "        EngineSoundClient.registerAll();\n"
 if anchor not in text:
     raise SystemExit("bootstrap register anchor missing")
 text = text.replace(anchor, anchor + "        dev.voidcraft.adapter.fabric.client.personal.PhaserMeshTour.register();\n", 1)

@@ -67,17 +67,8 @@ public final class ArtificialGravity {
             if (considered++ >= MAX_GENERATORS_CONSIDERED) {
                 break;
             }
-            Optional<GravityGeneratorTuning> tuning = GravityGeneratorTypes.tuningOf(generator);
-            if (tuning.isEmpty() || !inService(generator)) {
-                continue;
-            }
-            BlockCell cell = generator.placement().cell();
-            double dx = point.x() - (cell.x() + 0.5);
-            double dy = point.y() - (cell.y() + 0.5);
-            double dz = point.z() - (cell.z() + 0.5);
-            double squared = dx * dx + dy * dy + dz * dz;
-            double radius = tuning.get().radiusBlocks();
-            if (squared > radius * radius || squared >= nearestSquared) {
+            double squared = reachSquared(generator, point);
+            if (Double.isNaN(squared) || squared >= nearestSquared) {
                 continue;
             }
             if (!power.powered(ship, generator.key())) {
@@ -87,5 +78,62 @@ public final class ArtificialGravity {
             nearestSquared = squared;
         }
         return Optional.ofNullable(nearest);
+    }
+
+    /**
+     * Whether a field would reach a point but for power that is not known yet: no power solve has read her topology
+     * since her last lifecycle fence ({@link GravityPowerPort#knows}), and a generator in service has the point inside
+     * its radius. A held crew member is not let go for it (seen live 2026-12-28: the warp's move of her let go of a
+     * player in mid-jump on her roof, who rose off her and was lost); nobody is newly caught by it either.
+     *
+     * @param ship the ship
+     * @param point a ship-local point
+     * @return true when only unknown power stands between the point and a field
+     */
+    public boolean awaitingPower(ShipKey ship, ModelPoint point) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(point, "point");
+        if (power.knows(ship)) {
+            return false;
+        }
+        int considered = 0;
+        for (ComponentRecord generator : components.byCapability(ship, GravityGeneratorTypes.GENERATOR_CAPABILITY)) {
+            if (considered++ >= MAX_GENERATORS_CONSIDERED) {
+                break;
+            }
+            if (!Double.isNaN(reachSquared(generator, point))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @param ship the ship
+     * @return why her power is not known, in words; "known" when it is ({@link GravityPowerPort#unknownBecause})
+     */
+    public String powerUnknownBecause(ShipKey ship) {
+        return power.unknownBecause(Objects.requireNonNull(ship, "ship"));
+    }
+
+    /**
+     * The one test of whether a generator's field, powered, would reach a point: its tuning, its being in service, and
+     * its radius. {@link #sourceAt} and {@link #awaitingPower} both ask it, so a change to what a field reaches is a
+     * change to both (final review 2, finding 8).
+     *
+     * @return the squared distance from the generator's centre to the point when it is in reach; NaN when it is not
+     */
+    private static double reachSquared(ComponentRecord generator, ModelPoint point) {
+        Optional<GravityGeneratorTuning> tuning = GravityGeneratorTypes.tuningOf(generator);
+        if (tuning.isEmpty() || !inService(generator)) {
+            return Double.NaN;
+        }
+        BlockCell cell = generator.placement().cell();
+        double dx = point.x() - (cell.x() + 0.5);
+        double dy = point.y() - (cell.y() + 0.5);
+        double dz = point.z() - (cell.z() + 0.5);
+        double squared = dx * dx + dy * dy + dz * dz;
+        double radius = tuning.get().radiusBlocks();
+        return squared > radius * radius ? Double.NaN : squared;
     }
 }

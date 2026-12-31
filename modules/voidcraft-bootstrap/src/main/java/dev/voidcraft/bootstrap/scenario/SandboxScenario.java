@@ -48,9 +48,9 @@ import java.util.function.Function;
  * stays on offer ({@code scenario sandbox ship endeavour}) for a ship that is built in seconds.
  *
  * <p>Nothing is crewed. For one moment during setup an engineer sits at her Engineering console to
- * cap her four warp cores at {@value #CORE_CAP_WATTS} W each through the console's own
- * {@code reactor.set_target} (#241: a placed core declares more output than it can shed), and then
- * stands down, releasing the console, before anything else happens. Every console is then free:
+ * check the reactor targets and set up Helm. Her four capital cores can sustain their declared output.
+ * Standard cores in scenario refits are held to their cooling limit (#241). The setup crew then stands down.
+ * Every console is then free:
  * right-click one and it opens for you, holds its lease for you, and acts on this ship.
  *
  * <p>The arena is not guarded, unlike the scripted fights: the point is that you use it.
@@ -79,7 +79,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         this.hangars = hangars;
     }
 
-    static final int CORE_CAP_WATTS = 450;
+    static final int STANDARD_CORE_CAP_WATTS = 450;
     /**
      * Strake carries six STANDARD cores and a denser thruster fit than the Endeavour. At the
      * Endeavour's 450 W cap the allocator PRIORITY-shed her lift/maneuvering bank even after every
@@ -131,6 +131,9 @@ public final class SandboxScenario implements ScenarioDefinition {
     public ArenaPlan arena(ScenarioRun run) {
         if (capital(run).isPresent()) {
             return CoscoSandbox.arena(capital(run).orElseThrow());
+        }
+        if (run.context().request().ship().flatMap(ResolutionRefit::byId).isPresent()) {
+            return ResolutionRefit.ARENA;
         }
         if (strake(run)) {
             return new ArenaPlan(-28, 28, -60, 160, 28);
@@ -217,7 +220,8 @@ public final class SandboxScenario implements ScenarioDefinition {
         return List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR,
                 CommandShips.ENDEAVOUR_2, CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5,
                 CommandShips.STRAKE, CommandShips.BASTION, CommandShips.HORIZON, CommandShips.THESSALY,
-                CommandShips.CONCORDANCE, CommandShips.AETERNUM);
+                CommandShips.CONCORDANCE, CommandShips.AETERNUM, ResolutionRefit.ONE.option, ResolutionRefit.TWO.option,
+                ResolutionRefit.THREE.option, ResolutionRefit.FOUR.option, ResolutionRefit.FIVE.option);
     }
 
     @Override
@@ -225,6 +229,10 @@ public final class SandboxScenario implements ScenarioDefinition {
         Optional<HullProfile> capital = capital(run);
         if (capital.isPresent()) {
             return CoscoSandbox.script(run, capital.get());
+        }
+        Optional<ResolutionRefit> resolution = run.context().request().ship().flatMap(ResolutionRefit::byId);
+        if (resolution.isPresent()) {
+            return resolutionScript(run, resolution.orElseThrow());
         }
         if (strake(run)) {
             return strakeScript(run);
@@ -434,6 +442,23 @@ public final class SandboxScenario implements ScenarioDefinition {
                 PresetDroneBays.ENDEAVOUR_THREE);
     }
 
+    private static List<ScenarioStep> resolutionScript(ScenarioRun run, ResolutionRefit variant) {
+        CrewedShip ship = new CrewedShip(variant.option.name());
+        Keeper keeper = variant.keeper();
+        run.monitor(CombatSteps.narrator(ship));
+        run.monitor(keeper::observe);
+        List<ScenarioStep> steps = new ArrayList<>();
+        steps.add(ScenarioBuild.survey());
+        steps.addAll(variant.build(ship, 0, 0, variant.blueprint(), variant.fitted(), true));
+        steps.add(claimsShipOnly(ship.name()));
+        steps.add(keeper.find(ship));
+        steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "yours", "you to fly and fight " + ship.name(),
+                HOLD_TICKS + 1, held -> { },
+                held -> held.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("yours") : StepOutcome.CONTINUE,
+                held -> ship.name() + " is yours. Enter through the lower deck airlock."));
+        return steps;
+    }
+
     /**
      * The sandbox script for a class refit of the Endeavour (ADR-0174): her build, a briefing and the hold, as
      * Endeavour 3's.
@@ -534,7 +559,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, "horizon-setup-engineer", horizon,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, "horizon-cap-cores", horizon,
-                CORE_CAP_WATTS));
+                STANDARD_CORE_CAP_WATTS));
         steps.add(fullPowerVertical("horizon-vertical", horizon));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "horizon-crew-leaves",
                 "release the setup stations", r -> {
@@ -962,6 +987,25 @@ public final class SandboxScenario implements ScenarioDefinition {
     }
 
     /**
+     * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} {@code dy} blocks above the arena origin
+     * as well: in space a formation stands at different heights ({@code scenario warp <n>}).
+     *
+     * @param endeavour her crew record, whose name is her scenario name
+     * @param prefix put before every label that is not already hers by name
+     * @param dx blocks east of the arena origin
+     * @param dy blocks above the arena origin
+     * @param dz blocks south of the arena origin
+     * @param bow where her bow points in the world
+     * @param pad whether to lay a pad under her
+     * @return the setup steps
+     */
+    public static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
+            BlockFacing bow, boolean pad) {
+        return endeavour(endeavour, prefix, dx, dy, dz, bow, pad, EndeavourHull.blueprint(), fitted(),
+                PresetDroneBays.ENDEAVOUR);
+    }
+
+    /**
      * {@link #endeavour(CrewedShip, String, int, int, BlockFacing, boolean)} built to a refit of her blueprint
      * (ADR-0138: a scenario that casts her in a role adds what the role needs, such as tractor emitters).
      *
@@ -977,11 +1021,16 @@ public final class SandboxScenario implements ScenarioDefinition {
      */
     static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted) {
-        return endeavour(endeavour, prefix, dx, dz, bow, pad, blueprint, fitted, PresetDroneBays.ENDEAVOUR);
+        return endeavour(endeavour, prefix, dx, 0, dz, bow, pad, blueprint, fitted, PresetDroneBays.ENDEAVOUR);
     }
 
     private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dz, BlockFacing bow,
             boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
+        return endeavour(endeavour, prefix, dx, 0, dz, bow, pad, blueprint, fitted, preset);
+    }
+
+    private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
+            BlockFacing bow, boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();
         if (pad) {
@@ -992,7 +1041,7 @@ public final class SandboxScenario implements ScenarioDefinition {
             }));
         }
         steps.addAll(turned(ScenarioBuild.ship(ScenarioLifecycle.SETUP, name,
-                r -> r.context().requireSite().cell(dx, 1, dz),
+                r -> r.context().requireSite().cell(dx, 1 + dy, dz),
                 (r, ship) -> ship.plateCentre(), (r, ship) -> blueprint, fitted),
                 pad, label(prefix, "endeavour-turn"), name, bow));
         steps.add(PresetDroneCommissioner.step(label(prefix, "endeavour-drone-bays"), name, preset));
@@ -1005,7 +1054,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         steps.add(CombatSteps.board(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer"), endeavour,
                 EnumSet.of(CombatSteps.Station.ENGINEERING, CombatSteps.Station.HELM)));
         steps.add(CombatSteps.capReactors(ScenarioLifecycle.SETUP, label(prefix, "endeavour-cores"), endeavour,
-                CORE_CAP_WATTS));
+                STANDARD_CORE_CAP_WATTS));
         steps.add(fullPowerVertical(label(prefix, "endeavour-vertical"), endeavour));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, label(prefix, "setup-engineer-leaves"),
                 "stand the setup engineer down", r -> {

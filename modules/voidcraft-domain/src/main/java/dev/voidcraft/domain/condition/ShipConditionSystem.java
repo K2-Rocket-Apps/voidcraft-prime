@@ -3,6 +3,8 @@ package dev.voidcraft.domain.condition;
 import dev.voidcraft.domain.bridge.BridgeAlertSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.weapon.WeaponTypes;
+import dev.voidcraft.model.alert.ShipAlertCondition;
+import dev.voidcraft.model.alert.ShipAlertKind;
 import dev.voidcraft.model.bridge.AlertLevel;
 import dev.voidcraft.model.bridge.BridgeReadoutCadence;
 import dev.voidcraft.model.combat.ShipCombatRecord;
@@ -30,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 
 /**
  * ADR-0068: the one place a ship's condition is derived, and the one cached answer every surface
@@ -55,6 +58,7 @@ public final class ShipConditionSystem {
 
     private final Sources sources;
     private final LongSupplier clock;
+    private Predicate<ShipKey> lifeSupportLocked = ship -> false;
     private final Map<ShipKey, ShipCondition> cache = new HashMap<>();
     private final Map<ShipKey, PowerAllocationView> lastSolvable = new HashMap<>();
     private final ConditionHysteresis hysteresis = new ConditionHysteresis();
@@ -84,7 +88,7 @@ public final class ShipConditionSystem {
         if (cached != null && !BridgeReadoutCadence.pastInterval(cached.computedAt(), now)) {
             return cached;
         }
-        ShipCondition derived = hysteresis.steady(ShipConditionDerivation.derive(inputs(ship, now)), now);
+        ShipCondition derived = hysteresis.steady(deriveAt(ship, now), now);
         derivations++;
         cache.put(ship, derived);
         return derived;
@@ -100,7 +104,22 @@ public final class ShipConditionSystem {
     public ShipCondition derive(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
         derivations++;
-        return ShipConditionDerivation.derive(inputs(ship, clock.getAsLong()));
+        return deriveAt(ship, clock.getAsLong());
+    }
+
+    public void attachLifeSupportLock(Predicate<ShipKey> locked) {
+        lifeSupportLocked = Objects.requireNonNull(locked, "locked");
+    }
+
+    private ShipCondition deriveAt(ShipKey ship, long tick) {
+        ShipCondition condition = ShipConditionDerivation.derive(inputs(ship, tick));
+        if (!lifeSupportLocked.test(ship)) {
+            return condition;
+        }
+        var causes = new ArrayList<>(condition.causes().stream().limit(ShipCondition.MAX_CAUSES - 1L).toList());
+        causes.add(new ShipAlertCondition(ShipAlertKind.LIFE_SUPPORT_LOCK, Optional.empty(), AlertLevel.WARNING));
+        return new ShipCondition(ship, tick, ShipCondition.levelOf(causes), causes, condition.unpowered(),
+                condition.unpoweredOmitted());
     }
 
     /**

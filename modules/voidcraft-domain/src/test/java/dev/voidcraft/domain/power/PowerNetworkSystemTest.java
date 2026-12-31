@@ -12,9 +12,15 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentPlacement;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.BreakerMover;
+import dev.voidcraft.model.power.EmergencyPowerMode;
+import dev.voidcraft.model.power.PowerAllocationView;
+import dev.voidcraft.model.power.PowerAllocator;
+import dev.voidcraft.model.power.PowerAttachedLoad;
 import dev.voidcraft.model.power.PowerIsolationCause;
 import dev.voidcraft.model.power.PowerNetworkAggregates;
 import dev.voidcraft.model.power.PowerNodeId;
+import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.ship.LifecycleReason;
 import dev.voidcraft.model.ship.ShipEpoch;
@@ -25,7 +31,10 @@ import dev.voidcraft.model.ship.ShipLifecycleTransition;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -313,7 +322,7 @@ class PowerNetworkSystemTest {
 
     @Test
     @DisplayName("automatic physical rerouting restores an isolated load, then reopens its tie after repair")
-    void emergencyReroutingAndRepair() throws InterruptedException {
+    void emergencyReroutingAndRepair() {
         ShipKey ship = admit(system, 30);
         register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
         var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
@@ -328,7 +337,7 @@ class PowerNetworkSystemTest {
         assertTrue(system.configureEmergency(handle(ship), dev.voidcraft.model.power.EmergencyPowerMode.AUTO));
         for (int i = 0; i < 1000 && !closed(tie); i++) {
             emergencyTick(ship);
-            Thread.sleep(1);
+            system.emergency().awaitEvaluation();
         }
         assertTrue(closed(tie), "the real physical breaker was automatically closed");
         var restored = dev.voidcraft.model.power.PowerAllocator.allocate(drainOn(system, ship),
@@ -337,7 +346,7 @@ class PowerNetworkSystemTest {
         repair(registry, fresh(registry, local));
         for (int i = 0; i < 1000 && closed(tie); i++) {
             emergencyTick(ship);
-            Thread.sleep(1);
+            system.emergency().awaitEvaluation();
         }
         assertFalse(closed(tie), "repaired local generation allows the normal isolation to return");
         assertTrue(system.emergency().status(ship).operations() >= 2);
@@ -345,7 +354,7 @@ class PowerNetworkSystemTest {
 
     @Test
     @DisplayName("a manual breaker override is never selected by emergency restoration")
-    void emergencyManualOverride() throws InterruptedException {
+    void emergencyManualOverride() {
         ShipKey ship = admit(system, 31);
         register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
         var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
@@ -355,10 +364,199 @@ class PowerNetworkSystemTest {
         system.setBreaker(handle(ship), tie.key(), false, stamp()).orElseThrow();
         for (int i = 0; i < 300; i++) {
             emergencyTick(ship);
-            Thread.sleep(1);
+            system.emergency().awaitEvaluation();
         }
         assertFalse(closed(tie));
         assertEquals(1, system.emergency().status(ship).manualOverrides());
+    }
+
+    /** The Engineering panel's breaker rows: a crew order reads CREW, and Auto may no longer use that breaker. */
+    @Test
+    void aHandFlippedBreakerReadsCrewAndAutoMayNotUseIt() {
+        ShipKey ship = admit(system, 40);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        drainOn(system, ship);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        var asBuilt = system.breakerRows(ship).get(tie.key());
+        assertEquals(BreakerMover.AS_BUILT, asBuilt.lastBy());
+        assertFalse(asBuilt.closed());
+        assertTrue(asBuilt.autoMayUse());
+        assertTrue(asBuilt.tie(), "an open breaker between two networks is a tie Auto could close");
+        system.setBreaker(handle(ship), tie.key(), true, stamp()).orElseThrow();
+        drainOn(system, ship);
+        var flipped = system.breakerRows(ship).get(tie.key());
+        assertEquals(BreakerMover.CREW, flipped.lastBy());
+        assertTrue(flipped.closed());
+        assertFalse(flipped.autoMayUse());
+        assertEquals(List.of(new PowerNetworkSystem.BreakerChange(tie.key(), true, BreakerMover.CREW)),
+                system.drainBreakerChanges().get(ship));
+        assertTrue(system.drainBreakerChanges().isEmpty(), "a drain takes the changes once");
+    }
+
+    /** Auto's close reads AUTO, and an overload trip reads TRIPPED and takes the breaker from Auto. */
+    @Test
+    void anAutoCloseAndATripAreToldApart() {
+        ShipKey ship = admit(system, 41);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var local = register(registry, ship, PowerTypes.GENERATOR, cell(3), 64, 64, true);
+        damage(registry, local);
+        drainOn(system, ship);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 1000 && !closed(tie); i++) {
+            emergencyTick(ship);
+            system.emergency().awaitEvaluation();
+        }
+        drainOn(system, ship);
+        var auto = system.breakerRows(ship).get(tie.key());
+        assertEquals(BreakerMover.AUTO, auto.lastBy());
+        assertTrue(auto.closed());
+        assertTrue(auto.autoMayUse());
+        assertTrue(auto.tie(), "a tie Auto closed still reads as a tie");
+        system.tripBreaker(handle(ship), tie.key(), stamp()).orElseThrow();
+        drainOn(system, ship);
+        var tripped = system.breakerRows(ship).get(tie.key());
+        assertEquals(BreakerMover.TRIPPED, tripped.lastBy());
+        assertFalse(tripped.closed());
+        assertFalse(tripped.autoMayUse());
+        assertEquals(List.of(new PowerNetworkSystem.BreakerChange(tie.key(), true, BreakerMover.AUTO),
+                new PowerNetworkSystem.BreakerChange(tie.key(), false, BreakerMover.TRIPPED)),
+                system.drainBreakerChanges().get(ship));
+    }
+
+    /** A press that does not move the breaker, or names no breaker, commits no change. */
+    @Test
+    void anUnchangedOrRefusedPressRecordsNoChange() {
+        ShipKey ship = admit(system, 42);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var breaker = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, true);
+        var consumer = register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        drainOn(system, ship);
+        assertEquals(0, system.setBreaker(handle(ship), breaker.key(), true, stamp()).orElseThrow());
+        assertFalse(system.setBreaker(handle(ship), consumer.key(), false, stamp()).isAvailable());
+        assertTrue(system.drainBreakerChanges().isEmpty());
+        assertEquals(BreakerMover.AS_BUILT, system.breakerRows(ship).get(breaker.key()).lastBy());
+    }
+
+    @Test
+    void automaticTieClosesWhileAnotherBatteryDrains() {
+        ShipKey ship = admit(system, 32);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(8), 102_400, 64, true);
+        register(registry, ship, PowerTypes.CONSUMER, cell(9), 1, 64, true);
+        var batteryId = PowerNodeId.ofComponent(battery.key());
+        Map<PowerNodeId, Integer> energy = Map.of(batteryId, 80_000);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 300 && !closed(tie); i++) {
+            energy = emergencyTick(ship, energy);
+            system.emergency().awaitEvaluation();
+        }
+        assertTrue(energy.get(batteryId) < 80_000);
+        assertTrue(closed(tie), "unrelated ongoing discharge must not discard the tie plan");
+    }
+
+    @Test
+    void automaticTieStaysClosedWhenOnlyBatteryCouldFeedItsIsolatedSection() {
+        ShipKey ship = admit(system, 33);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONSUMER, cell(2), 8, 64, true);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(3), 102_400, 64, true);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 300 && !closed(tie); i++) {
+            emergencyTick(ship);
+            system.emergency().awaitEvaluation();
+        }
+        assertTrue(closed(tie));
+        var full = Map.of(PowerNodeId.ofComponent(battery.key()), 102_400);
+        for (int i = 0; i < 400 && closed(tie); i++) {
+            emergencyTick(ship, full);
+            system.emergency().awaitEvaluation();
+        }
+        assertTrue(closed(tie), "even a full battery is not recovered local generation");
+        assertEquals(1, system.emergency().status(ship).operations());
+    }
+
+    /**
+     * A dead side with air and no battery, tied to a battery bank: Auto closes the tie so the battery feeds the air,
+     * and the lock then keeps that battery for the air alone.
+     */
+    @Test
+    void autoClosesATieToReachABatteryForAir() {
+        ShipKey ship = admit(system, 34);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(0), 102_400, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        register(registry, ship, PowerTypes.CONDUIT, cell(2), 0, 64, true);
+        PowerAttachedLoad air = new PowerAttachedLoad(new ComponentKey(9_001L), new BlockCell(2, 1, 0), 4,
+                PowerPriority.NORMAL, true);
+        LifeSupportLock lock = new LifeSupportLock();
+        Map<PowerNodeId, Integer> energy = Map.of(PowerNodeId.ofComponent(battery.key()), 102_400);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        for (int i = 0; i < 300 && !closed(tie); i++) {
+            energy = lockedTick(ship, energy, List.of(air), lock).storedEnergy();
+            system.emergency().awaitEvaluation();
+        }
+        assertTrue(closed(tie), "Auto reached the battery for the air");
+        PowerAllocationView after = null;
+        for (int i = 0; i < 3; i++) {
+            after = lockedTick(ship, energy, List.of(air), lock);
+            energy = after.storedEnergy();
+        }
+        assertEquals(4, after.attached().get(air.key()).served(), "the air is fed");
+        assertTrue(lock.status(ship).active(), "the merged side has no plant: its battery feeds only the air");
+    }
+
+    /**
+     * A locked dead side (battery, air and a gun) tied to a live plant whose own load takes all it makes. Closing the
+     * tie would feed the gun only by dropping the lock, so Auto leaves it open.
+     */
+    @Test
+    void autoDoesNotCloseATieThatOnlyFeedsGunsUnderTheLock() {
+        ShipKey ship = admit(system, 35);
+        register(registry, ship, PowerTypes.CONSUMER, cell(-1), 64, 64, true);
+        register(registry, ship, PowerTypes.GENERATOR, cell(0), 64, 64, true);
+        var tie = register(registry, ship, PowerTypes.BREAKER, cell(1), 0, 64, false);
+        var battery = register(registry, ship, PowerTypes.STORAGE, cell(2), 102_400, 64, true);
+        var gun = register(registry, ship, PowerTypes.CONSUMER, cell(3), 8, 64, true);
+        PowerAttachedLoad air = new PowerAttachedLoad(new ComponentKey(9_002L), new BlockCell(2, 1, 0), 4,
+                PowerPriority.NORMAL, true);
+        LifeSupportLock lock = new LifeSupportLock();
+        Map<PowerNodeId, Integer> energy = Map.of(PowerNodeId.ofComponent(battery.key()), 102_400);
+        assertTrue(system.configureEmergency(handle(ship), EmergencyPowerMode.AUTO));
+        PowerAllocationView view = null;
+        for (int i = 0; i < 300; i++) {
+            view = lockedTick(ship, energy, List.of(air), lock);
+            energy = view.storedEnergy();
+            system.emergency().awaitEvaluation();
+        }
+        assertTrue(lock.status(ship).active(), "the dead side is locked");
+        assertEquals(0, view.consumers().get(PowerNodeId.ofComponent(gun.key())).served(), "the gun gets nothing");
+        assertEquals(4, view.attached().get(air.key()).served(), "the air is fed from the battery");
+        assertFalse(closed(tie), "no tie is closed only to spend the locked battery on a gun");
+    }
+
+    /** One P5 tick as {@link PowerAllocationSystem#solve} runs it: judge the lock, solve under it, let Auto look. */
+    private PowerAllocationView lockedTick(ShipKey ship, Map<PowerNodeId, Integer> stored,
+            List<PowerAttachedLoad> attached, LifeSupportLock lock) {
+        var view = drainOn(system, ship);
+        var index = PowerAllocator.index(view);
+        var now = stamp();
+        var normal = PowerAllocator.allocate(view, index, stored, Map.of(), Map.of(), attached, Map.of());
+        var locks = lock.select(ship, now.tick(), view, index, normal, attached,
+                dev.voidcraft.model.combat.ShipCombatStatus.OPERATIONAL, dev.voidcraft.model.bridge.AlertLevel.NOMINAL,
+                () -> PowerAllocator.allocate(view, Map.of(), Map.of(), Map.of(), attached, Map.of()));
+        var solved = locks.isEmpty() ? normal
+                : PowerAllocator.allocate(view, index, stored, Map.of(), Map.of(), attached, Map.of(), locks);
+        lock.measure(ship, view, solved, () -> solved);
+        system.emergency().observe(handle(ship), now, view, solved, stored, Map.of(), Map.of(), attached, Map.of(),
+                locks);
+        system.emergency().commit(handle(ship), now);
+        return solved;
     }
 
     private boolean closed(ComponentRecord breaker) {
@@ -366,13 +564,17 @@ class PowerNetworkSystemTest {
     }
 
     private void emergencyTick(ShipKey ship) {
+        emergencyTick(ship, Map.of());
+    }
+
+    private Map<PowerNodeId, Integer> emergencyTick(ShipKey ship, Map<PowerNodeId, Integer> stored) {
         var view = drainOn(system, ship);
-        var baseline = dev.voidcraft.model.power.PowerAllocator.allocate(
-                view, java.util.Map.of(), java.util.Map.of(), java.util.Map.of(), java.util.List.of());
+        var baseline = PowerAllocator.allocate(view, stored, Map.of(), Map.of(), List.of());
         var now = stamp();
-        system.emergency().observe(handle(ship), now, view, baseline, java.util.Map.of(), java.util.Map.of(),
-                java.util.Map.of(), java.util.List.of(), java.util.Map.of());
+        system.emergency().observe(handle(ship), now, view, baseline, stored, Map.of(), Map.of(), List.of(), Map.of(),
+                Set.of());
         system.emergency().commit(handle(ship), now);
+        return baseline.storedEnergy();
     }
 
     private ShipKey admitBoth(long key) {

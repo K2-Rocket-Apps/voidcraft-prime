@@ -1,0 +1,7 @@
+{
+  "parent": "voidcraft:block/transwarp_core_supercapital",
+  "textures": {
+    "particle": "voidcraft:block/transwarp_core_supercapital_selected",
+    "skin": "voidcraft:block/transwarp_core_supercapital_selected"
+  }
+}

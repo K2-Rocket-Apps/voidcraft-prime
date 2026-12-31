@@ -24,6 +24,7 @@ import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.warp.Warp;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
@@ -81,7 +82,15 @@ class CrewCodecTest {
             // old file names it, so this is additive and only the pin moved.
             // ADR-0181 appends AutopilotMode.INTERCEPT (carried by AutopilotPayload): written by name, and no old
             // file names it, so this is additive and only the pin moved.
-            "1a820735450161c8e50a9a0a63cc58a2b72d0c8cd9d4dc270c736a83701f1de7";
+            // The ways of going to warp append Warp.Intent.NORMAL, TRANSWARP and RIPTIDE (carried by WarpPayload):
+            // written by name, and no old file names them, so this is additive and only the pin moved. Warp.Kind is
+            // not reachable from a crew file. An older build refuses a file holding one of the three as corrupt and
+            // sets it aside, as it would EMERGENCY (olderWarpOrdersReadTheSame, theWaysOfGoingRoundTrip).
+            // ADR-0185 adds the WarpFactorPayload variant (one int): written by its simple name, and no old file
+            // names it, so this is additive and only the pin moved (aWarpFactorOrderRoundTrips).
+            // ADR-0016 Amendment 1 adds the LifeSupportLockReleasePayload variant (no components), additive in the
+            // same way. Each branch moved the pin for its own variant; this is the pin of the two together.
+            "7bf6a5c5c2e2a1be6c50235fb096c4ca3c5d27c67671e3ea72fefc446a7e6b20";
 
     /**
      * The shape of {@link CrewIdentities}: two longs. Kept on its own pin and {@link CrewCodec#IDENTITIES_VERSION}
@@ -197,6 +206,81 @@ class CrewCodecTest {
         assertEquals(List.of(StationCommandKinds.TRACTOR_SET_MODE, StationCommandKinds.TRACTOR_SET_STRENGTH,
                 StationCommandKinds.TRACTOR_SET_LENGTH), restored.tasks().stream()
                 .map(task -> ((CrewWork.StationOrder) task.work()).kind()).toList());
+    }
+
+    /** A ship holding one Helm warp order of each intent given, in that order. */
+    private static CrewShipSnapshot warpOrders(Warp.Intent... intents) {
+        List<CrewTask> tasks = new ArrayList<>();
+        long id = 1;
+        for (Warp.Intent intent : intents) {
+            tasks.add(CrewTask.posted(new CrewTaskId(id++), CrewSamples.SHIP, StationRoles.HELM,
+                    new CrewWork.StationOrder(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                            new CommandPayload.WarpPayload(intent)),
+                    CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                    "order:warp-" + intent.word(), 1L, 10L));
+        }
+        return new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), tasks);
+    }
+
+    /**
+     * A version 3 file holding an ARM and an EMERGENCY warp order, written by the build before the ways of going to
+     * warp (commit 1e3631549, whose Warp.Intent ends at EMERGENCY). Frozen: these bytes must read the same forever.
+     */
+    private static final String OLDER_WARP_ORDERS =
+            "00000000b48daed300000003000000000000001f0000000000000001000000000000000a000000000000000200000000"
+            + "00000001000000000000001f00000009766f696463726166740000000468656c6d0000000c53746174696f6e4f726465"
+            + "7200000009766f6964637261667400000009776172702e68656c6d0000000a4e415649474154494f4e00000006414354"
+            + "494f4e000000044e6f6e650000000b576172705061796c6f61640000000341524d000001f4000001f400000000000952"
+            + "4541434841424c450000000e6f726465723a776172702d61726d0000000000000001000000044f50454e000000000000"
+            + "00000000000000000000000000000a000000000000000a00000000000000000000000000000000000200000000000000"
+            + "1f00000009766f696463726166740000000468656c6d0000000c53746174696f6e4f7264657200000009766f69646372"
+            + "61667400000009776172702e68656c6d0000000a4e415649474154494f4e00000006414354494f4e000000044e6f6e65"
+            + "0000000b576172705061796c6f616400000009454d455247454e4359000001f4000001f4000000000009524541434841"
+            + "424c45000000146f726465723a776172702d656d657267656e63790000000000000001000000044f50454e0000000000"
+            + "0000000000000000000000000000000a000000000000000a00000000000000000000";
+
+    @Test
+    @DisplayName("warp orders written before the ways of going to warp read back the same, and are written the same")
+    void olderWarpOrdersReadTheSame() {
+        byte[] older = HexFormat.of().parseHex(OLDER_WARP_ORDERS);
+        CrewShipSnapshot expected = warpOrders(Warp.Intent.ARM, Warp.Intent.EMERGENCY);
+
+        assertEquals(expected, codec.decode(older));
+        assertEquals(OLDER_WARP_ORDERS, HexFormat.of().formatHex(codec.encode(expected)),
+                "an order the older build could give is written exactly as it wrote it");
+        for (Warp.Intent intent : List.of(Warp.Intent.ARM, Warp.Intent.CONFIRM, Warp.Intent.ENGAGE,
+                Warp.Intent.ABORT, Warp.Intent.RESUME, Warp.Intent.RETURN, Warp.Intent.EMERGENCY)) {
+            CrewShipSnapshot one = warpOrders(intent);
+            assertEquals(one, codec.decode(codec.encode(one)), intent.name());
+        }
+    }
+
+    @Test
+    @DisplayName("the warp orders that choose a way of going round-trip, written by name")
+    void theWaysOfGoingRoundTrip() {
+        CrewShipSnapshot ways = warpOrders(Warp.Intent.NORMAL, Warp.Intent.TRANSWARP, Warp.Intent.RIPTIDE);
+        byte[] bytes = codec.encode(ways);
+
+        assertEquals(ways, codec.decode(bytes));
+        String latin = new String(bytes, StandardCharsets.ISO_8859_1);
+        for (String name : List.of("NORMAL", "TRANSWARP", "RIPTIDE")) {
+            assertTrue(latin.contains(name), name + " is written by name, so no other intent's bytes move");
+        }
+    }
+
+    @Test
+    @DisplayName("a warp factor order survives a crew snapshot round trip, written by its variant's name")
+    void aWarpFactorOrderRoundTrips() {
+        CrewTask task = CrewTask.posted(new CrewTaskId(1L), CrewSamples.SHIP, StationRoles.HELM,
+                new CrewWork.StationOrder(StationCommandKinds.WARP_HELM, CommandTarget.NONE,
+                        new CommandPayload.WarpFactorPayload(4)),
+                CrewPriority.of(500, 500), java.util.Optional.empty(), CrewReachability.REACHABLE,
+                "order:warp-factor", 1L, 10L);
+        CrewShipSnapshot sample = new CrewShipSnapshot(CrewSamples.SHIP, 1L, 10L, List.of(), List.of(task));
+        byte[] bytes = codec.encode(sample);
+
+        assertEquals(sample, codec.decode(bytes));
+        assertTrue(new String(bytes, StandardCharsets.ISO_8859_1).contains("WarpFactorPayload"));
     }
 
     private static CrewTask legacyTractorTask(

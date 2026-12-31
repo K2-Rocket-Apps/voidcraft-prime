@@ -151,6 +151,40 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         return Optional.ofNullable(ships.get(ship)).map(state -> state.published);
     }
 
+    /**
+     * Whether her published view is one P4 computed from her graph, rather than the empty placeholder she is given
+     * when she is registered (her admission, and her re-admission after every lifecycle fence: a warp move, a reload).
+     *
+     * @param ship the ship
+     * @return true once a view of her graph has been published since she was registered
+     */
+    public boolean computed(ShipKey ship) {
+        ShipPower state = ships.get(ship);
+        return state != null && state.computed;
+    }
+
+    /**
+     * Where P4 stands for her, in words, for a log line that must say why her power is not known (final review 2,
+     * finding 4): computed; waiting for a job in flight; waiting to be computed; or over every tier's limit, which is
+     * never computed.
+     *
+     * @param ship the ship
+     * @return the state, with her graph's size against her tier's limit
+     */
+    public String topologyState(ShipKey ship) {
+        ShipPower state = ships.get(Objects.requireNonNull(ship, "ship"));
+        if (state == null) {
+            return "not admitted";
+        }
+        long size = state.graph.size();
+        PowerTopologyBudgets tier = tiers.get(state.tier);
+        String where = state.computed ? "computed"
+                : size > tiers.get(tiers.size() - 1).maxInput() ? "over every tier's limit, never computed"
+                : state.inFlight != null && !state.inFlight.cancelled() ? "a job in flight"
+                : "waiting to be computed";
+        return where + ", graph " + size + " of " + tier.tierId() + "'s " + tier.maxInput();
+    }
+
     public boolean dirty(ShipKey ship) {
         ShipPower state = ships.get(ship);
         return state != null && state.dirty;
@@ -279,6 +313,7 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
                 continue;
             }
             state.published = withDirty(withOwnership(view, state.ownershipValid), false);
+            state.computed = true;
             state.dirty = state.engine.hasPendingWork();
             state.inFlight = null;
             published++;
@@ -309,6 +344,7 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
             syncVisits += drainSync(state, tier.syncVisitBudget());
             if (!state.engine.hasPendingWork() && state.ownershipValid) {
                 state.published = withDirty(state.engine.view(), false);
+                state.computed = true;
                 state.dirty = false;
                 published++;
                 continue;
@@ -455,6 +491,8 @@ public final class PowerTopologyScheduler implements PowerAllocationContract {
         private final PowerGraph graph;
         private final ConnectivityEngine engine;
         private PowerPublishedView published;
+        /** Whether {@link #published} has been computed from the graph since registration (not the placeholder). */
+        private boolean computed;
         private PowerTopologyJob inFlight;
         private boolean dirty;
         private boolean ownershipValid = true;

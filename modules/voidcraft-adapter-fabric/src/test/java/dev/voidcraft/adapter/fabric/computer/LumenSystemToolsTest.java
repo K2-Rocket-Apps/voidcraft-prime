@@ -214,11 +214,56 @@ class LumenSystemToolsTest {
     }
 
     @Test
+    void breakerOrderReleasesTheLifeSupportLock() {
+        ConsoleActionTool.Plan.Submit release = submitted("breaker_order", JsonValue.object()
+                .put("order", "life_support_lock_off").build(), StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK);
+        assertEquals(new CommandTarget.OnShip(SHIP), release.target());
+        assertEquals(new CommandPayload.LifeSupportLockReleasePayload(), release.payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("breaker_order", JsonValue.object()
+                .put("order", "breaker").put("closed", true).build()), "a breaker needs its number");
+        assertThrows(IllegalArgumentException.class, () -> plan("breaker_order", JsonValue.object()
+                .put("number", 1).build()), "a breaker needs closed or open");
+    }
+
+    @Test
     void aShipWithNoDronesIsRefusedInWordsAndOneDronesOrderNeedsItsNumber() {
         assertTrue(refused("drone_order", JsonValue.object().put("order", "recall_all").build())
                 .contains("no repair drones"));
         assertThrows(IllegalArgumentException.class, () -> plan("drone_order", JsonValue.object()
                 .put("order", "launch").build()));
+    }
+
+    @Test
+    void theComputerSetsTheWayHerWarpGoesWithTheHelmsOwnCommandAsThePanelsKeysDo() {
+        // AGENTS.md's Lumen rule: the warp panel's way keys send /warp normal and /warp transwarp from the Helm's
+        // console, the warp.helm command with the way's intent; the computer's order is that command.
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.TRANSWARP), submitted(
+                "warp_order", JsonValue.object().put("order", "transwarp").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.NORMAL), submitted(
+                "warp_order", JsonValue.object().put("order", "normal").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"normal\"") && schema.contains("\"transwarp\""), schema);
+    }
+
+    @Test
+    void warpOrderOffersRiptideAndFactor() {
+        // ADR-0185: the panel gains Riptide's key and the factor keys (/warp riptide, /warp factor n), so the
+        // computer is offered the same two orders, through the same warp.helm command.
+        assertEquals(new CommandPayload.WarpPayload(dev.voidcraft.model.warp.Warp.Intent.RIPTIDE), submitted(
+                "warp_order", JsonValue.object().put("order", "riptide").build(), StationCommandKinds.WARP_HELM)
+                .payload());
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"riptide\"") && schema.contains("\"factor\""), schema);
+    }
+
+    @Test
+    void factorOrderSubmitsTheFactorPayload() {
+        assertEquals(new CommandPayload.WarpFactorPayload(4), submitted("warp_order", JsonValue.object()
+                .put("order", "factor").put("factor", 4).build(), StationCommandKinds.WARP_HELM).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "factor").build()));
     }
 
     @Test

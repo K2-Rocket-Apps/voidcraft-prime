@@ -22,6 +22,20 @@ import org.junit.jupiter.api.Test;
 class ThrusterPlumeClientStateTest {
 
     @Test
+    @DisplayName("what is drawn goes dark on the tick a cut arrives, while the sound still hears it fade")
+    void theDrawnSetEndsWithTheCut() {
+        long tick = ThrusterPlumeClientState.tick();
+        ThrusterPlumeClientState.effects().accept(7, List.of(ActuatorPlumeSample.of(
+                ModelPoint.ORIGIN, new ModelVector(0, 0, 1), ActuatorClass.MAIN_ENGINE, 1, false)), tick);
+        assertEquals(1, ThrusterPlumeClientState.drawn().size());
+        ThrusterPlumeClientState.effects().accept(7, List.of(), tick);
+
+        assertTrue(ThrusterPlumeClientState.drawn().isEmpty(), "no flame the frame after a cut");
+        assertEquals(1, ThrusterPlumeClientState.effects().exhaust(tick, 0.0).size(), "the sound's fade");
+        ThrusterPlumeClientState.reset();
+    }
+
+    @Test
     void secondaryViewsCannotReplaceThePrimaryLevelOrClearItsBurn() {
         Object primary = new Object();
         Object other = new Object();

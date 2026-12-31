@@ -12,12 +12,13 @@ import java.util.Objects;
 /**
  * Keeps a bounded set of positional loops following the sources that want them.
  *
- * <p>It is {@link ThrusterLoopController}'s method made reusable for the ship's other sustained sounds (a turret's
- * motor, a reactor's hum, a Nullstar in flight): at most {@code maxLoops} sound at once, each follows its source's
- * level by a bounded step a tick so nothing clicks in or out, and a source that stops asking winds down and is cut
- * only on the update after it reached silence. The caller offers sources nearest first and only those the viewer
- * could hear; a source past the cap is not started, and one already sounding keeps its loop unless a source ahead
- * of it in the order is waiting for a slot, when it winds down to make room.
+ * <p>It is the engine loop's method (now {@link EngineSoundController}'s) made reusable for the ship's other
+ * sustained sounds (a turret's motor, a reactor's hum, a Nullstar in flight): at most {@code maxLoops} sound at
+ * once, each follows its source's level by a bounded step a tick so nothing clicks in or out, and a source that
+ * stops asking winds down and is cut only on the update after it reached silence. The caller offers sources
+ * nearest first and only those the viewer could hear; a source past the cap is not started, and one already
+ * sounding keeps its loop unless a source ahead of it in the order is waiting for a slot, when it winds down to
+ * make room.
  *
  * @param <K> what identifies a source from one tick to the next
  */

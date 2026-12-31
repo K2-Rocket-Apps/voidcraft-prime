@@ -115,10 +115,10 @@ class DevStationCommandsTest {
         DamageProvenance provenance = rounds.get(0).provenance().orElseThrow();
         assertEquals(harness.actor(), provenance.actor(),
                 "the round carries the station principal the handler minted for the seated actor");
-        assertEquals(Optional.of(new SessionKey(DevStationCommands.DEV_FIRE_SESSION_ID, 1L)),
+        assertEquals(Optional.of(new SessionKey(DevStationCommands.sessionIdOf(harness.ship()), 1L)),
                 provenance.stationSession());
         assertTrue(harness.context().stationGateway()
-                        .stationOfSession(new SessionKey(DevStationCommands.DEV_FIRE_SESSION_ID, 1L)).isEmpty(),
+                        .stationOfSession(new SessionKey(DevStationCommands.sessionIdOf(harness.ship()), 1L)).isEmpty(),
                 "the developer seat is closed once its command has drained");
     }
 

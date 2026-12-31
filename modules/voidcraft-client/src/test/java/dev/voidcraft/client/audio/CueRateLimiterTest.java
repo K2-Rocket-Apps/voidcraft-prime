@@ -54,11 +54,13 @@ class CueRateLimiterTest {
     }
 
     @Test
-    @DisplayName("the looping cue is not a one-shot and the limiter refuses to budget it")
+    @DisplayName("an engine loop is not a one-shot and the limiter refuses to budget it")
     void loopsAreNotBudgeted() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new CueRateLimiter().tryAcquire(CombatCue.THRUSTER_LOOP, 0));
-        assertThrows(IllegalArgumentException.class, () -> CombatCueProfile.oneShot(CombatCue.THRUSTER_LOOP));
+        for (CombatCue loop : List.of(CombatCue.ENGINE_MAIN_LOOP, CombatCue.ENGINE_MANEUVER_LOOP,
+                CombatCue.ENGINE_LIFT_LOOP, CombatCue.ENGINE_THRUSTER_LOOP)) {
+            assertThrows(IllegalArgumentException.class, () -> new CueRateLimiter().tryAcquire(loop, 0));
+            assertThrows(IllegalArgumentException.class, () -> CombatCueProfile.oneShot(loop));
+        }
     }
 
     @Test

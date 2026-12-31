@@ -34,6 +34,26 @@ public interface GravityPowerPort {
     }
 
     /**
+     * Whether {@link #powered} is known for her: false from a lifecycle fence (a warp move, a reload) until her power
+     * is solved again on her published topology, when every generator reads unpowered only because nothing is known
+     * yet.
+     *
+     * @param ship the ship
+     * @return true when an unpowered answer means unpowered; a port that always knows answers true
+     */
+    default boolean knows(ShipKey ship) {
+        return true;
+    }
+
+    /**
+     * @param ship the ship
+     * @return why {@link #knows} is false for her, in words; "known" when it is not
+     */
+    default String unknownBecause(ShipKey ship) {
+        return knows(ship) ? "known" : "unknown";
+    }
+
+    /**
      * A read-only port over the latest authoritative allocation.
      *
      * @param allocation the power allocator whose P5 result is the source of truth
@@ -46,6 +66,16 @@ public interface GravityPowerPort {
             public boolean powered(ShipKey ship, ComponentKey generator) {
                 Optional<PowerConsumerShare> share = share(ship, generator);
                 return share.isPresent() && share.get().served() > 0;
+            }
+
+            @Override
+            public boolean knows(ShipKey ship) {
+                return allocation.knows(ship);
+            }
+
+            @Override
+            public String unknownBecause(ShipKey ship) {
+                return allocation.unknownBecause(ship);
             }
 
             @Override

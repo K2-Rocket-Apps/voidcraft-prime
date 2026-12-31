@@ -408,6 +408,26 @@ final class CoscoSandbox {
      */
     static List<ScenarioStep> build(ScenarioRun run, HullProfile profile, CrewedShip cosco, CoscoHull[] hull,
             SandboxScenario.Keeper[] keeper, ScenarioStep survey) {
+        return build(run, profile, cosco, hull, keeper, survey, profile.clampedOnDrydock());
+    }
+
+    /**
+     * What every scenario that gives the player a capital hull starts with, choosing whether her drydock clamps hold
+     * her: {@code ship spawn} holds the Cosco as it holds the Tempest (Issue #999's gallery, 2026-12-28: a Cosco let go
+     * freely among four other ships on a server that kept falling behind left her drydock upwards at hundreds of
+     * metres a second). The sandbox keeps her profile's choice, whose free rest is the measured one.
+     *
+     * @param run the run
+     * @param profile which hull
+     * @param cosco her crew record
+     * @param hull receives her plan
+     * @param keeper receives her airlock keeper
+     * @param survey the step that finds her ground
+     * @param clampOnDrydock whether her drydock clamps hold her (unless they are switched off for the server)
+     * @return the steps
+     */
+    static List<ScenarioStep> build(ScenarioRun run, HullProfile profile, CrewedShip cosco, CoscoHull[] hull,
+            SandboxScenario.Keeper[] keeper, ScenarioStep survey, boolean clampOnDrydock) {
         String name = profile.shipKey();
         run.monitor(CombatSteps.narrator(cosco));
         run.monitor(r -> {
@@ -438,7 +458,7 @@ final class CoscoSandbox {
             return BlockRegion.between(new BlockCell(at.x() - 6, at.y() - 1, at.z() - keel),
                     new BlockCell(at.x() + 6, at.y() - 1, at.z() + keel));
         }));
-        boolean clamped = profile.clampedOnDrydock() && DrydockClamp.enabled();
+        boolean clamped = clampOnDrydock && DrydockClamp.enabled();
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "cosco-pylons", "raise her drydock pylons",
                 r -> pylons(r, hull[0], clamped ? CLAMP_CLEARANCE_BLOCKS : 0)).asStaging());
         steps.addAll(ScenarioBuild.streamedShip(ScenarioLifecycle.SETUP, name,

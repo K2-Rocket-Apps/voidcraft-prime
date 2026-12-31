@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.space.SpaceFog;
 import dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.FogRenderer;
@@ -15,6 +16,7 @@ public abstract class FogRendererTerrainLodMixin {
             float distance, boolean thickFog, float partialTick, CallbackInfo ci) {
         if (mode == FogRenderer.FogMode.FOG_TERRAIN) {
             TerrainLodPass.extendFog(camera, thickFog);
+            SpaceFog.clear(camera, thickFog);
         }
     }
 }

@@ -24,7 +24,7 @@ import org.joml.Vector3d;
 
 /**
  * Drives every tractor beam's hum from the authoritative beams the client already holds (ADR-0073
- * D5), exactly as {@link ThrusterLoopClient} drives the engine burn: it reads the same store
+ * D5), exactly as {@link EngineSoundClient} drives the engine burns: it reads the same store
  * {@code TractorBeamRenderer} draws from, so the ear and the eye follow one source of truth, and
  * {@link TractorLoopController} decides the start, the sustain and the cut.
  *
@@ -127,7 +127,7 @@ public final class TractorLoopClient {
                         loop.follow(loop.getX(), loop.getY(), loop.getZ(), command.volume(), command.pitch());
                     }
                     // The engine can drop a loop without telling the instance (a resource reload, a
-                    // zero slider); ThrusterLoopClient records why asking the engine is the only test.
+                    // zero slider); EngineSoundClient records why asking the engine is the only test.
                     if (!client.getSoundManager().isActive(loop)) {
                         client.getSoundManager().play(loop);
                     }

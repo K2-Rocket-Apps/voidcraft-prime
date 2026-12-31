@@ -15,13 +15,16 @@ public abstract class ReceivingLevelScreenTransitionMixin {
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void voidcraft$showTheLastFrame(GuiGraphics graphics, int mouseX, int mouseY, float partialTick,
             CallbackInfo callback) {
-        if (TransitionFrame.draw(graphics)) {
+        boolean drew = TransitionFrame.draw(graphics);
+        TransitionFrame.screenDrawn(drew);
+        if (drew) {
             callback.cancel();
         }
     }
 
     @Inject(method = "onClose", at = @At("TAIL"))
     private void voidcraft$forgetTheLastFrame(CallbackInfo callback) {
+        TransitionFrame.screenClosed();
         TransitionFrame.release();
     }
 }

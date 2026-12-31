@@ -189,7 +189,11 @@ from the sky's own directions, apparent radii and depth ranks. A ship in a plane
 `SpaceMotes` places a stateless field of faint dust fixed in world space. It uses at most 250 motes, from hashed
 14 m cells around the camera. `SpaceMotesRenderer` draws them additively and depth-tested, streaked along the
 camera's own smoothed velocity:
-- they fade out within 6 m of the camera, so a room is not filled with dust;
+- they fade out within 6 m of the camera;
+- none is drawn inside the box a ship's blocks fill, or under a roof of the world's own blocks. The 6 m fade alone
+  left dust hanging in every larger room, where it looked like snow (2026-12-22). A streak counts as inside when any
+  part of it is. A ship hidden from this player (ADR-0148) is not counted, so she does not show as a hole in the dust;
+- at rest they show at 0.3 of the strength they have at 20 m/s and above, rising smoothly between;
 - `motionReduced` turns streaks into dots;
 - `-Dvoidcraft.space.motes=off` turns them off.
 

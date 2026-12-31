@@ -113,7 +113,8 @@ public final class HelmChatCommands {
     }
 
     /**
-     * {@code /helm warp arm|confirm|engage|abort|resume|return} (Issue #43, ADR-0171 D4): the Helm's
+     * {@code /helm warp arm|confirm|engage|abort|resume|return|...} and {@code /helm warp factor <1-9>} (Issue #43,
+     * ADR-0171 D4; ADR-0185): the Helm's
      * {@code warp.helm}. The server decides the leg, the drive and every guard from committed state; a refusal is
      * answered by name in chat and on the crew's warp line. {@code confirm} is the Helm's only on a ship where nobody
      * sits at Engineering or in the Captain's chair.
@@ -124,6 +125,15 @@ public final class HelmChatCommands {
             warp.then(Commands.literal(intent.word()).executes(ctx -> submit(ctx, StationCommandKinds.WARP_HELM,
                     new CommandPayload.WarpPayload(intent), Component.literal("warp: " + intent.word()))));
         }
+        // ADR-0185: her warp factor, 1 to 9.
+        warp.then(Commands.literal("factor").then(Commands.argument("factor",
+                com.mojang.brigadier.arguments.IntegerArgumentType.integer(dev.voidcraft.model.warp.WarpFactors.MIN,
+                        dev.voidcraft.model.warp.WarpFactors.MAX)).executes(ctx -> {
+                            int factor = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx, "factor");
+                            return submit(ctx, StationCommandKinds.WARP_HELM,
+                                    new CommandPayload.WarpFactorPayload(factor),
+                                    Component.literal("warp: factor " + factor));
+                        })));
         return warp;
     }
 

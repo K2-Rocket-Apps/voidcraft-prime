@@ -40,6 +40,17 @@ class WarpPreparationTest {
     }
 
     @Test
+    void aHullsChunksCoverEveryBlockOfHerAcrossChunkEdges() {
+        // A hull in the shipyard, west of its origin: her blocks touch three chunks across and two along.
+        List<ChunkPos> chunks = WarpRuntime.hullChunks(dev.voidcraft.model.space.BlockRegion.between(
+                new dev.voidcraft.model.space.BlockCell(-17, 120, 30),
+                new dev.voidcraft.model.space.BlockCell(0, 140, 32)));
+        assertEquals(6, chunks.size());
+        assertTrue(chunks.containsAll(List.of(new ChunkPos(-2, 1), new ChunkPos(-1, 1), new ChunkPos(0, 1),
+                new ChunkPos(-2, 2), new ChunkPos(-1, 2), new ChunkPos(0, 2))), chunks.toString());
+    }
+
+    @Test
     void theRadiusCoversTheHullAndAMarginAndIsCapped() {
         assertEquals(WarpRuntime.PREPARE_MARGIN_CHUNKS, WarpRuntime.prepareRadiusChunks(0));
         assertEquals(3 + WarpRuntime.PREPARE_MARGIN_CHUNKS, WarpRuntime.prepareRadiusChunks(40));

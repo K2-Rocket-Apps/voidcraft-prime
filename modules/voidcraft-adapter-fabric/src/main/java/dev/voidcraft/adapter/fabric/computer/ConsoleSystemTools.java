@@ -120,16 +120,13 @@ final class ConsoleSystemTools {
                                         "exterior"), true).build(),
                         ConsoleSystemTools::doorOrAirlock),
                 tool("breaker_order", "Close or open a breaker, numbered as ship_system_status fixtures lists"
-                        + " them.", Set.of(CommandDomain.POWER), ToolSchema.object()
-                                .integer("number", "1 first", 1, ComputerViews.MAX_PER_KIND, true)
-                                .bool("closed", "true feeds, false isolates", true).build(),
-                        c -> ComputerViews.fixture(c.ship(), AutomationActionKind.BREAKER, integer(c, "number"))
-                                .map(breaker -> submit(StationCommandKinds.POWER_REQUEST_BREAKER,
-                                        new CommandTarget.OnComponent(new ComponentKey(breaker.component())),
-                                        new CommandPayload.BreakerPayload(c.arguments().bool("closed")
-                                                .orElseThrow())))
-                                .orElseGet(() -> refuse("This ship has no breaker " + integer(c, "number")
-                                        + ". Read ship_system_status fixtures."))),
+                        + " them; or turn the life support lock off until power returns.",
+                        Set.of(CommandDomain.POWER), ToolSchema.object()
+                                .choice("order", "breaker (default) or life_support_lock_off",
+                                        List.of("breaker", "life_support_lock_off"), false)
+                                .integer("number", "1 first, for a breaker", 1, ComputerViews.MAX_PER_KIND, false)
+                                .bool("closed", "true feeds, false isolates", false).build(),
+                        ConsoleSystemTools::breaker),
                 // --- Repair drones (#803) ---
                 tool("drone_order", "The Drones tab's keys: one drone (by its number from ship_system_status"
                         + " drones) launch, recall, pause, resume or service; or recall_all, auto_on, auto_off.",
@@ -266,6 +263,22 @@ final class ConsoleSystemTools {
         }
         return submit(StationCommandKinds.ATMOSPHERE_REQUEST_AIRLOCK, target,
                 new CommandPayload.AirlockCyclePayload(AirlockSide.valueOf(order.toUpperCase(Locale.ROOT))));
+    }
+
+    /** A breaker by its fixture number, or the life support lock-off order. */
+    private static ConsoleActionTool.Plan breaker(ConsoleActionTool.Context c) {
+        if (c.arguments().string("order").filter("life_support_lock_off"::equals).isPresent()) {
+            return submit(StationCommandKinds.POWER_RELEASE_LIFE_SUPPORT_LOCK, new CommandTarget.OnShip(c.ship()),
+                    new CommandPayload.LifeSupportLockReleasePayload());
+        }
+        int number = integer(c, "number");
+        boolean closed = c.arguments().bool("closed")
+                .orElseThrow(() -> new IllegalArgumentException("missing 'closed'"));
+        return ComputerViews.fixture(c.ship(), AutomationActionKind.BREAKER, number)
+                .map(breaker -> submit(StationCommandKinds.POWER_REQUEST_BREAKER,
+                        new CommandTarget.OnComponent(new ComponentKey(breaker.component())),
+                        new CommandPayload.BreakerPayload(closed)))
+                .orElseGet(() -> refuse("This ship has no breaker " + number + ". Read ship_system_status fixtures."));
     }
 
     /** One Drones tab key, resolved against the report the tab itself is drawn from. */
