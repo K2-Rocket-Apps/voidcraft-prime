@@ -427,6 +427,30 @@ class HookMemoryTest {
         assertEquals(440, crushing + tearing, 1, () -> crushing + " crushed and " + tearing + " torn");
     }
 
+    @Test
+    void theSameBackingPlateCannotBeSpentFromBothSides() {
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 3).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE);
+        for (int z = 0; z < 3; z++) {
+            plate.damage(0, 0, z, 0.9999, 0);
+        }
+        var ram = LabHull.box("ram", LabTables.block("voidcraft:capital_armor"), 1, 1, 1).with(TABLE);
+        EngineBody a = new EngineBody(BodyStart.hull(ONE, ram,
+                new BodyMotion(new WorldPoint(0, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, 6), WorldVector.ZERO)), TABLE);
+        EngineBody b = new EngineBody(BodyStart.hull(new BodyId(3), ram,
+                new BodyMotion(new WorldPoint(0, 0, 3), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -6), WorldVector.ZERO)), TABLE);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = solver().step(new RegionSolver.Input(1, List.of(a, plate, b), Map.of(),
+                Set.of(), Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of()));
+        double crushing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double tearing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.TEARING)).sum();
+        assertTrue(crushing + tearing > 800, "both rams reach the same middle plate");
+        assertTrue(crushing + tearing <= 1201, () -> crushing + " crushed and " + tearing + " torn");
+    }
+
     private LiveContact twoTeeth() {
         LiveContact caught = new LiveContact(contact.id, contact.answer);
         for (int x = 0; x < 2; x++) {
