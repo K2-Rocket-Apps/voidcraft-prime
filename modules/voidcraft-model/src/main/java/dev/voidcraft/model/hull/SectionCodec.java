@@ -73,7 +73,8 @@ public final class SectionCodec {
         for (int i = 0; i < size; i++) {
             int cell = in.readUnsignedShort();
             byte look = in.readByte();
-            if (cell >= FrozenSection.CELLS || look == 0 || looks.put(cell, look) != null) {
+            if (cell >= FrozenSection.CELLS || look == 0 || !FrozenSection.validLook(look)
+                    || looks.put(cell, look) != null) {
                 throw new IOException("bad appearance entry");
             }
         }

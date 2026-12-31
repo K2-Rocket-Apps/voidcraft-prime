@@ -21,6 +21,11 @@ public final class FrozenSection {
     private final Map<Integer, Byte> looks;
     private final int hash;
 
+    /** The plain block, one of the 21 looks, or the extended look marker. */
+    public static boolean validLook(byte value) {
+        return Byte.toUnsignedInt(value) <= 21 || value == (byte) 255;
+    }
+
     /** State IDs are registry numbers for this session. The package on disk uses names. */
     public FrozenSection(int number, int version, int[] states, byte[] light, Map<Integer, Byte> looks) {
         if (number < 0 || number >= SECTIONS || version < 0 || states.length != CELLS || light.length != CELLS) {
@@ -31,7 +36,7 @@ public final class FrozenSection {
         this.light = light.clone();
         TreeMap<Integer, Byte> sparse = new TreeMap<>();
         looks.forEach((cell, look) -> {
-            if (cell < 0 || cell >= CELLS) {
+            if (cell < 0 || cell >= CELLS || !validLook(look)) {
                 throw new IllegalArgumentException("invalid appearance cell");
             }
             if (look != 0) {

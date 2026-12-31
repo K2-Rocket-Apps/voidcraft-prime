@@ -5,7 +5,7 @@ public record CellChange(int section, short cell, byte step, int stateId, byte l
 
     public CellChange {
         if (section < 0 || section >= FrozenSection.SECTIONS || cell < 0 || cell >= FrozenSection.CELLS
-                || stateId < 0 || step < 0 || step > 3 || Byte.toUnsignedInt(look) > 21 && look != (byte) 255) {
+                || stateId < 0 || step < 0 || step > 3 || !FrozenSection.validLook(look)) {
             throw new IllegalArgumentException("invalid ship cell change");
         }
     }

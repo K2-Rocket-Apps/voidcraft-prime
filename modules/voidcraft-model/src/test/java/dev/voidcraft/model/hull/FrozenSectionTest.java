@@ -24,7 +24,7 @@ class FrozenSectionTest {
     void theBuilderCannotChangeAPublishedSectionOrItsHash() {
         states[4095] = 110000;
         lights[31] = (byte) 0xf7;
-        Map<Integer, Byte> looks = new HashMap<>(Map.of(17, (byte) 49));
+        Map<Integer, Byte> looks = new HashMap<>(Map.of(17, (byte) 21));
         var snap = new FrozenSection(0x1fffff, 6, states, lights, looks);
         int hash = snap.hashCode();
         looks.clear();
@@ -35,7 +35,7 @@ class FrozenSectionTest {
         assertEquals(6, snap.version());
         assertEquals(110000, snap.stateId(4095));
         assertEquals(247, snap.light(31));
-        assertEquals(49, snap.look(17));
+        assertEquals(21, snap.look(17));
         assertEquals(0, snap.look(18));
         assertEquals(hash, snap.hashCode());
     }
