@@ -241,7 +241,7 @@ public final class WarpSightings {
                 return s;
             }
             case DEPART -> {
-                Sighting spinning = spinningUp(event);
+                Sighting spinning = nearest(event, false);
                 if (spinning != null) {
                     // For one who has just left her, her going runs on from where they see her; else this is the snap.
                     spinning.departFrom = spinning.left ? spinning.departureClock(now) : 0;
@@ -255,7 +255,7 @@ public final class WarpSightings {
                 return s;
             }
             case CANCEL -> {
-                Sighting s = spinningUp(event);
+                Sighting s = nearest(event, false);
                 if (s != null) {
                     // The spin-up runs back the way it came, from where it had got to and never past the snap.
                     s.cancelFrom = Math.min(0, s.departureClock(now));
@@ -271,14 +271,13 @@ public final class WarpSightings {
                 return s;
             }
             case ARRIVE, DROP_OUT -> {
-                for (Sighting s : sightings) {
-                    if (s.opening && s.cameAt == Long.MIN_VALUE && near(s.event, event)) {
-                        // The way out is already cracking: it bursts as soon as her hull is here.
-                        s.event = event;
-                        s.waiting = true;
-                        s.cameAt = now;
-                        return s;
-                    }
+                Sighting opening = nearest(event, true);
+                if (opening != null) {
+                    // The way out is already cracking: it bursts as soon as her hull is here.
+                    opening.event = event;
+                    opening.waiting = true;
+                    opening.cameAt = now;
+                    return opening;
                 }
                 Sighting s = new Sighting(event);
                 s.arriveAt = now;
@@ -292,11 +291,13 @@ public final class WarpSightings {
         }
     }
 
-    /** The spin-up an event is about: the nearest one, because ships side by side may be spinning up together. */
-    private Sighting spinningUp(Warp.Event event) {
+    /** Ships in formation may open several ways out, or spin up side by side. */
+    private Sighting nearest(Warp.Event event, boolean arriving) {
         Sighting nearest = null;
         for (Sighting s : sightings) {
-            if (!s.arriving() && !s.departed() && s.cancelAt == Long.MIN_VALUE && near(s.event, event)
+            boolean waiting = arriving ? s.opening && s.cameAt == Long.MIN_VALUE
+                    : !s.arriving() && !s.departed() && s.cancelAt == Long.MIN_VALUE;
+            if (waiting && s.event.way() == event.way() && near(s.event, event)
                     && (nearest == null || apart(s.event, event) < apart(nearest.event, event))) {
                 nearest = s;
             }
