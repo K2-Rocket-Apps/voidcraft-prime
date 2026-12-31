@@ -8,6 +8,7 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -82,41 +83,67 @@ public final class LabDock {
                     && 0.25 * LabKeel.level(cells, pushes, 2 * x, 2 * y) >= LabKeel.SPARE * mass * speed * speed / 4;
         }
 
+        /** A pair of supports placed opposite each other, or one on the centreline. */
+        private record Pair(End left, End right, double push, double cost) {
+        }
+
         List<Strut> supports(double speed, double gearMass) {
-            // Fit whole mirrored rows of equal reach, shortest legs first. Account for
-            // both ends of each leg and all its mass before accepting a layout.
-            Map<Integer, List<End>> byReach = new TreeMap<>();
+            // Pick supports from both sides of the centre of mass. Taking all of a
+            // projecting upper deck before trying a lower leg can outweigh the cargo.
+            List<Pair> above = new ArrayList<>();
+            List<Pair> below = new ArrayList<>();
             for (End end : tips.values()) {
                 End other = opposite(end.cell);
-                if (other != null && end.push > 0 && other.push > 0) {
-                    int reach = front + 1 - Math.min(end.cell.z(), other.cell.z());
-                    byReach.computeIfAbsent(reach, unused -> new ArrayList<>()).add(end);
+                if (other == null || end.cell.x() > other.cell.x() || end.push <= 0 || other.push <= 0) {
+                    continue;
                 }
+                double push = Math.min(LabFeet.PUSH, Math.min(end.push, other.push));
+                int reach = front + 1 - Math.min(end.cell.z(), other.cell.z());
+                double distance = Math.hypot(end.cell.x() + 0.5 - x, end.cell.y() + 0.5 - y);
+                Pair pair = new Pair(end, other, push, (reach + distance) / push);
+                (end.cell.y() + 0.5 >= y ? above : below).add(pair);
             }
+            above.sort(Comparator.comparingDouble(Pair::cost));
+            below.sort(Comparator.comparingDouble(Pair::cost));
+            int up = 0;
+            int down = 0;
+            int nextCheck = 1;
             List<Strut> pads = new ArrayList<>();
             List<int[]> cells = new ArrayList<>();
             List<Double> pushes = new ArrayList<>();
             double total = mass;
             double mx = mass * x;
             double my = mass * y;
-            for (List<End> row : byReach.values()) {
-                for (End end : row) {
-                    BlockCell c = end.cell;
-                    double push = Math.min(LabFeet.PUSH, Math.min(end.push, opposite(c).push));
+            double torque = 0;
+            double thrust = 0;
+            while (up < above.size() || down < below.size()) {
+                boolean lower = up == above.size() || down < below.size() && torque > 0;
+                Pair pair = lower ? below.get(down++) : above.get(up++);
+                for (int side = 0; side < (pair.left == pair.right ? 1 : 2); side++) {
+                    BlockCell c = side == 0 ? pair.left.cell : pair.right.cell;
                     double added = (front + 1 - c.z()) * gearMass;
                     total += added;
                     mx += added * (c.x() + 0.5);
                     my += added * (c.y() + 0.5);
+                    torque += pair.push * (c.y() + 0.5 - y);
+                    thrust += pair.push;
                     cells.add(new int[] {c.x(), c.y()});
-                    pushes.add(push);
+                    pushes.add(pair.push);
                     pads.add(new Strut(new BlockCell(c.x(), c.y(), front + 1), BlockFacing.SOUTH, LabFeet.GIVE,
-                            push, 0.1));
+                            pair.push, 0.1));
+                }
+                // Bound the number of full moment solves on a capital ship. Always
+                // check the last configuration even when the last batch was small.
+                double needed = LabKeel.SPARE * total * speed * speed / 4;
+                if (LabFeet.GIVE * thrust < needed || pads.size() < nextCheck
+                        && (up < above.size() || down < below.size())) {
+                    continue;
                 }
                 if (LabKeel.around(cells, mx / total, my / total)
-                        && LabFeet.GIVE * LabKeel.level(cells, pushes, mx / total, my / total)
-                                >= LabKeel.SPARE * total * speed * speed / 4) {
+                        && LabFeet.GIVE * LabKeel.level(cells, pushes, mx / total, my / total) >= needed) {
                     return pads;
                 }
+                nextCheck = pads.size() + Math.max(1, pads.size() / 4);
             }
             throw new IllegalArgumentException("the bow has too little support for docking at " + speed + " m/s");
         }
