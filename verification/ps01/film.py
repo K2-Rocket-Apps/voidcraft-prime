@@ -1,12 +1,16 @@
 """Encode genuine framebuffer samples. No simulated hits, edits to the field or generated frames."""
 import csv, subprocess
-from review import run,load,info,Path,sys,np,re,Image
+import review
+from review import load,info,Path,sys,np,re,Image
+if len(sys.argv)>3: review.run=Path(sys.argv[3]).resolve()
+run=review.run
 out=Path(__file__).resolve().parents[3]/'PS-01-Gameplay'
 if len(sys.argv)>2: out=out/sys.argv[2]
 out.mkdir(exist_ok=True)
 server=(run/'server.log').read_text(errors='replace')
 assert 'Done (' in server and 'PS01 absorbed=' in server
-shots=[l for l in server.splitlines() if 'PS01 absorbed=' in l or 'PHASER shot #' in l or 'PERSONNEL ' in l]
+shots=[l for l in server.splitlines() if 'PS01 absorbed=' in l or 'PHASER shot #' in l or 'PERSONNEL ' in l
+       or 'PS_RACK ' in l or 'MOVING STAGED' in l or 'Encountered an unexpected exception' in l]
 (out/'committed.txt').write_text('\n'.join(shots))
 ff=sys.argv[1]
 raw={}

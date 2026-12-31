@@ -2,6 +2,7 @@ var extent = ships.blocks().extentOf(handle).orElseThrow();
 var lo = extent.min();
 var hi = extent.max();
 var world = player.serverLevel();
+System.out.println("PS_LANE "+key+" "+lo+" through "+hi);
 var deck = java.util.Optional.<net.minecraft.core.BlockPos>empty();
 int best = Integer.MAX_VALUE;
 int cx = (lo.x() + hi.x()) / 2;
@@ -16,8 +17,9 @@ for (int y = lo.y()+1; y < hi.y(); y++) {
             boolean clear=true;
             for (int j=0; j<=6 && clear; j++) {
                 var pos=here.south(j);
-                clear = world.getBlockState(pos).isAir() && world.getBlockState(pos.above()).isAir()
-                        && world.getBlockState(pos.below()).isCollisionShapeFullBlock(world, pos.below());
+                clear = world.getBlockState(pos).getCollisionShape(world,pos).isEmpty()
+                        && world.getBlockState(pos.above()).getCollisionShape(world,pos.above()).isEmpty()
+                        && world.getBlockState(pos.below()).isFaceSturdy(world,pos.below(),net.minecraft.core.Direction.UP);
             }
             if (clear) {
                 best = metric;
@@ -26,7 +28,8 @@ for (int y = lo.y()+1; y < hi.y(); y++) {
         }
     }
 }
-var lane = deck.orElseThrow();
+var lane = deck.orElseThrow(() -> new IllegalStateException("No clear deck lane in "+extent));
+if (player.getScoreboardName().equals("AegisPilot")) placeRack(world,lo,hi,lane);
 feet = new net.minecraft.world.phys.Vec3(lane.getX()+.5,lane.getY()+.01,
         lane.getZ()+.5+(player.getScoreboardName().equals("AegisLens") ? 6 : 0));
 ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);

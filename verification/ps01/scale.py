@@ -1,5 +1,5 @@
 """Local PS-01 load test. Dedicated JVM, headless protocol clients and one rendered observer."""
-import io, struct, threading, statistics, csv
+import io, struct, threading, statistics, csv, sys
 from capture import (run, root, build, cp, resources, classes, game, server, port, procs, launch, wait,
                      args, subprocess, socket, json, time, Path)
 import capture
@@ -58,6 +58,9 @@ class Holder:
         self.stream=self.sock.makefile('rb')
         self.rx=self.tx=self.hits=self.field=self.changes=0
         self.nonce=None
+        self.closed=self.enabled=False
+        self.paid=[]
+        self.charge=self.heat=self.lock=0
         self.failure=None
         threading.Thread(target=self.run,daemon=True).start()
     def send(self,pid,data):
@@ -93,17 +96,32 @@ class Holder:
                 elif pid==ids['ClientboundCustomPayloadPacket']:
                     key=packet.read(var(packet))
                     data=packet.read()
-                    if key!=b'voidcraft:aegis_state' or len(data)<92: continue
+                    if key!=b'voidcraft:aegis_state': continue
+                    if len(data)==20 and getattr(self,'owner',None)==data:
+                        self.nonce=None
+                        self.enabled=False
+                    if len(data)<92: continue
+                    self.owner=data[:20]
+                    self.enabled=bool(data[21])
+                    self.lock=struct.unpack('>i',data[47:51])[0]
+                    self.charge,self.heat=struct.unpack('>ii',data[-20:-12])
                     self.nonce=data[-40:-24]
                     self.field=struct.unpack('>i',data[-24:-20])[0]
                     self.changes+=1
-                    if struct.unpack('>i',data[22:26])[0]>0: self.hits+=1
+                    impact=struct.unpack('>i',data[22:26])[0]
+                    if impact>0:
+                        self.hits+=1
+                        self.paid.append(impact)
         except Exception as e:
-            if shutting_down: return
+            if shutting_down or self.closed: return
             self.failure=repr(e)
             print(self.name,self.failure,flush=True)
-    def activate(self):
-        self.custom('voidcraft:aegis_action',self.nonce+struct.pack('>q',1))
+    def activate(self,sequence=1,nonce=None):
+        self.custom('voidcraft:aegis_action',(nonce or self.nonce)+struct.pack('>q',sequence))
+    def close(self):
+        self.closed=True
+        self.sock.shutdown(socket.SHUT_RDWR)
+        self.sock.close()
 
 def readlog(view):
     return (run/(view+'.log')).read_text(errors='replace').splitlines()
@@ -145,7 +163,7 @@ def sample(n,combat):
     print(result,flush=True)
     with (run/'scale.csv').open('a',newline='') as file: csv.writer(file).writerow(result)
 
-try:
+def start():
     capture.host=host=launch('server','server',server,cp,['nogui'],
                              ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dvoidcraft.bridgeDiagnostics=false'])
     wait(lambda:any('Done (' in s for s in readlog('server')))
@@ -154,6 +172,14 @@ try:
             no,key=line.split('PS_ID ')[1].split()
             ids[key]=int(no)
     assert 'ClientboundLoginPacket' in ids,ids
+    return host
+
+try:
+    host=start()
+    if '--lifecycle' in sys.argv:
+        from lifecycle import verify
+        verify(sys.modules[__name__])
+        sys.exit(0)
     (run/'listening').touch()
     (game/'options.txt').write_text('guiScale:2\nonboardAccessibility:false\npauseOnLostFocus:false\n'
         'renderDistance:4\nsimulationDistance:5\nenableVsync:false\nmaxFps:260\nnarrator:0\ntutorialStep:none\n'

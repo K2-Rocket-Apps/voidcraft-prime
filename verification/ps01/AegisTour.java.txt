@@ -171,6 +171,9 @@ public final class AegisTour implements ClientModInitializer {
             if (t==5) mc.options.keyShift.setDown(true);
             if (t==12 || t==32) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
             if (t==20) mc.options.keyShift.setDown(false);
+            if (t==170 && Boolean.getBoolean("ps.reverse")) {
+                System.out.println("RETURN SHOT " + PersonalWeaponClient.onAttackPressed(mc));
+            }
             if (t==202) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
             if (t==390) mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
             var v=Aegis.views.get(mc.player.getId());

@@ -213,7 +213,8 @@ public final class CrewLifeSupportHook {
         }
         for (UUID gone : new ArrayList<>(breaths.keySet())) {
             if (!online.contains(gone)) {
-                settle(breaths.remove(gone));
+                Breath departed = breaths.remove(gone);
+                if (departed != null) settle(departed);
                 SpaceWeightless.forget(gone);
             }
         }
@@ -226,6 +227,15 @@ public final class CrewLifeSupportHook {
      * @param player the player
      */
     public void disconnect(ServerPlayer player) {
+        // A network close can race the end-of-tick sweep. Keep the tank and map on
+        // the server thread, and never settle a new session for the same UUID.
+        var server = player.serverLevel().getServer();
+        if (!server.isSameThread()) {
+            server.execute(() -> disconnect(player));
+            return;
+        }
+        var online = server.getPlayerList().getPlayer(player.getUUID());
+        if (online != null && online != player) return;
         Breath breath = breaths.remove(player.getUUID());
         if (breath != null) {
             settle(breath);

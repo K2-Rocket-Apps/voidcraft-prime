@@ -8,8 +8,8 @@ ffmpeg = sys.argv[1]
 modes = sys.argv[2:] or ['range','eva','endeavour']
 failed = []
 for mode in modes:
-    assert mode in ('range','eva','endeavour')
-    if shutil.disk_usage(build).free < (3_200_000_000 if mode=='range' else 2_200_000_000):
+    assert mode in ('range','reverse','eva','endeavour','endeavour5')
+    if shutil.disk_usage(build).free < (3_200_000_000 if mode in ('range','reverse') else 2_200_000_000):
         raise OSError('Insufficient raw capture space')
     cmd = [sys.executable,'verification/ps01/capture.py']
     if mode!='range': cmd.append('--'+mode)

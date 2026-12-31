@@ -3,8 +3,9 @@
 Tracks #1080 and #1081 against develop. This harness creates a separate superflat world under
 build/pslive-*, bound to 127.0.0.1 in offline mode. Use an isolated workstation. It needs the
 normal Loom and Minecraft assets, acceptance of the Minecraft EULA and a real GPU.
-The classpath is the Gradle development runtime. The host uses KnotServer. Only the two
+The classpath is the Gradle development runtime. The host uses KnotServer. The two
 KnotClient processes load the capture fixtures in a private copy of the launch groups.
+Deck runs also add an operator command and rack instrumentation to the disposable server.
 Do not run another build while recording.
 
 From the checkout with Java 17, Python 3, Pillow, NumPy and FFmpeg available, run
@@ -101,7 +102,40 @@ control and cannot isolate the cost of the projector. No R710 sign-off is implie
 Run `python verification/ps01/distance.py` to reproduce the additional 16 m mesh
 from the approved reduced meshes. The script preserves both nearer levels verbatim.
 
-For a sequential run of all three scenes, use
-`python verification/ps01/qualify.py ffmpeg range eva endeavour`. Each camera writes
+## Repeat after batching and distance culling
+
+The [second run](scale-561e70cb.csv) used 561e70cb on the same workstation with
+the same fixture. The CSV includes idle windows, traffic in both directions and
+the peak used heap of the client and server. Every arrow in the combat windows
+below produced a field contact.
+
+| Fields | Contacts | Median tick ms | p95 tick ms | Observer FPS | p95 field submission ms | Aggregate bytes/s to holders |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 6 | 3.97 | 5.29 | 565.4 | 0.50 | 817 |
+| 10 | 60 | 5.47 | 9.02 | 225.8 | 0.67 | 22,194 |
+| 25 | 150 | 6.76 | 15.34 | 117.4 | 0.89 | 118,162 |
+| 50 | 300 | 8.24 | 16.67 | 70.2 | 0.98 | 435,725 |
+
+Background load varied across the runs. These results establish local observations only.
+They cannot quantify the isolated gain from batching, predict moving ship performance
+or replace longer R710 tests.
+
+For a sequential run of all four scenes, use
+`python verification/ps01/qualify.py ffmpeg range eva endeavour endeavour5`. Each camera writes
 one independently compressed RGB stream. The runner decodes both MP4s before deleting
 its own temporary buffers. Evidence from unsuccessful scenes stays in the run directory.
+
+The strategic refit (`endeavour5`) and the optional ground variant (`reverse`) give the
+wearer the pistol in the off hand and require a return shot. For the ship fixtures,
+`Rack.java.txt` adds a short spur off a loaded conduit, inserts one empty projector
+and logs the armory's power allocation and milli-EU. The spur is removed at tick 250
+and restored at 450. Check for a flat charge during the outage, then a renewed rise.
+A disconnected feeder does not exercise partial allocation on a saturated grid.
+
+Run `python verification/ps01/scale.py --lifecycle` separately for the dedicated
+two-boot test. The protocol clients use normal interaction packets. Test resources
+are granted by operator commands. The test checks a repeated activation sequence,
+an expired nonce, blocked and grazing arrows, an outgoing arrow, hand and hotbar
+changes, a dimension round trip, friendly fire, simultaneous disconnects, reconnect,
+a critical arrow, restart and a spare projector. The output directory is recorded
+in `build/pslife.txt`. Both server logs and the sampled values are retained.

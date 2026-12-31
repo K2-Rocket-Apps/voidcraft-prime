@@ -33,7 +33,7 @@ shutil.copyfile(root/'verification/ax07/BackgroundWindow.java.txt', window)
 grab=run/'Grab.java'
 shutil.copyfile(Path(__file__).with_name('Grab.java.txt'),grab)
 if '--compile-only' not in sys.argv:
-    (build/('psscale.txt' if Path(sys.argv[0]).name=='scale.py' else 'psrun.txt')).write_text(str(run))
+    (build/('pslife.txt' if '--lifecycle' in sys.argv else 'psscale.txt' if Path(sys.argv[0]).name=='scale.py' else 'psrun.txt')).write_text(str(run))
 mod.write_text(json.dumps(data))
 tour = run/'AegisTour.java'
 shutil.copyfile(Path(__file__).with_name('AegisTour.java.txt'), tour)
@@ -61,17 +61,27 @@ abstract class Submit {
 }
 ''')
     extras.append(extra)
-aboard='--endeavour' in sys.argv
+strategic='--endeavour5' in sys.argv
+aboard='--endeavour' in sys.argv or strategic
 eva='--eva' in sys.argv
+reverse='--reverse' in sys.argv or strategic
 if aboard:
     stage=run/'MovingShipStage.java'
     source=(root/'verification/moving-endeavour/MovingShipStage.java.txt').read_text()
     source=source.replace('public final class MovingShipStage {',
         'public final class MovingShipStage implements net.fabricmc.api.DedicatedServerModInitializer {'
-        ' public void onInitializeServer() {register();}')
+        ' public void onInitializeServer() {register(); watchRack();}'
+        +(Path(__file__).with_name('Rack.java.txt')).read_text())
     # Reuse the existing operator-only helper, searching once in the test world during setup.
     source=source.replace('ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);',
         (Path(__file__).with_name('Lane.java.txt')).read_text())
+    # The dev spawn command supplies a Voidcraft ship key. The original fixture
+    # takes the engine id sent to a client, which can differ after a reload.
+    begin=source.index('var key = ships.shipKeyForEngine(')
+    source=source[:begin]+('var key = new dev.voidcraft.model.ship.ShipKey('
+            'LongArgumentType.getLong(context, "ship")); ')+source[source.index('var handle =',begin):]
+    source=source.replace('catch (ReflectiveOperationException failure) {',
+        'catch (Exception failure) {failure.printStackTrace();')
     stage.write_text(source)
     extras.append(stage)
     data['entrypoints'].setdefault('server',[]).append('dev.voidcraft.bootstrap.gravity.MovingShipStage')
@@ -124,7 +134,7 @@ if __name__=='__main__':
                 'renderDistance:4\nsimulationDistance:5\nenableVsync:false\nmaxFps:40\nnarrator:0\ntutorialStep:none\n'
                 'soundCategory_master:0.0\n')
             launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
-                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower()])
+                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower()])
             if name=='client': wait(lambda:(run/'joined1').exists())
         wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
         for cmd in [
@@ -140,6 +150,9 @@ if __name__=='__main__':
             'item replace entity AegisLens hotbar.1 with voidcraft:annihilator_player',
             'give AegisLens voidcraft:phaser_power_pack']:
             command(cmd)
+        if reverse:
+            command("item replace entity AegisPilot weapon.mainhand with voidcraft:personal_shield_projector")
+            command("item replace entity AegisPilot weapon.offhand with voidcraft:phaser_pistol")
         if aboard or eva:
             for slot,part in zip(['head','chest','legs','feet'],['helmet','suit{"voidcraft:air_ticks":16000}','leggings','boots']):
                 command(f'item replace entity @a armor.{slot} with voidcraft:space_{part}')
@@ -148,9 +161,10 @@ if __name__=='__main__':
             if aboard:
                 command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
                 time.sleep(5)
-                command('execute in voidcraft:space run voidcraftdev ship spawn endeavour -8000 100 -9000')
+                hull='endeavour5' if strategic else 'endeavour'
+                command(f'execute in voidcraft:space run voidcraftdev ship spawn {hull} -8000 100 -9000')
                 pattern=r'spawned as ship#(\d+)'
-                wait(lambda:re.search(pattern,serverText()),900)
+                wait(lambda:re.search(pattern,serverText()) or 'Unknown or incomplete command' in serverText(),270)
                 ship=re.search(pattern,serverText())[1]
                 time.sleep(20)
                 command('voidcraftdev helm '+ship+' up')
@@ -163,7 +177,8 @@ if __name__=='__main__':
                 time.sleep(6)
                 for who in ['AegisPilot','AegisLens']:
                     command(f'execute as {who} at @s run movingtest stage {ship} 0 0 0')
-                wait(lambda:serverText().count('MOVING STAGED')>=2,60)
+                wait(lambda:serverText().count('MOVING STAGED')>=2 or 'error occurred trying' in serverText(),60)
+                assert serverText().count('MOVING STAGED')>=2,run
                 time.sleep(3)
                 command('voidcraftdev helm '+ship+' forward')
                 time.sleep(8)
@@ -182,17 +197,21 @@ if __name__=='__main__':
         command('data get entity AegisPilot Inventory')
         (run/'stop').touch()
         time.sleep(3)
-        command('stop')
+        if host.poll() is None: command('stop')
         for p in procs: p.wait(timeout=45)
         log=(run/'server.log').read_text(errors='replace')
+        assert host.returncode==0 and 'Encountered an unexpected exception' not in log,run
         assert log.count('PS01 absorbed=')>=3,run
         assert re.search(r'PS01 absorbed=.*state=(?:COLLAPSED|OVERHEATED)',log),run
+        if reverse:
+            assert re.search(r'PHASER shot #1 PISTOL STANDARD 6 EU end=PERSONNEL',log), "Missing return shot"
         if aboard or eva:
             if aboard:
                 for name in ('client','observer'):
                     assert 'DECK true' in (run/(name+'.log')).read_text(errors='replace')
             print('Confirmed shield contacts in space',run)
             sys.exit(0)
+        assert 'Summoned new Arrow' in log
         arrow = log.split("Summoned new Arrow")[-1]
         assert "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[0], "Missing arrow contact"
         assert "Summoned new Primed TNT" in arrow and "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[-1], "Missing TNT contact"
