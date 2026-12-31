@@ -80,9 +80,17 @@ public final class ShipCrewCarrier {
      * left a weightless player's feet beside her deck, and her field never took them.
      */
     public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local) {
+        place(player, level, frame, local, player.getYRot());
+    }
+
+    /**
+     * As {@link #place(ServerPlayer, ServerLevel, ShipFrame, ModelPoint)}, facing {@code yaw}: a ship that turned in
+     * the move turns her crew with her.
+     */
+    public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, float yaw) {
         WorldPoint at = standingAt(frame, local, player.getEyeHeight());
         carry.forgetCarrier(player);
-        player.teleportTo(level, at.x(), at.y(), at.z(), player.getYRot(), player.getXRot());
+        player.teleportTo(level, at.x(), at.y(), at.z(), net.minecraft.util.Mth.wrapDegrees(yaw), player.getXRot());
         player.setDeltaMovement(0, 0, 0);
         carry.forgetCarrier(player);
         settling.put(player.getUUID(), SETTLE_TICKS);

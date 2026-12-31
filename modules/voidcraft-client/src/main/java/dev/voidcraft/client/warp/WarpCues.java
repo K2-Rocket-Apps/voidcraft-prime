@@ -56,6 +56,29 @@ public final class WarpCues {
         }
     }
 
+    /** How far a drive may have charged and still be one just armed: a player who boards later hears no arming. */
+    public static final int JUST_ARMED_PERMILLE = 50;
+
+    /**
+     * The cue a change sounds for a player, who may just have come aboard: a ship whose drive is already charging,
+     * spinning up, in transit or dropping out is one they hear going on, not one changing, so it sounds nothing; only a
+     * drive armed this moment does. Seen in review: the mute read the charge, which is 0 in the spin-up and in transit,
+     * so a rejoin or a returning record mid-jump played the spin-up or the drop-out again.
+     *
+     * @param before the record the crew held
+     * @param after the record just received
+     * @param boarded whether this is the first record of a ship they have just come aboard
+     * @return the cue the change sounds, if any
+     */
+    public static Optional<CombatCue> on(Warp.Progress before, Warp.Progress after, boolean boarded) {
+        Optional<CombatCue> cue = on(before, after);
+        if (!boarded) {
+            return cue;
+        }
+        return cue.filter(c -> c == CombatCue.WARP_ARM && after.state() == State.CHARGING
+                && after.chargePermille() < JUST_ARMED_PERMILLE);
+    }
+
     /**
      * @param progress the crew's record
      * @return whether the subspace hum sounds

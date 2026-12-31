@@ -39,11 +39,12 @@ class ScenarioShipChoiceTest {
 
         // The Cosco is the sandbox's default (SandboxCoscoIntegrationTest builds her end to end), her sister the
         // Tempest next (Issue #337); the fleet defaults to the Endeavour, built in seconds, and offers both
-        // capital hulls (FleetCoscoIntegrationTest).
+        // capital hulls (FleetCoscoIntegrationTest). The Resolution's five refits come last (PR #1065).
         assertEquals(List.of(CommandShips.COSCO, CommandShips.TEMPEST, CommandShips.ENDEAVOUR, CommandShips.ENDEAVOUR_2,
                 CommandShips.ENDEAVOUR_3, CommandShips.ENDEAVOUR_4, CommandShips.ENDEAVOUR_5, CommandShips.STRAKE,
                 CommandShips.BASTION, CommandShips.HORIZON, CommandShips.THESSALY, CommandShips.CONCORDANCE,
-                CommandShips.AETERNUM),
+                CommandShips.AETERNUM, ResolutionRefit.ONE.option, ResolutionRefit.TWO.option,
+                ResolutionRefit.THREE.option, ResolutionRefit.FOUR.option, ResolutionRefit.FIVE.option),
                 manager.ships("sandbox"));
         assertEquals(List.of(CommandShips.ENDEAVOUR, CommandShips.STRAKE, CommandShips.COSCO, CommandShips.TEMPEST),
                 manager.ships("fleet"));

@@ -8,6 +8,7 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ShipFrame;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Moving a whole ship in one step, holding her while that happens, and finding her again after a crash: planet
@@ -16,7 +17,35 @@ import java.util.Optional;
  * <p>Every move here fences the ship first: her handle goes stale, so nothing acts on where she was, and the matching
  * settle call gives her back once the engine holds her at her destination.
  */
-public interface ShipMoves extends CrewedShips, CrewCarry {
+public interface ShipMoves extends ReplicatedShips, CrewCarry {
+
+    /** A move beyond this distance in one step is a teleport, in metres (ADR-0171). */
+    double TELEPORT_METRES = 2_000;
+
+    /**
+     * Keep the departing ship visible to observers while they receive her warp departure.
+     *
+     * @param ship the departing hull
+     */
+    void watchDeparture(ShipKey ship);
+
+    /** @return whether a fenced transfer or warp is already in progress for this ship */
+    boolean fencedForMove(ShipKey ship);
+
+    /** @return the saved engine identity, even for a ship that has yet to load */
+    Optional<Long> savedEngineIdOf(ShipKey ship);
+
+    /** @return every current identity, or empty if unavailable. Only a successful read can prove a deletion. */
+    Optional<Set<Long>> engineIds();
+
+    /**
+     * Retires a ship Voidcraft has just deleted now, rather than after the window an unloaded ship is waited for
+     * (Issue #315).
+     *
+     * @param engineId the engine id that was deleted
+     * @return whether the ship was tracked and the engine no longer has it
+     */
+    boolean retireDeleted(long engineId);
 
     /** @return the planet transfer's port, fenced and journalled by its caller */
     ShipTransferPort transfers();

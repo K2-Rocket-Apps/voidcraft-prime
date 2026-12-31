@@ -54,7 +54,7 @@ class VsCapitalDragStateTest {
         state.prepare(103_688);
         state.prepare(103_688);
         assertFalse(state.protect(null, mustNotBeAsked(), at(0)), "repeated 100k probe hints do not add up");
-        state.prepare(203_415);
+        state.prepare(203_379);
         assertTrue(state.protect(null, () -> controller, at(1)), "the planned Bastion is protected before streaming");
         assertEquals(5, controller.queued());
         state.protect(null, () -> controller, at(100));

@@ -7,13 +7,19 @@ import java.util.Objects;
  * The declared capacity a placed reactor core or storage block authors in each class (Issue #271,
  * ADR-0070).
  *
- * <p>The standard column is exactly what the one reactor core and one storage block authored
- * before classes existed; {@code PowerDiscoveryRules} reads it from here, so what a placed block
+ * <p>The standard reactor core is exactly what the one reactor core authored before classes
+ * existed; a storage block holds 100 ticks of its class's core since ADR-0016 Amendment 1, and a
+ * battery saved at its old size is read at the new one ({@link #currentStorageCapacity}).
+ * {@code PowerDiscoveryRules} reads both from here, so what a placed block
  * declares and what its tooltip quotes cannot drift apart. A light or capital core also runs its
  * own {@link ReactorProfile} — see {@link ReactorTuning#profileFor(int, ComponentGrade)} — which is
  * what makes its declared output coolable at 100%.
  */
 public final class PowerBlockRatings {
+
+    private static final int STORAGE_TICKS = 100;
+    private static final int CHARGE_DIVISOR = 1_000;
+    private static final int LIFE_SUPPORT_RESERVE_PERCENT = 20;
 
     private PowerBlockRatings() {
     }
@@ -39,17 +45,45 @@ public final class PowerBlockRatings {
      * A placed storage block's declared capacity.
      *
      * @param grade the class
-     * @return watt-ticks: 16 light, 32 standard, 1,024 capital, 8,192 supercapital, 65,536 strategic
+     * @return watt-ticks at the same class's reactor rating for five seconds
      */
     public static int storageWattTicks(ComponentGrade grade) {
-        Objects.requireNonNull(grade, "grade");
-        return switch (grade) {
+        return reactorCoreWatts(grade) * STORAGE_TICKS;
+    }
+
+    /** Upgrades an original stock battery's rating without changing its stored energy. */
+    public static int currentStorageCapacity(ComponentGrade grade, int capacity) {
+        int legacy = switch (grade) {
             case LIGHT -> 16;
             case STANDARD -> 32;
-            case CAPITAL -> 1024;
+            case CAPITAL -> 1_024;
             case SUPERCAPITAL -> 8_192;
             case STRATEGIC -> 65_536;
         };
+        return capacity == legacy ? storageWattTicks(grade) : capacity;
+    }
+
+    /** Watt limit for charging a ship battery. Custom storage ratings retain the original behavior. */
+    public static int storageChargeWatts(int capacity) {
+        return stockBattery(capacity) ? (capacity + CHARGE_DIVISOR / 2) / CHARGE_DIVISOR : capacity;
+    }
+
+    /** Watt limit for discharging a ship battery. */
+    public static int storageDischargeWatts(int capacity) {
+        return stockBattery(capacity) ? capacity / STORAGE_TICKS : capacity;
+    }
+
+    /** Stored watt-ticks held back for attached life support units. */
+    public static int lifeSupportReserve(int capacity) {
+        return stockBattery(capacity) ? capacity / 100 * LIFE_SUPPORT_RESERVE_PERCENT : 0;
+    }
+
+    private static boolean stockBattery(int capacity) {
+        return capacity == storageWattTicks(ComponentGrade.LIGHT)
+                || capacity == storageWattTicks(ComponentGrade.STANDARD)
+                || capacity == storageWattTicks(ComponentGrade.CAPITAL)
+                || capacity == storageWattTicks(ComponentGrade.SUPERCAPITAL)
+                || capacity == storageWattTicks(ComponentGrade.STRATEGIC);
     }
 
     /**

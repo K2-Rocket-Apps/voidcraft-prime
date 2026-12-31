@@ -3,8 +3,14 @@ package dev.voidcraft.adapter.fabric.client.ship;
 import dev.voidcraft.adapter.vs.client.camera.VsDrawnShips;
 import dev.voidcraft.adapter.vs.client.defense.VsShipHide;
 import dev.voidcraft.adapter.vs.client.drag.VsClientDragGuard;
+import dev.voidcraft.adapter.vs.client.farhull.VsClientNearHulls;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.adapter.vs.client.space.VsClientShipContact;
+import dev.voidcraft.adapter.vs.client.space.VsNearHullBoxes;
+import dev.voidcraft.adapter.vs.client.warp.VsWarpRenderMotion;
+import dev.voidcraft.adapter.vs.client.warp.WarpRenderMatrix;
+import dev.voidcraft.client.space.HullBox;
+import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.space.BlockRegion;
 import java.util.List;
 import java.util.Optional;
@@ -16,8 +22,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * {@link ClientShipEngine} on Valkyrien Skies: the one class of the client modules that names
@@ -122,5 +132,66 @@ final class VsClientShipEngine implements ClientShipEngine {
     @Override
     public List<String> describeShips(Minecraft client) {
         return VsClientDragGuard.describe(client);
+    }
+
+    @Override
+    public Optional<Long> shipAt(Level level, double x, double y, double z) {
+        return VsClientShipTransforms.shipAt(level, x, y, z);
+    }
+
+    @Override
+    public void installDrawnFar(LongPredicate drawnFar) {
+        VsShipHide.installDrawnFar(drawnFar);
+    }
+
+    @Override
+    public boolean nearHullLoaded(Level level, long shipId) {
+        return VsClientNearHulls.loaded(level, shipId);
+    }
+
+    @Override
+    public double nearHullCoverage(Level level, long shipId) {
+        return VsClientNearHulls.coverage(level, shipId);
+    }
+
+    @Override
+    public List<HullBox> nearbyHulls(Level level, Vec3 at, double reach) {
+        return VsNearHullBoxes.near(level, at, reach, HullBox::new);
+    }
+
+    @Override
+    public void rememberWarpPlace(Level level, long shipId) {
+        VsWarpRenderMotion.remember(level, shipId);
+    }
+
+    @Override
+    public void forgetWarpPlace() {
+        VsWarpRenderMotion.forgetPlace();
+    }
+
+    @Override
+    public boolean startWarp(Level level, long shipId, WarpRenderMotion motion) {
+        return VsWarpRenderMotion.start(level, shipId, motion);
+    }
+
+    @Override
+    public boolean warpMoving(long shipId) {
+        return VsWarpRenderMotion.moving(shipId);
+    }
+
+    @Override
+    public void tidyWarpMotions(Level level) {
+        VsWarpRenderMotion.tidy(level);
+    }
+
+    @Override
+    public void clearWarpMotions(Level level) {
+        VsWarpRenderMotion.clear(level);
+    }
+
+    @Override
+    public Matrix4d warpToWorld(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scale,
+            double[] offsets, Matrix4d dest) {
+        return WarpRenderMatrix.toWorld(position, pivot, rotation, scale, offsets, dest);
     }
 }

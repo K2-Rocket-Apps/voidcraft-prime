@@ -47,7 +47,7 @@ class VsCapitalDragRealControllerTest {
 
     private static final AABBi CAPITAL = new AABBi(-67, 1, -84, 67, 86, 175);
     private static final AABBi COMPACT_CAPITAL = new AABBi(-40, 0, -95, 40, 40, 95);
-    private static final int COMPACT_CAPITAL_BLOCKS = 203_415;
+    private static final int COMPACT_CAPITAL_BLOCKS = 203_379;
     private static final long GATE = VsCapitalDragState.PHYSICS_FIRINGS_BEFORE_DRAIN;
 
     /** A body the controller's {@code physTick} can run over: it answers zero to anything it is asked. */

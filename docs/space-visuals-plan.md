@@ -171,6 +171,8 @@ The survey below is file-verified at the commit this work started from, `bfc6de3
 | 11 | Distant ships as lit glyphs beyond 192 m | #261 | disclosure-governed |
 | 12 | Real-GPU frame budget for the sky: renderer matrix with the new shaders, Sodium and Iris | #250, `scripts/space-renderer-matrix.sh` | not runnable in this container |
 
+Part of phase 8 is built: over Earth, rain and snow fade out between y 300 and y 400 (ADR-0176 Amendment 1).
+
 ## 5. Visual scale: targets and values
 
 The targets are approved by the owner, enforced by `scripts/space-visual-scale.py`, and judged in the screenshots:

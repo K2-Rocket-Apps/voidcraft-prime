@@ -35,10 +35,28 @@ public record PersonalShotRequest(
         PersonalWeaponFamily family,
         PersonalFireSetting setting,
         PersonalShotProfile shot,
-        long sequence) {
+        long sequence,
+        Optional<AxProfile> ax,
+        boolean probe) {
+
+    public PersonalShotRequest(UUID shooter, int shooterEntityId, Optional<DamageProvenance> provenance,
+            DimensionKey dimension, WorldPoint origin, WorldVector direction, PersonalWeaponFamily family,
+            PersonalFireSetting setting, PersonalShotProfile shot, long sequence) {
+        this(shooter, shooterEntityId, provenance, dimension, origin, direction, family, setting, shot,
+                sequence, Optional.empty(), false);
+    }
+
+    public PersonalShotRequest stress(AxProfile profile, boolean shipOnly) {
+        return new PersonalShotRequest(shooter, shooterEntityId, provenance, dimension, origin, direction,
+                family, setting, shot, sequence, Optional.of(profile), shipOnly);
+    }
 
     public PersonalShotRequest {
         Objects.requireNonNull(shooter, "shooter");
+        Objects.requireNonNull(ax, "ax");
+        if (probe && ax.isEmpty()) {
+            throw new IllegalArgumentException("unowned probe");
+        }
         Objects.requireNonNull(provenance, "provenance");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(origin, "origin");

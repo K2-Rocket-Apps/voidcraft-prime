@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.projectile;
 
+import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.lock.LockQualityProvider;
 import dev.voidcraft.domain.ship.ShipBlockPort;
@@ -568,7 +569,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 // own sequence: see DamageState.mintRequestSequence for the restart defect that
                 // made the difference matter.
                 damage.mintRequestSequence(handle),
-                movedState.provenance());
+                movedState.provenance())
+                // A torpedo or a missile: what struck, for the shield's presentation only (ADR-0063, 2026-12-28).
+                .withShieldSource(ShieldHitSource.of(ProjectileTuning.munitionOf(movedState.tuning())));
         results.add(damage.submit(DamageOrigin.SERVER, request));
         projectiles.remove(movedState.key());
         notifyImpact(new ProjectileImpactEvent(movedState.key(), dimension, impact, tick));

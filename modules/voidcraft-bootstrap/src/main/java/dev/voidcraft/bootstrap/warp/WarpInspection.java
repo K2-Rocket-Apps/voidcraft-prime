@@ -54,6 +54,15 @@ public final class WarpInspection {
         lines.add(String.format(Locale.ROOT, "crew sees: %s %s -> %s, charge %d%%, heat %d%%, progress %d%%, eta %d"
                         + " ticks, confirmed %s", p.state(), p.fromName(), p.toName(), p.chargePermille() / 10,
                 p.coilHeatPermille() / 10, p.progressPermille() / 10, p.etaTicks(), p.confirmed()));
+        // ADR-0185: the drive she goes by, her factor against her top, and both cores.
+        lines.add(String.format(Locale.ROOT, "factor: %d of top %d (set %s); drive %s, going by %s, core at arm %s;"
+                        + " cores: transwarp %s, riptide %s, core served %s",
+                p.factor(), p.topFactor(), r.factor() == 0 ? "no, her top" : String.valueOf(r.factor()),
+                r.kind().word(), r.way().word(), r.coreAtArm().map(Object::toString).orElse("none"),
+                facts.map(f -> f.driveCores().transwarp().map(Object::toString).orElse("none")).orElse("?"),
+                facts.map(f -> f.driveCores().riptide().map(Object::toString).orElse("none")).orElse("?"),
+                facts.map(f -> f.driveCores().servedWatts() + " of " + f.driveCores().demandWatts() + " W")
+                        .orElse("?")));
         // ADR-0171 Amendment 5: the emergency override, as the crew's panel and Lumen read it.
         lines.add(String.format(Locale.ROOT, "emergency: authorised=%s, coils %d working of %d, blocked by %s,"
                         + " overriding %s", p.emergency(), p.functionalCoils(), p.coils(),

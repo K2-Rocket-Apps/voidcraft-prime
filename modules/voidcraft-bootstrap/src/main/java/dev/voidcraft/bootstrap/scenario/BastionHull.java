@@ -409,6 +409,12 @@ public final class BastionHull {
                 }
             }
         }
+        // Use existing cells from the upper bank for twenty individually protected feeder batteries.
+        List<BlockCell> breakers = breakers();
+        out.subList(out.size() - breakers.size(), out.size()).clear();
+        for (BlockCell breaker : breakers) {
+            out.add(BastionPower.protectedBattery(breaker));
+        }
         return List.copyOf(out);
     }
 

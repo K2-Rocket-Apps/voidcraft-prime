@@ -201,6 +201,9 @@ class WeaponFireIntegrationTest {
                 "a beam-sourced hit must reach the unmodified Issue #22/#23 shield-impact chain "
                         + "without any new production code");
         assertEquals(fixture.ship(), impacts.get(0).ship());
+        // ADR-0063, 2026-12-28: the committed impact names what struck it, from the mount's own kind.
+        assertEquals(dev.voidcraft.model.shield.ShieldHitSource.BEAM, impacts.get(0).source());
+        assertTrue(impacts.get(0).absorbedEnergy() > 0);
     }
 
     private static Fixture fixture() {

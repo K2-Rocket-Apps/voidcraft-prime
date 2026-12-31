@@ -11,6 +11,7 @@ import dev.voidcraft.model.component.ComponentOperatingState;
 import dev.voidcraft.model.component.ComponentRecord;
 import dev.voidcraft.model.component.ComponentResult;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.power.BreakerMover;
 import dev.voidcraft.model.power.EmergencyPowerMode;
 import dev.voidcraft.model.power.PowerEdge;
 import dev.voidcraft.model.power.PowerFault;
@@ -84,6 +85,46 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     private PowerTickResult lastTickResult = new PowerTickResult(0, 0, 0, 0, 0, 0, 0, 0);
     private int lastSwitchToggleCount;
     private final EmergencyPowerController emergency = new EmergencyPowerController(this);
+    private final Map<ShipKey, Map<ComponentKey, BreakerMover>> movers = new LinkedHashMap<>();
+    private final Map<ShipKey, List<BreakerChange>> breakerChanges = new LinkedHashMap<>();
+    private BreakerMover switching = BreakerMover.AS_BUILT;
+
+    /** The most committed breaker changes kept per ship between drains. */
+    public static final int MAX_BREAKER_CHANGES = 64;
+
+    /**
+     * One committed change of a breaker's position, by any cause.
+     *
+     * @param breaker the breaker
+     * @param closed its new position
+     * @param by who moved it
+     */
+    public record BreakerChange(ComponentKey breaker, boolean closed, BreakerMover by) {
+        public BreakerChange {
+            Objects.requireNonNull(breaker, "breaker");
+            Objects.requireNonNull(by, "by");
+        }
+    }
+
+    /**
+     * One breaker as the Engineering panel shows it.
+     *
+     * @param breaker the breaker
+     * @param cell its ship-local cell
+     * @param closed whether it conducts
+     * @param damaged whether it is damaged or unavailable
+     * @param lastBy who last moved it
+     * @param autoMayUse Auto is on and no crew order or trip has taken this breaker from it
+     * @param tie Auto counts it as a tie between two networks
+     */
+    public record BreakerRow(ComponentKey breaker, BlockCell cell, boolean closed, boolean damaged,
+            BreakerMover lastBy, boolean autoMayUse, boolean tie) {
+        public BreakerRow {
+            Objects.requireNonNull(breaker, "breaker");
+            Objects.requireNonNull(cell, "cell");
+            Objects.requireNonNull(lastBy, "lastBy");
+        }
+    }
 
     /**
      * @param components the authoritative component registry
@@ -140,6 +181,25 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
     }
 
     /**
+     * Whether {@link #published} is a view computed from her graph, not the empty placeholder of her registration
+     * ({@link PowerTopologyScheduler#computed}).
+     *
+     * @param ship the ship
+     * @return true once a view of her graph has been published since she was admitted
+     */
+    public boolean computed(ShipKey ship) {
+        return scheduler.computed(ship);
+    }
+
+    /**
+     * @param ship the ship
+     * @return where P4 stands for her, in words ({@link PowerTopologyScheduler#topologyState})
+     */
+    public String topologyState(ShipKey ship) {
+        return scheduler.topologyState(ship);
+    }
+
+    /**
      * The live graph, for bounded diagnostics only. P5 must use {@link #published(ShipKey)}.
      *
      * @param ship the ship
@@ -176,11 +236,87 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
      */
     public PowerResult<Integer> setBreaker(
             ShipHandle ship, ComponentKey breaker, boolean closed, TickStamp tick) {
-        PowerResult<Integer> result = setBreakerInternal(ship, breaker, closed, tick);
+        return setBreaker(ship, breaker, closed, tick, BreakerMover.CREW);
+    }
+
+    /**
+     * Opens a breaker for an overload trip: the same switch path as a crew order, so Auto leaves it alone, but the
+     * panel reads it as tripped.
+     *
+     * @param ship the incarnation the caller believes is live
+     * @param breaker the breaker component
+     * @param tick the committing tick
+     * @return how many edges changed state, or a named fault
+     */
+    public PowerResult<Integer> tripBreaker(ShipHandle ship, ComponentKey breaker, TickStamp tick) {
+        return setBreaker(ship, breaker, false, tick, BreakerMover.TRIPPED);
+    }
+
+    private PowerResult<Integer> setBreaker(
+            ShipHandle ship, ComponentKey breaker, boolean closed, TickStamp tick, BreakerMover by) {
+        PowerResult<Integer> result = switched(by, () -> setBreakerInternal(ship, breaker, closed, tick));
         if (result.isAvailable()) {
             emergency.manual(ship.ship(), PowerNodeId.ofComponent(breaker));
         }
         return result;
+    }
+
+    private PowerResult<Integer> switched(BreakerMover by, java.util.function.Supplier<PowerResult<Integer>> move) {
+        BreakerMover previous = switching;
+        switching = by;
+        try {
+            return move.get();
+        } finally {
+            switching = previous;
+        }
+    }
+
+    /**
+     * Who last moved each breaker, whether Auto may use it and whether it is a tie, for the Engineering panel.
+     *
+     * @param ship the ship
+     * @return every breaker aboard, by component
+     */
+    public Map<ComponentKey, BreakerRow> breakerRows(ShipKey ship) {
+        Map<ComponentKey, LinkView> shipLinks = links.get(ship);
+        Optional<PowerGraph> graph = scheduler.graph(ship);
+        Optional<PowerPublishedView> view = scheduler.published(ship);
+        if (shipLinks == null || graph.isEmpty()) {
+            return Map.of();
+        }
+        boolean auto = emergency.mode(ship).automatic();
+        Map<ComponentKey, BreakerMover> moved = movers.getOrDefault(ship, Map.of());
+        Map<ComponentKey, BreakerRow> rows = new LinkedHashMap<>();
+        for (var entry : shipLinks.entrySet()) {
+            LinkView link = entry.getValue();
+            if (link.role() != PowerNodeRole.BREAKER) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(entry.getKey());
+            boolean damaged = graph.get().node(node).map(PowerNode::damaged).orElse(true);
+            boolean tie = view.isPresent() && !view.get().dirty()
+                    && emergency.isTie(graph.get(), view.get(), node);
+            rows.put(entry.getKey(), new BreakerRow(entry.getKey(), link.cell(), link.closed(), damaged,
+                    moved.getOrDefault(entry.getKey(), BreakerMover.AS_BUILT),
+                    auto && !damaged && !emergency.handFlipped(ship, node), tie));
+        }
+        return rows;
+    }
+
+    /**
+     * Takes every breaker change committed since the last call, for the ship's sound cues and the panel's prompt
+     * report. At most {@link #MAX_BREAKER_CHANGES} are kept per ship; the oldest are kept.
+     *
+     * @return the changes, by ship, in commit order
+     */
+    public Map<ShipKey, List<BreakerChange>> drainBreakerChanges() {
+        if (breakerChanges.isEmpty()) {
+            return Map.of();
+        }
+        Map<ShipKey, List<BreakerChange>> drained = new LinkedHashMap<>();
+        breakerChanges.forEach((ship, list) -> drained.put(ship, List.copyOf(list)));
+        breakerChanges.clear();
+        return drained;
     }
 
     public EmergencyPowerController emergency() {
@@ -202,7 +338,7 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         if (!found.isAvailable() || damagedOf(found.orElseThrow().operatingState())) {
             return PowerResult.unavailable(PowerFault.of(PowerFaultCode.COMPONENT_UNKNOWN, ship, breaker));
         }
-        return setBreakerInternal(ship, breaker, closed, tick);
+        return switched(BreakerMover.AUTO, () -> setBreakerInternal(ship, breaker, closed, tick));
     }
 
     private PowerResult<Integer> setBreakerInternal(
@@ -571,6 +707,10 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
 
     private void removeComponent(ComponentRecord record) {
         ShipKey ship = record.ship();
+        Map<ComponentKey, BreakerMover> moved = movers.get(ship);
+        if (moved != null) {
+            moved.remove(record.key());
+        }
         Map<ComponentKey, LinkView> shipLinks = links.get(ship);
         if (shipLinks != null) {
             LinkView view = shipLinks.remove(record.key());
@@ -617,6 +757,13 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         if (beforeView.linkCapacity() != afterView.linkCapacity()
                 || beforeView.closed() != afterView.closed()) {
             reconcileIncidentEdges(handle, after.key());
+        }
+        if (afterView.role() == PowerNodeRole.BREAKER && beforeView.closed() != afterView.closed()) {
+            movers.computeIfAbsent(ship, ignored -> new LinkedHashMap<>()).put(after.key(), switching);
+            List<BreakerChange> changes = breakerChanges.computeIfAbsent(ship, ignored -> new ArrayList<>());
+            if (changes.size() < MAX_BREAKER_CHANGES) {
+                changes.add(new BreakerChange(after.key(), afterView.closed(), switching));
+            }
         }
     }
 
@@ -710,6 +857,8 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
         pendingInstall.remove(ship);
         overloadJournaled.remove(ship);
         journalSequences.remove(ship);
+        movers.remove(ship);
+        breakerChanges.remove(ship);
     }
 
     private void syncEpoch(ShipHandle handle) {
@@ -744,10 +893,15 @@ public final class PowerNetworkSystem implements ComponentListener, ShipLifecycl
                         "power component " + record.key() + " has no link extension"));
         PowerNodeRole role = PowerTypes.roleOf(record.typeId()).orElseThrow(
                 () -> new IllegalStateException(record.typeId() + " is not a power node type"));
+        int capacity = extension.declaredCapacity();
+        if (role == PowerNodeRole.STORAGE
+                && record.origin() == dev.voidcraft.model.component.ComponentOrigin.PHYSICAL) {
+            capacity = dev.voidcraft.model.power.PowerBlockRatings.currentStorageCapacity(record.grade(), capacity);
+        }
         return new LinkView(
                 record.placement().cell(),
                 role,
-                extension.declaredCapacity(),
+                capacity,
                 extension.linkCapacity(),
                 extension.closed());
     }

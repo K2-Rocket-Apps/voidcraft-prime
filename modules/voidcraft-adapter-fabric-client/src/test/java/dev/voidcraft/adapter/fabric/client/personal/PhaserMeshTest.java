@@ -74,6 +74,36 @@ class PhaserMeshTest {
     }
 
     @Test
+    void refitUsesIndependentMovingPartsWithBoundedGeometry() throws IOException {
+        for (String name : new String[] {"phaser_pistol", "phaser_rifle"}) {
+            int triangles = 0;
+            for (String part : new String[] {"housing", "slide", "rotor", "vents"}) {
+                String path = "/assets/voidcraft/models/mesh/" + name + "_" + part + ".vmesh";
+                try (InputStream in = PhaserMeshTest.class.getResourceAsStream(path)) {
+                    assertTrue(in != null, path);
+                    var mesh = PhaserMesh.read(in.readAllBytes());
+                    triangles += mesh.full().triangles();
+                    assertTrue(mesh.full().emissiveTriangles() > 0);
+                    assertTrue(mesh.reduced().triangles() < mesh.full().triangles());
+                }
+            }
+            assertTrue(triangles < 12500, name + " refit triangles " + triangles);
+        }
+    }
+
+    @Test
+    void actuatorSettlesAndVentsFollowHeat() {
+        var cold = PhaserActuation.sample(100, 0, 0, false, false);
+        var fired = PhaserActuation.sample(1, 1, 0, false, false);
+        var hot = PhaserActuation.sample(100, 0, .6, true, true);
+        assertEquals(0, cold.slide(), 1e-6);
+        assertEquals(0, cold.open(), 1e-6);
+        assertTrue(fired.slide() > .25 && fired.flash() > .2);
+        assertTrue(hot.open() > fired.open());
+        assertEquals(0, hot.flash(), 1e-6);
+    }
+
+    @Test
     void theShippedMeshesAreWellFormedAndBothLevelsHaveGlowingParts() throws IOException {
         for (String name : new String[] {"phaser_pistol", "phaser_rifle"}) {
             String path = "/assets/voidcraft/models/mesh/" + name + ".vmesh";

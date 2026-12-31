@@ -55,4 +55,20 @@ class WarpCommandHandlerTest {
         assertEquals(StationFaultCode.SUPERSEDED, WarpCommandHandler.codeOf(Refusal.ROUTE_SUPERSEDED));
         assertEquals(StationFaultCode.LIFECYCLE_BUSY, WarpCommandHandler.codeOf(Refusal.BUSY));
     }
+
+    @Test
+    void factorPayloadOutOfRangeIsRejectedAtConstruction() {
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.WarpFactorPayload(0));
+        assertThrows(IllegalArgumentException.class, () -> new CommandPayload.WarpFactorPayload(10));
+        assertEquals(4, new CommandPayload.WarpFactorPayload(4).factor());
+        WarpCommandHandler helm = WarpCommandHandler.all(Optional::empty).get(0);
+        assertTrue(helm.accepts(new CommandPayload.WarpFactorPayload(4), new CommandTarget.None()),
+                "a factor order rides the same three kinds and the same lease");
+    }
+
+    @Test
+    void aMissingCoreIsAComponentAndATooHighFactorIsTheWrongContext() {
+        assertEquals(StationFaultCode.COMPONENT_UNAVAILABLE, WarpCommandHandler.codeOf(Refusal.NO_DRIVE_CORE));
+        assertEquals(StationFaultCode.WRONG_CONTEXT, WarpCommandHandler.codeOf(Refusal.FACTOR_TOO_HIGH));
+    }
 }

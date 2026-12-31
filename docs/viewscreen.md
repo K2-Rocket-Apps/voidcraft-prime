@@ -92,10 +92,10 @@ visibility or tracking.
 | target resolution | independent 16:9 picture pixels: Low PC 512×288, Low 768×432, Medium 1280×720, High 1920×1080, Ultra 2560×1440, Cinematic 3840×2160 maximum |
 | resolution by view | smallest preset rung covering framebuffer demand, clamped to the selected/hardware/allocation cap; no intrinsic tile-density ceiling |
 | framebuffers | retained capacity avoids distance/resize churn; two 4K RGBA8 + assumed 32-bit depth targets: **132,710,400 bytes**, excluding driver overhead; see memory caveat below |
-| exterior passes per frame | at most 1; the two pictures alternate |
+| exterior passes per frame | at most 1; the two pictures alternate. During the crew's own warp, one for each |
 | near picture rate (≤16 m) | at most 20 a second |
 | distant picture rate (>16–48 m) | at most 8 a second, and only on every third frame |
-| adaptive rate | slowed just far enough that every leased picture's passes take at most **10%** of the time, from their mean cost: a 5 ms pass keeps 20 a second, 8 ms gives 12.5, 20 ms gives 5; never below 2 a second ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)) |
+| adaptive rate | slowed just far enough that every leased picture's passes take at most **10%** of the time, from their mean cost: a 5 ms pass keeps 20 a second, 8 ms gives 12.5, 20 ms gives 5; never below 2 a second. During the crew's own warp (her turn while charging, the jump, transit and the drop-out) the rate caps are lifted and the share is five times as large, so the picture moves with every frame its cost allows ([ADR-0092](decisions/0092-hull-camera-pass-budgets-its-share-of-the-time.md)) |
 | maximum player distance | 48 m from the panel's **nearest point** — so from anywhere on a bridge the size of its wall |
 | panel bound | 48×27 tiles |
 | panel detection | one flood per panel per change of shape (a screen placed, broken, rotated or changing view), never per frame |

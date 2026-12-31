@@ -55,6 +55,8 @@ public final class ThrusterPlumeBroadcastHook {
     private final ThrusterPlumeCoordinator coordinator = new ThrusterPlumeCoordinator();
     private final dev.voidcraft.replication.propulsion.ThrusterPlumeAnchors anchors =
             new dev.voidcraft.replication.propulsion.ThrusterPlumeAnchors();
+    /** Where each ship's last set went, so that a ship no longer published can still be told she is dark. */
+    private final Map<ShipKey, Addressed> addressed = new LinkedHashMap<>();
 
     /** Where this tick's committed propulsion answer for one ship comes from. */
     @FunctionalInterface
@@ -78,9 +80,8 @@ public final class ThrusterPlumeBroadcastHook {
         this.ships = Objects.requireNonNull(ships, "ships");
         this.solutions = Objects.requireNonNull(solutions, "solutions");
         ships.lifecycle().addLifecycleListener(transition -> {
-            if (transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED) {
-                anchors.forget(transition.after().ship());
-                coordinator.forget(transition.after().ship());
+            if (releases(transition)) {
+                release(transition.after().ship());
             }
         });
     }
@@ -104,22 +105,93 @@ public final class ThrusterPlumeBroadcastHook {
             if (engineId.isPresent()) {
                 if (anchors.has(handle.ship())
                         && anchors.existing(handle, engineId.orElseThrow(), tick.tick()).isEmpty()) {
-                    anchors.forget(handle.ship());
-                    coordinator.forget(handle.ship());
+                    release(handle.ship());
                 }
                 addressable.put(handle.ship(), handle);
             }
         }
         anchors.prune(tick.tick());
+        addressed.keySet().removeIf(ship -> !anchors.has(ship));
+        ThrusterPlumeCoordinator.PlumeSource source = new ThrusterPlumeCoordinator.PlumeSource() {
+            @Override
+            public List<ActuatorPlumeSample> plumesOf(ShipKey ship, List<ActuatorPlumeSample> previous) {
+                return ThrusterPlumeBroadcastHook.this.plumesOf(addressable.get(ship), previous, tick);
+            }
+
+            @Override
+            public List<ActuatorPlumeSample> stillBurning(ShipKey ship, List<ActuatorPlumeSample> published) {
+                return ThrusterPlumeBroadcastHook.this.stillBurning(addressable.get(ship), published, tick);
+            }
+        };
         return coordinator.publish(
                 addressable.keySet(),
                 tick.tick(),
-                (ship, previous) -> plumesOf(addressable.get(ship), previous, tick.tick()),
-                (ship, plumes) -> send(addressable.get(ship), plumes, tick.tick()));
+                source,
+                (ship, plumes, previous) -> send(addressable.get(ship), plumes, previous, tick.tick()));
+    }
+
+    /**
+     * Whether a lifecycle movement ends this hook's publishing for a ship: she left the active set, or was retired.
+     *
+     * @param transition the observed movement
+     * @return true when she is to be told dark, if she was told she burns, and forgotten
+     */
+    static boolean releases(dev.voidcraft.model.ship.ShipLifecycleTransition transition) {
+        return transition.runsLifecycleFence()
+                || transition.to() == dev.voidcraft.model.ship.ShipLifecycleState.RETIRED;
+    }
+
+    /**
+     * The ship's solution, but only when it was solved for her this tick.
+     *
+     * <p>A ship whose solve failed keeps her last solution, and P10 publishes no thrust from it
+     * ({@code PropulsionSystem.publish} checks the same two things): a plume drawn from it would burn on a ship
+     * nothing is pushing, kept alive by the heartbeat for as long as the failure lasts.
+     *
+     * @param solution her latest committed solution
+     * @param ship the incarnation being published
+     * @param tick the publishing tick
+     * @return the solution, or empty when it is not this tick's for this incarnation
+     */
+    static Optional<PropulsionSolution> current(
+            Optional<PropulsionSolution> solution, ShipHandle ship, TickStamp tick) {
+        return solution.filter(solved -> solved.ship().equals(ship) && solved.tick().equals(tick));
+    }
+
+    /** Tells whoever was last told a ship burns that she does not, and forgets her. */
+    private void release(ShipKey ship) {
+        Addressed last = addressed.remove(ship);
+        coordinator.release(ship, (key, plumes, previous) -> {
+            if (last == null) {
+                return false;
+            }
+            ThrusterPlumeBroadcast.broadcast(server, last.dimensionNamespace(), last.dimensionPath(), last.sources(),
+                    new ThrusterPlumePacket.Payload(last.engineId(), last.anchor(), List.of()));
+            return true;
+        });
+        anchors.forget(ship);
+    }
+
+    private List<ActuatorPlumeSample> stillBurning(
+            ShipHandle handle, List<ActuatorPlumeSample> published, TickStamp tick) {
+        if (handle == null) {
+            return published;
+        }
+        Optional<Long> engineId = ships.engineIdFor(handle.ship());
+        Optional<dev.voidcraft.model.space.ModelPoint> anchor = engineId.isEmpty() ? Optional.empty()
+                : anchors.existing(handle, engineId.get(), tick.tick());
+        if (anchor.isEmpty()) {
+            // Not the anchor the set was published against, so nothing to compare: the next publication says.
+            return published;
+        }
+        return current(solutions.solutionOf(handle.ship()), handle, tick)
+                .map(solution -> projector.stillBurning(solution, published, anchor.orElseThrow()))
+                .orElseGet(List::of);
     }
 
     private List<ActuatorPlumeSample> plumesOf(
-            ShipHandle handle, List<ActuatorPlumeSample> previouslyPublished, long tick) {
+            ShipHandle handle, List<ActuatorPlumeSample> previouslyPublished, TickStamp stamp) {
+        long tick = stamp.tick();
         Optional<Long> engineId = ships.engineIdFor(handle.ship());
         if (engineId.isEmpty()) {
             return List.of();
@@ -133,8 +205,7 @@ public final class ThrusterPlumeBroadcastHook {
             anchor = Optional.of(anchors.origin(handle, engineId.get(), frame.modelAnchor(), tick));
         }
         var modelAnchor = anchor.orElseThrow();
-        return solutions.solutionOf(handle.ship())
-                .filter(solution -> solution.ship().equals(handle))
+        return current(solutions.solutionOf(handle.ship()), handle, stamp)
                 .map(solution -> projector.project(solution, previouslyPublished, modelAnchor)).orElseGet(List::of);
     }
 
@@ -147,7 +218,8 @@ public final class ThrusterPlumeBroadcastHook {
      * covered by the heartbeat within a second. A ship whose engine id or frame cannot be resolved
      * <i>is</i> a failure: the cursor is left untouched so the next tick tries again.
      */
-    private boolean send(ShipHandle handle, List<ActuatorPlumeSample> plumes, long tick) {
+    private boolean send(ShipHandle handle, List<ActuatorPlumeSample> plumes, List<ActuatorPlumeSample> previous,
+            long tick) {
         if (handle == null) {
             return false;
         }
@@ -168,12 +240,15 @@ public final class ThrusterPlumeBroadcastHook {
         // receiving client rebuilds world positions from its own current render transform, so a
         // plume stays welded to a moving or rotating hull instead of drawing where the ship was
         // when the packet was sent.
+        double[] sources = interestSources(live, plumes, previous, anchor);
         ThrusterPlumeBroadcast.broadcast(
                 server,
                 live.dimension().namespace(),
                 live.dimension().path(),
-                interestSources(live, plumes, anchor),
+                sources,
                 new ThrusterPlumePacket.Payload(engineId.get(), anchor, plumes));
+        addressed.put(handle.ship(), new Addressed(engineId.get(), anchor, live.dimension().namespace(),
+                live.dimension().path(), sources));
         return true;
     }
 
@@ -192,18 +267,42 @@ public final class ThrusterPlumeBroadcastHook {
      */
     static double[] interestSources(
             ShipFrame live, List<ActuatorPlumeSample> plumes, dev.voidcraft.model.space.ModelPoint modelAnchor) {
-        if (plumes.isEmpty()) {
+        return interestSources(live, plumes, List.of(), modelAnchor);
+    }
+
+    static double[] interestSources(ShipFrame live, List<ActuatorPlumeSample> plumes,
+            List<ActuatorPlumeSample> previous, dev.voidcraft.model.space.ModelPoint modelAnchor) {
+        List<ActuatorPlumeSample> nozzles = new java.util.ArrayList<>(plumes);
+        for (ActuatorPlumeSample was : previous) {
+            if (ThrusterPlumeCoordinator.survivors(List.of(was), plumes).isEmpty()) {
+                nozzles.add(was);
+            }
+        }
+        if (nozzles.isEmpty()) {
             WorldPoint anchor = live.worldAnchor();
             return new double[] {anchor.x(), anchor.y(), anchor.z()};
         }
-        double[] sources = new double[plumes.size() * 3];
-        for (int index = 0; index < plumes.size(); index++) {
+        // The anchor too, whenever an engine went out: a cut's audience is whoever is near the ship.
+        boolean cut = nozzles.size() > plumes.size();
+        double[] sources = new double[(nozzles.size() + (cut ? 1 : 0)) * 3];
+        for (int index = 0; index < nozzles.size(); index++) {
             WorldPoint world = live.toWorld(dev.voidcraft.model.propulsion.ThrusterPlumeOrigin.absolute(
-                    plumes.get(index).position(), modelAnchor));
+                    nozzles.get(index).position(), modelAnchor));
             sources[index * 3] = world.x();
             sources[index * 3 + 1] = world.y();
             sources[index * 3 + 2] = world.z();
         }
+        if (cut) {
+            WorldPoint anchor = live.worldAnchor();
+            sources[nozzles.size() * 3] = anchor.x();
+            sources[nozzles.size() * 3 + 1] = anchor.y();
+            sources[nozzles.size() * 3 + 2] = anchor.z();
+        }
         return sources;
+    }
+
+    /** Where one ship's last set went: her engine id, its origin, her dimension, and the points it was heard from. */
+    private record Addressed(long engineId, dev.voidcraft.model.space.ModelPoint anchor, String dimensionNamespace,
+            String dimensionPath, double[] sources) {
     }
 }

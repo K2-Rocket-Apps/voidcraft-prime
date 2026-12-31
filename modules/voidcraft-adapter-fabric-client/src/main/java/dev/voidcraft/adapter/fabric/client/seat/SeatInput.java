@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCameraFeed;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.tactical.TacticalReadinessClientState;
+import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.seat.HoldTimer;
@@ -241,7 +242,8 @@ public final class SeatInput {
             return;
         }
         Options options = minecraft.options;
-        boolean screenOpen = minecraft.screen != null;
+        // The Warp camera's view is a screen to the seat: the pilot is only watching (WarpInputGate).
+        boolean screenOpen = minecraft.screen != null || WarpInputGate.holds();
         boolean releasePressed = false;
         while (release.consumeClick()) {
             releasePressed = true;

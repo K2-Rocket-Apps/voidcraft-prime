@@ -35,7 +35,7 @@ import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 text = path.read_text()
 anchor = "import net.fabricmc.api.ClientModInitializer;\n"
-call_anchor = "        ThrusterLoopClient.registerAll();\n"
+call_anchor = "        EngineSoundClient.registerAll();\n"
 assert anchor in text and call_anchor in text
 text = text.replace(anchor,
     "import dev.voidcraft.adapter.fabric.client.hull.HullPreview;\n" + anchor, 1)
