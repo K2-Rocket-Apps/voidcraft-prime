@@ -109,4 +109,7 @@ was given when she engaged, as every transit does.
 `SecondGalaxyChartsTest`, `DefaultChartsTest`, `GalaxyLaneRouteTest`, `WarpMachineGalaxyLaneTest`,
 `SecondGalaxyOldSaveTest`, `SkyProjectionCodecTest`, `SpaceSkyServiceTest`, `ViewerGalaxyTest`, `NavMapCodecTest`,
 `NavTextLaneDriveTest`, `GalaxyCrossingScenarioTest` and `WarpTripScaleTest`. The live runs on a windowless dedicated
-server are listed in [`docs/warp.md`](../warp.md) ("The second galaxy").
+server are listed in [`docs/warp.md`](../warp.md) ("The second galaxy"): on 2026-12-31 a crossing at the real length
+(charge 261 s, transit 866 s on a LIGHT core), the way home after her core was broken and repaired at Ilith, and a
+server killed mid-lane and recovered by observation with nothing lost or doubled, 38 of 40 checks, the two failures the
+harness's own wrong expectation (see there).

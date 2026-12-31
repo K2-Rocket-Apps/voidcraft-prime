@@ -313,8 +313,8 @@ One lane leaves the Milky Way: `voidcraft:lane/vael-ilith`, 40 ly from Vael to I
 ([ADR-0194](decisions/0194-the-second-galaxy.md)). Only Transwarp flies it:
 
 - The planner leaves it out of every route of a ship without a working Transwarp core, both ways, and says why: "no
-  route: the way there is a Transwarp lane, and she has no working Transwarp core" (`NEEDS_TRANSWARP`). Warp and
-  Riptide ships are refused it.
+  route: the way there is a Transwarp lane, and she has no working Transwarp core" (`NEEDS_TRANSWARP`). A ship that
+  carries a working core is planned the lane whatever drive she is set to; her drive is what refuses (next line).
 - The drive refuses ARM, RESUME, RETURN and an emergency warp on it unless she is set to Transwarp with a working
   Transwarp core (`NEEDS_TRANSWARP`, not overridable); her checklist shows "Transwarp for this lane".
 - A core that dies on the lane drops her out where she is (`DRIVE_CORE_LOST`), as on any lane. Repair it, and RESUME
@@ -328,6 +328,22 @@ One lane leaves the Milky Way: `voidcraft:lane/vael-ilith`, 40 ly from Vael to I
 `/voidcraftdev scenario galaxy-crossing` puts the player aboard an Endeavour off Vael, her route to Ilith set and her
 Transwarp field charging, with her charge and transit shortened to a tenth for looking only
 (`/voidcraftdev warp <ship> trip 10`, not saved). `galaxy-crossing-full` is the real length.
+
+Run live on 2026-12-31 on a windowless dedicated server (no client, idle priority; harness
+`snapshots/chase/smoke-galaxy-crossing.py`, outside the repository), 38 of 40 checks passed:
+
+- **The crossing at the real length.** An Endeavour (LIGHT Transwarp core) built 40 km off Vael, the lane and Ilith
+  charted for her: charged in 261 s, `WARP-DEPART`, two `WARP-MOVE` lines (into the corridor, then out on the lane
+  at (-120000, 128.5, -5000000)), out of warp after 866 s in transit, 120,000 m from Ilith's root, 377 components
+  before and after, no `WARP-LOST` or `WARP-RETIRED`.
+- **The way home.** Her Transwarp core broken at Ilith (`setblock ... air`): home to Vael `refused: NEEDS_TRANSWARP`.
+  The core put back, `trip 10`: charged in 30 s, 98 s in transit, out 120,000 m from Vael's root.
+- **A kill mid-lane.** A fresh world, `trip 10`, the server's whole process tree killed at 293 permille of the lane and
+  booted again: `WARP-RECOVER ship=ship#1 not loaded; ticketed 9 chunks for her hull saved at ...`, settled IDLE with
+  `journal: NONE`, back where she was saved off Vael, 377 components, no `WARP-LOST`. No ship was lost or doubled.
+- The two failed checks were the harness's: it expected the planner to refuse a ship set to Warp or Riptide that carries
+  a working Transwarp core, which it rightly plans. The harness now asks her drive to ARM instead (expecting
+  `NEEDS_TRANSWARP`); that corrected check has not been run live. The machine's refusal is `WarpMachineGalaxyLaneTest`.
 
 ## Operators
 
