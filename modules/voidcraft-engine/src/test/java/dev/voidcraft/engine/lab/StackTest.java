@@ -65,6 +65,27 @@ class StackTest {
         assertTrue(stack.seat().load().holds());
     }
 
+    @Test
+    void aStrongKeelDoesNotMakeAWeakSideOfTheDeckSafe() {
+        LabHull.Builder lower = LabHull.builder("carrier");
+        for (int x = 0; x < 12; x++) {
+            for (int z = 0; z < 12; z++) {
+                lower.put(x, 0, z, ARMOR);
+            }
+        }
+        for (int z : List.of(0, 11)) {
+            lower.put(0, 1, z, ARMOR);
+            lower.put(11, 1, z, LabTables.block("minecraft:stone"));
+        }
+        LabHull cargo = LabHull.box("cargo", ARMOR, 12, 1, 12);
+        // Two 0.256 MN supports on the right can balance just as much on the left.
+        // The upper hull weighs 8.64 MN, well over the balanced total of 1.024 MN.
+        Stack stack = Stack.with(lower.build(), List.of(cargo), cart, TABLE, 1.0);
+        assertEquals(cargo, stack.upper());
+        assertFalse(stack.riding().feet().isEmpty());
+        assertTrue(stack.seat().load().holds());
+    }
+
     /** The one block at the tip of her mast does not hold a tower, with feet or without. */
     @Test
     void aShipWithoutAPlaceOnHerBackStandsOnAnother() {
