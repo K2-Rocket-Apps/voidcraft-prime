@@ -26,6 +26,9 @@ follow-up work is in PR #541. The normal Method #2 choice and no-boost constrain
 
 - **Keep Valkyrien Skies behind Voidcraft's Ship API.** Gameplay code must not scatter direct VS types, lookups, transforms, attachments, or force calls across subsystems for convenience. VS-specific code belongs in the adapter/integration boundary. Exceptions require an architecture decision and targeted tests.
 - Treat Valkyrien Skies as the moving-structure and physics foundation, not as Voidcraft's gameplay architecture. Do not reimplement reliable VS behavior, and do not delegate Voidcraft's power, atmosphere, shields, damage, sensors, weapons, navigation, warp, or crew semantics to VS.
+- **Voidcraft's own ship engine replaces Valkyrien Skies in Phase 8** ([ADR-0183](docs/decisions/0183-voidcraft-owns-its-ship-engine.md)).
+  Until then the game runs on VS and the two rules above still apply. Follow [the engine rules](docs/ship-engine-rules.md)
+  for anything the engine will own, and add no new crash features to the VS path.
 - Ship-local space is explicit. Never mix world, ship, block, render, or physics coordinates without named conversion boundaries and tests.
 - Critical simulation state is server authoritative. Clients may predict, interpolate, cache, and render; they do not decide hits, damage, shield state, atmosphere, power, inventory cost, or ship-system outcomes.
 - Scale work with active or changed state. Avoid whole-ship or all-block work on every tick. Use cached topology, dirty regions, graphs, spatial indexes, event queues, bounded budgets, and measured degradation.
@@ -164,6 +167,12 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   client copy. Generate normal client launch metadata first and run no Gradle work during capture. See
   [`verification/issue-626-adaptive-viewscreens/README.md`](verification/issue-626-adaptive-viewscreens/README.md);
   the owner deferred real GPU qualification to a local laptop agent, so #626 remains open for it.
+
+- **Ship engine inventories** ([`docs/ship-engine-inventory.md`](docs/ship-engine-inventory.md), ADR-0183): every VS
+  patch, Voidcraft mixin and crash source has a row that says keep, rework, drop or scrap. `ShipEngineInventoryTest` and
+  `VsPatchInventoryTest` (part of `build`) fail when a new mixin, or a source that uses the collision or contact types,
+  has none; add the row in the same change. A crash source that uses none of those types is not seen: add its row
+  yourself.
 
 - **Hull surface index** (#661/A8, [ADR-0164](docs/decisions/0164-hull-surface-index.md)): `HullSurfaceIndex` answers
   which cells of a demanded hull near a ship-local box are occupied and exterior, exact on every hull (Cosco included),
@@ -365,11 +374,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   fingerprinted by `ScenarioDefaultCastSnapshotTest`; `TowCastIntegrationTest`, `CaptureCastIntegrationTest`,
   `DogfightCastIntegrationTest` and the capital `DogfightTempestCastTest` run every option, and
   `verification/scenario-cast-picker/capture.sh` is the real-client check of the picker.
-- `/voidcraftdev ship spawn <endeavour|drone|strake|halcyon|tempest|cosco> [x y z]` builds a whole Endeavour, the
-  target drone, the *USS Strake* (STANDARD ~10k blade escort; [`docs/uss-strake.md`](docs/uss-strake.md)),
-  or the Tempest beside the player without starting, stopping or touching a running scenario or any
-  ship it holds; `ship spawned` lists them and `ship despawn <number|all>` takes one away with its pad
-  and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
+- `/voidcraftdev ship spawn <kind> [x y z]` builds a ship beside the player or near the requested point.
+  See [the full list of hulls](docs/dev-commands.md) for the Endeavour and Resolution refits, the Cosco and
+  other choices. This leaves running scenarios and their ships alone. `ship spawned` lists them.
+  `ship despawn <number|all>` takes one away with its pad and chunks. `ShipSpawnService` runs each spawn as its own run from the sandbox's own build steps; see
   [`docs/dev-commands.md`](docs/dev-commands.md) ("Spawning a ship beside you") and
   `ShipSpawnServiceTest`. `scripts/strake-live-smoke.sh` asserts Strake STANDARD phasers/tractor and
   Endeavour LIGHT phasers/tractor on a dedicated server. `verification/strake-tour/capture.sh` is the real-client tour of the redesigned hull (stills in

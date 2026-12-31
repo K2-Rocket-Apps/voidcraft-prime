@@ -2,7 +2,9 @@
 
 Voidcraft reads `voidcraft/damage-claims.txt` under the server world's root at startup. Only a
 permission-level-4 operator may reload it with `/voidcraft protection reload`. The file is server
-owned; client packets cannot supply claims, attacker identities, or protection verdicts.
+owned; client packets cannot supply claims, attacker identities, or protection verdicts. When
+`config/voidcraft-server.json` has a `protection.claims` array, those claims are used in place of the file
+([`server-operations.md`](server-operations.md)).
 
 Each non-comment line grants damage permission for one target ship:
 
@@ -15,14 +17,14 @@ The first principal is the owner; comma-separated principals are allies. Player 
 same stable actor key used by station sessions. `actor:<positive-id>` names a server automation
 principal. Operators must obtain current `ShipKey` values from their server's authoritative ship
 identity records; ship epochs are checked separately during damage admission. A claim for ship 12
-does not authorize damage to any other ship. Adding a claim is an explicit grant; omitting a ship
-denies all damage to it.
+does not authorize damage to any other ship. Adding a claim is an explicit grant. A ship no claim names
+follows the `-Dvoidcraft.damage.unclaimed` setting below, which is `open` by default.
 
 The file is capped at 1 MiB, 4096 ships, and 64 allies per ship. Duplicate or malformed entries
-refuse the entire reload and retain the prior snapshot. Removing the file disables the provider;
-`PROTECTION_UNCONFIGURED` then denies every hit. A configured file with no target entry returns
-`CLAIM_UNKNOWN`. A hit without server-resolved provenance returns `ATTACKER_UNKNOWN`. A known but
-unentitled attacker returns `CLAIM_DENIED`. Claims are evaluated when damage resolves and again
+refuse the entire reload and retain the prior snapshot. Under `protected`, removing the file denies every
+hit as `PROTECTION_UNCONFIGURED`, and a configured file with no target entry returns `CLAIM_UNKNOWN`.
+Under `open`, both allow a hit whose attacker is known. A hit without server-resolved provenance returns
+`ATTACKER_UNKNOWN`. A known but unentitled attacker returns `CLAIM_DENIED`. Claims are evaluated when damage resolves and again
 immediately before the P8 physical commit. If a previously admitted claim changed, the commit
 refuses with `CLAIM_CHANGED` and leaves hull, shield, journal, invalidation, and replication
 unchanged. Durable pre-v2 queued damage migrates with unknown provenance and is denied until
@@ -144,8 +146,9 @@ component health, journal entries, and the two clients' visible impacts:
    receiving the role-scoped damage projection.
 2. Reload the same target claim with another UUID as owner and repeat the shot from the original
    station. Confirm `CLAIM_DENIED` or `CLAIM_CHANGED`, no committed shield/hull/component/journal
-   effect, and no client impact packet. Also verify unknown actor, missing target claim, and missing
-   file fail closed with their distinct reason tokens.
+   effect, and no client impact packet. Also verify that an unknown actor fails closed, and that under
+   `-Dvoidcraft.damage.unclaimed=protected` a missing target claim and a missing file do too, each with
+   its own reason token.
 3. Queue a shot, delay its P8 commit, change the claim, and confirm the saved principal is rechecked.
    Restart with an attributed queued shot and confirm its actor survives; replaying a pre-v2 queue
    entry must remain `ATTACKER_UNKNOWN`. Launch a guided round before claim change and confirm its

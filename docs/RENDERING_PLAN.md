@@ -8,6 +8,10 @@ roadmap. The work is tracked by [#248](https://github.com/CrazyMan28/voidcraft-p
 
 Base audited: `origin/main` at `ef2f8bc2be2263a9e6985c570fd5ea39b2e33dbc` (#247).
 
+> **Engine note (2026-12-22).** Valkyrien Skies still moves and draws every ship today. The owner has approved
+> replacing it with Voidcraft's own ship engine, phase by phase. That engine does not move or draw any ship yet, and
+> Valkyrien Skies leaves the build only in Phase 8. This page describes today's engine.
+
 ## The rule this plan runs under
 
 ```text
