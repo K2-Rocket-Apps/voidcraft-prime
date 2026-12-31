@@ -34,6 +34,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  *
  * <p>That program left out blocks nothing can touch. They and their weight are added here by hand: 4 breach fields of
  * 1 kg on the Bastion, and 21 flowers of 10 kg on the Tempest and 29 on the Cosco.
+ *
+ * <p>After the power and warp refits the rows for Endeavours 2, 4 and 5, Concordance, Bastion and Thessaly were
+ * counted directly from their game blueprints. Start with a 7 by 7 stone plate, replace cells including air, and
+ * sum each non-air block's mass times its centre before dividing by total mass. No lab loader or solver is involved.
  */
 class LabShipsTest {
 
@@ -54,17 +58,17 @@ class LabShipsTest {
             shield_bastion 1647 49 15x16x17 2317.600 0.445 5.434 0.421
             tender 1722 0 23x10x23 1725.000 -1.219 4.593 -4.743
             endeavour 2436 48 27x10x48 2516.200 0.456 4.366 3.406
-            endeavour2 2436 48 27x10x48 2516.200 0.456 4.366 3.406
+            endeavour2 2436 48 27x10x48 2551.200 0.456 4.326 3.394
             endeavour3 2436 48 27x10x48 2516.200 0.456 4.366 3.406
-            endeavour4 2436 48 27x10x48 4663.200 0.453 4.363 3.298
-            endeavour5 2436 48 27x10x48 7265.200 0.461 4.291 3.193
+            endeavour4 2436 48 27x10x48 4661.200 0.453 4.362 3.305
+            endeavour5 2436 48 27x10x48 7261.200 0.461 4.290 3.201
             raider 7418 49 32x22x17 11088.300 -3.963 9.507 -4.253
             strake 10729 0 41x14x100 10908.900 0.467 4.646 -7.046
             horizon 16980 49 41x23x83 17226.800 0.472 11.048 -5.082
-            concordance 147283 0 164x84x188 471867.250 -0.058 13.951 -0.047
+            concordance 147278 0 164x84x188 471839.250 -0.058 13.953 -0.047
             aeternum 166138 49 164x62x238 523315.500 0.023 31.314 -14.247
-            bastion 203415 0 80x40x190 205644.804 -0.004 19.542 -19.295
-            thessaly 234695 49 60x42x240 538829.300 -0.001 16.857 -10.310
+            bastion 203379 0 80x40x190 205608.804 -0.004 19.542 -19.290
+            thessaly 234695 49 60x42x240 538808.300 -0.001 16.856 -10.309
             tempest 243758 49 134x86x259 250902.065 -0.102 51.214 58.987
             cosco 1180293 49 266x157x523 1200570.025 -0.071 101.411 120.997
             """;
