@@ -205,6 +205,16 @@ class WarpVisualsTest {
     }
 
     @Test
+    void aStallCannotPredictADropOutThatTheServerHasNotReached() {
+        WarpFollow follow = new WarpFollow();
+        WarpVisuals v = new WarpVisuals(follow);
+        follow.hear(41, State.TRANSIT, 41L);
+        v.accept(at(State.TRANSIT, 500, DropCause.NONE), 0);
+        assertTrue(v.secondsToDropOut(12 * S) >= 9.75);
+        assertTrue(Double.isNaN(v.catchClock(12 * S)));
+    }
+
+    @Test
     void aTunnelTheServerStopsConfirmingFades() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 100, DropCause.NONE), 0);
