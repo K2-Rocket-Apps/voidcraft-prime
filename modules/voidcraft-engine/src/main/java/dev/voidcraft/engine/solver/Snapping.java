@@ -94,7 +94,7 @@ final class Snapping {
     /**
      * What the planes could not pass on, after another while.
      *
-     * @param pushes places (three numbers) and newton seconds (three numbers) in her axes
+     * @param pushes place, impulse and optional block coordinates, three numbers each in her axes
      * @param time   in which they pushed, in seconds; in no time at all a plane passes on nothing
      * @param hit    what is left of the hit, in joules; planes it can not pay for are forgotten
      */
@@ -108,7 +108,10 @@ final class Snapping {
             double[] push = {one[3], one[4], one[5]};
             double[] twist = cross(one, push);
             for (int axis = 0; axis < 3; axis++) {
-                int layer = Math.max(0, Math.min(at[axis].length - 1, (int) Math.floor(one[axis]) - body.low(axis)));
+                // A patch knows the cell it struck. Its line of action can be on the far
+                // face or even beyond it. Only a free load needs its layer inferred.
+                int cell = one.length == 9 ? (int) one[6 + axis] : (int) Math.floor(one[axis]);
+                int layer = Math.max(0, Math.min(at[axis].length - 1, cell - body.low(axis)));
                 if (at[axis][layer] == null) {
                     at[axis][layer] = new double[6];
                 }

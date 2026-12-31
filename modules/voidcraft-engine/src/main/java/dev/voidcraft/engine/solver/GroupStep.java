@@ -911,10 +911,10 @@ final class GroupStep {
         }
         patch.pair.strained = true;
         if (first) {
-            patch.holder.strain(patch.x, patch.y, patch.z, -x, -y, -z);
+            patch.holder.strain(solve.armOne, at, -x, -y, -z, patch.holderX, patch.holderY, patch.holderZ);
         }
         if (second) {
-            patch.owner.strain(patch.x, patch.y, patch.z, x, y, z);
+            patch.owner.strain(solve.armTwo, at, x, y, z, patch.giver.x, patch.giver.y, patch.giver.z);
         }
     }
 

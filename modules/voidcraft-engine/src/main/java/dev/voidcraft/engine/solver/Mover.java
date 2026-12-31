@@ -297,14 +297,17 @@ final class Mover {
         strains.add(new double[] {at.x(), at.y(), at.z(), way.x(), way.y(), way.z()});
     }
 
-    /** The same where the contacts were looked for. */
-    void strain(double px, double py, double pz, double x, double y, double z) {
-        double dx = px - pivot[0];
-        double dy = py - pivot[1];
-        double dz = pz - pivot[2];
-        strains.add(new double[] {r[0] * dx + r[3] * dy + r[6] * dz, r[1] * dx + r[4] * dy + r[7] * dz,
-            r[2] * dx + r[5] * dy + r[8] * dz, r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z,
-            r[2] * x + r[5] * y + r[8] * z});
+    /** Use the same torque arm as the final impulse, and the actual block to choose the loaded layer. */
+    void strain(double[] arms, int at, double x, double y, double z, int bx, int by, int bz) {
+        double dx = arms[at];
+        double dy = arms[at + 1];
+        double dz = arms[at + 2];
+        ModelPoint centreOfMass = body.mass().centre();
+        strains.add(new double[] {centreOfMass.x() + r[0] * dx + r[3] * dy + r[6] * dz,
+            centreOfMass.y() + r[1] * dx + r[4] * dy + r[7] * dz,
+            centreOfMass.z() + r[2] * dx + r[5] * dy + r[8] * dz,
+            r[0] * x + r[3] * y + r[6] * z, r[1] * x + r[4] * y + r[7] * z,
+            r[2] * x + r[5] * y + r[8] * z, bx, by, bz});
     }
 
     /**
