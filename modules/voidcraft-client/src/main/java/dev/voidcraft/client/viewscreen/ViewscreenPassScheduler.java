@@ -100,6 +100,10 @@ public final class ViewscreenPassScheduler {
         Arrays.fill(lastPass, NEVER);
     }
 
+    /** The ship's cameras now see this sky. */
+    public void warpSky(boolean inWarp) {
+    }
+
     /**
      * A slot was leased to a new panel: its first picture is due at once.
      *
