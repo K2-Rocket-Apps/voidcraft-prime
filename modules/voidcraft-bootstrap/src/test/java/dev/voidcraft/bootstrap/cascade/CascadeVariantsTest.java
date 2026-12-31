@@ -69,8 +69,17 @@ class CascadeVariantsTest {
         assertFalse(run.decompressionSourceSeen(), "and nothing must have decompressed at all");
     }
 
+    /**
+     * Since the harness has the game's shield lookup (ADR-0108 Amendment 2), the round meets the charged face on
+     * the bubble and goes off there, whatever its frequency: a round's bubble contact asks only whether the face is
+     * up and holds charge. The matched frequency still lets about half of it slip past the face, but the face stays
+     * up, and the owner's rule carries a round's leftover to the hull only through a face it collapses. So what slips
+     * past is spent at the skin, a metre or two off this hull, as it was in the game before the rule: it opens the
+     * outer armour and not the plating behind it. Whether a matched round that leaves the face up should also carry
+     * through is the owner's to choose; until then this pins what the game does.
+     */
     @Test
-    @DisplayName("a frequency-matched round bypasses the same charge and opens the hull anyway")
+    @DisplayName("a frequency-matched round slips past a full face that stays up, and goes off at its skin")
     void frequencyMatchedEnergyBypassesEvenAFullyChargedRegion() {
         CascadeRun run = CascadeRun.armed(
                 CascadeShip.FRAME_ANCHOR, HEAVY_SHIELD, CascadeShip.IMPACT_ARMOUR_CELL,
@@ -79,24 +88,21 @@ class CascadeVariantsTest {
 
         // Same charge as the case above, and the only difference is that the region is modulated to
         // the frequency the round carries. That is the whole point of Issue #22's frequency warfare:
-        // charge is not a wall, and a matched attacker walks through it.
+        // charge is not a wall, and a matched attacker gets past it.
         EnergyAccount energy = run.energy();
         assertTrue(energy.bypassed() > 0,
                 "a matched round must skip past the region rather than be absorbed by it: " + energy);
-        assertTrue(energy.residual() > 0, "and must leave real energy for the hull: " + energy);
+        assertTrue(energy.residual() > 0, "and must leave real energy beyond the face: " + energy);
+        assertTrue(energy.shieldAbsorbed() > 0,
+                "the region must still have taken the share that did not bypass it: " + energy);
+        assertFalse(run.impact().orElseThrow().collapsed(),
+                "a heavy face at full charge takes that share and stays up");
 
         assertFalse(run.solid(CascadeShip.IMPACT_ARMOUR_CELL),
                 "so the armour opens despite a region that could have absorbed the whole warhead");
-        assertFalse(run.solid(CascadeShip.IMPACT_PLATING_CELL),
-                "and so does the plating layer behind it");
-
-        // Deliberately not asserted: that this round also vents the compartment. Half its energy
-        // still went into the region, so it arrives at the hull with about half of what an
-        // unshielded round carries, and it opens the flank without cutting deep enough to join
-        // Deck 6 starboard to vacuum. Claiming the full cascade here would be claiming that frequency
-        // matching makes a shield weightless, which is not what the ledger above says.
-        assertTrue(energy.shieldAbsorbed() > 0,
-                "the region must still have taken the share that did not bypass it: " + energy);
+        assertTrue(run.solid(CascadeShip.IMPACT_PLATING_CELL),
+                "but the round went off at the skin of a face it left up, so the plating layer behind the armour"
+                        + " is out of its reach (ADR-0108 Amendment 2 leaves this case as it was)");
     }
 
     @Test
