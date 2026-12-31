@@ -39,8 +39,11 @@ class TractorFilmScenarioIntegrationTest {
             "2 beams holding her close",
             "2 beams WARM",
         });
-        assertTrue(run.groups.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING),
-                "the strain that called help is a group event: " + run.groups);
+        // Plan 3.3 step 3 calls help at strain 10 or when the need passes 0.8 of the linked cap, whichever comes
+        // first; with the latch ramp no longer counted as strain (TractorLatchRampTest) the need comes first here, so
+        // the second beam is called before the first warns. Either way the group must not give her up.
+        assertTrue(run.groups.stream().noneMatch(event -> event.reason().filter(TractorFaultCode.CANT_HOLD::equals)
+                .isPresent()), "the two beams held her; the group never gave up: " + run.groups);
         assertTrue(run.groups.stream().filter(event -> event.kind() == TractorGroupEventKind.LATCH
                 || event.kind() == TractorGroupEventKind.SYNC_LATCH).count() >= 2,
                 "two beams latched on her: " + run.groups);

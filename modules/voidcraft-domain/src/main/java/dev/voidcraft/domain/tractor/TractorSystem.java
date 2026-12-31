@@ -2504,7 +2504,10 @@ public final class TractorSystem
         double effectiveCap = Math.min(cap, accelerationCap);
         link.fullCap = Math.min(link.fullCap, accelerationCap);
         double strainBefore = link.strain;
-        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(effectiveCap), behaviour);
+        // The latch ramp eases the force in; it does not weaken the beam. Strain is the spring's ask past the cap the
+        // beam holds with once the ramp is done, or a hull already running when the beam takes her (the tow line
+        // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks.
+        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(link.fullCap), behaviour);
         Group group = groups.get(new GroupKey(link.source.ship(), link.target.ship()));
         if (group != null && tick.tick() < group.antiCascadeUntil) {
             // Plan 3.3 step 7: just after one of the group's beams snapped, the others do not follow it off.

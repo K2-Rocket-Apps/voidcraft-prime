@@ -92,7 +92,9 @@ tested implementation. Its invertibility test is relative to the tensor's own sc
 
 **Clamps.** `|F| ≤ F_max × strength × served × health × range falloff × latch ramp` and
 `|F| ≤ a_max × min(m_S, m_T)`, `a_max` = 20 m/s² (the Helm stick's). Range falloff is full to R/2,
-linear to 40 % at R, held there to the 1.1 R break. The force ramps in over 20 ticks after a latch. The
+linear to 40 % at R, held there to the 1.1 R break. The force ramps in over 20 ticks after a latch; strain is
+counted against the cap without the ramp (amended 31 December 2026: counted against the ramp, a beam that took
+a hull already running tore off in its first ticks, `TractorLatchRampTest`). The
 damping torque is capped at the force cap × 4 m.
 
 **Stability** (`TractorStabilityTest`, which re-derives the plan's table from the exact
