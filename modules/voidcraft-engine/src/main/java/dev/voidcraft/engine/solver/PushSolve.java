@@ -43,6 +43,8 @@ final class PushSolve {
     double[] most = new double[64];
     /** The most it can hold sideways, in newton seconds. */
     double[] mostSlide = new double[64];
+    /** A withdrawing tooth shares one shear limit between parting and slip. */
+    boolean[] shear = new boolean[64];
     /** A speed that counts on top of how fast the two move past each other, so that a clamp closes a gap. */
     double[] lead = new double[3 * 64];
     /** What it pushed, in newton seconds, and how hard it held the first body back sideways. */
@@ -109,6 +111,7 @@ final class PushSolve {
             normal = Arrays.copyOf(normal, 3 * more);
             most = Arrays.copyOf(most, more);
             mostSlide = Arrays.copyOf(mostSlide, more);
+            shear = Arrays.copyOf(shear, more);
             lead = Arrays.copyOf(lead, 3 * more);
             push = Arrays.copyOf(push, more);
             slide = Arrays.copyOf(slide, 3 * more);
@@ -123,6 +126,7 @@ final class PushSolve {
         normal[3 * count + 2] = nz;
         most[count] = mostPush;
         mostSlide[count] = 0.0;
+        shear[count] = false;
         Arrays.fill(lead, 3 * count, 3 * count + 3, 0.0);
         return count++;
     }
@@ -217,9 +221,17 @@ final class PushSolve {
         }
         relative(speeds, now);
         for (int patch = 0; patch < count; patch++) {
-            push[patch] = pushAt(patch, now[4 * patch]);
-            double sliding = length(now, 4 * patch + 1);
-            double held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            double closing = now[4 * patch];
+            double held;
+            if (shear[patch]) {
+                double out = Math.max(0, closing);
+                held = most[patch] / Math.max(withdrawal(patch, out), SOFT);
+                push[patch] = held * out;
+            } else {
+                push[patch] = pushAt(patch, closing);
+                double sliding = length(now, 4 * patch + 1);
+                held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            }
             slide[3 * patch] = held * now[4 * patch + 1];
             slide[3 * patch + 1] = held * now[4 * patch + 2];
             slide[3 * patch + 2] = held * now[4 * patch + 3];
@@ -249,6 +261,10 @@ final class PushSolve {
         double[] f = new double[3];
         for (int patch = 0; patch < count; patch++) {
             double closing = now[4 * patch];
+            if (shear[patch]) {
+                traction(patch, closing, f, t);
+                continue;
+            }
             double pushing = pushAt(patch, closing);
             double rising = closing <= 0.0 ? 0.0 : most[patch] == Double.POSITIVE_INFINITY ? stiff[patch]
                     : closing < SOFT ? most[patch] / SOFT : 0.0;
@@ -271,6 +287,43 @@ final class PushSolve {
             }
             add(patch, f, t);
         }
+    }
+
+    private double withdrawal(int patch, double out) {
+        double squared = out * out;
+        for (int k = 4 * patch + 1; k < 4 * patch + 4; k++) {
+            squared += now[k] * now[k];
+        }
+        return Math.sqrt(squared);
+    }
+
+    /**
+     * One rounded norm for the whole withdrawal velocity. Its slope is parallel to the motion out of
+     * the bite. Outside the soft interval the force can turn but cannot grow along its own direction.
+     */
+    private void traction(int patch, double closing, double[] f, double[] t) {
+        double out = Math.max(0, closing);
+        double speed = withdrawal(patch, out);
+        double scale = most[patch] / Math.max(speed, SOFT);
+        for (int i = 0; i < 3; i++) {
+            f[i] = now[4 * patch + 1 + i] + out * normal[3 * patch + i];
+        }
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                double side = i == j ? 1.0 : 0.0;
+                if (closing <= 0) {
+                    side -= normal[3 * patch + i] * normal[3 * patch + j];
+                }
+                if (speed > SOFT) {
+                    side -= f[i] * f[j] / (speed * speed);
+                }
+                t[3 * i + j] = scale * side;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            f[i] *= scale;
+        }
+        add(patch, f, t);
     }
 
     /** Adds the push f and the shape t of one patch, both about the point where it is, to the two bodies. */
@@ -413,6 +466,19 @@ final class PushSolve {
         double sum = steady + length * growing;
         for (int patch = 0; patch < count; patch++) {
             double closing = now[4 * patch] + length * change[4 * patch];
+            if (shear[patch]) {
+                int at = 4 * patch;
+                double out = Math.max(0, closing);
+                double along = out * change[at];
+                double squared = out * out;
+                for (int k = at + 1; k < at + 4; k++) {
+                    double speed = now[k] + length * change[k];
+                    squared += speed * speed;
+                    along += speed * change[k];
+                }
+                sum += most[patch] / Math.max(Math.sqrt(squared), SOFT) * along;
+                continue;
+            }
             sum += pushAt(patch, closing) * change[4 * patch];
             if (mostSlide[patch] != 0.0) {
                 double x = now[4 * patch + 1] + length * change[4 * patch + 1];

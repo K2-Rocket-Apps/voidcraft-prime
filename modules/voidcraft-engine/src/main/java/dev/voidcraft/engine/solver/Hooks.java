@@ -305,11 +305,11 @@ final class Hooks {
             double speed = pull.work(solve);
             // A tooth still travelling into the plate has no pull and hold() disables
             // sideways traction. Leave its share for teeth that actually withdraw.
-            if (solve.closing(pull.number) >= -PushSolve.SOFT) {
+            boolean withdrawing = solve.closing(pull.number) >= -PushSolve.SOFT;
+            if (withdrawing) {
                 pull.budget.asked += pull.wanted * speed;
-            } else if (solve.mostSlide[pull.number] != 0) {
-                again = true;
             }
+            again |= withdrawing != solve.shear[pull.number];
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
@@ -322,13 +322,10 @@ final class Hooks {
         return again;
     }
 
-    /** What a hook has left holds the two back sideways, but not while they close there. */
+    /** A hook only resists slip while the tooth is still or withdrawing. */
     void hold(PushSolve solve) {
         for (Pull pull : pulls) {
-            double most = solve.most[pull.number];
-            double push = solve.push[pull.number];
-            solve.mostSlide[pull.number] = solve.closing(pull.number) < -PushSolve.SOFT ? 0.0
-                    : Math.sqrt(Math.max(0.0, most * most - push * push));
+            solve.shear[pull.number] = solve.closing(pull.number) >= -PushSolve.SOFT;
         }
     }
 
