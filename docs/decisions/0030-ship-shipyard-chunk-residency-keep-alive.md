@@ -470,3 +470,29 @@ tick has time to spare, so it pads the measured tick without holding the next on
 proportional to the chunks still loaded (Valkyrien Skies' post-tick lookup of every chunk holder, the random ticks of
 her own chunks), and the power solve; the Cosco's build still falls up to 8 s behind, because it is paced by block
 count, not by time.
+
+## Sixth amendment (2026-12-31) — the spawning check's shortcut names Valkyrien Skies' two handlers
+
+The chunks this ADR holds round a big hull are each asked, every tick, whether a player is close enough for spawning,
+and Valkyrien Skies wraps that check so that every one of them converts its position through the ship lookup. The
+shortcut beside the fifth amendment (`ChunkMapSpawnCheckMixin`, `SpawnCheckShortcut`, `-Dvoidcraft.spawnCheck`,
+[`docs/dev-commands.md`](../dev-commands.md)) answers the two cases that conversion cannot change without it. Because it
+answers at the head of the method, it is right only while no handler acts on the check but its own and Valkyrien
+Skies' two, so on the first chunk asked it reads every mixin applied to `ChunkMap` and stays off for the run if any
+other handler is there.
+
+**Decision.** `SpawnCheckShortcut` names Valkyrien Skies' two handlers by class and method:
+`org.valkyrienskies.mod.mixin.feature.tick_ship_chunks.MixinChunkMap#noPlayersCloseForSpawning` and
+`org.valkyrienskies.mod.mixin.server.world.MixinChunkMap#onHasPlayersNearby`. They are text it compares with what the
+mixin system reports, never types it loads or calls. The architecture rules (ADR-0002) permit exactly these two
+classes in `voidcraft-adapter-vs`, and nothing else of either package; the bytecode gate reads every text constant, so
+without the permit it refuses them.
+
+**Pinned** against Valkyrien Skies 2.4.11 by `SpawnCheckShortcutContractTest`
+(`valkyrienSkiesChangesOnlyTheYesOrNo`, `valkyrienSkiesAndTheShortcutLeaveNoOtherHandler`), which reads both handlers
+from the jar's own mixin configs, and `SpawnCheckOtherHandlersTest`, which proves a new or renamed Valkyrien Skies
+handler turns the shortcut off. A pin change that moves either handler fails them first.
+
+**Goes with Valkyrien Skies** ([ADR-0183](0183-voidcraft-owns-its-ship-engine.md)): with no shipyard conversion there is
+nothing to skip, so the shortcut, its invoker and both permits are dropped together
+([`docs/ship-engine-inventory.md`](../ship-engine-inventory.md)).
