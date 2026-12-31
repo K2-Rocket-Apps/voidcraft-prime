@@ -243,6 +243,11 @@ final class VsShipWorld implements ShipWorld {
     }
 
     @Override
+    public boolean heldStill(ShipKey ship) {
+        return adapter.heldStill(ship);
+    }
+
+    @Override
     public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
         return adapter.holdStill(ship, owner, still);
     }

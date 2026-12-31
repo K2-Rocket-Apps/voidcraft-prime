@@ -11,9 +11,18 @@ import dev.voidcraft.model.ship.ShipKey;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class ScenarioHoldsTest {
+
+    @BeforeAll
+    static void initialiseEngineTypes() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     private final ShipKey ship = new ShipKey(1);
     private final ShipHolds holds = new ShipHolds();

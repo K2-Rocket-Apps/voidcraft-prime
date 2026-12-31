@@ -32,6 +32,10 @@ public final class ShipHolds {
         return true;
     }
 
+    public boolean held(ShipKey ship) {
+        return active.containsKey(ship);
+    }
+
     public Set<HoldOwner> owners(ShipKey ship) {
         EnumSet<HoldOwner> owners = active.get(ship);
         return owners == null ? Set.of() : Set.copyOf(owners);

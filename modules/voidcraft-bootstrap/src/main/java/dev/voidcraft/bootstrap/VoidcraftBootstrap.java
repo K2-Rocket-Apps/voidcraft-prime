@@ -4130,13 +4130,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
             @Override
             public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
-                boolean done = ships.holdStill(ship, owner, still);
-                if (done && !still) {
-                    // Issue #664 (B6): a scenario, spawn or drydock lets her go onto her pad or pylons.
-                    dev.voidcraft.bootstrap.collision.SoftContactGrants.supported(ship,
-                            dev.voidcraft.model.collision.ContactAuthorization.Cause.SPAWN_PAD);
-                }
-                return done;
+                return dev.voidcraft.bootstrap.scenario.ScenarioHolds.set(ships, ship, owner, still,
+                        dev.voidcraft.bootstrap.collision.SoftContactGrants::supported);
             }
 
             @Override

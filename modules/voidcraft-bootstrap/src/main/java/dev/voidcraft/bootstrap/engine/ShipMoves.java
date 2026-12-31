@@ -115,6 +115,9 @@ public interface ShipMoves extends ReplicatedShips, CrewCarry {
      */
     void placeForFixture(ShipHandle handle, Motion target);
 
+    /** @return whether any subsystem still holds this ship */
+    boolean heldStill(ShipKey ship);
+
     /**
      * Holds a ship still, or lets her go. Held, she is not moved by gravity, contact or thrust.
      *

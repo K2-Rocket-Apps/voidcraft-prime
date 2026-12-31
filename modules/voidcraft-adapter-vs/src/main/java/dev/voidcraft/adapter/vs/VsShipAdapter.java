@@ -623,8 +623,8 @@ public final class VsShipAdapter {
             "voidcraft/dev-relocation".getBytes(java.nio.charset.StandardCharsets.UTF_8));
     /** The fence each developer relocation holds, by ship; server thread only. */
     private final Map<ShipKey, dev.voidcraft.model.planet.PlanetTransfer.Id> developerRelocations = new HashMap<>();
-    /** ADR-0170 Amendment 1: hulls held still for their crew, and the velocity each had when she was held. */
     private final ShipHolds holds = new ShipHolds();
+    /** ADR-0170 Amendment 1: hulls held still for their crew, and the velocity each had when she was held. */
     private final Map<ShipKey, Vector3d[]> crewHolds = new HashMap<>();
     private long developerRelocationSequence;
 
@@ -681,6 +681,11 @@ public final class VsShipAdapter {
         return developerRelocations.containsKey(ship);
     }
 
+    /** @return whether any subsystem holds this hull */
+    public boolean heldStill(ShipKey ship) {
+        return holds.held(ship);
+    }
+
     /**
      * Holds a ship still, or lets her go (Issue #43: a hull spinning up and in transit is not integrated). {@code
      * setStatic} is on the public {@code ServerShip} API: a static body is not moved by gravity, contact or force.
@@ -691,6 +696,9 @@ public final class VsShipAdapter {
      * @return whether the engine has that ship loaded
      */
     public boolean holdStill(ShipKey ship, HoldOwner owner, boolean still) {
+        if (!server.isSameThread()) {
+            throw new IllegalStateException("ship holds must change on the server thread");
+        }
         VsShipRecord record = byKey.get(ship);
         if (record == null) {
             return false;
