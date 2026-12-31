@@ -109,16 +109,27 @@ the hull where the round's own path would have met it, as one blast with only th
 2. **Only through a face this round collapses.** A face that holds still stops the round, as before. A face already down
    was never met (Decision 4 meets only holding faces), so a round goes straight on to the hull, as before. A round that
    met a holding face which another hit collapsed before this one resolved finds the face down at resolve and is not
-   carried: what it carries past the face goes off at the skin, as before.
+   carried: what it carries past the face goes off at the skin, as before. That includes a later round of a salvo
+   resolved in the same tick as the round that broke the face; whether it should carry is the owner's to decide, and
+   `DamageEngineIntegrationTest.aSecondRoundThroughAFaceTheFirstBrokeInTheSameTickIsNotCarriedYet` pins it (turning it
+   round is two lines in `DamageEngine.resolveOne`).
 3. **Only where the path meets her hull.** When the round goes off on the face, `ProjectileSystem` walks the struck
    ship's own cells along its path, from the strike point to where the path leaves the bubble, and never more than
-   1,024 m (`MAX_CARRY_METRES`, at most `SegmentCellWalk.cellCapFor(1024)` cells). It names the centre of the first solid
-   cell (`DamageRequest.carryCentre`). It walks nothing on a tick without such a hit, and nothing for a round that meets
-   a hull with no face in the way. A path that leaves the bubble without meeting her (a near miss through the bubble, a
-   sparse hull) carries nothing, and what is left is spent at the skin, as before. `DamageEngine.submit` keeps the point
+   1,024 m (`MAX_CARRY_METRES`). Only the part of that path inside her block extent is walked, and the walk's cap is
+   that part's length in her own cells, so the empty space between a capital bubble and her plating costs nothing. It
+   names the centre of the first solid cell (`DamageRequest.carryCentre`). It walks nothing on a tick without such a
+   hit, and nothing for a round that meets a hull with no face in the way. A path that leaves the bubble without meeting
+   her (a near miss through the bubble, a sparse hull) carries nothing, and what is left is spent at the skin, as
+   before. **Not past another ship:** when a cell of another ship's hull, or a face of another ship that holds, stands
+   between the strike and that cell, the round does not carry and what is left is spent at the skin; it is never moved
+   onto the other ship (`carryBlockedByAnotherShip`). **Bounded a tick:** the searches of one server tick read at most
+   8,192 cells (`CARRY_CELLS_PER_TICK`); a round whose walk is cut short by that budget before it meets her hull, or
+   comes after it is spent, does not carry, and what is left is spent at the skin
+   (`carryBudgetRefusals`). `DamageEngine.submit` keeps the point
    in her own cells (`QueuedDamage.localCarryCentre`), so a hull that moves or turns before the resolve is struck in the
    same cell of hers. A queued carry survives a restart: damage schema 9 writes it, and only a queue holding one is
-   written at 9.
+   written at 9. An older build refuses a damage file saved while a carry was still queued; an ordinary world, whose
+   queue holds none, is written at 8 or lower as before.
 4. **Only torpedoes and missiles.** Beams, phasers and spinal shots are rays and are not changed. Flak bursts and
    Nullstars leave `tryDetonate` before the request is made. Vanilla explosions and rams build their own requests. None
    of them carries a point, and a damage request refuses a carry on anything but a primary blast without a shell or
@@ -134,7 +145,12 @@ impact event (`ProjectileImpactEvent`, the client's explosion) is at the strike 
 The hull-hit sparks are drawn from the committed plan's first destroyed or damaged cell (`HullImpactProjector`), so they
 appear at the hull with no new field. No packet, shader or renderer changed.
 
-**Verification.** `TorpedoCarryThroughTest` (the round's search and its bounds, including a 260 m bubble),
+**Verification.** `TorpedoCarryThroughTest` (the round's search and its bounds, including a 260 m bubble, a path that
+misses her extent and walks nothing, and another ship's hull or holding face on the way stopping the carry),
+`TorpedoCarryCostBenchmarkTest` (40 missiles on a Cosco-sized bubble in one tick through the fake Ship API, on the
+owner's PC on 2026-12-31: a mixed salvo of 20 hits and 20 misses read 5,251 cells, 0.69 ms median for the searches;
+before the clip it read 14,686, and the worst case, 40 paths inside her extent that miss her hull, 31,019, now held to
+8,192; a live Valkyrien Skies sample costs more than the fake's, which is what the budget is for),
 `DamageEngineIntegrationTest` (collapse carries; a holding face stops; no hull on the path stays at the skin; a hull that
 moved is struck in her own cell; a matched round that leaves the face up is not carried),
 `HullDefenseIntegrationTest.aTorpedoThatCollapsesHerFaceIsTakenByHerPolarizationAtTheHull` (a Strake's polarized
