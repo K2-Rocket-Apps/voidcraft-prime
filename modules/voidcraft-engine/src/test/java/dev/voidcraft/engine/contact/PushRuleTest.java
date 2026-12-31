@@ -12,10 +12,12 @@ import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -109,6 +111,35 @@ class PushRuleTest {
         // She presses with 0.1 MN on each square metre, and a plate holds 0.75 MN for ever.
         assertEquals(0, Small.worn(results, Small.ONE) + Small.worn(results, Small.TWO));
         assertEquals(1.0, region.view().body(Small.ONE).motion().pivot().y(), 0.02, "she sank");
+    }
+
+    @Test
+    void theWeakerShearLimitsSlidingEvenOnTheStrongerFace() {
+        EngineRegion region = Small.region(GroundSource.space());
+        // The reactive sled crushes first, but the ablative floor only holds 95 kPa
+        // sideways. Even with every square metre engaged, the sled loses at most
+        // 95 kN / 1000 kg over this step. Grip alone would allow 137.5 kPa.
+        Small.add(region, Small.ONE, BodyKind.HULL, box(LabTables.block("voidcraft:reactive_plate"), 3, 1, 3),
+                at(2, 1, 2, 10));
+        Small.add(region, Small.TWO, BodyKind.FIXED, box(LabTables.block("voidcraft:ablative_plate"), 7, 1, 7),
+                at(0, 0, 0, 0));
+        region.step(StepInput.of(ForceFrame.of(Small.ONE, 1, new WorldVector(0, -9 * 250_000, 0))));
+        double lost = 10 - region.view().body(Small.ONE).motion().velocity().z();
+        assertTrue(lost > 1.0 && lost <= 95.0 / 60 + 1e-6, "speed lost " + lost);
+    }
+
+    @Test
+    void aTurningCornerHitsBeforeTheCentreOfItsFace() {
+        EngineRegion region = Small.region(GroundSource.space());
+        Rotation turn = Rotation.ofAxisAngle(0, 1, 0, -1.0 / 120);
+        WorldVector arm = turn.rotate(new ModelVector(0.5, 0.5, 0.5));
+        Small.add(region, Small.ONE, BodyKind.HULL, box(Small.ARMOR, 1, 1, 1),
+                new BodyMotion(WorldPoint.ORIGIN.plus(arm.scaled(-1)), turn, WorldVector.ZERO,
+                        new WorldVector(0, 1, 0)));
+        // The leading edge reaches z = 0.5041 by the end, with no translation at all.
+        Small.add(region, Small.TWO, BodyKind.FIXED, box(PLATE, 1, 1, 1), at(-1.3, -0.5, 0.502, 0));
+        region.step(StepInput.NONE);
+        assertTrue(region.view().body(Small.ONE).motion().spin().y() < 0.999, "the corner felt no push");
     }
 
     /** Two grips of 0.45 slow a sled by 4.5 m/s in each second: from 5 m/s she slides 2.78 m. */
