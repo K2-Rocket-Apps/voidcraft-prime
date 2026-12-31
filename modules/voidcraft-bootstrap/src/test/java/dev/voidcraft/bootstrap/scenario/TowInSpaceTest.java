@@ -9,6 +9,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * {@code /voidcraftdev scenario tow} in {@code voidcraft:space}, the way the windowless runs of 30 and 31 December
@@ -80,6 +82,30 @@ class TowInSpaceTest {
         String transcript = String.join("\n", stage.announcements());
         DogfightScenarioIntegrationTest.assertBeats(stage, "forward beam BROKE OVERSTRAINED");
         assertTrue(held >= 5.0 && held <= 8.0, "the forward beam held her " + held + " s\n" + transcript);
+        manager.stop();
+    }
+
+    /*
+     * The tow line is not here: in space its Corvette, one main engine astern and nothing to hold her attitude, is
+     * flipped over by the two beams on her nose (ahead (0, 0.82, -0.57) as the run failed), drags the Tug 20 degrees
+     * nose-down and strains both beams off: FAILED at surge, CANT_HOLD, in process and live (31 December). The film was
+     * laid out on the ground; flying it in space needs a runner that can hold her own attitude, a design question.
+     */
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = TractorFilmScenario.Film.class, names = {"PUSHOFF", "BRINGIN"})
+    @DisplayName("the push off and bringing her in run to their end in space too")
+    void eachFilmCompletesInSpace(TractorFilmScenario.Film film) {
+        ScenarioHarness harness = inSpace();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film)),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start(film.id(), new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 20_000, () -> run.lifecycle().ended());
+        String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run);
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
         manager.stop();
     }
 
