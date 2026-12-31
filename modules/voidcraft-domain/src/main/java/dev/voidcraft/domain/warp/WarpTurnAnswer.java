@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.warp;
 
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.warp.WarpHeading;
 
 /**
@@ -25,6 +26,14 @@ public final class WarpTurnAnswer {
     public WarpTurnAnswer(double yaw, long tick) {
         this.yaw = yaw;
         this.at = tick;
+    }
+
+    public WarpTurnAnswer(Rotation attitude, long tick) {
+        this(WarpHeading.yawDegrees(attitude), tick);
+    }
+
+    public boolean silent(Rotation attitude, boolean linedUp, long tick) {
+        return silent(WarpHeading.yawDegrees(attitude), linedUp, tick);
     }
 
     /**

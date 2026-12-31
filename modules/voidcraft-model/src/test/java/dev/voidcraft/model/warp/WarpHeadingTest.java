@@ -17,6 +17,12 @@ class WarpHeadingTest {
     private static final double S = Math.sqrt(0.5);
 
     @Test
+    void aClampedHullMayStillNeedLevellingWithHerBowOnTheLane() {
+        Rotation rolled = Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2);
+        assertTrue(WarpHeading.needsAlign(rolled, 0, 1));
+    }
+
+    @Test
     @DisplayName("the lane's heading points her bow down the lane, every way round the compass")
     void theBowPointsDownTheLane() {
         for (int degrees = 0; degrees < 360; degrees += 15) {

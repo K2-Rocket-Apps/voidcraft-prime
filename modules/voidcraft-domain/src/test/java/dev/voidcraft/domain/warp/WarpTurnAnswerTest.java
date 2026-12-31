@@ -3,9 +3,21 @@ package dev.voidcraft.domain.warp;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.space.Rotation;
 import org.junit.jupiter.api.Test;
 
 class WarpTurnAnswerTest {
+
+    @Test
+    void aShipLevellingOnHerLaneIsAnsweringTheField() {
+        WarpTurnAnswer answer = new WarpTurnAnswer(Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2), 0);
+        for (long t = 1; t <= 180; t++) {
+            Rotation roll = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(90 - t * 0.5));
+            assertFalse(answer.silent(roll, false, t), "levelling at " + t);
+        }
+        assertFalse(answer.silent(new Rotation(0, 0, 0, -1), false, 280));
+        assertTrue(answer.silent(Rotation.IDENTITY, false, 281));
+    }
 
     @Test
     void aClampedHullIsGivenUpOnHoweverItsLaneMoves() {
