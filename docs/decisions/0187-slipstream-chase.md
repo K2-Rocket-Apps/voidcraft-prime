@@ -80,14 +80,15 @@ Transwarp ship on a long lane is never caught by a Warp ship of the same class (
 her is `AHEAD_OF_HER`, unless she was not ahead once both were moving: then she came up on her since, between two
 solves or before the first, and has caught her (the first live run's top-factor chaser, 25 ticks behind a factor 1
 Kestrel, was past her before her first solve and was refused, unsaid). Each change of a pursuit's answer is logged
-`WARP-CHASE ship=... on=... solved: ...`, a refusal in her crew's words. A catch later than 200 ticks (10 s) before
-she arrives is `CATCH_TOO_LATE`. A chaser on another lane, or out of warp, fails the chase, said to her crew.
+`WARP-CHASE ship=... on=... solved: ...`, a refusal in her crew's words. A catch at or after her arrival is
+`CATCH_TOO_LATE` (D20; it was any catch later than 10 s before she arrives). A chaser on another lane, or out of warp,
+fails the chase, said to her crew.
 
 ### D4. A break-in is told ahead and made on its tick
 
-The chase is told from 17 s out, as the Movie tells it. No tear is sooner than `ChaseBerths.APPROACH_TICKS` (340)
-after the chasers' catch is solved in the lane (`WarpChases.notBefore`, `firstOf`), and a catch that leaves less than
-that before she arrives is `CATCH_TOO_LATE`. Each chaser of one tear has a tick of her own: the first's plus
+The chase is told from 17 s out, as the Movie tells it, when the lane has the time: since D20 the approach is
+`ChaseBerths.approach(room)`, 340 ticks or as much as is left before her arrival, never under 120
+(`APPROACH_FLOOR_TICKS`), and her arrival waits for a tear that needs longer (`WarpChases.firstOf`, `holds`). Each chaser of one tear has a tick of her own: the first's plus
 `ChaseBerths.beat(kind, order)` (0, 0.45, 0.8, 1.2 and 1.55 s, times 0.8 for Transwarp and 1.2 for Riptide). The
 server logs `WARP-BREACH stage=CLOSING chaser=... in=... berth=... order=... together=... tick=... to=...` when it tells
 it and `WARP-JOIN ... rest=... box=... centre=... hostbox=... place=...` when she is placed.
@@ -267,6 +268,99 @@ These follow up the exacthull review (2026-12-30), findings 3 and 4, as the owne
 as version 2, and a version 2 cue naming either is refused. `HelmStandingTest` puts `chase-fly`'s player in front of
 the Helm on every hull it casts (`Standing.atHelm`).
 
+### D20. A catch the lane allows is a catch (2026-12-30)
+
+The owner flew `chase-fly` on 30 December at warp 9 after the Kestrel at warp 2: "it said chase over, i get out first
+then the ship gets out 10 sec later". In `play-1230-1814/both-late.log` (18:23:35 to 18:24:00, and the same at 18:22 and
+18:25:45) his whole trip was 218 ticks and the solve caught her at 12860, but the tear was staged at 13100, 340 ticks
+on (the Movie's 17 s, D4), after his own arrival at about 12961. The scenario's speed-up then set her to factor 2, the
+solve said `CATCH_TOO_LATE` (judged against that tear and 10 s inside, not against her lane), she got away, "she
+reaches Alpha Centauri first", and she came out 14 s after him. Four root causes, each fixed where it was:
+
+- **A chaser flew to the far end, not to her.** Under SLIPSTREAM she now flies to the ship she chases
+  (`SlipstreamSolve.keep`, `WarpMachine.keep`, run by `ChasePacer` in P8 every tick): the tick before she would pass
+  her she is put level with her (her whole permille, never ahead) and timed to come out with her, and she holds station
+  there, following her pace as far as her own drive can, until the tear. One whose drive cannot hold her pace falls back
+  to her own. One already ahead of her is not slowed to her (`AHEAD_OF_HER` stands). When the pursuit ends without a
+  tear she goes back to her own pace. She never passes her and never comes out before her while the chase lives.
+- **The approach was a fixed 340 ticks.** It is now as long as there is time for (`ChaseBerths.approach`): the full
+  340 when her lane has it, less when it has not, never under `APPROACH_FLOOR_TICKS` = 120 (6 s). The floor is read
+  from the films: closing astern at 11 s and touching at 13 (`ChaseRoad`), the lean on the wall from 4 s before plus
+  half the last of five beats (`BreachFilm`), Riptide's reach of 1.7 s, and longer than the 5 s lock (`NOTICE_TICKS`),
+  so a CLOSING told 6 s out starts the film at -6 and loses nothing that is drawn.
+- **Too late was judged against the film, not the lane.** A catch is now `CATCH_TOO_LATE` only when it would come at
+  or after her own arrival, and every pursuit is solved by each ship's own drive's pace (`SlipstreamPace.natural`),
+  whatever the chase has her flying at, so a chaser holding station, or a host held for her, is solved as the lane
+  really stands. `NOT_FASTER` and `SHE_IS_FASTER` are unchanged.
+- **No room after a late catch.** When even the floor, the tear's beats and the 10 s inside (`JOIN_MIN_TICKS`) do not
+  fit before she arrives, **her arrival waits** for them, as the owner suggested and as a held tear already may (D19):
+  `WarpChases.holds` gives the first tick she may come out on (her last tear plus 200 ticks), and `ChasePacer.holdHosts`
+  retimes her (`SlipstreamPace.hostEnd`) to come out no sooner, then lets her go to her own pace when nothing needs her.
+  The longest she can be held is the floor, the last beat and the 200 ticks: about 18 s past her own arrival. Those
+  beside her follow her new end. The log says `WARP-CHASE host=... waits for the break-in into her: out at ...` and
+  `WARP-CHASE ship=... level with her at ... permille: she holds station beside her`.
+
+Several chasers of one tear are all staged (none is left out for want of room any more), and her arrival waits for the
+last. EMERGENCY warp is the same transit at its factor. A host who speeds up or slows down in the approach is followed
+while the chaser's drive can follow her; when she speeds up so that a staged tear no longer fits before she arrives, the
+tear comes sooner, to what fits, but never under the floor from when CLOSING was first told nor inside the 5 s lock,
+and her arrival waits for the rest. A staged tear still never moves later for room. The station keeping and the holds are kept in memory, as the pursuits are: a
+restart ends both, and a ship that was held flies on at the pace she was last given. `ChasePropertyTest` flies the real
+book, solve and pacer over every pair of factors 1 to 9, Warp, Transwarp and Riptide, start gaps and lane lengths:
+faster by the chase rule and in reach of her before her lane ends means the tear is made while both are in transit and
+her bubble stays shut 200 ticks after it; out of reach means no tear; and in every case the chaser never passes her
+and never comes out before her while her chase lives. It also flies three chasers in one tear, the owner's own case,
+and her speeding up or slowing down in the approach. On its first run it found a ratchet: a host the chase had never written was
+retimed to an end reckoned again from her whole permille, which for a slow ship (a quarter of a permille a tick) was a
+tick or two later than her own, and each retime started her again from the whole permille, so a warp 1 Kestrel came out
+540 ticks late with no break-in needing it. An unwritten ship's own end is now her run's, a written one's is reckoned
+from where she is exactly, and a host is held only while a break-in holds her (`SlipstreamPaceTest`). The first live
+run (2026-12-31, a windowless dedicated server) found that a crew taking a `chase-fly` chase never ordered SLIPSTREAM:
+the scenario's crews asked her scanner for her forming field only, and by the time his crew takes the chase she is in
+warp and only her departed wake is read. A crew now orders on her field while it forms, else on her departed wake,
+never on a wake whose number a field's row also shows (`WarpScanService.chaseHandle`, `WarpScanServiceTest`).
+The second run found what every bubble flight since D14 had done (it is in runs of 30 Dec too): a guest drops a beat
+after her host (`WarpGroups.dropBeatTicks`). In that beat he had gone out of the corridor, so her edge check found
+him 10,537 km off and dropped her "alone" at about 993 permille, where she was in the lane, and told her crew so. Her
+edge is now judged only while he still holds his bubble: in transit, in the corridor, with no move of his in hand
+(`BubbleFlight.hostHoldsHisBubble`, `BubbleFlightTest`); after him she rides out at her place beside him. The same run
+had the coach say the player gave an order of his own at the break-in: in warp the drive reports the factor it is kept
+at, or the host's, so a factor change is now an order only while he is out of warp.
+
+`chase-fly` (D11) was fixed with it:
+
+- Her scripted speed-up is made only when, after it, he is still the faster in a chase and still reaches her with the
+  floor and the 10 s inside to spare; otherwise she keeps her factor, logged. "She pulls away" is said only for
+  `NOT_FASTER` and `SHE_IS_FASTER`, "She is too far ahead" for `CATCH_TOO_LATE`.
+- The pace check for `chase-fly` (`ChaseScenario.flyTripTicks`) leaves a slow player time: 1 s to the Helm, up to 15 s
+  to give the order, 20 s to charge (the owner's own 14 to 21 s and 20 s), the spin-up, then the catch at warp 9, the
+  floor and the 10 s inside. At 5 s a light-year that fits by Warp and by Riptide; by Transwarp (1.5 times as fast on
+  Alpha Centauri's 4.37 ly) her whole warp is 49 s against the 65 s a slow player needs, so `transwarp-chase-fly` is
+  refused there and names the pace that makes room (6.7 s a light-year). Bringing him to the Helm while she charges,
+  so that his order and charge overlap hers, would make room at 5 s; it is not done here, because a player who
+  engaged before she went would be ahead of her in her own lane.
+- **The coach.** While the chase is his to fly, its one next step stands on his screen as a scenario caption, with the
+  seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press WARP, then
+  CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more.", "Your drive is charging.", "Press
+  ENGAGE." It is told again when the step changes and every 5 s; his client counts down only "Contact in N s", so the
+  seconds are a server count. Whether he is at the Helm is read from his console session (`Orders.helmAttended`,
+  `StationGateway.sessionsOn`); which page the Helm shows is the client's, so the SLIPSTREAM step names both presses.
+  When he has given no chase order 15 s after he is at the Helm (sooner, half of what the lane leaves, when that is
+  less), his crew takes the chase by `chase`'s own orders (full factor, SLIPSTREAM behind, confirm, ENGAGE) and says
+  "You gave no order, so your crew is taking the chase." One half way through (a factor set, a drive armed, a chase
+  ordered) is not overridden but told "One step is missing." and the step. Any order of his wins: once his factor or
+  his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines).
+- The end says why: no chase order given, his drive never engaged, his factor too low (and which would have done), or
+  too late (and by how much, when the pace is known). One who came out at the end first is told so, never that she
+  arrived first.
+- "Contact in 17 s" was the whole line, so it was the caption's title and stood still; it is now "Closing in on her.
+  Contact in N s.", and his client counts the second line down.
+- The scenario list says `chase`, `chase-quarry` and their Transwarp and Riptide forms run by themselves ("it chases by
+  itself") and `chase-fly` that you fly it ("you fly it yourself").
+
+The coach is a scenario's, not a console's: it adds no station command, console page or status, so there is no Lumen
+tool to add for it. Its crew gives the Helm's own station commands, as `chase`'s crew does.
+
 ### D7. Cues: CLOSING, BREAKING_IN, TEAR, JOINED, FAILED, GOT_AWAY
 
 `voidcraft:warp_breach` (`Warp.Breach`, `WarpCodec` breach version 2, and 3 for D18's `HELD` and `FREE`) carries a
@@ -333,9 +427,10 @@ warp, caught by a faster one. `ChaseScenario` now tells the Movie, by each drive
 - `chase-quarry`: the same, told from the Kestrel's bridge.
 - `chase-fly`: the Kestrel is in warp already and the player has the Endeavour's Helm, whose ship carries a
   supercapital scanner so she reads the Kestrel's wake. He gives every order himself (factor, SLIPSTREAM, side) on the
-  chase page; the scenario does nothing for him but the crew's readiness (the drive's way and the confirm). When he is
-  half way to her she goes one factor faster, once, as the Movie's `flyStep` does. He can lose her: outrun, she gets
-  away (`GOT_AWAY`), and the scenario says so and is over.
+  chase page; the scenario does nothing for him but the crew's readiness (the drive's way and the confirm), and, since
+  D20, the coach. When he is half way to her she goes one factor faster, once, as the Movie's `flyStep` does, but only
+  when he is still the faster after it and can still catch her. He can lose her: outrun, she gets away (`GOT_AWAY`),
+  and the scenario says why and is over.
 
 Each is told in the Movie's words (`wordsInv`), short, and its title says CHASE; the group warp (`warp [1-7]`) is
 unchanged and says GROUP WARP. All are in the cast picker (ADR-0138) by the roles `quarry` and `chaser_1` to
@@ -387,7 +482,8 @@ cannot be flown there. Now:
   `CHASE-STAGE pace secondsPerLightYear=... herTripTicks=... neededTicks=...`.
 - A pursuit whose last solve said she was outrun (`CATCH_TOO_LATE`, `SHE_IS_FASTER`, `NOT_FASTER`) is failed with that
   reason when her own warp ends or the warp she chased does (`WarpChaseRules.outrunAtEnd`): her crew is told
-  "Slipstream chase ended: she arrives before you could break into her bubble." and the log has `WARP-CHASE ... failed:`.
+  "Slipstream chase ended: she reaches the end of her lane before you could reach her." (D20; it said she arrives
+  before you could break into her bubble) and the log has `WARP-CHASE ... failed:`.
   Before, the ship that came out first was told nothing and the other that the field was no longer read.
 - A chase in which nobody breaks in tells each chaser not yet told why, the player's own ship first ("Endeavour's chase
   came to nothing: ..."), then "Nobody broke into the Kestrel's bubble: ...", and the run ends FAILED with each reason,

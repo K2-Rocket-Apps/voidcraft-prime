@@ -51,8 +51,10 @@ import java.util.function.Consumer;
  * <p>{@code scenario chase} has the player on the lead chaser's bridge, {@code chase-quarry} on the Kestrel's, and
  * {@code chase-fly} gives him the Helm of the one chaser: the Kestrel is in warp already, he gives every order (factor,
  * SLIPSTREAM and side, on the Helm's chase page), and half way she goes one factor faster, once, as the Movie's
- * {@code flyStep} has it; he can lose her. Nothing is done for him but his crew's readiness (Engineering's sign-off,
- * and his drive set to the scenario's way). {@code transwarp-} and {@code riptide-} go by those drives.
+ * {@code flyStep} has it, when he is still the faster after it and can still catch her; he can lose her. His crew sees
+ * to his readiness (Engineering's sign-off, and his drive set to the scenario's way), his screen shows the one next
+ * step, and when he gives no order his crew takes the chase ({@link Fly}). {@code transwarp-} and {@code riptide-} go
+ * by those drives.
  *
  * <p>The cast picker (ADR-0138) chooses which ship is chased and which chase: the Endeavour or a Resolution. Each
  * chaser carries a capital warp scanner in place of her standard one, which reads the lane SLIPSTREAM needs (ADR-0186
@@ -143,13 +145,14 @@ public final class ChaseScenario implements ScenarioDefinition {
 
     @Override
     public String summary() {
+        String by = kind == Warp.Kind.NORMAL ? "" : " by " + kind.name().toLowerCase(Locale.ROOT);
         return switch (mode) {
-            case CHASER -> "a chase from the lead chaser's bridge: the " + QUARRY + " is in warp, and you and the"
-                    + " others come up on her and break into her bubble by yourselves";
-            case QUARRY -> "a chase from the " + QUARRY + "'s bridge: she is in warp, and the chasers come up on her"
-                    + " and break into her bubble";
-            case FLY -> "a chase you fly: the " + QUARRY + " is in warp, and from the Endeavour's Helm you give every"
-                    + " order to catch her";
+            case CHASER -> "it chases by itself" + by + ": you watch from the lead chaser's bridge while her crew"
+                    + " catches the " + QUARRY + " and breaks into her " + inside(kind);
+            case QUARRY -> "it chases by itself" + by + ": you watch from the " + QUARRY + "'s bridge while the"
+                    + " chasers catch her and break into her " + inside(kind);
+            case FLY -> "you fly it yourself" + by + ": on the Helm's chase page you set the factor, order SLIPSTREAM"
+                    + " on the " + QUARRY + " and ENGAGE, and the screen shows each next step";
         };
     }
 
@@ -356,7 +359,8 @@ public final class ChaseScenario implements ScenarioDefinition {
             Fly fly = new Fly(orders, kind, ships.get(0).name());
             java.util.function.Predicate<ScenarioRun> tick = r -> {
                 fly.tick(ships.get(chasers).ship(r.context()).key(), ships.get(0).ship(r.context()).key(),
-                        r.elapsedTicks(), queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note);
+                        r.elapsedTicks(), queued(r, ChaseStaging.BEAT_HOLD_TICKS, captions), r::note,
+                        line -> captions.tell(line, Fly.STEP_HOLD_TICKS, r.elapsedTicks()));
                 captions.due(r.elapsedTicks(), fly.over()).ifPresent(r::caption);
                 return fly.over();
             };
@@ -474,7 +478,18 @@ public final class ChaseScenario implements ScenarioDefinition {
      * @return her transit at {@link #QUARRY_FACTOR}, ticks, as her drive works it out
      */
     static double tripTicks(Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
-        double ticks = 1000.0 / SlipstreamSolve.permillePerTick(laneMetres, QUARRY_FACTOR, kind, secondsPerLightYear);
+        return transitTicks(kind, laneMetres, QUARRY_FACTOR, secondsPerLightYear);
+    }
+
+    /**
+     * @param kind how she goes
+     * @param laneMetres her lane's length
+     * @param factor her factor
+     * @param secondsPerLightYear this server's pace
+     * @return her whole transit at that factor, ticks, as her drive works it out
+     */
+    static double transitTicks(Warp.Kind kind, double laneMetres, int factor, double secondsPerLightYear) {
+        double ticks = 1000.0 / SlipstreamSolve.permillePerTick(laneMetres, factor, kind, secondsPerLightYear);
         return kind == Warp.Kind.NORMAL ? ticks : Math.max(WarpDriveModel.MIN_SHAPED_TRANSIT_TICKS, ticks);
     }
 
@@ -489,12 +504,58 @@ public final class ChaseScenario implements ScenarioDefinition {
      * @return why the chase cannot be flown here; empty when it can
      */
     static Optional<String> tooFast(Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
+        return tooFast(Mode.CHASER, kind, laneMetres, secondsPerLightYear);
+    }
+
+    /**
+     * The shortest warp the Kestrel can fly in {@code chase-fly} and still be caught by a slow player (the owner,
+     * 2026-12-30: he took 14 to 21 s to give the order, and his drive 20 s to charge), ticks: he is at the Helm a
+     * second after she is in warp, is given up to {@link Fly#COACH_TICKS} before his crew takes the chase, charges,
+     * spins up and goes at his best factor; she is caught when that start has been made up at the two ships' paces,
+     * and the film's shortest approach and the time inside must still come before her lane ends.
+     *
+     * @param kind how they go
+     * @param laneMetres her lane's length
+     * @param secondsPerLightYear this server's pace
+     * @return those ticks; {@link Long#MAX_VALUE} when no factor of his is faster than hers
+     */
+    static long flyTripTicks(Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
+        double hers = 1000.0 / transitTicks(kind, laneMetres, QUARRY_FACTOR, secondsPerLightYear);
+        double his = 1000.0 / transitTicks(kind, laneMetres, dev.voidcraft.model.warp.WarpFactors.MAX,
+                secondsPerLightYear);
+        if (!(his > hers)) {
+            return Long.MAX_VALUE;
+        }
+        long go = Fly.BOARD_AFTER_TRANSIT_TICKS + Fly.COACH_TICKS + Fly.CHARGE_TICKS
+                + WarpTuning.standard().spinUpTicks(kind);
+        return (long) Math.ceil(go * his / (his - hers) - 1e-9) + ChaseBerths.APPROACH_FLOOR_TICKS
+                + SlipstreamSolve.JOIN_MIN_TICKS + 2L * SlipstreamSolve.RESOLVE_TICKS;
+    }
+
+    /**
+     * @param mode whose chase: {@code chase-fly}'s must leave a slow player time to fly it
+     * @param kind how they go
+     * @param laneMetres her lane's length
+     * @param secondsPerLightYear this server's pace
+     * @return why the chase cannot be flown here; empty when it can
+     */
+    static Optional<String> tooFast(Mode mode, Warp.Kind kind, double laneMetres, double secondsPerLightYear) {
         double trip = tripTicks(kind, laneMetres, secondsPerLightYear);
-        long needed = chaseTripTicks(kind);
+        long needed = mode == Mode.FLY ? flyTripTicks(kind, laneMetres, secondsPerLightYear) : chaseTripTicks(kind);
         if (trip >= needed) {
             return Optional.empty();
         }
         double least = Math.ceil(secondsPerLightYear * needed / trip * 10 - 1e-9) / 10;
+        if (mode == Mode.FLY) {
+            return Optional.of(String.format(Locale.ROOT, "This server's warp is too fast for a chase you fly: the"
+                    + " %s would be at %s %d s after she goes to warp, and you need %d s of her warp (to reach the"
+                    + " Helm, give the order, charge your drive and catch her, %d s closing in and %d s inside before"
+                    + " she is out). seconds_per_light_year is %s; set it to at least %s in"
+                    + " config/voidcraft-warp.properties (the default is 30), and start the chase again.", QUARRY,
+                    WarpScenario.Leg.FAR, Math.round(trip / 20), (needed + 19) / 20,
+                    ChaseBerths.APPROACH_FLOOR_TICKS / 20, SlipstreamSolve.JOIN_MIN_TICKS / 20,
+                    plain(secondsPerLightYear), plain(least)));
+        }
         return Optional.of(String.format(Locale.ROOT, "This server's warp is too fast for a chase: the %s would be at"
                 + " %s %d s after she goes to warp, and a break-in needs %d s of her warp (her %d s lead, the"
                 + " chasers' spin-up, %d s closing in, and %d s inside before she is out). seconds_per_light_year"
@@ -520,8 +581,9 @@ public final class ChaseScenario implements ScenarioDefinition {
                     }
                     r.note("CHASE-STAGE pace secondsPerLightYear=" + plain(seconds.getAsDouble()) + " herTripTicks="
                             + Math.round(tripTicks(kind, lane.getAsDouble(), seconds.getAsDouble()))
-                            + " neededTicks=" + chaseTripTicks(kind));
-                    Optional<String> refused = tooFast(kind, lane.getAsDouble(), seconds.getAsDouble());
+                            + " neededTicks=" + (mode == Mode.FLY ? flyTripTicks(kind, lane.getAsDouble(),
+                                    seconds.getAsDouble()) : chaseTripTicks(kind)));
+                    Optional<String> refused = tooFast(mode, kind, lane.getAsDouble(), seconds.getAsDouble());
                     if (refused.isPresent()) {
                         told(r, ChaseStaging.END_HOLD_TICKS).accept(refused.get());
                         return StepOutcome.fail(refused.get());
@@ -1136,9 +1198,18 @@ public final class ChaseScenario implements ScenarioDefinition {
 
     /**
      * {@code chase-fly}, without the world: the Kestrel's one warp, and what the player who flies the chaser is told.
-     * He gives her every order; the scenario only signs his drive off as his Engineering would, sets it to the
+     * He gives her every order; the scenario signs his drive off as his Engineering would and sets it to the
      * scenario's way, and when he is half way to her makes her go one factor faster, once (the Movie's
-     * {@code flyStep}). 45 s after he is in she drops out with him. Pure, but for the orders given.
+     * {@code flyStep}), but only when he is still the faster after it and can still catch her before her lane ends. 45
+     * s after he is in she drops out with him.
+     *
+     * <p>The coach (the owner, 2026-12-30): nobody loses a chase by not knowing they had to fly it. While the chase is
+     * his to fly, its one next step stands on his screen as a caption ({@link #next}), with the seconds left before it
+     * is too late when this server's pace says so. When he has given no chase order {@link #COACH_TICKS} after he is
+     * brought to the Helm (sooner when the lane leaves less), his crew takes the chase by the orders {@code chase}'s
+     * crew gives, and says so; one half way through is reminded of the step that is missing instead; and any order he
+     * gives wins: the crew keeps its hands off from then on. The end says why she got away. Pure, but for the orders
+     * given.
      */
     static final class Fly {
         /** How long after she is in warp he is brought to the Helm, ticks: 1 s. */
@@ -1148,8 +1219,37 @@ public final class ChaseScenario implements ScenarioDefinition {
                 + " her, but keep within 1,500 m of her or you drop out of warp alone.";
         /** How far he is from her, of how far he was when he went, when she speeds up. */
         static final double HALF_WAY = 0.45;
+        /**
+         * The longest he is left to give the chase order before his crew takes it, ticks: 15 s. On 30 December the
+         * owner took 14 to 21 s to give it; shorter when the lane leaves less ({@link #coachWait}).
+         */
+        static final int COACH_TICKS = 300;
+        /** How long his drive takes to charge once armed, ticks, while it does not say: the owner's 20 s. */
+        static final int CHARGE_TICKS = 400;
+        /** What his crew says when it takes the chase. */
+        static final String CREW_TAKES = "You gave no order, so your crew is taking the chase.";
+        /** How long a step's caption stands; it is told again before it goes while the step is still his. */
+        static final int STEP_HOLD_TICKS = 120;
+        /** How often a step's caption is told again with its seconds, ticks. */
+        static final int STEP_RETELL_TICKS = 100;
         /** How often his crew signs his drive off again while it waits, ticks. */
         private static final int SIGN_TICKS = 20;
+
+        /** The one next step of his chase while it is his to fly. */
+        enum Step {
+            /** He is not at the Helm. */
+            HELM,
+            /** No chase is ordered: WARP, CHASE, then SLIPSTREAM on her. */
+            SLIPSTREAM,
+            /** His factor is not faster than hers in a chase. */
+            FACTOR,
+            /** His drive is charging. */
+            CHARGING,
+            /** His drive is ready. */
+            ENGAGE,
+            /** Nothing: he is on his way, or in her bubble. */
+            NONE
+        }
 
         private final WarpScenario.Orders orders;
         private final Warp.Kind kind;
@@ -1172,6 +1272,23 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean over;
         private final String name;
         private long boardedAt = -1;
+        /** His factor when he came to the Helm: a factor he sets is an order of his. */
+        private int boardFactor = -1;
+        private long coachAt = -1;
+        private boolean coached;
+        private boolean crewTook;
+        private boolean handsOff;
+        private WarpScenario.Leg crew;
+        private int crewHandle = -1;
+        private int crewFactor;
+        private boolean crewArmed;
+        private boolean slipstreamed;
+        private long myTransitAt = -1;
+        private long myOutAt = -1;
+        /** The last reason his chase was outrun or came to nothing, for the end's words. */
+        private Warp.Refusal lastWhy = Warp.Refusal.NONE;
+        private String stepTold = "";
+        private long stepToldAt = Long.MIN_VALUE;
 
         /**
          * @param orders how the ships are ordered
@@ -1209,6 +1326,11 @@ public final class ChaseScenario implements ScenarioDefinition {
             return herTransitAt < 0 ? "the " + QUARRY + " is not in warp yet" : "the " + QUARRY + " is in warp";
         }
 
+        /** As {@link #tick(ShipKey, ShipKey, long, Consumer, Consumer, Consumer)}, with no step captions. */
+        void tick(ShipKey kestrel, ShipKey his, long now, Consumer<String> beat, Consumer<String> note) {
+            tick(kestrel, his, now, beat, note, line -> { });
+        }
+
         /**
          * One look at both ships, once a tick.
          *
@@ -1217,8 +1339,10 @@ public final class ChaseScenario implements ScenarioDefinition {
          * @param now the run's clock, ticks
          * @param beat what the player is told in chat
          * @param note what only the log is told
+         * @param coach his chase's next step, a caption only
          */
-        void tick(ShipKey kestrel, ShipKey his, long now, Consumer<String> beat, Consumer<String> note) {
+        void tick(ShipKey kestrel, ShipKey his, long now, Consumer<String> beat, Consumer<String> note,
+                Consumer<String> coach) {
             if (over) {
                 return;
             }
@@ -1254,7 +1378,20 @@ public final class ChaseScenario implements ScenarioDefinition {
                             + " your warp has to be faster than hers.");
                 }
             }
+            if (myTransitAt < 0 && mine.state() == Warp.State.TRANSIT) {
+                myTransitAt = now;
+            } else if (myTransitAt >= 0 && myOutAt < 0 && !mine.state().inWarp()) {
+                myOutAt = now;
+            }
             Warp.ChaseJoin join = orders.chase(his);
+            slipstreamed |= join != Warp.ChaseJoin.NONE;
+            Warp.Refusal outrun = orders.chaseOutrun(his);
+            if (outrun != Warp.Refusal.NONE) {
+                lastWhy = outrun;
+            }
+            if (boardedAt >= 0) {
+                coach(kestrel, his, hers, mine, join, now, beat, note, coach);
+            }
             boolean chasing = join == Warp.ChaseJoin.PURSUING || join == Warp.ChaseJoin.BREAKING_IN;
             if (chasing && mine.state() == Warp.State.TRANSIT) {
                 closing(kestrel, his, hers, mine, beat, note);
@@ -1271,16 +1408,24 @@ public final class ChaseScenario implements ScenarioDefinition {
                     }
                     case FAILED -> {
                         Warp.Refusal why = orders.chaseWhy(his);
+                        lastWhy = why;
                         if (outran(why) && hers.state().inWarp()) {
                             over = true;
-                            failure = "she got away: " + why.text() + "; she reaches " + WarpScenario.Leg.FAR
-                                    + " first";
-                            beat.accept("She pulls away. Her warp " + hers.factor() + ". Yours " + mine.factor()
-                                    + ".");
-                            beat.accept("She got away: she reaches " + WarpScenario.Leg.FAR + " first. " + OVER);
+                            String because = awayBecause(why, hers, mine);
+                            failure = "she got away: " + because;
+                            if (why == Warp.Refusal.CATCH_TOO_LATE) {
+                                beat.accept("She is too far ahead.");
+                            } else {
+                                beat.accept("She pulls away. Her warp " + hers.factor() + ". Yours " + mine.factor()
+                                        + ".");
+                            }
+                            beat.accept("She got away: " + because + ". " + OVER);
                             return;
                         }
-                        beat.accept("Your chase came to nothing: " + why.text() + ". Order SLIPSTREAM on her again.");
+                        if (hers.state().inWarp()) {
+                            beat.accept("Your chase came to nothing: " + why.text() + ". Order SLIPSTREAM on her"
+                                    + " again.");
+                        }
                     }
                     default -> { }
                 }
@@ -1294,12 +1439,13 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (herTransitAt >= 0 && !hers.state().inWarp()) {
                 if (inAt < 0) {
                     over = true;
-                    failure = "she got away: she reached " + WarpScenario.Leg.FAR + " first";
-                    beat.accept("She got away: she reached " + WarpScenario.Leg.FAR + " first. " + OVER);
+                    String because = endedBecause(hers, mine, now);
+                    failure = (because.startsWith("you came out") ? "" : "she got away: ") + because;
+                    beat.accept(Character.toUpperCase(failure.charAt(0)) + failure.substring(1) + ". " + OVER);
                 } else if (!mine.state().inWarp()) {
                     over = true;
-                    beat.accept("You got in: you caught the " + QUARRY + " " + caughtPermille / 10 + "% of the way. "
-                            + OVER);
+                    beat.accept("You got in: " + (crewTook && !handsOff ? "your crew" : "you") + " caught the "
+                            + QUARRY + " " + caughtPermille / 10 + "% of the way. " + OVER);
                 }
             }
         }
@@ -1318,6 +1464,93 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
         }
 
+        /**
+         * The coach: the step his chase waits on, as a caption; after a while with no order, his crew takes it, or
+         * one half way through is reminded of what is missing.
+         */
+        private void coach(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
+                long now, Consumer<String> beat, Consumer<String> note, Consumer<String> coach) {
+            if (boardFactor < 0) {
+                boardFactor = mine.factor();
+            }
+            if (coachAt < 0 && herTransitAt >= 0) {
+                coachAt = boardedAt + coachWait(hers, mine, now);
+                note.accept("CHASE-COACH boarded=" + boardedAt + " crewTakesAt=" + coachAt);
+            }
+            boolean ordered = mine.factor() != boardFactor || join != Warp.ChaseJoin.NONE
+                    || mine.state() != Warp.State.IDLE;
+            if (crewTook && !handsOff) {
+                flyForHim(kestrel, his, hers, mine, join, now, note);
+            } else if (!coached && coachAt >= 0 && now >= coachAt && hers.state().inWarp()) {
+                coached = true;
+                Step missing = next(orders.helmAttended(his), join, faster(mine.factor(), hers.factor(), kind),
+                        mine.state());
+                if (!ordered) {
+                    crewTook = true;
+                    note.accept("CHASE-COACH no order " + (now - boardedAt) + " ticks after he came to the Helm:"
+                            + " his crew takes the chase");
+                    beat.accept(CREW_TAKES);
+                    flyForHim(kestrel, his, hers, mine, join, now, note);
+                } else if (missing != Step.NONE) {
+                    note.accept("CHASE-COACH half way at " + now + ": reminded of " + missing);
+                    beat.accept("One step is missing. " + stepWords(missing, least(hers, mine)));
+                }
+            }
+            if (crewTook && !handsOff) {
+                return;
+            }
+            Step step = next(orders.helmAttended(his), join, faster(mine.factor(), hers.factor(), kind),
+                    mine.state());
+            if (step == Step.NONE || !hers.state().inWarp()) {
+                stepTold = "";
+                return;
+            }
+            String words = stepWords(step, least(hers, mine));
+            if (!words.equals(stepTold) || now - stepToldAt >= STEP_RETELL_TICKS) {
+                stepTold = words;
+                stepToldAt = now;
+                java.util.OptionalLong left = secondsLeft(step, hers, mine, now);
+                coach.accept(words + (left.isEmpty() ? "" : left.getAsLong() > 0 ? " " + left.getAsLong()
+                        + " s left." : " Go now."));
+            }
+        }
+
+        /** His crew flies his chase by {@code chase}'s orders, until he gives one of his own. */
+        private void flyForHim(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine,
+                Warp.ChaseJoin join, long now, Consumer<String> note) {
+            // In warp his drive reports the factor it is kept at, or his host's: only a factor set before is his.
+            if (crewFactor > 0 && !mine.state().inWarp() && mine.factor() != crewFactor
+                    || crewArmed && join == Warp.ChaseJoin.NONE && mine.state() == Warp.State.IDLE) {
+                // An order he gives wins: from now his crew keeps its hands off.
+                handsOff = true;
+                note.accept("CHASE-COACH he gave an order of his own: his crew keeps its hands off");
+                return;
+            }
+            if (crewHandle < 0) {
+                OptionalInt handle = orders.scanHandle(his, kestrel);
+                if (handle.isEmpty()) {
+                    return;
+                }
+                crewHandle = handle.getAsInt();
+            }
+            if (crewFactor == 0) {
+                // Full speed, as a crew chasing would; by itself on its tick.
+                crewFactor = Math.max(mine.factor(), mine.topFactor());
+                if (crewFactor != mine.factor()) {
+                    note.accept("his crew: factor: " + String.join(" / ", orders.drive(his.value() + " factor "
+                            + crewFactor)));
+                    return;
+                }
+            }
+            if (crew == null) {
+                crew = new WarpScenario.Leg(orders, true, kind, ship -> {
+                    crewArmed = true;
+                    return orders.drive(ship.value() + " slipstream " + crewHandle + " " + SIDES.get(0));
+                });
+            }
+            crew.tick(his, mine, now, line -> { }, line -> note.accept("his crew: " + line));
+        }
+
         /** While he is in warp after her: how close, and the one time she goes faster. */
         private void closing(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine,
                 Consumer<String> beat, Consumer<String> note) {
@@ -1325,28 +1558,157 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (Double.isNaN(gap0)) {
                 gap0 = gap;
             }
-            if (!catchTold) {
-                catchTold = true;
-                beat.accept("Catching her.");
-            }
             OptionalInt tear = orders.tearIn(his);
             if (!contactTold && tear.isPresent()) {
+                // Its title, and the line his client counts down by itself.
                 contactTold = true;
-                beat.accept("Contact in " + (Math.max(0, tear.getAsInt()) + 19) / 20 + " s.");
+                catchTold = true;
+                beat.accept("Closing in on her. Contact in " + (Math.max(0, tear.getAsInt()) + 19) / 20 + " s.");
+            } else if (!catchTold) {
+                catchTold = true;
+                beat.accept("Catching her.");
             }
             if (!spedUp && gap0 > 0 && gap < HALF_WAY * gap0 && hers.factor() < hers.topFactor()) {
                 spedUp = true;
                 int faster = hers.factor() + 1;
-                note.accept(QUARRY + ": half way, she speeds up: " + String.join(" / ", orders.drive(kestrel.value()
-                        + " factor " + faster)));
-                beat.accept("She speeds up. Her warp " + faster + ". Yours " + mine.factor() + ".");
+                if (stillCatches(faster, hers, mine)) {
+                    note.accept(QUARRY + ": half way, she speeds up: " + String.join(" / ", orders.drive(
+                            kestrel.value() + " factor " + faster)));
+                    beat.accept("She speeds up. Her warp " + faster + ". Yours " + mine.factor() + ".");
+                } else {
+                    note.accept(QUARRY + ": half way, she keeps her factor " + hers.factor() + ": at " + faster
+                            + " his " + mine.factor() + " could no longer catch her");
+                }
                 return;
             }
             String pair = hers.factor() + "/" + mine.factor();
-            if (mine.factor() <= hers.factor() && !pair.equals(fasterTold)) {
+            if (!faster(mine.factor(), hers.factor(), kind) && !pair.equals(fasterTold)) {
                 fasterTold = pair;
-                beat.accept("Go faster! Her warp " + hers.factor() + ". Yours " + mine.factor() + ".");
+                int least = least(hers, mine);
+                beat.accept("Go faster! Her warp " + hers.factor() + ". Yours " + mine.factor() + "." + (least > 0
+                        ? " Warp " + least + " or more catches her." : ""));
             }
+        }
+
+        /**
+         * Whether, were she to go to {@code faster} now, he would still be the faster in a chase and still reach her
+         * with the film's approach and the time inside before her lane ends: the speed-up is for a chase still
+         * winnable.
+         */
+        boolean stillCatches(int faster, Warp.Progress hers, Warp.Progress mine) {
+            if (!faster(mine.factor(), faster, kind)) {
+                return false;
+            }
+            java.util.OptionalDouble rh = rate(faster);
+            java.util.OptionalDouble rc = rate(mine.factor());
+            if (rh.isEmpty() || rc.isEmpty() || !(rc.getAsDouble() > rh.getAsDouble())) {
+                return rh.isEmpty() || rc.isEmpty();
+            }
+            double reach = (hers.progressPermille() - mine.progressPermille()) / (rc.getAsDouble() - rh.getAsDouble());
+            double left = (1000.0 - hers.progressPermille()) / rh.getAsDouble();
+            return reach + ChaseBerths.APPROACH_FLOOR_TICKS + SlipstreamSolve.JOIN_MIN_TICKS <= left;
+        }
+
+        /** @return his rate along the lane at a factor, permille a tick; empty when this server's pace is not known */
+        private java.util.OptionalDouble rate(int factor) {
+            java.util.OptionalDouble lane = orders.laneMetres(WarpScenario.ORIGIN, WarpScenario.DESTINATION);
+            java.util.OptionalDouble seconds = orders.secondsPerLightYear();
+            if (lane.isEmpty() || seconds.isEmpty() || factor < dev.voidcraft.model.warp.WarpFactors.MIN
+                    || factor > dev.voidcraft.model.warp.WarpFactors.MAX) {
+                return java.util.OptionalDouble.empty();
+            }
+            return java.util.OptionalDouble.of(1000.0 / transitTicks(kind, lane.getAsDouble(), factor,
+                    seconds.getAsDouble()));
+        }
+
+        /** @return the least factor of his that is faster than hers in a chase; 0 when none is */
+        private int least(Warp.Progress hers, Warp.Progress mine) {
+            return leastFaster(hers.factor(), kind, Math.max(mine.topFactor(), mine.factor()));
+        }
+
+        /**
+         * How long he is left to give his order before his crew takes it: {@link #COACH_TICKS}, or half of what the
+         * lane leaves him to order SLIPSTREAM and still catch her at his best factor, whichever is shorter.
+         */
+        private long coachWait(Warp.Progress hers, Warp.Progress mine, long now) {
+            java.util.OptionalLong by = orderBy(hers, mine, now);
+            if (by.isEmpty()) {
+                return COACH_TICKS;
+            }
+            return Math.max(0, Math.min(COACH_TICKS, (by.getAsLong() - boardedAt) / 2));
+        }
+
+        /** @return the last tick his drive may be engaged on and still catch her at his best factor */
+        private java.util.OptionalLong engageBy(Warp.Progress hers, Warp.Progress mine, long now) {
+            java.util.OptionalDouble rh = rate(hers.factor());
+            java.util.OptionalDouble rc = rate(Math.max(mine.topFactor(), mine.factor()));
+            if (rh.isEmpty() || rc.isEmpty()) {
+                return java.util.OptionalLong.empty();
+            }
+            double start = latestStart(hers.progressPermille(), rh.getAsDouble(), rc.getAsDouble());
+            if (Double.isNaN(start)) {
+                return java.util.OptionalLong.of(now);
+            }
+            return java.util.OptionalLong.of(now + (long) Math.floor(start) - WarpTuning.standard().spinUpTicks(kind));
+        }
+
+        /** @return the last tick SLIPSTREAM may be ordered on, his drive charged after, and still catch her */
+        private java.util.OptionalLong orderBy(Warp.Progress hers, Warp.Progress mine, long now) {
+            java.util.OptionalLong by = engageBy(hers, mine, now);
+            return by.isEmpty() ? by : java.util.OptionalLong.of(by.getAsLong() - CHARGE_TICKS);
+        }
+
+        /** @return the seconds left for a step before it is too late; empty when it cannot be said */
+        private java.util.OptionalLong secondsLeft(Step step, Warp.Progress hers, Warp.Progress mine, long now) {
+            if (mine.state() == Warp.State.TRANSIT) {
+                return java.util.OptionalLong.empty();
+            }
+            boolean charging = mine.state() == Warp.State.CHARGING || mine.state() == Warp.State.READY;
+            java.util.OptionalLong by = charging || step == Step.CHARGING || step == Step.ENGAGE
+                    ? engageBy(hers, mine, now) : orderBy(hers, mine, now);
+            return by.isEmpty() ? by : java.util.OptionalLong.of(Math.max(0, (by.getAsLong() - now) / 20));
+        }
+
+        /** Why she got away, from her chase's refusal, in plain words: which factor would have done, or how late. */
+        private String awayBecause(Warp.Refusal why, Warp.Progress hers, Warp.Progress mine) {
+            if (why == Warp.Refusal.NOT_FASTER || why == Warp.Refusal.SHE_IS_FASTER) {
+                int least = least(hers, mine);
+                return "your warp " + mine.factor() + " is not faster than her warp " + hers.factor() + " in a chase"
+                        + (least > 0 ? "; warp " + least + " would have been enough"
+                                : "; no warp factor of yours is");
+            }
+            java.util.OptionalDouble rh = rate(hers.factor());
+            java.util.OptionalDouble rc = rate(mine.factor());
+            if (rh.isPresent() && rc.isPresent() && rc.getAsDouble() > rh.getAsDouble()
+                    && mine.state() == Warp.State.TRANSIT) {
+                double reach = (hers.progressPermille() - mine.progressPermille())
+                        / (rc.getAsDouble() - rh.getAsDouble());
+                double left = (1000.0 - hers.progressPermille()) / rh.getAsDouble();
+                long late = (long) Math.ceil((reach - left) / 20 - 1e-9);
+                if (late > 0) {
+                    return "you went after her too late: she reaches " + WarpScenario.Leg.FAR + " " + late
+                            + " s before you could reach her";
+                }
+            }
+            return "you went after her too late: she reaches " + WarpScenario.Leg.FAR + " before you could reach her";
+        }
+
+        /** Why it ended with nobody in her bubble, once she is out of warp, in plain words. */
+        private String endedBecause(Warp.Progress hers, Warp.Progress mine, long now) {
+            if (myOutAt >= 0 && myOutAt < now) {
+                return "you came out at " + WarpScenario.Leg.FAR + " before her, so you never broke into her "
+                        + inside(kind) + (lastWhy == Warp.Refusal.NONE ? "" : " (" + lastWhy.text() + ")");
+            }
+            if (!slipstreamed) {
+                return "no chase order was given" + (crewTook ? ", and your crew took it too late" : "");
+            }
+            if (myTransitAt < 0) {
+                return "your drive was never engaged after her";
+            }
+            if (outran(lastWhy)) {
+                return awayBecause(lastWhy, hers, mine);
+            }
+            return "she reached " + WarpScenario.Leg.FAR + " before you could reach her";
         }
 
         /** @return why he did not get in, once that is how it ended; empty while he may, or once he did */
@@ -1358,5 +1720,108 @@ public final class ChaseScenario implements ScenarioDefinition {
         boolean over() {
             return over;
         }
+
+        /** @return whether his crew took his chase */
+        boolean crewTook() {
+            return crewTook;
+        }
+
+        /**
+         * His chase's one next step.
+         *
+         * @param atHelm whether he is at the Helm
+         * @param join his pursuit
+         * @param faster whether his factor is faster than hers in a chase
+         * @param state his drive
+         * @return the step
+         */
+        static Step next(boolean atHelm, Warp.ChaseJoin join, boolean faster, Warp.State state) {
+            if (join == Warp.ChaseJoin.BREAKING_IN || join == Warp.ChaseJoin.IN_BUBBLE) {
+                return Step.NONE;
+            }
+            boolean pursuing = join == Warp.ChaseJoin.PURSUING;
+            boolean going = state == Warp.State.ENGAGING || state == Warp.State.TRANSIT;
+            if (pursuing && going && faster) {
+                return Step.NONE;
+            }
+            if (!atHelm) {
+                return Step.HELM;
+            }
+            if (!pursuing) {
+                return Step.SLIPSTREAM;
+            }
+            if (!faster) {
+                return Step.FACTOR;
+            }
+            if (going) {
+                return Step.NONE;
+            }
+            return state == Warp.State.READY ? Step.ENGAGE : Step.CHARGING;
+        }
+
+        /**
+         * A step's words: its title, then what to do.
+         *
+         * @param step the step
+         * @param least the least factor that catches her, 0 for none
+         * @return the words
+         */
+        static String stepWords(Step step, int least) {
+            return switch (step) {
+                case HELM -> "Right-click the Helm. The chase is yours to fly.";
+                case SLIPSTREAM -> "Press WARP, then CHASE. Pick her and press SLIPSTREAM.";
+                case FACTOR -> least > 0 ? "Set warp factor " + least + " or more. Yours is not faster than hers."
+                        : "No warp factor of yours is faster than hers.";
+                case CHARGING -> "Your drive is charging. Press ENGAGE once it is ready.";
+                case ENGAGE -> "Press ENGAGE. Your drive is ready.";
+                case NONE -> "";
+            };
+        }
+    }
+
+    /**
+     * @param yours a factor
+     * @param hers another
+     * @param kind the drive both go by
+     * @return whether yours is faster than hers in a chase
+     */
+    static boolean faster(int yours, int hers, Warp.Kind kind) {
+        int min = dev.voidcraft.model.warp.WarpFactors.MIN;
+        int max = dev.voidcraft.model.warp.WarpFactors.MAX;
+        return SlipstreamSolve.chaseFactor(Math.max(min, Math.min(max, yours)), kind)
+                > SlipstreamSolve.chaseFactor(Math.max(min, Math.min(max, hers)), kind);
+    }
+
+    /**
+     * @param hers her factor
+     * @param kind the drive both go by
+     * @param top the chaser's top factor
+     * @return the least factor up to {@code top} faster than hers in a chase; 0 when none is
+     */
+    static int leastFaster(int hers, Warp.Kind kind, int top) {
+        for (int f = dev.voidcraft.model.warp.WarpFactors.MIN; f <= Math.min(top,
+                dev.voidcraft.model.warp.WarpFactors.MAX); f++) {
+            if (faster(f, hers, kind)) {
+                return f;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * The latest a chaser can go into transit, from the start of the lane, and still reach her before her lane ends.
+     *
+     * @param herAt where she is now, permille
+     * @param hers her rate, permille a tick
+     * @param yours the chaser's
+     * @return ticks from now; NaN when he cannot reach her at all
+     */
+    static double latestStart(double herAt, double hers, double yours) {
+        if (!(yours > hers)) {
+            return Double.NaN;
+        }
+        double left = (1000.0 - herAt) / hers;
+        double start = (left * (yours - hers) - herAt) / yours;
+        return start >= 0 ? start : Double.NaN;
     }
 }

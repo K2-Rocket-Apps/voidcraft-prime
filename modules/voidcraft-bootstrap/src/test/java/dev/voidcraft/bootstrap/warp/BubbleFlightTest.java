@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.warp.ChaseBerths;
+import dev.voidcraft.model.warp.Warp;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +75,24 @@ class BubbleFlightTest {
         assertTrue(BubbleFlight.pastEdge(new double[] {10 + 900, 2 + 900, -40 - 900}, his), "1,559 m away");
         assertTrue(BubbleFlight.EDGE_METRES + 400 <= WarpRuntime.AT_TARGET_METRES,
                 "recovery's guard still sees her in the slot anywhere inside the edge");
+    }
+
+    /**
+     * The owner's chase of 30 Dec 2026 (and every bubble flight since): a guest drops a beat after her host, so in that
+     * beat he has gone out of the corridor, 10,537 km off, and she was dropped "alone" at 993 permille where she was in
+     * the lane. Only a host still in his bubble has an edge; after him she rides out at her place beside him.
+     */
+    @Test
+    void herEdgeIsJudgedOnlyWhileHerHostIsStillInHisBubble() {
+        assertTrue(BubbleFlight.hostHoldsHisBubble(Warp.State.TRANSIT, WarpJournal.Stage.IN_CORRIDOR, false));
+        assertFalse(BubbleFlight.hostHoldsHisBubble(Warp.State.TRANSIT, WarpJournal.Stage.IN_CORRIDOR, true),
+                "his move out is in hand");
+        assertFalse(BubbleFlight.hostHoldsHisBubble(Warp.State.TRANSIT, WarpJournal.Stage.PLACE_INTENT, false));
+        for (Warp.State gone : new Warp.State[] {Warp.State.ARRIVING, Warp.State.DROPPING_OUT, Warp.State.COOLDOWN,
+                Warp.State.IDLE}) {
+            assertFalse(BubbleFlight.hostHoldsHisBubble(gone, WarpJournal.Stage.IN_CORRIDOR, false), gone.name());
+            assertFalse(BubbleFlight.hostHoldsHisBubble(gone, WarpJournal.Stage.NONE, false), gone.name());
+        }
     }
 
     private static WarpChaseRules.Hull hull(double x, double y, double z, double sx, double sy, double sz) {
