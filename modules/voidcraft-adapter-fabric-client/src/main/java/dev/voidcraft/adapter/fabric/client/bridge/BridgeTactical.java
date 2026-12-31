@@ -1527,7 +1527,11 @@ final class BridgeTactical {
         (info ? BridgeIcon.MINUS : BridgeIcon.PLUS).draw(g, r - 4.5 * g.k, y + 7.5 * g.k,
                 9 * g.k, blend(colour, WHITE, .3), .9);
         var hull = f.target.readings().hull();
-        int bar = l + g.u(40), span = Math.max(1, r - bar - g.u(29));
+        String reading = hull();
+        // Ink.width excludes the final spacing column before adding the five-column gap.
+        int bar = l + g.u(length(t("shield")) - 1 + 5);
+        int label = Math.min(g.u(Math.max(length("100%"), length(reading))), (r - bar) / 2);
+        int span = Math.max(1, r - bar - label - g.u(5));
         g.text(t("hull"), l, y + g.u(21), g.u(32), DIM);
         double level = hull.index().isEmpty() ? -1 : hull.lit() / (double) hull.count();
         hullLevel = meterStep(hullLevel, level, dt, 6, still);
@@ -1536,7 +1540,7 @@ final class BridgeTactical {
         } else {
             g.fill(bar, y + g.u(19), span, g.u(4), DIM, .23);
         }
-        g.right(hull(), r, y + g.u(21), g.u(28), WHITE);
+        g.right(reading, r, y + g.u(21), label, WHITE);
         int polar = directBand(dev.voidcraft.model.sensor.KnowledgeField.HULL_POLARIZATION, 2);
         g.text(t("polar"), l, y + g.u(32), w * .38, DIM);
         int polarTint = polar < 0 ? DIM : polar == 0 ? INK : 0xa98cff;
