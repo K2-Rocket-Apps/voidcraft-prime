@@ -20,6 +20,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Executors;
@@ -45,6 +46,51 @@ class LiveRegionTest {
         ForceFrame frame = new ForceFrame(SHIP, number, WorldVector.ZERO, WorldVector.ZERO,
                 new WorldVector(x, 0, 0), WorldVector.ZERO);
         return new StepInput(List.of(frame), BreakRules.ALL_BREAK, List.of(), Set.of(), new TreeMap<>());
+    }
+
+    @Test
+    void theTimeAndPoseOfAShipPublishTogetherOnlyOnAnAdvancingTick() {
+        EngineClock start = live.clock();
+        assertEquals(new ShipTime(0, 0, 0), start.time(SHIP));
+        live.seal(impulse(1, 40), false);
+        assertTrue(live.open().isEmpty());
+        assertEquals(start, live.clock());
+        live.seal(impulse(2, 1000), true);
+        jobs.remove().run();
+        live.open(tick -> assertEquals(start, live.clock()));
+        EngineClock next = live.clock();
+        assertEquals(new ShipTime(1, 0, 3), next.time(SHIP));
+        assertEquals(next.view(), live.view());
+        assertEquals(start.view().step() + 3, next.view().step());
+        assertEquals(new ShipTime(0, 0, 0), start.time(SHIP));
+        assertThrows(UnsupportedOperationException.class, () -> next.times().clear());
+    }
+
+    @Test
+    void restoringTheTimeDoesNotLoseAStepOrChargeANewShipForTheOldOne() {
+        ShipTime old = new ShipTime(14, 2, 0);
+        LiveRegion restored = new LiveRegion(region, jobs::add, Map.of(SHIP, old));
+        assertEquals(old, restored.clock().time(SHIP));
+        restored.seal(impulse(1, 1000), true);
+        restored.open();
+        assertEquals(new ShipTime(15, 2, 3), restored.clock().time(SHIP));
+        var plate = region.start(SHIP);
+        region.remove(SHIP);
+        BodyId replacement = region.nextId();
+        region.add(BodyStart.hull(replacement, plate.cells(), plate.motion()));
+        restored.seal(StepInput.NONE, true);
+        restored.open();
+        assertThrows(IllegalArgumentException.class, () -> restored.clock().time(SHIP));
+        assertEquals(1, restored.clock().time(replacement).tick());
+    }
+
+    @Test
+    void persistedClocksMustBelongToTheLoadedBodiesAtTheirSavedStep() {
+        var late = new ShipTime(17, 2, 7);
+        assertThrows(IllegalArgumentException.class, () -> new LiveRegion(region, jobs::add, Map.of(SHIP, late)));
+        assertThrows(IllegalArgumentException.class, () -> new LiveRegion(region, jobs::add,
+                Map.of(new BodyId(2), new ShipTime(17, 2, 0))));
+        assertThrows(IllegalArgumentException.class, () -> new EngineClock(region.view(), Map.of()));
     }
 
     @Test

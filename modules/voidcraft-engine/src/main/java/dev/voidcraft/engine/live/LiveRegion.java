@@ -4,6 +4,8 @@ import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.body.BodyId;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
@@ -22,14 +24,19 @@ public final class LiveRegion {
     private final EngineRegion region;
     private final Executor executor;
     private FutureTask<TickResult> pending;
-    private volatile RegionView published;
+    private volatile EngineClock published;
     private boolean applying;
 
     /** The server owns the executor, which can serve several independent regions. */
     public LiveRegion(EngineRegion region, Executor executor) {
+        this(region, executor, Map.of());
+    }
+
+    /** Restored ships keep the fraction of a tick they had already earned when the region was saved. */
+    public LiveRegion(EngineRegion region, Executor executor, Map<BodyId, ShipTime> saved) {
         this.region = Objects.requireNonNull(region, "region");
         this.executor = Objects.requireNonNull(executor, "executor");
-        this.published = region.view();
+        this.published = EngineClock.begin(region.view(), saved);
     }
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
@@ -50,6 +57,11 @@ public final class LiveRegion {
 
     /** The last fully applied view. A worker may already have advanced its private copy. */
     public RegionView view() {
+        return published.view();
+    }
+
+    /** Take one snapshot for consumers that require both body poses and ship time. */
+    public EngineClock clock() {
         return published;
     }
 
@@ -75,7 +87,7 @@ public final class LiveRegion {
             // A failed application leaves the region closed. Continuing would publish
             // the next step on top of partially written blocks.
             apply.accept(result);
-            published = region.view();
+            published = published.next(region.view());
             applying = false;
             return Optional.of(result);
         } catch (InterruptedException interrupted) {
