@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -289,6 +290,22 @@ public final class ScenarioReadouts {
             WorldVector w = kinematics.orElseThrow().angularVelocityRadiansPerSecond();
             return Math.sqrt(w.x() * w.x() + w.y() * w.y() + w.z() * w.z());
         }).orElse(0.0);
+    }
+
+    /**
+     * How fast a ship turns about the world's up, from the engine's own angular velocity: what a pilot flying a turn
+     * by her frames alone would read only a few ticks late.
+     *
+     * @param ship the ship
+     * @return degrees a second, positive for a turn about up (to port, as Yaw Left turns her); empty when unreadable
+     */
+    public OptionalDouble yawRate(ScenarioShip ship) {
+        return ship.handle(systems.directory()).map(handle -> {
+            var kinematics = systems.state().kinematicsOf(handle);
+            return kinematics.isAvailable()
+                    ? OptionalDouble.of(Math.toDegrees(kinematics.orElseThrow().angularVelocityRadiansPerSecond().y()))
+                    : OptionalDouble.empty();
+        }).orElse(OptionalDouble.empty());
     }
 
     /**

@@ -784,8 +784,11 @@ final class ScenarioHarness {
         launchers.addEffectHook(alertFeed);
         magazineAssociation = new LauncherMagazineAssociationSystem(registry);
         registry.addListener(magazineAssociation);
+        // A round meets a charged face at its bubble and detonates there (ADR-0108), as VoidcraftBootstrap wires
+        // it. Without the bank's field lookup every round flew through every bubble to the hull, so a scenario
+        // tuned here fought a battle the game does not (the owner's 28 Dec ambush).
         projectiles = new ProjectileSystem(projectileRegistry, lockQuality, world.state(), world.locator(),
-                world.blocks(), damage, world.directory());
+                world.blocks(), damage, world.directory(), shields.fieldLookup());
         world.lifecycle().addLifecycleListener(projectiles);
         pointDefense = new PointDefenseSystem(registry, allocation, projectileRegistry, world.state());
         pointDefense.useFireGate(hullFields);

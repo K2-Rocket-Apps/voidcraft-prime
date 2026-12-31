@@ -138,6 +138,10 @@ public final class FabricScenarioStage implements ScenarioStage {
     /** Secured observers who were offline when the run stopped: put back when they rejoin. */
     private final Map<UUID, ObserverSnapshot> pendingSecureRejoin = new HashMap<>();
 
+    /** Secured observers carried to another dimension who left while the run stood: secured again when they rejoin. */
+    private final dev.voidcraft.application.scenario.CarriedObservers carried =
+            new dev.voidcraft.application.scenario.CarriedObservers();
+
     /** The one active ship guard, if any. */
     private volatile Guard guard;
 
@@ -227,6 +231,10 @@ public final class FabricScenarioStage implements ScenarioStage {
             applyGameMode(player, secured);
             LOGGER.info("scenario observer {} left; game mode put back before they are saved",
                     player.getGameProfile().getName());
+            // Carried to the fight's dimension, they are saved there in their own game mode; if they come back
+            // while the run stands, they are its observer again rather than standing in Survival in vacuum.
+            carried.leaving(player.getUUID(), Optional.of(secured),
+                    boardedFrom.containsKey(player.getUUID()) && !pendingReturn.containsKey(player.getUUID()));
         }
     }
 
@@ -240,11 +248,23 @@ public final class FabricScenarioStage implements ScenarioStage {
             server.execute(() -> {
                 ServerPlayer online = server.getPlayerList().getPlayer(owed.player());
                 if (online != null && returnPlayerAcross(owed)) {
-                    online.sendSystemMessage(Component.literal("The match you were in has ended; you are back where"
-                            + " you stood before it."));
+                    online.sendSystemMessage(Component.literal("The match or scenario you were in has ended; you are"
+                            + " back where you stood before it."));
                 }
             });
         }
+        carried.joining(player.getUUID()).ifPresent(again -> server.execute(() -> {
+            // After the join, as below; within VacuumExposure's ten-tick grace, so they take no harm meanwhile.
+            ServerPlayer online = server.getPlayerList().getPlayer(again.player());
+            if (online != null) {
+                securing.put(again.player(), again);
+                online.setGameMode(GameType.CREATIVE);
+                LOGGER.info("scenario observer {} rejoined while the run stands; made its observer again",
+                        online.getGameProfile().getName());
+                online.sendSystemMessage(Component.literal("The scenario you were watching is still running; you are"
+                        + " its observer again, in Creative. /voidcraftdev scenario stop puts you back."));
+            }
+        }));
         ObserverSnapshot snapshot = pendingRejoin.remove(player.getUUID());
         if (snapshot != null) {
             // JOIN fires inside placeNewPlayer, before the player is added to their level; moving
@@ -945,7 +965,8 @@ public final class FabricScenarioStage implements ScenarioStage {
     @Override
     public boolean restoreObserverGameMode(ObserverSnapshot snapshot) {
         if (securing.remove(snapshot.player()) == null) {
-            // Put back already, when they left.
+            // Put back already, when they left; the run lets them go, so they are not secured again.
+            carried.released(snapshot.player());
             return true;
         }
         ServerPlayer online = server.getPlayerList().getPlayer(snapshot.player());

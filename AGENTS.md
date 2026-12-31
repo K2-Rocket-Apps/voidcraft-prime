@@ -364,8 +364,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
-  runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (the
+  dogfight and damage-control never move them; the ambush is fought in `voidcraft:space` and carries them there, at the
+  same x, y and z, and back on `stop`, as `scenario warp` does), and runs to an outcome read from committed state;
+  `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
   substituted (ship creation, in-memory scoped damage claims, the repair roster, reactor caps) is

@@ -122,6 +122,42 @@ public final class ScenarioHulls {
         return ship;
     }
 
+    /**
+     * The ambush's patrol ship: {@link #warship()} with two manoeuvring thrusters that push her astern, one on each
+     * trunk on Deck 2. Every nozzle the warship has pushes her forward, so she yaws only by pushing one side harder,
+     * and a turn is stopped only by pushing the other side: when the raiders' torpedoes take her starboard engines
+     * while she turns onto Raider B (review finding 1), nothing is left that stops a turn to starboard, and she
+     * swings 45 degrees past the line. An astern nozzle on the port side, behind the trunk the starboard breach
+     * cannot reach, stops it; with one on each side she also has a pure couple either way.
+     */
+    public static final List<BlockCell> PATROL_ASTERN_THRUSTERS =
+            List.of(new BlockCell(2, 3, 3), new BlockCell(10, 3, 3));
+
+    /**
+     * Two more layers of armour outboard of her starboard skin, from her keel to Deck 6 and along her engine room. The
+     * raiders lie to starboard, and a guided round steers at her centre of mass, which her main engines are level
+     * with: through a skin two blocks thick their torpedoes reached all four engines inside one turn onto Raider B
+     * when the masses are the engine's own (review finding 1, ENGINE_MASSES). The belt stops short of the weapons
+     * pod above it.
+     */
+    static final BlockCell PATROL_BELT_LOW = new BlockCell(-2, 1, -1);
+    static final BlockCell PATROL_BELT_HIGH = new BlockCell(-1, 12, 9);
+
+    /**
+     * @return the patrol ship's blueprint, relative to the hull origin
+     * @see #PATROL_ASTERN_THRUSTERS
+     * @see #PATROL_BELT_LOW
+     */
+    public static Blueprint patrolWarship() {
+        Blueprint ship = warship();
+        ship.fill(PATROL_BELT_LOW, PATROL_BELT_HIGH, ARMOUR);
+        for (BlockCell thruster : PATROL_ASTERN_THRUSTERS) {
+            // Exhausting toward the bow, it pushes her astern (ADR-0046).
+            ship.set(thruster, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+        }
+        return ship;
+    }
+
     // ------------------------------------------------------------------ the raider
 
     static final int WALL_FRONT = 0;
