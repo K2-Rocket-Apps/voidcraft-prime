@@ -217,6 +217,18 @@ class LandingTest {
     }
 
     @Test
+    void feetUnderAnOffsetCargoCanStopBothShipsWithoutTipping() {
+        LabHull ship = Crashes.ship("concordance");
+        double speed = 2.0;
+        Stack stack = Stack.with(ship, List.of(ship), Crashes.ship("shuttle"), Crashes.TODAY, speed);
+        assertEquals(ship, stack.upper());
+        Seat.Load load = stack.seat().load();
+        double work = load.weight() * (LabFeet.GIVE + 0.5 * speed * speed / LabKeel.GRAVITY);
+        assertTrue(load.support() * LabFeet.GIVE >= LabKeel.SPARE * work,
+                () -> "balanced support must stop both ships within one stroke: " + load);
+    }
+
+    @Test
     void aBroadDeckTakesTheImpactWithoutLeaningOnTheFin() {
         LabHull she = Crashes.ship("strake");
         Seat nearest = Seat.find(she, she, Crashes.TODAY).orElseThrow();
