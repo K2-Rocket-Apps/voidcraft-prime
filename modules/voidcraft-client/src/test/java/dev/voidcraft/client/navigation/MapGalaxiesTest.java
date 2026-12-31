@@ -72,6 +72,14 @@ class MapGalaxiesTest {
     }
 
     @Test
+    void knownSpaceIsNotCalledAGalaxy() {
+        assertEquals("EVERY GALAXY CHARTED", MapGalaxies.titleWords(new NavMapView.Place(NavMapRequest.KNOWN_SPACE,
+                DestinationTier.GALAXY, "Known Space", ChartLevel.CHARTED), "GALAXY", "charted, not surveyed"));
+        assertEquals("GALAXY  \u2022  CHARTED, NOT SURVEYED", MapGalaxies.titleWords(new NavMapView.Place(ANDROMEDA,
+                DestinationTier.GALAXY, "Andromeda", ChartLevel.CHARTED), "GALAXY", "charted, not surveyed"));
+    }
+
+    @Test
     void knownSpaceIsNotMeasuredFromAPlace() {
         assertEquals("every galaxy she has charted, in light-years", MapGalaxies.scaleWords(
                 new NavMapView.Place(NavMapRequest.KNOWN_SPACE, DestinationTier.GALAXY, "Known Space",

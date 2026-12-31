@@ -7,6 +7,7 @@ import dev.voidcraft.model.content.ContentRandom;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -111,6 +112,17 @@ public final class MapGalaxies {
      */
     public static int laneRgb(NavMapView.MapLane lane, int usual) {
         return lane.requiredDrive().filter(drive -> drive == Warp.Kind.TRANSWARP).isPresent() ? TRANSWARP : usual;
+    }
+
+    /**
+     * @param focus what the map is of
+     * @param tier what kind of place that is, in capitals
+     * @param level how well it is known
+     * @return the words beside the map's title: Known Space holds the galaxies and is none itself
+     */
+    public static String titleWords(NavMapView.Place focus, String tier, String level) {
+        return focus.key().equals(NavMapRequest.KNOWN_SPACE) ? "EVERY GALAXY CHARTED"
+                : tier + "  \u2022  " + level.toUpperCase(Locale.ROOT);
     }
 
     /**

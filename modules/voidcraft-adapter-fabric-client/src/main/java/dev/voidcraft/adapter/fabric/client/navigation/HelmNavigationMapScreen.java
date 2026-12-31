@@ -383,8 +383,8 @@ public final class HelmNavigationMapScreen extends Screen {
             // The title and the keys over the scene, on a band that fades into it.
             StarMapGfx.fill(graphics, 0, 0, width, TOP + 8, 0xC0020810, 0x00020810);
         }
-        title(graphics, view.focus().name(), tierWord(view.focus().tier()) + "  •  "
-                + NavText.level(view.focus().level()).toUpperCase(Locale.ROOT), t);
+        title(graphics, view.focus().name(), MapGalaxies.titleWords(view.focus(), tierWord(view.focus().tier()),
+                NavText.level(view.focus().level())), t);
         if (!full) {
             card(graphics, mapX - 2, mapY - 2, mapWidth + 4, mapHeight + 4, CYAN);
             if (list) {
@@ -725,7 +725,8 @@ public final class HelmNavigationMapScreen extends Screen {
             }
             String drive = NavText.laneDrive(lane).toUpperCase(Locale.ROOT);
             if (!drive.isEmpty() && Math.hypot(b.x() - a.x(), b.y() - a.y()) > font.width(drive) + 60) {
-                label(graphics, drive, (a.x() + b.x() - font.width(drive)) / 2, (a.y() + b.y()) / 2 + 6, colour);
+                // Above the lane: a place's own name hangs below it.
+                label(graphics, drive, (a.x() + b.x() - font.width(drive)) / 2, (a.y() + b.y()) / 2 - 15, colour);
             }
         }
     }
