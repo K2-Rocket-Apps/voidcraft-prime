@@ -262,6 +262,13 @@ These follow up the exacthull review (2026-12-30), findings 3 and 4, as the owne
   crew are told why.
 - A ship already in the corridor waits on, however long it takes.
 - She never moves without ground.
+- On the client a held tear ends with the trip (picture review F4). `HELD`'s ending is told to her crews by ship, so a
+  player who left the crew during the hold (dead and respawned, stepped or beamed off) never hears it. What
+  `WarpBreachCues` holds is let go on the tick this crew's record leaves `TRANSIT` (`WarpBreachCues.crew`, from a
+  client tick in `WarpChaseClient`). Only that edge does it, so a cue told a tick before the record says `TRANSIT` is
+  kept, and she got away is kept for its 6 s. Under that, a held tear is let go 7,200 ticks past its due tick
+  (`HELD_TEAR_TICKS`), twice the stand-down above. A join in the corridor that waits longer still loses its film and
+  its warning there. Her `TEAR`, if it comes, starts the film at the tear.
 
 `HELD` and `FREE` are appended to `BreachStage` and written as breach version 3. Every older stage is still written
 as version 2, and a version 2 cue naming either is refused. `HelmStandingTest` puts `chase-fly`'s player in front of

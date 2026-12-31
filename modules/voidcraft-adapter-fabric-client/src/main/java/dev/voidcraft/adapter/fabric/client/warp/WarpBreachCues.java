@@ -33,6 +33,14 @@ public final class WarpBreachCues {
      */
     public static final int LATE_TEAR_TICKS = 600;
 
+    /**
+     * How long past the tick it was due a tear the server said waits for its ground is still held: 6 minutes, twice
+     * the server's stand-down of a ship that waits that long ({@code MoveWaits.STAND_DOWN_TICKS}, 3,600). The end of
+     * this crew's trip ({@link #crew}) is what lets one go; this is the net under it, for a client that heard neither
+     * that nor how it ended.
+     */
+    public static final int HELD_TEAR_TICKS = 7_200;
+
     /** How long a chase she got away from is still held from when that was told: the 6 s it is pictured. */
     public static final int AWAY_TICKS = 120;
 
@@ -79,6 +87,24 @@ public final class WarpBreachCues {
     }
 
     private final Map<List<Long>, Held> held = new LinkedHashMap<>();
+    /** Whether this crew's record said TRANSIT when last looked at. */
+    private boolean transit;
+
+    /**
+     * This crew's own warp record, every tick. When it leaves TRANSIT the trip is over, and with it every break-in told
+     * for it: one whose ending was told to her crew while this player was not in it (dead and respawned, stepped or
+     * beamed off) is not carried into the next trip. Only the edge does this: a cue told a tick before the record
+     * says TRANSIT is kept. She got away is kept, for its 6 s; nothing of it is pictured outside TRANSIT anyway.
+     *
+     * @param state the state of this crew's record now
+     */
+    public void crew(Warp.State state) {
+        boolean now = state == Warp.State.TRANSIT;
+        if (transit && !now) {
+            held.values().removeIf(h -> h.cue.stage() != BreachStage.GOT_AWAY);
+        }
+        transit = now;
+    }
 
     /**
      * @param cue a cue the server sent this client
@@ -142,7 +168,7 @@ public final class WarpBreachCues {
         int closing = 0;
         long first = Long.MAX_VALUE;
         for (Held h : held.values()) {
-            if (h.cue.role() == BreachRole.CHASER) {
+            if (h.cue.role() == BreachRole.CHASER || over(h, nanos)) {
                 continue;
             }
             BreachStage stage = h.cue.stage();
@@ -165,11 +191,11 @@ public final class WarpBreachCues {
         return Optional.empty();
     }
 
-    /** @return whether nothing more of it is shown; one held for its ground is never given up as late */
+    /** @return whether nothing more of it is shown; one held for its ground is given up only long after */
     private static boolean over(Held h, long nanos) {
         return switch (h.cue.stage()) {
             case GOT_AWAY -> nanos - h.awayAt > AWAY_TICKS * TICK_NANOS;
-            case BREAKING_IN, CLOSING -> !h.waits && nanos - h.tearAt > LATE_TEAR_TICKS * TICK_NANOS;
+            case BREAKING_IN, CLOSING -> nanos - h.tearAt > (h.waits ? HELD_TEAR_TICKS : LATE_TEAR_TICKS) * TICK_NANOS;
             default -> nanos - h.tearAt > HOLD_TICKS * TICK_NANOS;
         };
     }
@@ -213,5 +239,6 @@ public final class WarpBreachCues {
     /** Forgets everything: the connection closed. */
     public void clear() {
         held.clear();
+        transit = false;
     }
 }

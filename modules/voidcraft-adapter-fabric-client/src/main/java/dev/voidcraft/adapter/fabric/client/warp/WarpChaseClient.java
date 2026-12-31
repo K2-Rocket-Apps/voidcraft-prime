@@ -5,6 +5,7 @@ import dev.voidcraft.contract.warp.WarpChaseProjection;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
 import java.util.List;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import org.slf4j.Logger;
@@ -104,6 +105,8 @@ public final class WarpChaseClient {
                 }
             });
         });
+        // The break-ins of a trip end with it: on the tick this crew's record leaves TRANSIT (WarpBreachCues.crew).
+        ClientTickEvents.END_CLIENT_TICK.register(client -> CUES.crew(WarpClient.visuals().current().state()));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
             CUES.clear();
             HELM_FREE.clear();
