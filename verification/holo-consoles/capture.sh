@@ -143,7 +143,7 @@ expected = {
     "10-helm-console": "HelmConsoleScreen", "11-tactical-console": "TacticalConsoleScreen",
     "12-engineering-console": "EngineeringConsoleScreen", "13-science-console": "ScienceConsoleScreen",
     "14-damage-control-nominal": "DamageControlConsoleScreen", "15-captain-console": "CaptainConsoleScreen",
-    "16-viewport": "BridgeViewportScreen", "17-operations-console": "OperationsConsoleScreen",
+    "16-viewport": "BridgeViewportScreen", "17-operations-console": "TractorHoloScreen",
     "21-damage-control-breached": "DamageControlConsoleScreen",
     "22-engineering-breached": "EngineeringConsoleScreen", "23-captain-breached": "CaptainConsoleScreen",
 }

@@ -179,6 +179,29 @@ class TractorReadinessRowsTest {
     }
 
     @Test
+    @DisplayName("readiness v7: a group's row names its hull as the seat knows her, in kN, with its sync")
+    void theGroupRowsNameTheirHullsAsTheSeatKnowsThem() {
+        ShipKey known = new ShipKey(30L);
+        ShipKey unknown = new ShipKey(31L);
+        ContactToken token = new ContactToken(0x5151L);
+        TractorShipReadiness strip = TractorReadinessRows.stripOf(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(
+                new TractorViews.Group(3, known, TractorMode.TOW, 2_900_400.0, 2_500_000.0, 8),
+                new TractorViews.Group(4, unknown, TractorMode.DOCK, 0.0, 90_000.0, 600)),
+                ship -> ship.equals(known)
+                        ? new SeatContacts.Sighting(FireTargetRelation.DESIGNATED, Optional.of(token))
+                        : SeatContacts.Sighting.UNIDENTIFIED);
+        assertEquals(List.of(
+                new dev.voidcraft.contract.tactical.TractorGroupReadiness(3, FireTargetRelation.DESIGNATED,
+                        Optional.of(token), 2_900, 2_500, 8),
+                new dev.voidcraft.contract.tactical.TractorGroupReadiness(4, FireTargetRelation.UNIDENTIFIED,
+                        Optional.empty(), 0, 90, dev.voidcraft.contract.tactical.TractorGroupReadiness
+                                .MAXIMUM_SYNC_TICKS)),
+                strip.groups(), "a hull the seat holds no contact on is never named; a long sync saturates");
+        assertEquals(TractorAutoLevel.AUTO_GROUP, strip.level());
+        assertEquals(List.of(), strip.catches());
+    }
+
+    @Test
     void operationsCanReadTwelveEmittersWhileTacticalKeepsTwo() {
         List<TractorViews.Emitter> emitters = new ArrayList<>();
         for (long key = 40L; key < 54L; key++) {

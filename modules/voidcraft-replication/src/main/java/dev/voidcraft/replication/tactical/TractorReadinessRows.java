@@ -5,6 +5,7 @@ import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.contract.tactical.TractorCatchReadiness;
 import dev.voidcraft.contract.tactical.TractorCycleReadiness;
 import dev.voidcraft.contract.tactical.TractorEmitterReadiness;
+import dev.voidcraft.contract.tactical.TractorGroupReadiness;
 import dev.voidcraft.contract.tactical.TractorShipReadiness;
 import dev.voidcraft.domain.firecontrol.SeatContacts;
 import dev.voidcraft.domain.tractor.TractorViews;
@@ -124,6 +125,47 @@ public final class TractorReadinessRows {
      * @return the strip
      */
     public static TractorShipReadiness stripOf(TractorAutoLevel level,
+            List<TractorViews.Catch> catches, Function<ShipKey, SeatContacts.Sighting> identify) {
+        return stripOf(level, catches, List.of(), identify);
+    }
+
+    /**
+     * The ship strip with her groups' rows (readiness v7): each group's hull as this seat knows her, its force and
+     * need in kilonewtons and its sync.
+     *
+     * @param level her automatic level
+     * @param catches her auto catch list, in list order
+     * @param groups her groups, by number
+     * @param identify how this seat knows a ship
+     * @return the strip
+     */
+    public static TractorShipReadiness stripOf(TractorAutoLevel level, List<TractorViews.Catch> catches,
+            List<TractorViews.Group> groups, Function<ShipKey, SeatContacts.Sighting> identify) {
+        Objects.requireNonNull(groups, "groups");
+        TractorShipReadiness listed = catchStrip(level, catches, identify);
+        List<TractorGroupReadiness> rows = new ArrayList<>(Math.min(groups.size(),
+                TractorGroupReadiness.MAXIMUM_GROUPS));
+        for (TractorViews.Group group : groups) {
+            if (rows.size() == TractorGroupReadiness.MAXIMUM_GROUPS) {
+                break;
+            }
+            if (group.id() < 1 || group.id() > 255) {
+                continue;
+            }
+            SeatContacts.Sighting sighting = Objects.requireNonNull(identify.apply(group.target()), "sighting");
+            FireTargetRelation relation = sighting.relation() == FireTargetRelation.NONE
+                    ? FireTargetRelation.UNIDENTIFIED : sighting.relation();
+            Optional<ContactToken> contact =
+                    relation == FireTargetRelation.UNIDENTIFIED ? Optional.empty() : sighting.contact();
+            rows.add(new TractorGroupReadiness(group.id(), relation, contact,
+                    TractorGroupReadiness.kilonewtonsOf(group.forceNewtons()),
+                    TractorGroupReadiness.kilonewtonsOf(group.needNewtons()),
+                    Math.min(group.syncTicks(), TractorGroupReadiness.MAXIMUM_SYNC_TICKS)));
+        }
+        return new TractorShipReadiness(listed.level(), listed.catches(), rows);
+    }
+
+    private static TractorShipReadiness catchStrip(TractorAutoLevel level,
             List<TractorViews.Catch> catches, Function<ShipKey, SeatContacts.Sighting> identify) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(catches, "catches");

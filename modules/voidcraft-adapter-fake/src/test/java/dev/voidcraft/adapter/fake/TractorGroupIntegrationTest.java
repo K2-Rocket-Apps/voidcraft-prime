@@ -255,4 +255,60 @@ class TractorGroupIntegrationTest {
         rig.ticks(80);
         assertEquals(12, rig.tractors.linkCount(), rig.events.toString());
     }
+
+    @Test
+    @DisplayName("the group row says what its beams pull, what holding her takes, and how long until the help fires")
+    void theGroupRowCountsItsBeamsAndItsSync() {
+        TractorWorld rig = new TractorWorld();
+        helpers(rig);
+        rig.press(TractorMode.HOLD);
+        // The beam's cap is known once it has been solved: the tick after it latched.
+        rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+        rig.world.setVelocities(rig.target, WorldVector.ZERO, WorldVector.ZERO);
+        rig.tick();
+        List<dev.voidcraft.domain.tractor.TractorViews.Group> one =
+                rig.tractors.groupsOf(rig.source, rig.world.tick());
+        assertEquals(1, one.size(), "one hull held is one group");
+        dev.voidcraft.domain.tractor.TractorViews.Group lead = one.get(0);
+        assertEquals(sampleAt(rig, TractorWorld.EMITTER_CELL).groupId(), lead.id(), "the number its emitters carry");
+        assertEquals(rig.target, lead.target());
+        assertEquals(TractorMode.HOLD, lead.mode());
+        assertTrue(lead.forceNewtons() > 0.0, "one latched beam pulls");
+        assertEquals(0, lead.syncTicks(), "no help called yet");
+        assertTrue(rig.tractors.groupsOf(rig.target, rig.world.tick()).isEmpty(), "the held hull runs no group");
+
+        List<TractorGroupEvent> heard = new ArrayList<>();
+        rig.tractors.addGroupHook(heard::add);
+        List<Integer> syncs = new ArrayList<>();
+        double need = 0.0;
+        for (int tick = 0; tick < 280 && rig.tractors.linkCount() < 3; tick++) {
+            boolean warned = heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
+            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
+                    WorldVector.ZERO);
+            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+            rig.tick();
+            dev.voidcraft.domain.tractor.TractorViews.Group now =
+                    rig.tractors.groupsOf(rig.source, rig.world.tick()).get(0);
+            need = Math.max(need, now.needNewtons());
+            if (now.syncTicks() > 0) {
+                syncs.add(now.syncTicks());
+            }
+        }
+        assertEquals(3, rig.tractors.linkCount(), "help came in: " + rig.events);
+        rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+        rig.world.setVelocities(rig.target, WorldVector.ZERO, WorldVector.ZERO);
+        rig.tick();
+        assertTrue(need > 0.0, "holding a hull that pulls away takes force");
+        assertFalse(syncs.isEmpty(), "while called help charged, the row said how long until it fires");
+        for (int i = 1; i < syncs.size(); i++) {
+            // Each call opens its own sync: it counts down to its last tick, and only then may the next one open.
+            assertTrue(syncs.get(i) == syncs.get(i - 1) - 1 || syncs.get(i - 1) == 1,
+                    "each sync counts down a tick a tick: " + syncs);
+        }
+        dev.voidcraft.domain.tractor.TractorViews.Group three = rig.tractors.groupsOf(rig.source, rig.world.tick())
+                .get(0);
+        assertEquals(0, three.syncTicks(), "they fired: no sync is open");
+        assertTrue(three.forceNewtons() > 2.5 * lead.forceNewtons(), "three beams pull about three times one: "
+                + three.forceNewtons() + " against " + lead.forceNewtons());
+    }
 }

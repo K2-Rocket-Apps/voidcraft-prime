@@ -69,6 +69,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!tacticalLayout.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.tactical.layout=" + tacticalLayout)
         }
+        // Tractor v2: `-Dvoidcraft.tractor.layout=classic` opens ADR-0119's Operations screen in place of the Tractor
+        // console, for one release, for anything that still clicks the old screen by position.
+        String tractorLayout = System.getProperty("voidcraft.tractor.layout", "").trim()
+        if (!tractorLayout.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.tractor.layout=" + tractorLayout)
+        }
         // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
         // player, skin build times), forwarded by name on the same terms.
         if (Boolean.getBoolean("voidcraft.defense.renderDiagnostics")) {

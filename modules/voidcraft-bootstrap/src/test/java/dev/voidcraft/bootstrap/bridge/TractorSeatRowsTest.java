@@ -91,6 +91,42 @@ class TractorSeatRowsTest {
         assertEquals(2, emitterReads.get(), "once per publish");
     }
 
+    @Test
+    @DisplayName("an Operations seat is told her groups, read once a ship; a Tactical seat is told none")
+    void operationsIsToldTheGroups() {
+        AtomicInteger groupReads = new AtomicInteger();
+        List<StationSession> sessions = List.of(session(11L, 1L, StationRoles.OPERATIONS),
+                session(12L, 2L, StationRoles.OPERATIONS), session(13L, 3L, StationRoles.TACTICAL));
+        TractorSeatRows rows = new TractorSeatRows(ship -> List.of(emitter()), ship -> sessions, SeatContacts.NONE,
+                TractorSeatRows.AimChoice.BORESIGHT, new TractorSeatRows.ShipCycles() {
+                    @Override
+                    public List<dev.voidcraft.model.tractor.TractorEmitterSample> samplesOf(ShipKey ship) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public dev.voidcraft.model.tractor.TractorAutoLevel levelOf(ShipKey ship) {
+                        return dev.voidcraft.model.tractor.TractorAutoLevel.AUTO_GROUP;
+                    }
+
+                    @Override
+                    public List<TractorViews.Catch> catchesOf(ShipKey ship) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<TractorViews.Group> groupsOf(ShipKey ship) {
+                        groupReads.incrementAndGet();
+                        return List.of(new TractorViews.Group(1, new ShipKey(99L),
+                                dev.voidcraft.model.tractor.TractorMode.HOLD, 1_000_000.0, 400_000.0, 0));
+                    }
+                });
+        assertEquals(1, rows.rowsOf(SHIP, observer(11L, 1L)).strip().groups().size());
+        assertEquals(1000, rows.rowsOf(SHIP, observer(12L, 2L)).strip().groups().get(0).forceKilonewtons());
+        assertEquals(List.of(), rows.rowsOf(SHIP, observer(13L, 3L)).strip().groups(), "Tactical has no strip");
+        assertEquals(1, groupReads.get(), "the ship's groups were read once");
+    }
+
     private static TractorViews.Emitter emitter() {
         return new TractorViews.Emitter(new ComponentKey(41L), new BlockCell(0, 1, 0), new ModelVector(1, 0, 0),
                 ComponentOperatingState.OPERATIONAL, 1000, "standard", 1000, 0.0, false, ThermalAlarmLevel.NOMINAL,
@@ -98,8 +134,12 @@ class TractorSeatRowsTest {
     }
 
     private static StationSession session(long actor, long station) {
+        return session(actor, station, StationRoles.TACTICAL);
+    }
+
+    private static StationSession session(long actor, long station, dev.voidcraft.model.station.StationRole role) {
         return new StationSession(new SessionKey(actor, 1L), new ActorKey(actor), SHIP, new StationId(station),
-                StationRoles.TACTICAL, StationAccessMode.PHYSICAL, SessionState.OPEN, 1L, 1L);
+                role, StationAccessMode.PHYSICAL, SessionState.OPEN, 1L, 1L);
     }
 
     private static BridgeReadoutCoordinator.Observer observer(long actor, long station) {

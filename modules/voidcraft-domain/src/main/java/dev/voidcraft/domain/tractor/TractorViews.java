@@ -243,4 +243,25 @@ public final class TractorViews {
             Objects.requireNonNull(lastRefusal, "lastRefusal");
         }
     }
+
+    /**
+     * One of a ship's groups as the Operations page's group row needs it (tractor v2, plan 6.2).
+     *
+     * @param id its number aboard, the number its emitters' cycles carry
+     * @param target the hull it holds or is about to
+     * @param mode what it does with her
+     * @param forceNewtons what its latched beams can pull, their caps once the latch ramp is over; 0 with none
+     * @param needNewtons what holding her took on the last solve
+     * @param syncTicks ticks until called beams fire together; 0 when no sync is open
+     */
+    public record Group(int id, ShipKey target, TractorMode mode, double forceNewtons, double needNewtons,
+            int syncTicks) {
+        public Group {
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(mode, "mode");
+            if (syncTicks < 0) {
+                throw new IllegalArgumentException("syncTicks must be non-negative, got " + syncTicks);
+            }
+        }
+    }
 }

@@ -377,6 +377,8 @@ class TacticalReadinessCodecTest {
             (byte) TractorAutoLevel.MANUAL.ordinal(), 1, (byte) TractorMode.PULL.ordinal(),
             (byte) TractorCatchState.NO_CONSENT.ordinal(), (byte) FireTargetRelation.OTHER_CONTACT.ordinal(),
             (byte) (TractorFaultCode.CATCH_CONSENT.ordinal() + 1), 1, 2, 3, 4, 5, 6, 7, 8,
+            // version 7: no group rows
+            0,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected),
                 java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, cycle, encoded.length)));
@@ -498,5 +500,71 @@ class TacticalReadinessCodecTest {
         byte[] encoded = codec.encode(TacticalReadinessProjection.unarmed());
         ByteBuffer.wrap(encoded).putInt(0, 1);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(encoded));
+    }
+
+    @Test
+    @DisplayName("version 7: the strip ends with her groups: number, relation, force and need in kN, sync ticks, token")
+    void groupRowsRideAfterTheCatchList() {
+        TractorEmitterReadiness row = TacticalReadinessFixtures.idleTractor(1).withCycle(new TractorCycleReadiness(
+                TractorEmitterPhase.HOLDING, 0, TractorEmitterSample.LEAD, 7, 640));
+        TractorGroupReadiness held = new TractorGroupReadiness(7, FireTargetRelation.DESIGNATED,
+                Optional.of(new ContactToken(0x0102030405060708L)), 0x010203, 2500, 8);
+        TractorGroupReadiness blind = new TractorGroupReadiness(9, FireTargetRelation.UNIDENTIFIED, Optional.empty(),
+                TractorGroupReadiness.MAXIMUM_KILONEWTONS, 0, 0);
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(List.of(row), 0, 0,
+                new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(held, blind)));
+        byte[] encoded = codec.encode(report);
+        assertEquals(report, codec.decode(encoded));
+        int strip = FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES
+                + TacticalReadinessCodec.TRACTOR_CYCLE_BYTES;
+        byte[] expected = {
+            (byte) TractorAutoLevel.AUTO_GROUP.ordinal(), 0,
+            // two groups
+            2,
+            7, (byte) FireTargetRelation.DESIGNATED.ordinal(), 0, 0x01, 0x02, 0x03, 0, 0, 0x09, (byte) 0xC4, 8,
+            1, 2, 3, 4, 5, 6, 7, 8,
+            9, (byte) FireTargetRelation.UNIDENTIFIED.ordinal(), 0, (byte) 0x98, (byte) 0x96, (byte) 0x80, 0, 0, 0, 0,
+            0,
+        };
+        assertEquals(java.util.HexFormat.of().formatHex(expected),
+                java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, strip, encoded.length)));
+        assertEquals(TacticalReadinessCodec.TRACTOR_GROUP_BYTES, 11);
+
+        int first = strip + 3;
+        byte[] none = encoded.clone();
+        none[first + 1] = (byte) FireTargetRelation.NONE.ordinal();
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(none), "a group holds a hull");
+        byte[] zero = encoded.clone();
+        zero[first] = 0;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(zero), "group 0 is no group");
+        byte[] twice = encoded.clone();
+        twice[first + TacticalReadinessCodec.TRACTOR_GROUP_BYTES + 8] = 7;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(twice), "one row a group");
+        byte[] past = encoded.clone();
+        past[first + 2] = 0x7F;
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(past), "past ten GN");
+        byte[] many = encoded.clone();
+        many[strip + 2] = (byte) (TractorGroupReadiness.MAXIMUM_GROUPS + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(many), "past twelve groups");
+
+        // A ship with groups and nothing else is told them: the strip alone carries the section.
+        TacticalReadinessProjection groupsOnly = TacticalReadinessProjection.unarmed().withTractors(
+                List.of(TacticalReadinessFixtures.idleTractor(1)), 0, 0,
+                new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(blind)));
+        assertEquals(groupsOnly, codec.decode(codec.encode(groupsOnly)));
+    }
+
+    @Test
+    @DisplayName("version 7: kilonewtons are rounded, saturate, and a force that is not finite is none")
+    void kilonewtonsOfNewtons() {
+        assertEquals(0, TractorGroupReadiness.kilonewtonsOf(Double.NaN));
+        assertEquals(0, TractorGroupReadiness.kilonewtonsOf(-5.0));
+        assertEquals(3, TractorGroupReadiness.kilonewtonsOf(2_500.0));
+        assertEquals(2_900, TractorGroupReadiness.kilonewtonsOf(2_900_400.0));
+        assertEquals(TractorGroupReadiness.MAXIMUM_KILONEWTONS, TractorGroupReadiness.kilonewtonsOf(1e30));
+        assertThrows(IllegalArgumentException.class, () -> new TractorShipReadiness(TractorAutoLevel.MANUAL,
+                List.of(), List.of(new TractorGroupReadiness(1, FireTargetRelation.UNIDENTIFIED, Optional.empty(),
+                        0, 0, 0), new TractorGroupReadiness(1, FireTargetRelation.UNIDENTIFIED, Optional.empty(),
+                        0, 0, 0))), "one row a group");
     }
 }

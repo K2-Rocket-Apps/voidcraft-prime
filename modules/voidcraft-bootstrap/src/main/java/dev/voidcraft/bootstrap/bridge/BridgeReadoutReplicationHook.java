@@ -374,6 +374,11 @@ public final class BridgeReadoutReplicationHook {
             public List<TractorViews.Catch> catchesOf(ShipKey ship) {
                 return tractors.catchesOf(ship);
             }
+
+            @Override
+            public List<TractorViews.Group> groupsOf(ShipKey ship) {
+                return tractors.groupsOf(ship, tick);
+            }
         };
     }
 

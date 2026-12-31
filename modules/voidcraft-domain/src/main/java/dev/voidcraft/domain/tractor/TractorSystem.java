@@ -1423,6 +1423,70 @@ public final class TractorSystem
     }
 
     /**
+     * Tractor v2 (plan 6.2): every group one ship runs, for the Operations page's group rows. Bounded by her groups and
+     * the server's links.
+     *
+     * @param source the ship
+     * @param tick now
+     * @return her groups by number
+     */
+    public List<TractorViews.Group> groupsOf(ShipKey source, TickStamp tick) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(tick, "tick");
+        long now = tick.tick();
+        List<TractorViews.Group> out = new ArrayList<>();
+        for (Group group : groups.values()) {
+            if (!group.key.source().equals(source)) {
+                continue;
+            }
+            double force = 0.0;
+            for (Link link : links.values()) {
+                if (link.breaking == null && link.source.ship().equals(source)
+                        && link.target.ship().equals(group.key.target())) {
+                    force += link.fullCap;
+                }
+            }
+            out.add(new TractorViews.Group(group.id, group.key.target(), group.mode, force, group.need,
+                    syncTicksOf(group, now)));
+        }
+        out.sort(java.util.Comparator.comparingInt(TractorViews.Group::id));
+        return out;
+    }
+
+    /**
+     * How long until an open sync fires: when its slowest charging member is charged, but never past the deadline or
+     * the wait after the first was due (plan 3.3 step 5). A member still booting has no charge end yet, so the cap
+     * stands for it.
+     */
+    private int syncTicksOf(Group group, long now) {
+        if (!group.syncOpen) {
+            return 0;
+        }
+        long cap = group.syncDeadline;
+        if (group.firstDue >= 0) {
+            cap = Math.min(cap, group.firstDue + TractorTuning.SYNC_WAIT_TICKS);
+        }
+        long slowest = now;
+        boolean booting = false;
+        for (EmitterId id : group.called) {
+            EmitterState state = emitters.get(id);
+            if (state == null || state.machine == null) {
+                booting |= state != null && state.pending != null;
+                continue;
+            }
+            TractorEmitterMachine machine = state.machine;
+            if (machine.phase() == TractorEmitterPhase.CHARGING) {
+                slowest = Math.max(slowest, machine.phaseStart() + machine.phaseTicks());
+            } else if (machine.phase() == TractorEmitterPhase.BOOTING) {
+                booting = true;
+            }
+        }
+        // A member still booting fires no sooner than the cap lets the due ones go, which the slowest start set.
+        long fires = booting ? cap : Math.min(cap, slowest);
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, fires - now));
+    }
+
+    /**
      * @param source the catching ship
      * @return her auto catch list in key order, each with where its catch stands
      */

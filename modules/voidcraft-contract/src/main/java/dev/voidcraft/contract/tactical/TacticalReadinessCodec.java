@@ -61,14 +61,20 @@ public final class TacticalReadinessCodec {
      * {@link TractorShipReadiness#NONE}, and is announced by bit 1 of the target-known byte (bit 0 is the flag
      * itself), so a Tactical seat's report, which carries neither, is not one byte longer than version 5's: its
      * armament channel sits at ADR-0003's per-channel share to the byte. A v5 row's bytes are unchanged.
+     * Version 7 (tractor v2, plan 6.2) is version 6 with the strip ending in her groups' rows: a count, and per group
+     * {@value #TRACTOR_GROUP_BYTES} bytes (its number, how the seat knows her hull, force and need in kN as ints, sync
+     * ticks) and, when the seat holds a contact on her, its token. A report with no tractor section is unchanged.
      */
-    public static final int VERSION = 6;
+    public static final int VERSION = 7;
 
     /** Bytes one tractor row's cycle takes in version 6's cycle section. */
     public static final int TRACTOR_CYCLE_BYTES = 6;
 
-    /** Bytes the ship strip takes with nothing listed: the level and the count. */
-    public static final int TRACTOR_STRIP_BYTES = 2;
+    /** Bytes the ship strip takes with nothing listed and no group: the level and the two counts. */
+    public static final int TRACTOR_STRIP_BYTES = 3;
+
+    /** Bytes one group row takes in the strip before its optional token (version 7). */
+    public static final int TRACTOR_GROUP_BYTES = 11;
 
     /** Bytes one listed ship takes in the strip before its optional token. */
     public static final int TRACTOR_CATCH_BYTES = 4;
@@ -200,6 +206,17 @@ public final class TacticalReadinessCodec {
                 out.writeLong(listed.contact().get().value());
             }
         }
+        out.writeByte(strip.groups().size());
+        for (TractorGroupReadiness group : strip.groups()) {
+            out.writeByte(group.id());
+            out.writeByte(group.relation().ordinal());
+            out.writeInt(group.forceKilonewtons());
+            out.writeInt(group.needKilonewtons());
+            out.writeByte(group.syncTicks());
+            if (group.contact().isPresent()) {
+                out.writeLong(group.contact().get().value());
+            }
+        }
     }
 
     /** Reads the tractor section into the rows' cycles; returns the strip. */
@@ -226,7 +243,19 @@ public final class TacticalReadinessCodec {
             Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong())) : Optional.empty();
             catches.add(new TractorCatchReadiness(index + 1, mode, state, relation, contact, refusal));
         }
-        return new TractorShipReadiness(level, catches);
+        int groupCount = requireCount(in.readUnsignedByte(), TractorGroupReadiness.MAXIMUM_GROUPS);
+        List<TractorGroupReadiness> groups = new ArrayList<>(groupCount);
+        for (int index = 0; index < groupCount; index++) {
+            int id = in.readUnsignedByte();
+            FireTargetRelation relation = constant(FireTargetRelation.values(), in.readUnsignedByte());
+            int force = in.readInt();
+            int need = in.readInt();
+            int sync = in.readUnsignedByte();
+            boolean named = relation == FireTargetRelation.DESIGNATED || relation == FireTargetRelation.OTHER_CONTACT;
+            Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong())) : Optional.empty();
+            groups.add(new TractorGroupReadiness(id, relation, contact, force, need, sync));
+        }
+        return new TractorShipReadiness(level, catches, groups);
     }
 
     /**

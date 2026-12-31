@@ -42,6 +42,7 @@ final class TractorSeatRows {
     private final ShipCycles cycles;
     private final Map<ShipKey, List<TractorViews.Emitter>> emittersByShip = new HashMap<>();
     private final Map<ShipKey, Map<BlockCell, TractorEmitterSample>> samplesByShip = new HashMap<>();
+    private final Map<ShipKey, List<TractorViews.Group>> groupsByShip = new HashMap<>();
     private final Map<ShipKey, Map<Seat, StationSession>> seatsByShip = new HashMap<>();
 
     /**
@@ -101,8 +102,8 @@ final class TractorSeatRows {
                     TractorShipReadiness.NONE);
         }
         Map<BlockCell, TractorEmitterSample> samples = samplesByShip.computeIfAbsent(ship, this::samplesOf);
-        TractorShipReadiness strip =
-                TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship), identify);
+        TractorShipReadiness strip = TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship),
+                groupsByShip.computeIfAbsent(ship, cycles::groupsOf), identify);
         return TractorReadinessRows.of(aboard, identify, aim.atDesignation(seat.key(), ship, seat.role()),
                 TacticalReadinessProjection.MAXIMUM_TRACTORS, cell -> Optional.ofNullable(samples.get(cell)), strip);
     }
@@ -148,6 +149,14 @@ final class TractorSeatRows {
          * @return her auto catch list, in list order
          */
         List<TractorViews.Catch> catchesOf(ShipKey ship);
+
+        /**
+         * @param ship the ship
+         * @return her groups, by number (readiness v7's group rows); none by default
+         */
+        default List<TractorViews.Group> groupsOf(ShipKey ship) {
+            return List.of();
+        }
     }
 
     private Map<BlockCell, TractorEmitterSample> samplesOf(ShipKey ship) {
