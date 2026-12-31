@@ -91,6 +91,15 @@ final class Reach {
                 reach.low[axis] += Math.min(0.0, moved) + Math.min(0.0, bend) - reach.turned;
                 reach.high[axis] += Math.max(0.0, moved) + Math.max(0.0, bend) + reach.turned;
             }
+            if (outside.loads().isEmpty()) {
+                // With no external load her angular momentum is fixed. Use the faster
+                // free spin over the part, as for the bound on the turning box above.
+                if (size(start, 3) >= size(end, 3)) {
+                    System.arraycopy(start, 3, end, 3, 3);
+                } else {
+                    System.arraycopy(end, 3, start, 3, 3);
+                }
+            }
             reach.accelerated = !java.util.Arrays.equals(start, end);
         }
         return reach;
