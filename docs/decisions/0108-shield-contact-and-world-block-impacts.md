@@ -145,4 +145,9 @@ the canonical torpedo collapses the starboard face and still breaches the flank,
 `TorpedoesAgainstAFullFaceTest` measures the scenarios' raider (`DogfightScenario.raider`) under the ambush Warden's
 torpedoes alone: seven at the tube's rate before, four (bearing 0 degrees) or five (28 degrees) after. A full face (3,000)
 still stops a lone torpedo (2,000). The ambush's eight in-process fights end in three salvos each; before, five ended in
-three and three in four, against a cap of six.
+three and three in four, against a cap of six. Two live fights on a windowless dedicated server (2026-12-31) were won
+on salvo 5 and on salvo 4 of 6; before this amendment two were won on salvo 4 (PR #1093). Live, the Warden's own
+torpedoes reach Raider B after her beam has put the face down, so they gain nothing; the raiders' torpedoes do break
+the Warden's starboard face and now carry on into her, and in those two runs they destroyed conduits, main engines and
+manoeuvring thrusters, after which one of her beams missed. So the rule cuts both ways in that fight, and one of the two
+live wins left one salvo to spare, not two.
