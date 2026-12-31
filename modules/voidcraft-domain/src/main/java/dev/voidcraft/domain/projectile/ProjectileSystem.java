@@ -147,6 +147,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private long nullstarHookFailures;
     private long flakProximitySamples;
     private long carryCellsSampled;
+    private long carryCellsThisTick;
+    private long carryBudgetTick = Long.MIN_VALUE;
+    private long carryBudgetRefusals;
+    private long carryBlockedByAnotherShip;
+    private long carryNanos;
     private final FlakBurstResolver flakBursts;
 
     /**
@@ -226,6 +231,24 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         return carryCellsSampled;
     }
 
+    /**
+     * How many rounds that broke through had no hull search because the tick's {@link #CARRY_CELLS_PER_TICK} budget
+     * was spent; their leftover was spent at the skin.
+     */
+    public long carryBudgetRefusals() {
+        return carryBudgetRefusals;
+    }
+
+    /** The wall time, in nanoseconds, the searches for the hull behind a struck face have taken; for measurement. */
+    public long carryNanos() {
+        return carryNanos;
+    }
+
+    /** How many rounds found her hull behind the face but something of another ship on the way, so did not carry. */
+    public long carryBlockedByAnotherShip() {
+        return carryBlockedByAnotherShip;
+    }
+
     /** How many ship cells flak bursts and proximity fuses have sampled; for the bounded-work tests. */
     public long flakCellsSampled() {
         return flakBursts.cellsSampled() + flakProximitySamples;
@@ -301,6 +324,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(tick, "tick");
         List<DamageResult<QueuedDamage>> results = new ArrayList<>();
+        if (carryBudgetTick != tick.tick()) {
+            // One budget for the hull searches of a whole server tick, across every dimension ticked in it.
+            carryBudgetTick = tick.tick();
+            carryCellsThisTick = 0;
+        }
         // ProjectileRegistry#allInDimension already hands back a defensive copy, which is what
         // makes it safe for this loop to both update and remove registry entries while iterating.
         List<ProjectileState> snapshot = projectiles.allInDimension(dimension);
@@ -585,7 +613,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         if (field.isPresent() && fieldEntry <= hullEntry) {
             // ADR-0108 Amendment 2: where this round's own path meets her hull behind the face. The damage engine
             // sends what is left there only if this round collapses the face; otherwise the blast stays at the skin.
-            Optional<WorldPoint> carry = hullBehindTheSkin(handle, impact, previousPosition, movedState);
+            long searchStarted = System.nanoTime();
+            Optional<WorldPoint> carry = hullBehindTheSkin(dimension, handle, impact, previousPosition, movedState);
+            carryNanos += System.nanoTime() - searchStarted;
             if (carry.isPresent()) {
                 request = request.withCarryCentre(carry.orElseThrow());
             }
@@ -604,19 +634,36 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     static final double MAX_CARRY_METRES = 1_024.0;
 
     /**
+     * The most cells the searches for the hull behind a struck face may read in one server tick (ADR-0108 Amendment
+     * 2). A walk stops when the budget is spent; a round whose walk was cut short before it met her hull, or that
+     * came after the budget was spent, carries nothing, and what it has left is spent at the skin.
+     */
+    static final long CARRY_CELLS_PER_TICK = 8_192L;
+
+    /**
      * The centre of the first solid cell of the struck ship on the round's own path, from its strike point inside
      * her bubble to where that path leaves the bubble again, or no further than {@link #MAX_CARRY_METRES}.
      *
-     * <p>Only the struck ship's cells are walked, through her live frame, and only on a tick a torpedo or missile
-     * went off on a holding face, so a tick without such a hit does no work here. The point is a world point now; the
-     * damage engine keeps it in her own cells at submit, so a hull that moves before the resolve is struck in the same
-     * cell.
+     * <p>Only the part of that path inside her block extent is walked, cell by cell through her live frame, so the
+     * empty space between a capital bubble and her plating costs nothing, and a path that never enters her extent
+     * reads no cell at all. The walk's cap is the clipped part's length in her own cells, not world metres. It runs
+     * only on a tick a torpedo or missile went off on a holding face, and at most {@link #CARRY_CELLS_PER_TICK}
+     * cells are read in one tick: a round past that budget carries nothing ({@link #carryBudgetRefusals}), and its
+     * leftover is spent at the skin, as before the amendment.
      *
-     * @return empty when the path leaves the bubble without meeting her hull (a near miss, a sparse hull), or her
-     *     frame or field cannot be read
+     * <p>Anything of another ship between the strike and that cell stops the carry: a cell of her hull, or a face of
+     * hers that holds (a face that is down offers nothing to meet). The leftover is then spent at the skin too; it is
+     * never moved onto the other ship ({@link #carryBlockedByAnotherShip}).
+     *
+     * <p>The point is a world point now; the damage engine keeps it in her own cells at submit, so a hull that moves
+     * before the resolve is struck in the same cell.
+     *
+     * @return empty when the path leaves the bubble without meeting her hull (a near miss, a sparse hull), something
+     *     of another ship stands on the way, the tick's budget is spent, or her frame, field or extent cannot be read
      */
     private Optional<WorldPoint> hullBehindTheSkin(
-            ShipHandle handle, WorldPoint strike, WorldPoint previousPosition, ProjectileState movedState) {
+            DimensionKey dimension, ShipHandle handle, WorldPoint strike, WorldPoint previousPosition,
+            ProjectileState movedState) {
         Optional<ShieldFieldLookup.Field> field = fields.fieldOf(handle.ship());
         ShipResult<ShipFrame> frame = shipState.frameOf(handle);
         if (field.isEmpty() || !frame.isAvailable()) {
@@ -644,24 +691,60 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         ModelPoint from = live.toModel(strike);
         ModelPoint limit = live.toModel(far);
         Optional<double[]> span = bubble.segmentSpan(from, limit);
-        double reach = span.map(found -> found[1] * MAX_CARRY_METRES).orElse(0.0);
-        if (!(reach > 1.0e-6)) {
+        double leavesBubble = span.map(found -> found[1]).orElse(0.0);
+        if (!(leavesBubble > 1.0e-9)) {
             return Optional.empty();
         }
-        double t = reach / MAX_CARRY_METRES;
-        ModelPoint until = new ModelPoint(from.x() + (limit.x() - from.x()) * t,
-                from.y() + (limit.y() - from.y()) * t, from.z() + (limit.z() - from.z()) * t);
+        ShipResult<BlockRegion> extent = blocks.extentOf(handle);
+        if (!extent.isAvailable()) {
+            return Optional.empty();
+        }
+        ModelPoint until = SegmentCellWalk.along(from, limit, leavesBubble);
+        Optional<double[]> inside = SegmentCellWalk.spanWithin(from, until, extent.orElseThrow());
+        if (inside.isEmpty()) {
+            return Optional.empty();
+        }
+        ModelPoint walkFrom = SegmentCellWalk.along(from, until, inside.orElseThrow()[0]);
+        ModelPoint walkTo = SegmentCellWalk.along(from, until, inside.orElseThrow()[1]);
+        double modelLength = Math.sqrt(Math.pow(walkTo.x() - walkFrom.x(), 2)
+                + Math.pow(walkTo.y() - walkFrom.y(), 2) + Math.pow(walkTo.z() - walkFrom.z(), 2));
+        int cap = SegmentCellWalk.cellCapFor(modelLength);
+        long left = CARRY_CELLS_PER_TICK - carryCellsThisTick;
+        if (left <= 0) {
+            carryBudgetRefusals++;
+            return Optional.empty();
+        }
+        int allowed = (int) Math.min(cap, left);
+        long before = carryCellsThisTick;
         Optional<SegmentCellWalk.Hit> hit;
         try {
-            hit = SegmentCellWalk.firstSolid(from, until, cell -> {
+            hit = SegmentCellWalk.firstSolid(walkFrom, walkTo, cell -> {
                 carryCellsSampled++;
+                carryCellsThisTick++;
                 ShipResult<BlockSample> sample = blocks.sample(handle, cell);
                 return sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow());
-            }, SegmentCellWalk.cellCapFor(reach));
+            }, allowed);
         } catch (IllegalArgumentException outOfBlockIndexRange) {
             return Optional.empty();
         }
-        return hit.map(found -> live.toWorld(found.cell().centreInModel()));
+        if (hit.isEmpty()) {
+            if (allowed < cap && carryCellsThisTick - before >= allowed) {
+                // The budget ran out before the walk reached the end of her extent: whether her hull stood further
+                // on is not known, so this round carries nothing.
+                carryBudgetRefusals++;
+            }
+            return Optional.empty();
+        }
+        WorldPoint carry = live.toWorld(hit.orElseThrow().cell().centreInModel());
+        Predicate<ShipKey> others = ship -> !ship.equals(handle.ship());
+        if (ShipSegmentSweep.firstContactWithinExtents(shipLocator, shipState, blocks, dimension, strike, carry, others)
+                .isPresent()
+                || ShipSegmentSweep.firstField(shipLocator, shipState, fields, dimension, strike, carry, others)
+                        .isPresent()) {
+            carryBlockedByAnotherShip++;
+            return Optional.empty();
+        }
+        return Optional.of(carry);
     }
 
     /**

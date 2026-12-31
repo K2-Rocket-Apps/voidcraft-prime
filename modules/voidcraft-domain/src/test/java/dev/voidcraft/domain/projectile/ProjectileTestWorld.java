@@ -58,6 +58,16 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
     private final Map<ShipKey, Integer> extraSolidShips = new LinkedHashMap<>();
     private final Map<BlockCell, BlockTypeId> placed = new LinkedHashMap<>();
     private java.util.function.Function<WorldPoint, Optional<ShipKey>> claims;
+    private final Map<ShipKey, HullShape> shapes = new LinkedHashMap<>();
+
+    /** A hull that is not a cube: its block extent, and which cells of it are solid. */
+    record HullShape(BlockRegion extent, java.util.function.Predicate<BlockCell> solid) {
+    }
+
+    /** Gives a registered ship a hull of its own shape, in place of any cube. */
+    void setHullShape(ShipKey key, HullShape shape) {
+        shapes.put(key, shape);
+    }
 
     /** Puts a block in a cell of every solid ship, a solid sample whatever it is, as the Ship API answers. */
     void place(BlockCell cell, BlockTypeId type) {
@@ -207,6 +217,17 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
         // never did; the exact walk behind it is what decides occupancy.
         List<ShipHandle> found = new java.util.ArrayList<>();
         for (Map.Entry<ShipKey, ShipHandle> live : liveHandles.entrySet()) {
+            HullShape shape = shapes.get(live.getKey());
+            if (shape != null) {
+                WorldPoint at = positions.get(live.getKey());
+                BlockRegion e = shape.extent();
+                if (at.x() + e.min().x() <= box.max().x() && at.x() + e.max().x() + 1.0 >= box.min().x()
+                        && at.y() + e.min().y() <= box.max().y() && at.y() + e.max().y() + 1.0 >= box.min().y()
+                        && at.z() + e.min().z() <= box.max().z() && at.z() + e.max().z() + 1.0 >= box.min().z()) {
+                    found.add(live.getValue());
+                }
+                continue;
+            }
             Integer halfExtent = live.getKey().equals(solidShip)
                     ? Integer.valueOf(solidHalfExtentCells)
                     : extraSolidShips.get(live.getKey());
@@ -235,6 +256,9 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
         if (!isLive(ship)) {
             return ShipResult.unavailable(ShipFault.of(FaultCode.SHIP_NOT_LOADED, ship));
         }
+        if (shapes.containsKey(ship.ship())) {
+            return ShipResult.of(shapes.get(ship.ship()).extent());
+        }
         Integer halfExtent = ship.ship().equals(solidShip)
                 ? Integer.valueOf(solidHalfExtentCells)
                 : extraSolidShips.get(ship.ship());
@@ -249,6 +273,12 @@ final class ProjectileTestWorld implements ShipDirectory, ShipStatePort, ShipLoc
 
     @Override
     public ShipResult<BlockSample> sample(ShipHandle ship, BlockCell cell) {
+        HullShape shape = shapes.get(ship.ship());
+        if (shape != null) {
+            return ShipResult.of(shape.solid().test(cell)
+                    ? new BlockSample(cell, STONE, true)
+                    : BlockSample.empty(cell));
+        }
         Integer halfExtent = ship.ship().equals(solidShip)
                 ? Integer.valueOf(solidHalfExtentCells)
                 : extraSolidShips.get(ship.ship());

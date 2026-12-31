@@ -12,6 +12,7 @@ import dev.voidcraft.model.shield.ShieldResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
@@ -322,6 +323,43 @@ public final class ShipSegmentSweep {
             WorldPoint from,
             WorldPoint to,
             Predicate<ShipKey> consider) {
+        return firstContact(locator, state, blocks, dimension, from, to, consider, false);
+    }
+
+    /**
+     * {@link #firstContact}, but each candidate's walk is clipped to her block extent first, so a long segment past a
+     * ship reads only the cells of her box it crosses, never the empty space round her. A ship whose extent cannot be
+     * read is not walked.
+     *
+     * @param locator the world-to-ship lookup
+     * @param state each candidate's live frame
+     * @param blocks each candidate's blocks and extent
+     * @param dimension the dimension both endpoints were measured in
+     * @param from the segment start, world space
+     * @param to the segment end, world space
+     * @param consider which ships may be met at all
+     * @return the first solid cell in path order across every considered ship, or empty
+     */
+    public static Optional<Contact> firstContactWithinExtents(
+            ShipLocatorPort locator,
+            ShipStatePort state,
+            ShipBlockPort blocks,
+            DimensionKey dimension,
+            WorldPoint from,
+            WorldPoint to,
+            Predicate<ShipKey> consider) {
+        return firstContact(locator, state, blocks, dimension, from, to, consider, true);
+    }
+
+    private static Optional<Contact> firstContact(
+            ShipLocatorPort locator,
+            ShipStatePort state,
+            ShipBlockPort blocks,
+            DimensionKey dimension,
+            WorldPoint from,
+            WorldPoint to,
+            Predicate<ShipKey> consider,
+            boolean withinExtents) {
         Objects.requireNonNull(locator, "locator");
         Objects.requireNonNull(state, "state");
         Objects.requireNonNull(blocks, "blocks");
@@ -340,23 +378,44 @@ public final class ShipSegmentSweep {
                 continue;
             }
             ShipFrame liveFrame = frame.orElseThrow();
+            ModelPoint a = liveFrame.toModel(from);
+            ModelPoint b = liveFrame.toModel(to);
+            double enter = 0.0;
+            double leave = 1.0;
+            int walkCap = cap;
+            if (withinExtents) {
+                ShipResult<BlockRegion> extent = blocks.extentOf(handle);
+                if (!extent.isAvailable()) {
+                    continue;
+                }
+                Optional<double[]> inside = SegmentCellWalk.spanWithin(a, b, extent.orElseThrow());
+                if (inside.isEmpty()) {
+                    continue;
+                }
+                enter = inside.orElseThrow()[0];
+                leave = inside.orElseThrow()[1];
+                double modelLength = Math.sqrt(Math.pow(b.x() - a.x(), 2) + Math.pow(b.y() - a.y(), 2)
+                        + Math.pow(b.z() - a.z(), 2)) * (leave - enter);
+                walkCap = SegmentCellWalk.cellCapFor(modelLength);
+            }
             Optional<SegmentCellWalk.Hit> hit;
             try {
+                // Unclipped, the walk is exactly the one it always was, endpoints and all.
                 hit = SegmentCellWalk.firstSolid(
-                        liveFrame.toModel(from),
-                        liveFrame.toModel(to),
+                        withinExtents ? SegmentCellWalk.along(a, b, enter) : a,
+                        withinExtents ? SegmentCellWalk.along(a, b, leave) : b,
                         cell -> {
                             ShipResult<BlockSample> sample = blocks.sample(handle, cell);
                             return sample.isAvailable() && OpenCells.holdsBlock(sample.orElseThrow());
                         },
-                        cap);
+                        walkCap);
             } catch (IllegalArgumentException outOfBlockIndexRange) {
                 continue;
             }
             if (hit.isEmpty()) {
                 continue;
             }
-            double entry = hit.orElseThrow().entry();
+            double entry = enter + hit.orElseThrow().entry() * (leave - enter);
             if (best != null && best.entry() <= entry) {
                 continue;
             }

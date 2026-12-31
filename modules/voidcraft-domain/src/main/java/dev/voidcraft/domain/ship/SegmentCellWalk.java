@@ -1,6 +1,7 @@
 package dev.voidcraft.domain.ship;
 
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
@@ -39,6 +40,55 @@ public final class SegmentCellWalk {
     }
 
     private SegmentCellWalk() {
+    }
+
+    /**
+     * The part of a model-space segment inside a block region's box (its cells' outer faces), as segment parameters.
+     *
+     * <p>A walk clipped to a ship's block extent reads none of the empty space round her: a capital bubble stands
+     * hundreds of metres off her plating, and a walk from the skin would otherwise sample every cell of it.
+     *
+     * @param from the segment start, model space
+     * @param to the segment end, model space
+     * @param region the region whose box clips it
+     * @return {@code [enter, leave]} with {@code 0 <= enter <= leave <= 1}, or empty when the segment misses the box
+     */
+    public static Optional<double[]> spanWithin(ModelPoint from, ModelPoint to, BlockRegion region) {
+        Objects.requireNonNull(from, "from");
+        Objects.requireNonNull(to, "to");
+        Objects.requireNonNull(region, "region");
+        double[] origin = {from.x(), from.y(), from.z()};
+        double[] path = {to.x() - from.x(), to.y() - from.y(), to.z() - from.z()};
+        double[] low = {region.min().x(), region.min().y(), region.min().z()};
+        double[] high = {region.max().x() + 1.0, region.max().y() + 1.0, region.max().z() + 1.0};
+        double enter = 0.0;
+        double leave = 1.0;
+        for (int axis = 0; axis < 3; axis++) {
+            if (Math.abs(path[axis]) < 1.0e-12) {
+                if (origin[axis] < low[axis] || origin[axis] > high[axis]) {
+                    return Optional.empty();
+                }
+                continue;
+            }
+            double t1 = (low[axis] - origin[axis]) / path[axis];
+            double t2 = (high[axis] - origin[axis]) / path[axis];
+            enter = Math.max(enter, Math.min(t1, t2));
+            leave = Math.min(leave, Math.max(t1, t2));
+        }
+        return enter <= leave ? Optional.of(new double[] {enter, leave}) : Optional.empty();
+    }
+
+    /**
+     * The point a segment parameter names.
+     *
+     * @param from the segment start
+     * @param to the segment end
+     * @param t the parameter, 0 at {@code from} and 1 at {@code to}
+     * @return the point
+     */
+    public static ModelPoint along(ModelPoint from, ModelPoint to, double t) {
+        return new ModelPoint(from.x() + (to.x() - from.x()) * t, from.y() + (to.y() - from.y()) * t,
+                from.z() + (to.z() - from.z()) * t);
     }
 
     /**

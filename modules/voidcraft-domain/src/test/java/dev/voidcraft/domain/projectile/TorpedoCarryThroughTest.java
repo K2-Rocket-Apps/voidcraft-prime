@@ -53,7 +53,9 @@ import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -69,6 +71,7 @@ class TorpedoCarryThroughTest {
     private static final DimensionKey OVERWORLD = ProjectileTestWorld.OVERWORLD;
     private static final ShipKey OWNER_SHIP = new ShipKey(1L);
     private static final ShipKey TARGET_SHIP = new ShipKey(2L);
+    private static final ShipKey OTHER_SHIP = new ShipKey(3L);
     /** The hull's near cell's centre on a path along +x at y = z = 0.5. */
     private static final WorldPoint NEAR_CELL = new WorldPoint(99.5, 0.5, 0.5);
     private static final LockQualityProvider NO_GUIDANCE =
@@ -81,6 +84,8 @@ class TorpedoCarryThroughTest {
     private ProjectileSystem system;
     private ShieldFieldGeometry geometry;
     private final List<ProjectileImpactEvent> impacts = new ArrayList<>();
+    /** Each ship's field, as the game's lookup answers it; the target's is set by {@link #build}. */
+    private final Map<ShipKey, ShieldFieldLookup.Field> fieldsByShip = new HashMap<>();
 
     @BeforeEach
     void setUp() {
@@ -111,9 +116,8 @@ class TorpedoCarryThroughTest {
                 new DamageState(DamageRuntimeConfig.defaults()),
                 new BoundedInvalidationQueue(64), Optional.empty());
         projectiles = new ProjectileRegistry();
-        ShieldFieldLookup holding = ship -> ship.equals(TARGET_SHIP)
-                ? Optional.of(new ShieldFieldLookup.Field(field, EnumSet.allOf(ShieldRegion.class)))
-                : Optional.empty();
+        fieldsByShip.put(TARGET_SHIP, new ShieldFieldLookup.Field(field, EnumSet.allOf(ShieldRegion.class)));
+        ShieldFieldLookup holding = ship -> Optional.ofNullable(fieldsByShip.get(ship));
         system = new ProjectileSystem(projectiles, NO_GUIDANCE, world, world, world, damage, world, holding);
         impacts.clear();
         system.addEffectHook(new ProjectileEffectHook() {
@@ -151,7 +155,7 @@ class TorpedoCarryThroughTest {
     }
 
     @Test
-    @DisplayName("a round whose path crosses the bubble and misses the hull carries nothing")
+    @DisplayName("a round whose path crosses the bubble and misses her extent carries nothing and walks nothing")
     void aNearMissThroughTheBubbleCarriesNothing() {
         // Three metres above a hull whose top is at y = 2, still well inside the standard bubble.
         double y = 3.5;
@@ -164,10 +168,8 @@ class TorpedoCarryThroughTest {
 
         assertTrue(request.impact().x() < 100.0, "it met the bubble");
         assertEquals(Optional.empty(), request.carryCentre(), "and no hull stood on its path inside it");
-        long chord = (long) Math.ceil(2.0 * Math.max(bubble.radii().x(), Math.max(bubble.radii().y(),
-                bubble.radii().z())));
-        assertTrue(system.carryCellsSampled() <= SegmentCellWalk.cellCapFor(chord),
-                "the search stops where the path leaves the bubble: " + system.carryCellsSampled());
+        assertEquals(0L, system.carryCellsSampled(),
+                "the path never enters her block extent, so nothing of her is walked");
     }
 
     @Test
@@ -185,7 +187,7 @@ class TorpedoCarryThroughTest {
     }
 
     @Test
-    @DisplayName("on a capital bubble the search walks from the skin to the hull and no further")
+    @DisplayName("on a capital bubble the search walks only her block extent, not the empty bubble")
     void aCapitalBubbleIsSearchedOnlyFromTheSkinToTheHull() {
         // A field box 260 m long: its bubble's tip stands far off a hull that is 3 m across.
         build(new ShieldFieldGeometry(
@@ -200,8 +202,78 @@ class TorpedoCarryThroughTest {
 
         assertEquals(Optional.of(NEAR_CELL), request.carryCentre(), "hundreds of metres in, the hull is still found");
         double skinToHull = NEAR_CELL.x() - request.impact().x();
-        assertTrue(system.carryCellsSampled() <= SegmentCellWalk.cellCapFor(skinToHull),
-                system.carryCellsSampled() + " cells for " + skinToHull + " m");
+        assertTrue(skinToHull > 200.0, "the skin stands " + skinToHull + " m off her plating");
+        assertTrue(system.carryCellsSampled() <= SegmentCellWalk.cellCapFor(3.0 * Math.sqrt(3.0)),
+                "only her own 3 m of blocks are walked, not the empty bubble: " + system.carryCellsSampled()
+                        + " cells");
+    }
+
+    /** A field box 60 m long: its bubble's skin stands about 70 m short of the target's 3 m hull. */
+    private void buildLongBubble() {
+        build(new ShieldFieldGeometry(
+                ModelPoint.ORIGIN, new ModelVector(60.0, 8.0, 8.0),
+                1.0e-6, 8.0, ShieldFieldGeometry.standard().interiorPolicy(),
+                ShieldFieldGeometry.standard().outsidePolicy(), ShieldRegion.DEFAULT_TIE_ORDER));
+    }
+
+    /** A small field round another ship: a bubble a few metres across, reaching 5 m above her middle. */
+    private static ShieldFieldGeometry smallField() {
+        return new ShieldFieldGeometry(
+                ModelPoint.ORIGIN, new ModelVector(2.0, 5.0, 2.0),
+                1.0e-6, 1.0, ShieldFieldGeometry.standard().interiorPolicy(),
+                ShieldFieldGeometry.standard().outsidePolicy(), ShieldRegion.DEFAULT_TIE_ORDER);
+    }
+
+    @Test
+    @DisplayName("another ship's hull between the skin and her hull stops the carry, and is not struck instead")
+    void aHullOfAnotherShipOnTheWayStopsTheCarry() {
+        buildLongBubble();
+        world.registerShip(OTHER_SHIP, new WorldPoint(70, 0, 0), WorldVector.ZERO);
+        world.addSolidShip(OTHER_SHIP, 1);
+        spawn(FuseKind.CONTACT, new WorldPoint(0, 0.5, 0.5), new WorldVector(8, 0, 0));
+
+        DamageRequest request = flyUntilSubmitted(40);
+
+        assertEquals(TARGET_SHIP, request.ship().ship(), "it went off on her bubble");
+        assertTrue(request.impact().x() < 69.0, "before the other hull: " + request.impact());
+        assertEquals(Optional.empty(), request.carryCentre(),
+                "a hull of another ship stands on the way, so what is left is spent at her skin");
+    }
+
+    @Test
+    @DisplayName("another ship's holding face between the skin and her hull stops the carry")
+    void aHoldingFaceOfAnotherShipOnTheWayStopsTheCarry() {
+        buildLongBubble();
+        // Its hull (cells y -4..-2) is clear of the path at y = 0.5; its bubble is not.
+        WorldPoint other = new WorldPoint(70, -3, 0);
+        world.registerShip(OTHER_SHIP, other, WorldVector.ZERO);
+        world.addSolidShip(OTHER_SHIP, 1);
+        fieldsByShip.put(OTHER_SHIP, new ShieldFieldLookup.Field(smallField(), EnumSet.allOf(ShieldRegion.class)));
+        Optional<double[]> crossed = ShieldBubbleShape.around(smallField()).segmentSpan(
+                new ModelPoint(-70.0, 3.5, 0.5), new ModelPoint(30.0, 3.5, 0.5));
+        assertTrue(crossed.isPresent() && crossed.orElseThrow()[0] > 0.0,
+                "the path must cross the other ship's bubble from outside for this case to mean anything");
+        spawn(FuseKind.CONTACT, new WorldPoint(0, 0.5, 0.5), new WorldVector(8, 0, 0));
+
+        DamageRequest request = flyUntilSubmitted(40);
+
+        assertEquals(TARGET_SHIP, request.ship().ship());
+        assertEquals(Optional.empty(), request.carryCentre(),
+                "a face of another ship that holds stands on the way, so what is left is spent at her skin");
+    }
+
+    @Test
+    @DisplayName("another ship's face that is down does not stop the carry")
+    void aDownFaceOfAnotherShipOnTheWayDoesNotStopTheCarry() {
+        buildLongBubble();
+        world.registerShip(OTHER_SHIP, new WorldPoint(70, -3, 0), WorldVector.ZERO);
+        world.addSolidShip(OTHER_SHIP, 1);
+        fieldsByShip.put(OTHER_SHIP, new ShieldFieldLookup.Field(smallField(), EnumSet.noneOf(ShieldRegion.class)));
+        spawn(FuseKind.CONTACT, new WorldPoint(0, 0.5, 0.5), new WorldVector(8, 0, 0));
+
+        DamageRequest request = flyUntilSubmitted(40);
+
+        assertEquals(Optional.of(NEAR_CELL), request.carryCentre(), "a face that is down offers nothing to meet");
     }
 
     private DamageRequest flyUntilSubmitted(int maxTicks) {
