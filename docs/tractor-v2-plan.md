@@ -170,7 +170,7 @@ Today's phases are kept; nothing new runs off the game thread.
 | `CaptureScenario` (capital beam catches a *running* corvette) | instant latch | a 4 s capital cold start would lose her. The capturer **arms in setup** (READY), so only the 1.6 s charge is left. `CaptureScenarioIntegrationTest` updated |
 | `scenario fleet`, ENGAGE ALL, crew framework | do not tractor (checked) | none |
 | Operations master keys `tractor.set_mode_all` | every emitter in position latches | at **Manual** the same as today, through the machine. At **Auto group** (the new default) it becomes the group engage on the seat's designation |
-| Lumen `tractor_mode` | per emitter, T1..T8 | unchanged, plus 1..12. New `tractor_group` tool (section 6) |
+| Lumen `tractor_mode` | per emitter, T1..T8 | unchanged, plus 1..12; with no emitter its `mode` choice is a group key (section 6) |
 | Automation `TRACTOR_RELEASE` | `set_mode_all RELEASE` | = Release all: groups dissolve, every emitter goes WARM then closes |
 | Docking (`HangarService`, ADR-0076 recover) | DOCK latch then lead | the DOCK cold start adds 3 s to a recovery; `HangarServiceTest` timing updated |
 | TOW (`TractorTetherMath`) | per link | unchanged per link; the share applies (2.4) |
@@ -324,11 +324,13 @@ the Captain/MSD classes.
 * **Station rules.** The seat's lease, its claims, ADR-0160 ownership permissions and the protection policy decide,
   as for today's kinds. Only `TractorCommandOrigin.SERVER` is honoured. A seat designates from its own contact list
   (ADR-0119 D3). Auto catch takes a contact token, so a crew can only list a ship its own sensors show.
-* **Lumen** (owner's rule): one new tool, `tractor_group`. Its `action` is a choice of engage, release, release_all,
-  arm, disarm, stay_armed, auto_relatch, set_auto_level, catch_add or catch_remove, with optional `mode`, `emitter`
-  and `level`. Every action presses the matching console key through `ConsoleActionTool`. `tractor_mode`'s emitter
-  range goes to 1..12, and the tractor status read shows phases and groups. One tool for the family keeps the catalog
-  under `LumenReply.MAX_TOOLS`. `LumenSystemToolsTest` gets a case for it.
+* **Lumen** (owner's rule): no new tool. As built (31 December) the group keys are choices of `tractor_mode`'s `mode`,
+  as the survey branch folded MARK into `sensor_mode`, because a tool of their own put the joined catalog over its
+  bound: with no `emitter`, hold/pull/push/tow/dock engage the group on the designation and release lets it go;
+  release_all; arm, stay_armed, auto_relatch and power (with `on`, on one emitter or all); manual, auto_group and
+  auto_catch; catch_hold ... catch_dock (with `contact_token`) and uncatch (with `slot`). Every key presses the
+  matching console key through `ConsoleActionTool`. `tractor_mode`'s emitter range goes to 1..12, and the tractor
+  status read shows phases and groups. `LumenSystemToolsTest` has a case for it.
 * The master plan's action card also has **Fly there, Get in position, Line up to dock**. These are Helm orders. If
   a station-to-station order kind exists when this is built, the card sends it. If not, those three are left out and
   named as a gap. The Tractor card's Hold, Pull, Push, Tow and Dock map to `tractor.group`.

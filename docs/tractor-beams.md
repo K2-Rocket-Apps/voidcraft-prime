@@ -234,7 +234,9 @@ file.
 
 **What the console is told.** Tactical readiness v6 carries each row's cycle (phase, percent through it,
 flags, group number, heat) and, to Operations seats only, the ship's level and catch list, each listed ship
-named only as that seat knows her. Lumen has the same keys in one tool, `tractor_group`.
+named only as that seat knows her. Lumen has the same keys in `tractor_mode`: with no emitter named, its `mode`
+choice is a group key (engage on the designation, `release_all`, the switches, the levels, `catch_<mode>` and
+`uncatch`), so the family stays one tool and the catalog stays under its bound.
 
 ## What stops a beam
 
