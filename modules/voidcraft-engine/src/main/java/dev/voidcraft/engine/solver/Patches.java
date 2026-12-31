@@ -111,6 +111,7 @@ final class Patches {
         /** The shares of this time at which the face comes into the block and leaves it. */
         double enters;
         double leaves;
+        double mean;
         int number;
     }
 
@@ -254,8 +255,6 @@ final class Patches {
             room(giver, nx, ny, nz);
             int axis = front(nx, ny, nz);
             double along = axis == 0 ? nx : axis == 1 ? ny : nz;
-            double from = low[axis];
-            double to = high[axis];
             // A turning edge can reach the block before the centre does. Normal speed varies
             // across the face by (normal cross relative spin) dotted with the arm from its centre.
             double scale = 0.5 * dt / Math.abs(along);
@@ -263,21 +262,9 @@ final class Patches {
             slope[1] = scale * (nz * wx - nx * wz);
             slope[2] = scale * (nx * wy - ny * wx);
             double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
-            boolean tilts = slope[0] != 0.0 || slope[1] != 0.0 || slope[2] != 0.0;
-            double sweep = tilts ? centre - slope[0] * cx - slope[1] * cy - slope[2] * cz : Math.max(0.0, centre);
-            low[axis] -= sweep;
-            high[axis] += sweep;
-            if (clip.cut(low, high, axis, tilts ? slope : null)) {
-                double way = Math.max(0.0, sweep + slope[0] * clip.x + slope[1] * clip.y + slope[2] * clip.z);
-                double at = axis == 0 ? clip.x : axis == 1 ? clip.y : clip.z;
-                double deep = along > 0.0 ? at - from : to - at;
-                low[axis] = from;
-                high[axis] = to;
-                double enters = way < 1e-9 ? deep >= 0.0 ? 0.0 : 1.0 : Math.max(0.0, 0.5 - deep / (2.0 * way));
-                double leaves = way < 1e-9 ? 1.0 : Math.min(1.0, 0.5 + (to - from - deep) / (2.0 * way));
-                if (leaves > enters) {
-                    patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, enters, leaves, dt);
-                }
+            double sweep = centre - slope[0] * cx - slope[1] * cy - slope[2] * cz;
+            if (clip.sweep(low, high, axis, along, sweep, slope)) {
+                patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, clip.enters, clip.leaves, dt);
             }
         }
     }
@@ -364,7 +351,8 @@ final class Patches {
         patch.holderZ = hz;
         patch.holderRow = holderRow;
         patch.face = clip.area * caught;
-        patch.area = patch.face * (leaves - enters);
+        patch.area = clip.effective * caught;
+        patch.mean = clip.mean;
         patch.enters = enters;
         patch.leaves = leaves;
         double[] r = owner.r;
@@ -444,7 +432,7 @@ final class Patches {
         double most = solve.most[patch.number];
         double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
         double stopping = stopping(patch, holder, owner);
-        return stopping * (patch.enters + 0.5 * (patch.leaves - patch.enters) * full) + (1.0 - stopping) * rest;
+        return stopping * (patch.enters + (patch.mean - patch.enters) * full) + (1.0 - stopping) * rest;
     }
 
     /** The share of what a patch pushed that took closing speed away. */

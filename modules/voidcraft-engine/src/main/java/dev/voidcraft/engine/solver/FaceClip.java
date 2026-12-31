@@ -14,6 +14,35 @@ final class FaceClip {
     double y;
     double z;
 
+    double enters;
+    double leaves;
+    double mean;
+    double effective;
+
+    /** Cuts a moving face and measures the area and centre of its push over a whole part. */
+    boolean sweep(double[] low, double[] high, int axis, double along, double centre, double[] slope) {
+        double from = low[axis];
+        double to = high[axis];
+        boolean tilts = slope[0] != 0.0 || slope[1] != 0.0 || slope[2] != 0.0;
+        double sweep = tilts ? centre : Math.max(0.0, centre);
+        low[axis] -= sweep;
+        high[axis] += sweep;
+        boolean hit = cut(low, high, axis, tilts ? slope : null);
+        low[axis] = from;
+        high[axis] = to;
+        if (!hit) {
+            return false;
+        }
+        double way = Math.max(0.0, sweep + slope[0] * x + slope[1] * y + slope[2] * z);
+        double at = axis == 0 ? x : axis == 1 ? y : z;
+        double deep = along > 0.0 ? at - from : to - at;
+        enters = way < 1e-9 ? deep >= 0.0 ? 0.0 : 1.0 : Math.max(0.0, 0.5 - deep / (2.0 * way));
+        leaves = way < 1e-9 ? 1.0 : Math.min(1.0, 0.5 + (to - from - deep) / (2.0 * way));
+        mean = 0.5 * (enters + leaves);
+        effective = area * (leaves - enters);
+        return leaves > enters;
+    }
+
     void start() {
         count = 0;
     }
