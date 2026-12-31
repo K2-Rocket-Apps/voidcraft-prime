@@ -34,11 +34,13 @@ public final class Landing {
     /** A level ship with others on her back, all coming down at one speed. Each has her place on the one before. */
     public static Scene stack(String title, LabFeet lowest, List<LabHull> others, List<Seat> seats, double speed,
             LabGround ground, MaterialTable table, int steps) {
-        return supported(title, lowest, others.stream().map(LabFeet::none).toList(), seats, speed, ground, table, steps);
+        return supported(title, lowest, others.stream().map(LabFeet::none).toList(), seats, speed, ground,
+                table, steps);
     }
 
     /** Set down both full ships, including any feet between their hulls. */
-    public static Scene stack(String title, Stack stack, double speed, LabGround ground, MaterialTable table, int steps) {
+    public static Scene stack(String title, Stack stack, double speed, LabGround ground, MaterialTable table,
+            int steps) {
         return supported(title, stack.lowest(), List.of(stack.riding()), List.of(stack.seat()), speed, ground, table,
                 steps);
     }
