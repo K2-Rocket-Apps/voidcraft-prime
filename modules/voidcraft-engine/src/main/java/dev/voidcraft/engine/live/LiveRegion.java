@@ -86,8 +86,9 @@ public final class LiveRegion {
             applying = true;
             // A failed application leaves the region closed. Continuing would publish
             // the next step on top of partially written blocks.
+            EngineClock next = published.next(region.view(), result);
             apply.accept(result);
-            published = published.next(region.view());
+            published = next;
             applying = false;
             return Optional.of(result);
         } catch (InterruptedException interrupted) {
