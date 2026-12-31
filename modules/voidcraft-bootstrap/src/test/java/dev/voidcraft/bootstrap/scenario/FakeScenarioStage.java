@@ -482,7 +482,9 @@ final class FakeScenarioStage implements ScenarioStage {
                 plate.put(centre.offset(dx, 0, dz), STONE);
             }
         }
-        ShipFrame frame = new ShipFrame(FakeShipWorld.OVERWORLD, centre.centreInModel(),
+        // In the dimension the scenario asked for, as the engine assembles it: a plate built in voidcraft:space
+        // flies in space (no weight for the Helm to carry), where an overworld frame had it carry its weight.
+        ShipFrame frame = new ShipFrame(dimension, centre.centreInModel(),
                 new WorldPoint(centreX + 0.5, centreY + 0.5, centreZ + 0.5), Rotation.IDENTITY, 1.0);
         // Room for a capital hull either side of the plate, as a real shipyard claim (4096 blocks
         // square, full height) has; plates are 4096 apart, so neighbouring claims never overlap.
