@@ -26,7 +26,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * Warden ({@link ScenarioHulls#patrolWarship}). The raider fires nothing. Each count is printed as
  * {@code TORPEDOES-TO-DISABLE}. Measured on 2026-12-31 before the rule change: seven torpedoes at the tube's rate at both
  * bearings (the second, fourth and sixth each broke her face and spent what was left at its skin), and none of four
- * torpedoes each at a full face broke it (her port face holds 3,000 against a torpedo's 2,000).
+ * torpedoes each at a full face broke it (her port face holds 3,000 against a torpedo's 2,000). After it: four at a
+ * bearing of 0 degrees and five at 28, because every torpedo that breaks her face now sends what is left to her hull;
+ * a full face still stops a lone torpedo.
  */
 class TorpedoesAgainstAFullFaceTest {
 
@@ -37,7 +39,8 @@ class TorpedoesAgainstAFullFaceTest {
 
     /**
      * Torpedoes alone, each launched as soon as the Warden's tube is ready, at a raider whose faces start full: the
-     * first drains her face, the second meets what is left of it.
+     * first drains her face, the second meets what is left of it. A torpedo that breaks the face reaches her hull, so
+     * she falls to fewer than the seven she took before the rule, and still to no fewer than three.
      */
     @ParameterizedTest(name = "at the tube's rate, raider on a bearing of {0} degrees")
     @CsvSource({"0.0", "28.0"})
@@ -45,8 +48,12 @@ class TorpedoesAgainstAFullFaceTest {
         Measured measured = measure(bearing, false, MAX_TORPEDOES);
         assertEquals(ScenarioLifecycle.COMPLETED, measured.run.lifecycle(), measured.run.failure() + "\n"
                 + measured.transcript);
-        assertTrue(measured.torpedoes >= 2, "a raider on a full face fell to " + measured.torpedoes + " torpedo\n"
+        assertTrue(measured.torpedoes >= 3, "a raider on a full face fell to " + measured.torpedoes + " torpedo\n"
                 + measured.transcript);
+        assertTrue(measured.torpedoes < 7, "she took " + measured.torpedoes + " torpedoes, as many as when a torpedo"
+                + " that broke her face spent what was left at its skin\n" + measured.transcript);
+        assertTrue(Pattern.compile("COLLAPSED[^\n]*; through to the hull").matcher(measured.transcript).find(),
+                "a torpedo that broke her face reached her hull\n" + measured.transcript);
         measured.manager.stop();
     }
 
