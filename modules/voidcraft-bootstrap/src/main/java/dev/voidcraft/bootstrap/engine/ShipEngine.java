@@ -9,6 +9,22 @@ import net.minecraft.server.MinecraftServer;
  */
 public interface ShipEngine {
 
+    /** Join the previous solve, apply the writes and publish before any server consumer runs. */
+    default void tickOpened(MinecraftServer server) {
+    }
+
+    /** Update people aboard and send the tick bundle, including on skipped simulation ticks. */
+    default void tickReady(MinecraftServer server) {
+    }
+
+    /** Tick the loaded ship levels once, before the end-of-tick systems. */
+    default void tickWorlds(MinecraftServer server) {
+    }
+
+    /** Freeze the inputs for the next solve. A skipped simulation tick keeps unread impulses. */
+    default void tickSealed(MinecraftServer server, boolean advance) {
+    }
+
     /** Registers what the engine's side of Voidcraft saves with a chunk or a level. Once, before any world loads. */
     void registerAttachments();
 

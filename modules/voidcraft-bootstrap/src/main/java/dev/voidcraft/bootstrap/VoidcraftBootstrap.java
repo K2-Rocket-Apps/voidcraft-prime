@@ -4525,12 +4525,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private final WorkLedger timing = profiles.work();
 
     private void startTick(MinecraftServer server) {
+        shipEngine.tickOpened(server);
         tickMeter.start();
         profiles.start();
         try {
             runStartTick(server);
         } finally {
             timing.outside();
+            shipEngine.tickReady(server);
         }
     }
 
@@ -4921,6 +4923,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
             timing.unassigned();
         } finally {
             timing.unassigned();
+            RuntimeState active = runtime;
+            SimulationClock clock = simulationClock;
+            shipEngine.tickSealed(server, active != null && active.server() == server
+                    && (clock == null || clock.steppedThisTick()));
             dev.voidcraft.bootstrap.space.SpaceRuntime spaceRuntime = space;
             Optional<dev.voidcraft.bootstrap.match.ServerTickCost> tickCost = tickMeter.read();
             long wholeTick = tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::wallNanos).orElse(-1L);
@@ -4951,6 +4957,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     }
 
     private void runEndTick(MinecraftServer server) {
+        shipEngine.tickWorlds(server);
         RuntimeState active = runtime;
         if (active == null || active.server() != server) {
             return;
