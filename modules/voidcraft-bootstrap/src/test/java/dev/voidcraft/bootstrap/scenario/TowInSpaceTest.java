@@ -74,7 +74,8 @@ class TowInSpaceTest {
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 12_000, () -> run.lifecycle().ended() || atStep(run, "corvette-runs"));
         long ran = harness.systems.now().tick();
-        harness.runUntil(manager, 2_000, () -> run.lifecycle().ended() || !atStep(run, "corvette-runs"));
+        harness.runUntil(manager, 2_000, () -> run.lifecycle().ended()
+                || stage.announcements().stream().anyMatch(line -> line.contains("forward beam BROKE")));
         double held = (harness.systems.now().tick() - ran) / 20.0;
         String transcript = String.join("\n", stage.announcements());
         DogfightScenarioIntegrationTest.assertBeats(stage, "forward beam BROKE OVERSTRAINED");
