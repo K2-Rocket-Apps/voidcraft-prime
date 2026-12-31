@@ -209,7 +209,11 @@ final class BridgeGlass {
         }
 
         KeyRect contact(int index, double height) {
-            return new KeyRect(x(), controls() + index * (height + 2) * k, width(), height * k);
+            return actionRow(index * (height + 2), height);
+        }
+
+        KeyRect actionRow(double offset, double height) {
+            return new KeyRect(x(), controls() + offset * k, width(), height * k);
         }
     }
 
@@ -468,14 +472,11 @@ final class BridgeGlass {
         }
     }
 
-    private void glow(double x, double y, double w, double h, double size, int tint, double alpha) {
+    private void glow(double x, double y, double w, double h, double size, double inset, int tint, double alpha) {
         p.additive();
         double d = size * k;
-        for (int i = 0; i < 8; i++) {
-            double a = alpha * (1 - (i + .5) / 8.);
-            fill(x - d, y - (i + 1) * d / 8, w + 2 * d, d / 8, tint, a);
-            fill(x - d, y + h + i * d / 8, w + 2 * d, d / 8, tint, a);
-        }
+        p.shade(x - d, y - d, x + w + d, y + inset * k, tint, 0, 0, alpha, alpha);
+        p.shade(x - d, y + h - inset * k, x + w + d, y + h + d, tint, alpha, alpha, 0, 0);
         p.normal();
     }
 
@@ -496,7 +497,7 @@ final class BridgeGlass {
         int top = blend(0x123140, tint, .10 + .42 * s.on + .10 * s.hover);
         int bottom = blend(0x081722, tint, .03 + .26 * s.on + .06 * s.hover);
         if (s.on > .02) {
-            glow(x, y, w, h, 3.5, tint, .20 * s.on);
+            glow(x, y, w, h, 3.5, 1, tint, .20 * s.on);
         }
         double lit = Math.max(s.on, s.press);
         int edge = blend(live ? 0x2f7f9c : 0x24424f, tint, .25 + .75 * Math.max(lit, s.hover * .6));
@@ -686,23 +687,30 @@ final class BridgeGlass {
     }
 
     void fire(Box b, String name, Runnable action, boolean hold) {
-        int tint = hold ? GOLD : 0xff3b48;
+        fire(new KeyRect(b.x(), b.y(), b.w(), b.h()), name, action, hold);
+    }
+
+    static double stripeOffset(double time, boolean hold) {
+        return (time * (hold ? -34 : 20) % 15 + 15) % 15;
+    }
+
+    void fire(KeyRect at, String name, Runnable action, boolean hold) {
+        Box b = at.bounds();
+        int tint = hold ? 0xffb347 : 0xff3b48;
         double beat = .5 + .5 * Math.sin(time * (hold ? 9 : 3.2));
         var state = keys.step(b, hold, f.over(b), f.config.motionReduced());
         double d = state.press * k;
-        double x = b.x() + d * 1.5, y = b.y() + d * 1.2;
-        double w = b.w() - d * 3, h = b.h() - d * 2.4, mid = y + h * .5;
+        double x = at.x() + d * 1.5, y = at.y() + d * 1.2;
+        double w = at.w() - d * 3, h = at.h() - d * 2.4, mid = y + h * .5;
         if (action != null) {
-            glow(x, y, w, h, 6, tint, .16 + .16 * beat);
+            glow(x, y, w, h, 6, 2, tint, .16 + .16 * beat);
         }
-        paint(x, y, w, h, 7, blend(tint, WHITE, .55), blend(tint, WHITE, hold ? .02 : .12),
-                blend(tint, 0x1a0206, .62), 1, 1, 1.2);
-        for (int i = 0; i < 10; i++) {
-            fill(x + 7 * k, y + k + h * .042 * i, w - 8 * k, h * .042, WHITE, .2 - .017 * i);
-        }
+        double corner = Math.min(7 * k, Math.min(w, h) * .5);
+        plate(x, y, w, h, corner, blend(tint, WHITE, hold ? .02 : .12), 1, blend(tint, 0x1a0206, .62), 1);
+        p.shade(x + 7 * k, y + k, x + w - k, y + k + h * .42, WHITE, .2, .2, .03, .03);
         p.additive();
         double span = 15 * k;
-        double offset = (time * (hold ? -34 : 20) % 15 + 15) % 15 * k;
+        double offset = stripeOffset(time, hold) * k;
         for (double left = x + offset; left + 13 * k <= x + w - 4 * k; left += span) {
             if (left < x + 4 * k) {
                 continue;
@@ -717,7 +725,8 @@ final class BridgeGlass {
             fill(x, y, w, h, WHITE, .5 * (1 - elapsed));
         }
         p.normal();
-        print(name, x + w * .5 + k, b.y() + b.h() * .5, w - 8 * k, 2, WHITE, 1);
+        rim(x, y, w, h, corner, blend(tint, WHITE, .55), 1, 1.2 * k);
+        print(name, x + w * .5 + 2 * k, mid, w - 8 * k, 2, WHITE, 1);
         if (action == null) {
             surface(b, 0x0a1218, 0x0a1218, 0x0a1218, .78, .78, false);
         }

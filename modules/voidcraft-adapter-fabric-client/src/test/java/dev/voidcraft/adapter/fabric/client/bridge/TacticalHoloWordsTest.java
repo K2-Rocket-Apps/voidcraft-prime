@@ -43,6 +43,17 @@ import org.junit.jupiter.api.Test;
 class TacticalHoloWordsTest {
 
     @Test
+    void fightAllUsesTheExactPanelCentreAndReversesTheStripeMotionOnHold() {
+        var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
+        var guns = rail.actionRow(2 * 34 + 34 + 24, 31);
+        assertEquals(485.333333, guns.y() * 2, 1e-5);
+        assertEquals(1293.333333, (guns.x() + guns.w() * .5 + rail.k()) * 2, 1e-5);
+        assertEquals(5, BridgeGlass.stripeOffset(.25, false), 1e-8);
+        assertEquals(6.5, BridgeGlass.stripeOffset(.25, true), 1e-8);
+        assertEquals(0, BridgeGlass.stripeOffset(.75, false), 1e-8);
+    }
+
+    @Test
     void contactRowsKeepTwoUnitsBetweenShipsAndMatchTheCameraAndFleetEdges() {
         var rail = BridgeGlass.Rail.place(800, 450, 4. / 3, 0);
         var last = rail.contact(4, 18);

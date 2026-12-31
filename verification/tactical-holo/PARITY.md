@@ -687,6 +687,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
 
 ## Current handover
 
+- [x] Run 170 stopped on confirmed Disable at 72.042 s. LOCKED, DEEP
+      quality 792, 25 shots and 19 hits. Checked all 1,949 captured
+      frames and decoded A/V. Verified all six pages at normal and
+      quarter speed, 14 viewer tabs and 18 chapters including earlier
+      orders. The GUNS FIGHT ALL label moved from (-3,-2) to (0,0)
+      pixels relative to the demo. RGB error there went from 28.68
+      to 11.15 including moving arrows. The gradient and rim follow
+      Tac.big, with one shade per band instead of strips.
+- [x] During the first 0.75 s of the sampled GUNS interval, stripe
+      speed measured 20.19 demo units/s in the reference and 20.50
+      in Minecraft. The demo then stalled 286 ms. Its clock caps a
+      frame at 100 ms. Do not slow the animation to match a stall.
+- [ ] The focused tests passed for 170. The full local test and
+      architecture run was cancelled for foreground gameplay. Rerun
+      after the machine is available. Keep builds, Minecraft launches
+      and video work off the machine while the player is in Fortnite.
+- [ ] Recheck the reveal with one client. From the markers, the gold
+      components appeared at 1.717 s in the demo and 1.883 s in 170.
+      A 178 ms gap at 1.096 s followed a 3 ms draw and a 3 ms capture.
+      Compare from the first visible input on each recording. The
+      demo marks after the click. Keep the real seat confirmation.
 - [x] Run 169 held DEEP quality 792 and LOCKED, made a handoff at
       30.057 s, and stopped at 57.635 s after 19 shots and 14 hits.
       The server confirmed Disable. Checked 1,630 frames, decoded A/V,
@@ -703,10 +724,9 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-
       Measurements include actual game readings. Readiness counts
       still come from the bank report. Reserve bars use magazine
       fractions and capacitor levels when the report is complete.
-- [ ] In 169 FIGHT ALL lettering measured three pixels left and two
-      high on GUNS. Check geometry, glow and moving arrows separately.
-      The chevron period is 0.75 s. A single frame compares phases
-      as well as positions. Compare synchronized clips on both orders.
+- [ ] Compare HOLD FIRE in motion after the changes in 170. The
+      focused test covers reverse travel, the live GUNS clip covers
+      forward travel.
 - [ ] Check fire audio in isolation. The game measured -32.3 dBFS
       against -26.6 in the reference clip. Real impacts also sound
       underneath and must not be treated as UI button cues.

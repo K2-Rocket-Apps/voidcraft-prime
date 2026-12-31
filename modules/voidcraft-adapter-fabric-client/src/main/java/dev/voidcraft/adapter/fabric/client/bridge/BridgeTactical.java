@@ -311,7 +311,7 @@ final class BridgeTactical {
         return f.banks.fireAllBearing().enabled() ? send(TacticalBankButtons.FIRE_ALL_BEARING) : null;
     }
 
-    private void engageKey(Box box) {
+    private void engageKey(KeyRect box) {
         boolean stop = volley.active() || engaged();
         g.fire(box, t(stop ? "hold_fire" : "fight_all"), stop ? fire() : this::toggleAll, stop);
     }
@@ -2693,7 +2693,7 @@ final class BridgeTactical {
         g.pictured(mapSwitch, BridgeIcon.SCAN, t("science_map"), VIOLET, false,
                 () -> switchMap(true), false);
         g.endRow();
-        engageKey(new Box(b.x(), y + g.u(25), b.w(), g.u(31)));
+        engageKey(g.side.actionRow(size * (height + 2) + 27 + (roster.size() > size ? 20 : 0), 31));
         enemy(b, y + g.u(63));
     }
 
@@ -2833,12 +2833,14 @@ final class BridgeTactical {
             g.hit(at.bounds(), () -> gunPress(family, available),
                     Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
         }
-        y = (int) Math.round(g.side.controls() + (i == 0 ? 16 : (i + columns - 1) / columns * 34) * g.k);
+        int offset = i == 0 ? 16 : (i + columns - 1) / columns * 34;
+        y = (int) Math.round(g.side.controls() + offset * g.k);
         if (f.board.card(WeaponFamily.POINT_DEFENSE).isPresent()) {
             pointDefenseRow(y);
-            y += g.u(34);
+            offset += 34;
         }
         g.row(2);
+        y = (int) Math.round(g.side.controls() + offset * g.k);
         boolean hasNullstar = f.board.card(WeaponFamily.NULLSTAR).isPresent();
         g.pictured(cell(b, 0, hasNullstar ? 2 : 1, y, g.u(20)), BridgeIcon.FLY, t("chase_her"), CYAN, false,
                 f.seatDesignates() ? send(BUTTON_TACTICAL_PURSUE) : null, false);
@@ -2847,10 +2849,10 @@ final class BridgeTactical {
                     screen.nullstarAuto() ? t("nullstar_auto") : t("nullstar_ask"), 0xc79bff, screen.nullstarAuto(),
                     send(BUTTON_TACTICAL_NULLSTAR_AUTO), false);
         }
-        y += g.u(24);
         g.endRow();
-        engageKey(new Box(b.x(), y, b.w(), g.u(31)));
-        double top = y + 37 * g.k;
+        var fight = g.side.actionRow(offset + 24, 31);
+        engageKey(fight);
+        double top = fight.y() + 37 * g.k;
         double left = g.side.x() + g.k;
         double width = g.side.width() - 2 * g.k;
         if (top + 47 * g.k <= g.side.panel().y() + g.side.panel().h()) {
