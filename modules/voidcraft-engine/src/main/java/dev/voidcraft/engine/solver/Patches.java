@@ -504,9 +504,15 @@ final class Patches {
                     + (giver.foot == null ? 0.0 : giver.foot.left() * giver.strength.push() * giver.face);
             if (!giver.holds && giver.planned > left) {
                 next(giver);
-                double more = giver.nextRow == 0 ? 0.0
-                        : Math.min(1.0, giver.next.push() / giver.strength.push());
-                giver.share = (left + more * (giver.planned - left)) / giver.planned;
+                double extra = 0;
+                if (giver.nextRow != 0) {
+                    double more = Math.min(1.0, giver.next.push() / giver.strength.push());
+                    double worn = giver.owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ);
+                    // wear() carries into this block but cannot take it off until the next part.
+                    double room = Math.max(0, 1.0 - 1e-6 - worn);
+                    extra = Math.min(more * (giver.planned - left), room * giver.next.crush());
+                }
+                giver.share = (left + extra) / giver.planned;
             }
         }
         for (Patch patch : list) {

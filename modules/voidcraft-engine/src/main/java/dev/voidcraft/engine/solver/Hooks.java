@@ -177,6 +177,7 @@ final class Hooks {
     private final Materials materials;
     private final Map<Mover, Map<BlockCell, Budget>> budgets = new HashMap<>();
     private final List<Press> presses = new ArrayList<>();
+    private final List<Compression> compression = new ArrayList<>();
     final List<Pull> pulls = new ArrayList<>();
     private final Map<Touching, Map<Blocks, Worn>> worn = new LinkedHashMap<>();
 
@@ -339,7 +340,30 @@ final class Hooks {
     }
 
     /** Compression is paid first. Only the work remaining on that same cell can be taken by the teeth. */
-    private record Press(Patches.Patch patch, Budget budget, double dt) {
+    private static final class Compression {
+        private final Budget front;
+        private final Budget behind;
+        private final double left;
+        private double work;
+
+        Compression(Patches.Giver giver, Budget front, Budget behind) {
+            this.front = front;
+            this.behind = behind;
+            this.left = (1.0 - giver.wear) * giver.strength.crush();
+        }
+
+        void reserve() {
+            if (front != null) {
+                front.pressed += Math.min(work, left);
+            }
+            if (behind != null) {
+                behind.pressed += Math.max(0, work - left);
+            }
+            work = 0;
+        }
+    }
+
+    private record Press(Patches.Patch patch, Compression load, double dt) {
         void reserve(PushSolve solve) {
             int n = patch.number;
             double impulse = solve.push[n];
@@ -356,7 +380,7 @@ final class Hooks {
             if (patch.giver.foot != null) {
                 pressed -= impulse * patch.giver.foot.left() / dt;
             }
-            budget.pressed += Math.max(0, pressed);
+            load.work += Math.max(0, pressed);
         }
     }
 
@@ -365,14 +389,24 @@ final class Hooks {
         if (pulls.isEmpty()) {
             return;
         }
-        for (Patches.Patch patch : patches.list) {
-            Patches.Giver giver = patch.giver;
+        Map<Patches.Giver, Compression> loaded = new HashMap<>();
+        for (Patches.Giver giver : patches.order) {
             Map<BlockCell, Budget> byCell = budgets.get(giver.owner);
             if (byCell != null && !giver.holds) {
-                Budget budget = byCell.get(new BlockCell(giver.x, giver.y, giver.z));
-                if (budget != null) {
-                    presses.add(new Press(patch, budget, dt));
+                Budget front = byCell.get(new BlockCell(giver.x, giver.y, giver.z));
+                Budget behind = giver.nextRow == 0 ? null
+                        : byCell.get(new BlockCell(giver.nextX, giver.nextY, giver.nextZ));
+                if (front != null || behind != null) {
+                    Compression load = new Compression(giver, front, behind);
+                    loaded.put(giver, load);
+                    compression.add(load);
                 }
+            }
+        }
+        for (Patches.Patch patch : patches.list) {
+            Compression load = loaded.get(patch.giver);
+            if (load != null) {
+                presses.add(new Press(patch, load, dt));
             }
         }
     }
@@ -389,6 +423,9 @@ final class Hooks {
         }
         for (Press press : presses) {
             press.reserve(solve);
+        }
+        for (Compression load : compression) {
+            load.reserve();
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
