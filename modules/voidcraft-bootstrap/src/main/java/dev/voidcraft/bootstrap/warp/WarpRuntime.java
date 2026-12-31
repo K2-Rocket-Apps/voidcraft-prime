@@ -235,13 +235,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         final List<ChunkPos> tickets;
         final WorldPoint source;
         final float radius;
-        /** How far the move turns her, degrees of yaw: her players turn with her. */
-        final float turn;
+        /** The frame to which a player's look belonged before this move. */
+        final Rotation before;
         int ticks;
 
         Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
-                List<ChunkPos> tickets, WorldPoint source, float radius, float turn) {
-            this.turn = turn;
+                List<ChunkPos> tickets, WorldPoint source, float radius, Rotation before) {
+            this.before = before;
             this.ship = ship;
             this.request = request;
             this.fenced = fenced;
@@ -1903,7 +1903,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Optional<ShipHandle> handle = ships.directory().resolve(entry.getKey()).value();
             if (record.state() != State.ENGAGING) {
                 // Called off while the engine was turning her: her riders are put back, and she is let go.
-                placeRiders(entry.getKey(), frame.get(), 0);
+                placeRiders(entry.getKey(), frame.get(), frame.get().rotation());
                 ships.holdStill(entry.getKey(), false);
                 handle.ifPresent(h -> letGo(h, record, Optional.of(frame.get().worldAnchor())));
                 rosters.remove(entry.getKey());
@@ -1916,7 +1916,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // (Valkyrien Skies drags the yaw of those on her, client side). Turning them as well turned them twice:
             // seen live, 2026-12-27, a -135 degree turn left a pilot 90 degrees off her viewscreen (-270 = +90). The
             // corridor and lane moves carry her kilometres, where nothing drags them, and those do turn them.
-            placeRiders(entry.getKey(), frame.get(), 0);
+            placeRiders(entry.getKey(), frame.get(), frame.get().rotation());
         }
     }
 
@@ -2146,9 +2146,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
         float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
-        double toYaw = yawOf(target.frame());
-        float turn = (float) before.map(b -> dev.voidcraft.model.warp.WarpHeading.turnDegrees(yawOf(b), toYaw))
-                .orElse(0.0).doubleValue();
+        Rotation from = before.map(ShipFrame::rotation).orElse(target.frame().rotation());
         try {
             if (move.corridor()) {
                 // Those who watch her go keep her hull until she has been seen to.
@@ -2156,7 +2154,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
-                    tickets, source, radius, turn));
+                    tickets, source, radius, from));
             lastMoveClock = clock;
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={} velocity={} riders={}", move.ship(),
                     move.request(), move.corridor() ? "corridor" : "lane", target.frame().worldAnchor(),
@@ -2230,7 +2228,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         driftLogged.clear();
-        placeRiders(s.ship, frame.get(), s.turn);
+        placeRiders(s.ship, frame.get(), s.before);
         settledAt.put(s.ship, clock);
         WarpRecord record = recordOf(s.ship);
         WarpJournal journal = journalOf(s.ship);
@@ -2288,7 +2286,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * Puts her riders back aboard after a move, where they stood in her; players also turned as far as she turned,
      * so one facing her viewscreen still faces it when she swings onto her lane at the snap.
      */
-    private void placeRiders(ShipKey ship, ShipFrame frame, float turn) {
+    private void placeRiders(ShipKey ship, ShipFrame frame, Rotation before) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
@@ -2305,7 +2303,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     LOGGER.info("WARP-PLACE ship={} rider={} local={} at={} frame={} from=({}, {}, {})", ship,
                             rider.name(), rider.local(), at, frame.worldAnchor(), Math.round(player.getX()),
                             Math.round(player.getY()), Math.round(player.getZ()));
-                    crew.place(player, level, frame, rider.local(), player.getYRot() + turn);
+                    crew.placeAfterTurn(player, level, frame, rider.local(), before);
                     player.resetFallDistance();
                 }
             } else {
@@ -2891,7 +2889,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
                     dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
                             dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
-                    ships.state().frameOf(h).value().ifPresent(frame -> placeRiders(ship, frame, 0));
+                    ships.state().frameOf(h).value().ifPresent(frame -> placeRiders(ship, frame, frame.rotation()));
                     cleanUp(ship);
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
                             Optional.empty(), journal.moveGeneration()));
