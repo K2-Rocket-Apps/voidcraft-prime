@@ -341,8 +341,13 @@ final class WarpHullModel {
         hull.used = System.nanoTime();
         try {
             if (hull.making == null) {
-                if (hull.version == sent.version() || hull.tooBig) {
+                if (hull.version == sent.version()) {
                     return;
+                }
+                // Another shell may be small enough where the last was not, and one of another size is another ship
+                // altogether: nothing of the last is any good for either.
+                if (hull.tooBig || hull.box != null && !(sent.min().equals(hull.low) && sent.max().equals(hull.high))) {
+                    empty(hull);
                 }
                 hull.version = sent.version();
                 hull.low = sent.min();

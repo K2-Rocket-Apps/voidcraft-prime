@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
 import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import java.util.Optional;
@@ -72,7 +73,7 @@ public final class ShipAlertHud {
             int widest = ShipAlertDrawing.widest(client.font, frame);
             int width = width(widest, screenWidth);
             ShipAlertDrawing.draw(graphics, client.font, frame, screenWidth - width - MARGIN,
-                    top(widest, screenWidth, factor), width, true);
+                    top(widest, screenWidth, factor, WarpClient.stripShown()), width, true);
         } finally {
             graphics.pose().popPose();
         }
@@ -91,10 +92,11 @@ public final class ShipAlertHud {
      * @param widest what the longest alert needs, in the panel's own pixels
      * @param screen the screen's width, in the same
      * @param factor how many of the game's GUI pixels one of them is: the strip is drawn in the game's
-     * @return the panel's top edge: in the corner while it fits beside the warp strip, under the strip when it does not
+     * @param strip whether the warp strip is there
+     * @return the panel's top edge: in the corner, or under the warp strip when it does not fit beside it
      */
-    static int top(int widest, int screen, float factor) {
+    static int top(int widest, int screen, float factor, boolean strip) {
         int room = screen / 2 - (int) Math.ceil(STRIP_HALF / factor) - MARGIN;
-        return width(widest, screen) <= Math.max(WIDTH, room) ? MARGIN : (int) Math.ceil(STRIP_BOTTOM / factor);
+        return !strip || width(widest, screen) <= room ? MARGIN : (int) Math.ceil(STRIP_BOTTOM / factor);
     }
 }
