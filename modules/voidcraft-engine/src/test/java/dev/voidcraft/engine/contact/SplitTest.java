@@ -108,6 +108,27 @@ class SplitTest {
         assertEquals(0, before.minus(after).length(), 1e-6);
     }
 
+    @Test
+    void twoLateImpactsOnOnePlatePreserveAngularMomentum() {
+        EngineRegion region = Small.region(GroundSource.space());
+        LabHull plate = Small.box(Small.PLATE, 1, 1, 1);
+        // Both faces meet 80% through the step, but the middle plate bears a push
+        // from each side. One pair's impulse alone would more than stop its approach.
+        Small.add(region, Small.ONE, BodyKind.HULL, plate,
+                new BodyMotion(new WorldPoint(-0.005, 0, -1.008), Rotation.IDENTITY,
+                        new WorldVector(0.6, 0, 0.66), WorldVector.ZERO));
+        Small.add(region, Small.TWO, BodyKind.HULL, plate, Small.at(0, 0, 0, 0.06));
+        Small.add(region, Small.THREE, BodyKind.HULL, plate, Small.at(0, 0, 1.0008, 0));
+        WorldVector before = turning(region.view().body(Small.ONE)).plus(turning(region.view().body(Small.TWO)))
+                .plus(turning(region.view().body(Small.THREE)));
+        region.step(Small.rules(Map.of(Small.ONE, BreakRule.HOLDS, Small.TWO, BreakRule.HOLDS,
+                Small.THREE, BreakRule.HOLDS)));
+        assertTrue(region.view().body(Small.THREE).motion().velocity().z() > 0.1);
+        WorldVector after = turning(region.view().body(Small.ONE)).plus(turning(region.view().body(Small.TWO)))
+                .plus(turning(region.view().body(Small.THREE)));
+        assertEquals(0, before.minus(after).length(), 1e-6);
+    }
+
     private static double energy(BodyView body) {
         ModelVector spin = body.motion().rotation().unrotate(body.motion().spin());
         ModelVector turning = body.mass().inertia().times(spin);
