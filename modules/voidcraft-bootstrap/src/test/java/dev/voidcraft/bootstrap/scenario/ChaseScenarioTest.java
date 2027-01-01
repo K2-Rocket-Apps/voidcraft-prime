@@ -189,6 +189,14 @@ class ChaseScenarioTest {
             return atHelm;
         }
 
+        /** Whether he stands aboard his ship. */
+        boolean hisAboard = true;
+
+        @Override
+        public boolean playerAboard(ShipKey ship) {
+            return ship.value() != HIS.value() || hisAboard;
+        }
+
         private boolean forming() {
             return kestrel().state == Warp.State.CHARGING || kestrel().state == Warp.State.READY
                     || kestrel().state == Warp.State.ENGAGING;
@@ -1475,6 +1483,35 @@ class ChaseScenarioTest {
         assertEquals(1, drive.count("engage"), drive.orders::toString);
         assertEquals(again[1] + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()),
                 () -> "ready again at " + again[1] + ": " + notes);
+    }
+
+    /**
+     * His crew engages only while he is aboard: gone when his grace runs out, they wait; back while it still
+     * catches her, they engage then. Never back, they engage nothing.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void hisCrewEngagesOnlyWhileHeIsAboard(boolean back) {
+        Chase chase = new Chase(1);
+        WarpScenarioLegTest.Drive drive = chase.drives.get(HIS.value());
+        long[] returned = {-1};
+        slipped(chase, false, null, 0, now -> {
+            if (hisReadyAt >= 0 && now == hisReadyAt + 10) {
+                chase.hisAboard = false;
+            } else if (back && hisReadyAt >= 0 && now == hisReadyAt + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 40) {
+                chase.hisAboard = true;
+                returned[0] = now;
+            }
+        });
+        if (back) {
+            assertEquals(1, drive.count("engage"), drive.orders::toString);
+            assertEquals(returned[0] + 2, chase.engagedOn.get(HIS.value()), () -> "once he is back: " + notes);
+        } else {
+            assertEquals(0, drive.count("engage"), drive.orders::toString);
+            assertFalse(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+        }
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-ENGAGE") && n.contains("not aboard")),
+                notes::toString);
     }
 
     /**

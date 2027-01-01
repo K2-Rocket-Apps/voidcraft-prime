@@ -1436,6 +1436,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean crewEngaged;
         /** He set a factor once this drive was ready: his crew engages nothing for it. */
         private boolean engageHandsOff;
+        /** His crew has noted that he is not aboard to be carried, for this drive. */
+        private boolean awayTold;
         private long myTransitAt = -1;
         private long myOutAt = -1;
         /** The last reason his chase was outrun or came to nothing, for the end's words. */
@@ -1754,7 +1756,8 @@ public final class ChaseScenario implements ScenarioDefinition {
          * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a
          * factor he sets once it is ready, is hands off for that drive; each READY (after a hold, a lost sign-off or
          * the chase ordered again) gives him a whole grace, and each arming is a new drive whose factor is the one he
-         * set for it. A chase his crew took is flown by {@link #flyForHim} instead.
+         * set for it. It engages only while a player is aboard her, and once one is back if none was. A chase his crew
+         * took is flown by {@link #flyForHim} instead.
          */
         private void engageForHim(ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
                 long now, Consumer<String> beat, Consumer<String> note) {
@@ -1776,6 +1779,7 @@ public final class ChaseScenario implements ScenarioDefinition {
                 readySince = -1;
                 crewEngaged = false;
                 engageHandsOff = false;
+                awayTold = false;
             }
             if (crewEngaged || engageHandsOff) {
                 return;
@@ -1800,6 +1804,14 @@ public final class ChaseScenario implements ScenarioDefinition {
                 return;
             }
             if (now < crewEngagesAt) {
+                return;
+            }
+            if (!orders.playerAboard(his)) {
+                // A drive engaged with nobody aboard carries nobody after her: his crew waits for him to come back.
+                if (!awayTold) {
+                    awayTold = true;
+                    note.accept("CHASE-ENGAGE he is not aboard: his crew waits for him before it engages");
+                }
                 return;
             }
             crewEngaged = true;
