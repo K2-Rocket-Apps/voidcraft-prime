@@ -246,6 +246,8 @@ public final class RegionSolver {
         final List<Start> tiedTo = new ArrayList<>();
         /** Bodies with the same number are solved together. */
         int group;
+        long retryWork;
+        int groundWrites;
         boolean solved;
         /** Where it is when nothing touches it. */
         EngineBody alone;
@@ -426,6 +428,7 @@ public final class RegionSolver {
                 if (!groundNow.isEmpty() && !writes.isEmpty()
                         && !Collections.disjoint(groundNow.keySet(), writes.keySet())) {
                     int group = entry.getKey();
+                    starts.get(group).retryWork += entry.getValue().work();
                     entry.setValue(solve(input, giving, starts, group, Map.copyOf(groundNow)));
                     retried.add(group);
                 }
@@ -436,7 +439,12 @@ public final class RegionSolver {
                     || evened(starts, done) || joinWhatMet(starts, done)
                     || retried.isEmpty() && holdBeforeUnknown(starts, done, cells);
             if (again) {
-                retried.forEach(done::remove);
+                for (int group : retried) {
+                    GroupStep discarded = done.remove(group);
+                    if (discarded != null) {
+                        starts.get(group).retryWork += discarded.work();
+                    }
+                }
             }
         }
         return outcome(input, starts, done, groundNow);
@@ -750,7 +758,8 @@ public final class RegionSolver {
     }
 
     private static void hold(List<Start> starts, int crash) {
-        starts.stream().filter(start -> start.crash == crash && !start.idle)
+        // A fixed end of a tow is idle but shares the very same solve. It cannot rerun on its own.
+        starts.stream().filter(start -> start.crash == crash && (!start.idle || start.solved))
                 .forEach(start -> start.hold(HeldReason.GROUND_UNKNOWN));
     }
 
@@ -987,13 +996,22 @@ public final class RegionSolver {
             }
         }
         book.age(idle);
-        for (GroupStep group : done.values()) {
+        for (var entry : done.entrySet()) {
+            GroupStep group = entry.getValue();
             for (Change change : group.told()) {
                 BlockCell soil = change instanceof Change.GroundDamaged dent ? dent.cell()
                         : change instanceof Change.GroundLost lost ? lost.cell() : null;
                 // The ground map and its replay must agree, even if separate hulls bear on the same block.
-                if (soil == null || groundNow.get(soil).equals(group.groundChanges().get(soil))) {
+                if (soil == null) {
                     changes.add(change);
+                } else if (groundNow.get(soil).equals(group.groundChanges().get(soil))) {
+                    changes.add(change);
+                    var prior = ground.get(soil);
+                    var now = groundNow.get(soil);
+                    if (now.gone() || (prior == null ? now.depth().quarters() > 0
+                            : !prior.depth().equals(now.depth()))) {
+                        starts.get(entry.getKey()).groundWrites++;
+                    }
                 }
             }
             Heirs.handOn(group, book);
@@ -1076,10 +1094,14 @@ public final class RegionSolver {
             }
             long work = 0;
             int blocks = 0;
+            for (Start start : crash) {
+                work += start.retryWork;
+                blocks += start.groundWrites;
+            }
             boolean changed = false;
             for (GroupStep group : groups) {
                 work += group.work();
-                blocks += group.blocks();
+                blocks += group.hullBlocks();
                 changed |= !group.told().isEmpty() && !group.hangs();
                 for (Breakup.Piece piece : group.pieces()) {
                     after.add(piece.body.id());
