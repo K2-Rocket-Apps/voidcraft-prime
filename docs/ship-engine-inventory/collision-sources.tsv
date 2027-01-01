@@ -74,6 +74,7 @@ modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/C
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/presentation/DentProjection.java	132	132	crash	rework	Sends cracks at world block positions; the new ship drawing has to place them on the hull
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/DrydockClamp.java	169	169	uses	keep	Only its call that excuses a ship let go from her clamps goes
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/HangarService.java	1682	1682	uses	keep	Still says when a craft is launched or recovered through its carrier's shield
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/scenario/ScenarioHolds.java	25	-	uses	keep	Only the last hold released on a ship may authorize contact with a pad or drydock
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/warp/WarpRuntime.java	2442	2442	uses	keep	Only its calls that excuse a ship arriving from warp go
 modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionClientSettings.java	76	76	crash	keep	The player's crash sound and shake settings
 modules/voidcraft-client/src/main/java/dev/voidcraft/client/collision/CollisionEffectPlan.java	116	148	crash	keep	Turns one crash event into a bounded number of particles
