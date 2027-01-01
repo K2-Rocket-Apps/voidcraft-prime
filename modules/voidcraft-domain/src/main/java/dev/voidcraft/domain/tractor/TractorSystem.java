@@ -59,7 +59,6 @@ import dev.voidcraft.model.tractor.TractorTetherMath;
 import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.tractor.TractorWire;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -839,27 +838,18 @@ public final class TractorSystem
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void solve(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
-        List<Prepared> ready = new ArrayList<>();
-        Map<GroupKey, Double> groupCaps = new HashMap<>();
-        Map<GroupKey, Double> groupAccelerationCaps = new HashMap<>();
+        Map<GroupKey, List<Prepared>> shared = new LinkedHashMap<>();
         for (Link link : links.values()) {
             if (link.breaking == null) {
                 Prepared prepared = prepareLink(link, tick);
                 if (prepared != null) {
-                    ready.add(prepared);
-                    GroupKey key = new GroupKey(link.source.ship(), link.target.ship());
-                    groupCaps.merge(key, prepared.fullCap, Double::sum);
-                    groupAccelerationCaps.merge(key, prepared.accelerationCap, Double::sum);
+                    shared.computeIfAbsent(new GroupKey(link.source.ship(), link.target.ship()),
+                            key -> new ArrayList<>()).add(prepared);
                 }
             }
         }
-        for (Prepared prepared : ready) {
-            // Plan 3.2: a group pulls as one beam with the beams' caps together, each beam taking the share of it
-            // its own cap gives. A beam alone has the whole of it; one lost leaves its share to the others next tick.
-            GroupKey key = new GroupKey(prepared.link.source.ship(), prepared.link.target.ship());
-            double sum = groupCaps.getOrDefault(key, 0.0);
-            double share = sum > 0.0 && prepared.fullCap > 0.0 ? Math.min(1.0, prepared.fullCap / sum) : 1.0;
-            finishLink(prepared, share, groupAccelerationCaps.getOrDefault(key, prepared.accelerationCap), tick);
+        for (List<Prepared> members : shared.values()) {
+            solveGroup(members, tick);
         }
         planGroups(tick);
         for (EmitterState state : new ArrayList<>(emitters.values())) {
@@ -2424,6 +2414,11 @@ public final class TractorSystem
     private record Prepared(Link link, EmitterState state, TractorTuning tuning, TractorBehaviour behaviour,
             TractorSpringMath.Body source, TractorSpringMath.Body target, double length, double cap, double resisted,
             double fullCap, double accelerationCap) {
+
+        /** The cap the beam holds with this tick, its latch ramp included: what its share of the group is. */
+        double effectiveCap() {
+            return Math.min(cap, accelerationCap);
+        }
     }
 
     private Prepared prepareLink(Link link, TickStamp tick) {
@@ -2532,35 +2527,132 @@ public final class TractorSystem
     }
 
     /**
-     * Solves one link as its group's share of one beam (plan 3.2): the spring is solved against the group's cap, so
-     * it asks what one beam would, and this beam pulls {@code share} of that and judges its strain by it. Alone, the
-     * share is 1 and nothing changes.
+     * Solves one group's beams together (plan 3.2): each pulls its share of one beam with the caps together. A share is
+     * the beam's cap now (its latch ramp included) over the group's, so a helper still ramping in takes no more of the
+     * load than it can give; strain is judged against the caps with the ramps done, the same on every beam. The pull is
+     * clamped to the group's acceleration cap, the sum of its beams', so N beams pull up to N times what one does, as
+     * they did before they shared it. A beam that joins a group already holding takes the group's hold and the load
+     * it has taken up ({@link #alignJoiners}). A beam that goes in this pass (strained out, tripped, not a number)
+     * publishes nothing, and the others are solved again without it, so the tick it goes is not short.
      */
-    private void finishLink(Prepared prepared, double share, double groupAccelerationCap, TickStamp tick) {
+    private void solveGroup(List<Prepared> members, TickStamp tick) {
+        alignJoiners(members);
+        List<Prepared> left = new ArrayList<>(members);
+        while (!left.isEmpty()) {
+            double ramped = 0.0;
+            double full = 0.0;
+            double acceleration = 0.0;
+            for (Prepared prepared : left) {
+                ramped += prepared.effectiveCap();
+                full += prepared.fullCap;
+                acceleration += prepared.accelerationCap;
+            }
+            List<Trial> trials = new ArrayList<>(left.size());
+            for (Prepared prepared : left) {
+                double share = ramped > 0.0 ? prepared.effectiveCap() / ramped : 1.0 / left.size();
+                trials.add(trial(prepared, share, ramped, full, acceleration, tick));
+            }
+            List<Trial> gone = new ArrayList<>();
+            for (Trial trial : trials) {
+                if (trial.fault() != null) {
+                    gone.add(trial);
+                }
+            }
+            if (gone.isEmpty()) {
+                for (Trial trial : trials) {
+                    commit(trial, tick);
+                }
+                return;
+            }
+            for (Trial trial : gone) {
+                commitGone(trial, tick);
+                left.remove(trial.prepared());
+            }
+        }
+    }
+
+    /**
+     * A beam latched onto a hull its group already holds takes the group's hold: its rest point is put where the
+     * group's reference beam (the one holding longest) holds her, and it starts with the load the reference has taken
+     * up, so it pulls with the group rather than holding her where it caught her. Alone, or latched with the others on
+     * one tick, nothing changes.
+     */
+    private static void alignJoiners(List<Prepared> members) {
+        if (members.size() < 2) {
+            return;
+        }
+        Prepared reference = null;
+        for (Prepared prepared : members) {
+            Link link = prepared.link;
+            if (link.ticksSolved > 0 && (reference == null || link.ticksSolved > reference.link.ticksSolved
+                    || link.ticksSolved == reference.link.ticksSolved && link.id < reference.link.id)) {
+                reference = prepared;
+            }
+        }
+        if (reference == null) {
+            return;
+        }
+        Link lead = reference.link;
+        for (Prepared prepared : members) {
+            Link link = prepared.link;
+            if (link.ticksSolved > 0 || link.mode != lead.mode) {
+                continue;
+            }
+            if (link.mode == TractorMode.TOW) {
+                double stretch = reference.length - lead.holdLength;
+                link.holdLength = Math.max(0.0, prepared.length - stretch);
+                link.loadIntegral = lead.loadIntegral;
+            } else if (link.mode == TractorMode.DOCK) {
+                if (link.dock != null && lead.dock != null && link.dock.point.equals(lead.dock.point)) {
+                    link.dock.rest = lead.dock.rest;
+                    link.dockIntegral = lead.dockIntegral;
+                }
+            } else {
+                WorldPoint leadRest = reference.source.frame().toWorld(
+                        new TractorSpringMath.Link(lead.emitter, lead.holdDirection, lead.holdLength, lead.attachment)
+                                .restPoint());
+                WorldVector error = reference.target.frame().toWorld(lead.attachment).minus(leadRest);
+                WorldPoint rest = prepared.target.frame().toWorld(link.attachment).plus(error.scaled(-1.0));
+                ModelVector hold = prepared.source.frame().toModel(rest).minus(link.emitter);
+                if (hold.length() > 1e-6 && Double.isFinite(hold.length())) {
+                    link.holdDirection = normalised(hold);
+                    link.holdLength = hold.length();
+                }
+                link.loadIntegral = lead.loadIntegral;
+            }
+        }
+    }
+
+    /** One beam's solve in its group, nothing yet written back: {@link #commit} or {@link #commitGone} does. */
+    private record Trial(Prepared prepared, double share, TractorSpringMath.Result result, ModelPoint dockRest,
+            TractorDockMath.Result dock, double strain, double strainBefore, double ask, double heat, boolean tripped,
+            boolean damaging, TractorFaultCode fault) {
+    }
+
+    private Trial trial(Prepared prepared, double share, double groupCap, double groupFullCap,
+            double groupAccelerationCap, TickStamp tick) {
         Link link = prepared.link;
-        EmitterState state = prepared.state;
-        TractorTuning tuning = prepared.tuning;
         TractorBehaviour behaviour = prepared.behaviour;
         TractorSpringMath.Body source = prepared.source;
         TractorSpringMath.Body target = prepared.target;
-        double length = prepared.length;
-        double cap = prepared.cap;
-        double resisted = prepared.resisted;
-        double accelerationCap = prepared.accelerationCap;
-        link.fullCap = prepared.fullCap;
-        link.share = share;
-        double groupCap = cap / share;
         TractorSpringMath.Result result;
+        ModelPoint dockRest = null;
+        TractorDockMath.Result dock = null;
         if (link.mode == TractorMode.TOW) {
             result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
                     link.loadIntegral, groupCap, groupAccelerationCap, behaviour);
         } else if (link.mode == TractorMode.DOCK && link.dock != null) {
-            result = solveDock(link, source, target, groupCap, groupAccelerationCap, behaviour);
-            if (link.dock.docked && !link.dock.told) {
-                // Tractor v2: the clamps' sound and the film's DOCKED shot, once a docking.
-                link.dock.told = true;
-                groupEvents.add(groupEvent(TractorGroupEventKind.DOCKED, link, Optional.empty(), tick));
-            }
+            // ADR-0081 D3: the rest point is first taken where the craft is, then carried toward the dock point.
+            TractorDocks.DockPoint point = link.dock.point;
+            WorldPoint referenceWorld = target.frame().toWorld(point.reference());
+            ModelPoint rest = link.dock.rest == null ? source.frame().toModel(referenceWorld) : link.dock.rest;
+            double lag = referenceWorld.distanceTo(source.frame().toWorld(rest));
+            dockRest = TractorDockMath.advance(rest, point.dock(), lag, behaviour);
+            dock = TractorDockMath.solve(source, target,
+                    new TractorDockMath.Link(link.emitter, dockRest, point.dock(), point.dockForward(), point.dockUp(),
+                            point.reference(), point.craftForward(), point.craftUp()),
+                    link.dockIntegral, groupCap, groupAccelerationCap, behaviour);
+            result = dock.spring();
         } else {
             result = TractorSpringMath.solve(
                     source, target,
@@ -2568,92 +2660,129 @@ public final class TractorSystem
                     link.loadIntegral, groupCap, groupAccelerationCap, behaviour);
         }
         if (!result.finite()) {
-            stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
-            return;
+            return new Trial(prepared, share, result, dockRest, dock, link.strain, link.strain, link.ask,
+                    prepared.state.heat, prepared.state.tripped, prepared.state.damaging,
+                    TractorFaultCode.NUMERIC_FAULT);
         }
-        // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
-        // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
-        link.loadIntegral = result.loadIntegral();
-        WorldVector pulled = result.force().scaled(share);
-        if (resisted > 0.0) {
-            // The force the hull took off this tick: what the beam would have pulled with the share restored.
-            resistance.resisted(link.target.ship(), link.attachmentCell,
-                    pulled.length() * resisted / (1.0 - resisted));
-        }
-        double effectiveCap = Math.min(cap, accelerationCap);
         double strainBefore = link.strain;
-        // The latch ramp eases the force in; it does not weaken the beam. Strain is the spring's ask past the cap the
-        // beam holds with once the ramp is done, or a hull already running when the beam takes her (the tow line
-        // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks. In a group it is
-        // the whole ask past the beams' caps together (plan 3.2): the same on every beam of it.
-        link.strain = TractorSpringMath.strainStep(link.strain, result.overload(link.fullCap / share), behaviour);
+        // The latch ramp eases the force in; it does not weaken the beam. Strain is the spring's ask past the caps the
+        // group holds with once every ramp is done, or a hull already running when the beam takes her (the tow line
+        // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks. It is the whole ask
+        // past the beams' caps together (plan 3.2): the same on every beam of the group.
+        double strain = TractorSpringMath.strainStep(strainBefore, result.overload(groupFullCap), behaviour);
         Group group = groups.get(new GroupKey(link.source.ship(), link.target.ship()));
         if (group != null && tick.tick() < group.antiCascadeUntil) {
             // Plan 3.3 step 7: just after one of the group's beams snapped, the others do not follow it off.
-            link.strain = TractorGroupPlanner.damped(
-                    strainBefore, link.strain, TractorTuning.ANTI_CASCADE_STRAIN_FACTOR);
+            strain = TractorGroupPlanner.damped(strainBefore, strain, TractorTuning.ANTI_CASCADE_STRAIN_FACTOR);
         }
-        link.ask = result.unclampedForce().length() * share;
-        double warning = behaviour.strainLimit() * STRAIN_WARNING_FRACTION;
-        if (strainBefore < warning && link.strain >= warning && link.strain < behaviour.strainLimit()) {
-            groupEvents.add(groupEvent(TractorGroupEventKind.STRAIN_WARNING, link, Optional.empty(), tick));
+        double ask = result.unclampedForce().length() * share;
+        if (strain >= behaviour.strainLimit()) {
+            return new Trial(prepared, share, result, dockRest, dock, strain, strainBefore, ask, prepared.state.heat,
+                    prepared.state.tripped, prepared.state.damaging, TractorFaultCode.OVERSTRAINED);
         }
-        if (link.strain >= behaviour.strainLimit()) {
-            stageBreak(link, TractorFaultCode.OVERSTRAINED);
-            return;
+        double heat = TractorPowerHeatMath.heatStep(
+                prepared.state.heat, result.force().length() * share / prepared.tuning.maxForceNewtons(), behaviour);
+        boolean tripped = TractorPowerHeatMath.tripped(heat, prepared.state.tripped, behaviour);
+        boolean damaging = TractorPowerHeatMath.damaging(heat, behaviour);
+        return new Trial(prepared, share, result, dockRest, dock, strain, strainBefore, ask, heat, tripped, damaging,
+                tripped ? TractorFaultCode.EMITTER_OVERHEATED : null);
+    }
+
+    /** Writes back a beam that holds this tick: its load, strain, heat and the wrenches it publishes. */
+    private void commit(Trial trial, TickStamp tick) {
+        Prepared prepared = trial.prepared;
+        Link link = prepared.link;
+        EmitterState state = prepared.state;
+        double share = trial.share;
+        TractorSpringMath.Result result = trial.result;
+        link.fullCap = prepared.fullCap;
+        link.share = share;
+        // D13: the load the beam has taken up along its axis is carried to the next tick, so a grounded
+        // hull's friction or a thrusting target's pull is met with up to the cap, not with a fixed stretch.
+        link.loadIntegral = result.loadIntegral();
+        commitDock(trial, tick);
+        WorldVector pulled = result.force().scaled(share);
+        if (prepared.resisted > 0.0) {
+            // The force the hull took off this tick: what the beam would have pulled with the share restored.
+            resistance.resisted(link.target.ship(), link.attachmentCell,
+                    pulled.length() * prepared.resisted / (1.0 - prepared.resisted));
         }
-        state.heat = TractorPowerHeatMath.heatStep(
-                state.heat, pulled.length() / tuning.maxForceNewtons(), behaviour);
-        state.tripped = TractorPowerHeatMath.tripped(state.heat, state.tripped, behaviour);
-        state.damaging = TractorPowerHeatMath.damaging(state.heat, behaviour);
-        if (state.tripped) {
-            stageBreak(link, TractorFaultCode.EMITTER_OVERHEATED);
-            return;
-        }
+        link.strain = trial.strain;
+        link.ask = trial.ask;
+        warnOfStrain(trial, tick);
+        state.heat = trial.heat;
+        state.tripped = trial.tripped;
+        state.damaging = trial.damaging;
         link.ticksSolved++;
-        link.beamLength = length;
-        link.cap = effectiveCap;
+        link.beamLength = prepared.length;
+        link.cap = prepared.effectiveCap();
         link.force = pulled;
         link.torque = result.torque().scaled(share);
         link.onSource = scaled(result.onSource(), share);
         link.onTarget = scaled(result.onTarget(), share);
-        state.lastLength = length;
+        state.lastLength = prepared.length;
         ledger.put(link.id, link.source, tick, link.onSource);
         ledger.put(link.id, link.target, tick, link.onTarget);
     }
 
-    private static Wrench scaled(Wrench wrench, double share) {
-        return share == 1.0 ? wrench
-                : new Wrench(wrench.forceNewtons().scaled(share), wrench.torqueNewtonMetres().scaled(share));
+    /** Writes back what a beam that goes this tick had reached, and stages its break; it publishes nothing. */
+    private void commitGone(Trial trial, TickStamp tick) {
+        Link link = trial.prepared.link;
+        if (trial.fault != TractorFaultCode.NUMERIC_FAULT) {
+            link.fullCap = trial.prepared.fullCap;
+            link.share = trial.share;
+            link.loadIntegral = trial.result.loadIntegral();
+            commitDock(trial, tick);
+            link.strain = trial.strain;
+            link.ask = trial.ask;
+            warnOfStrain(trial, tick);
+            if (trial.fault == TractorFaultCode.EMITTER_OVERHEATED) {
+                EmitterState state = trial.prepared.state;
+                state.heat = trial.heat;
+                state.tripped = trial.tripped;
+                state.damaging = trial.damaging;
+            }
+        }
+        stageBreak(link, trial.fault);
     }
 
-    /**
-     * One tick of a DOCK link (ADR-0081 D3): the rest point is first taken where the craft is, then carried
-     * toward the dock point, and the craft is led and turned to it; the link records how far she has come.
-     */
-    private TractorSpringMath.Result solveDock(Link link, TractorSpringMath.Body source, TractorSpringMath.Body target,
-            double cap, double accelerationCap, TractorBehaviour behaviour) {
-        DockState dock = link.dock;
-        TractorDocks.DockPoint point = dock.point;
-        WorldPoint referenceWorld = target.frame().toWorld(point.reference());
-        if (dock.rest == null) {
-            dock.rest = source.frame().toModel(referenceWorld);
+    private void warnOfStrain(Trial trial, TickStamp tick) {
+        TractorBehaviour behaviour = trial.prepared.behaviour;
+        double warning = behaviour.strainLimit() * STRAIN_WARNING_FRACTION;
+        if (trial.strainBefore < warning && trial.strain >= warning && trial.strain < behaviour.strainLimit()) {
+            groupEvents.add(groupEvent(TractorGroupEventKind.STRAIN_WARNING, trial.prepared.link, Optional.empty(),
+                    tick));
         }
-        double lag = referenceWorld.distanceTo(source.frame().toWorld(dock.rest));
-        dock.rest = TractorDockMath.advance(dock.rest, point.dock(), lag, behaviour);
-        TractorDockMath.Result result = TractorDockMath.solve(source, target,
-                new TractorDockMath.Link(link.emitter, dock.rest, point.dock(), point.dockForward(), point.dockUp(),
-                        point.reference(), point.craftForward(), point.craftUp()),
-                link.dockIntegral, cap, accelerationCap, behaviour);
+    }
+
+    /** A DOCK link's progress (ADR-0081 D3): where the rest point has been carried and how far she has come. */
+    private void commitDock(Trial trial, TickStamp tick) {
+        Link link = trial.prepared.link;
+        DockState dock = link.dock;
+        if (trial.dock == null || dock == null) {
+            return;
+        }
+        dock.rest = trial.dockRest;
+        TractorDockMath.Result result = trial.dock;
+        TractorBehaviour behaviour = trial.prepared.behaviour;
         if (result.finite()) {
             link.dockIntegral = result.loadIntegral();
             dock.distance = result.distanceToDockMetres();
             dock.attitudeDegrees = Math.toDegrees(result.attitudeErrorRadians());
             dock.relativeSpeed = result.spring().relativeVelocity().length();
-            dock.restAtDock = dock.rest.equals(point.dock());
+            dock.restAtDock = dock.rest.equals(dock.point.dock());
             dock.docked = result.docked(dock.restAtDock, behaviour);
         }
-        return result.spring();
+        if (dock.docked && !dock.told) {
+            // Tractor v2: the clamps' sound and the film's DOCKED shot, once a docking.
+            dock.told = true;
+            groupEvents.add(groupEvent(TractorGroupEventKind.DOCKED, link, Optional.empty(), tick));
+        }
+    }
+
+    private static Wrench scaled(Wrench wrench, double share) {
+        return share == 1.0 ? wrench
+                : new Wrench(wrench.forceNewtons().scaled(share), wrench.torqueNewtonMetres().scaled(share));
     }
 
     /**
