@@ -51,6 +51,10 @@ public final class PlateTrial implements ClientModInitializer {
         if (!Boolean.getBoolean("voidcraft.trial.plate")) {
             return;
         }
+        if (Boolean.getBoolean("voidcraft.trial.aboard")) {
+            dev.voidcraft.adapter.fabric.client.ship.AboardTrial.install();
+            return;
+        }
         WorldRenderEvents.BEFORE_ENTITIES.register(this::draw);
         WorldRenderEvents.END.register(this::capture);
     }
@@ -74,6 +78,7 @@ public final class PlateTrial implements ClientModInitializer {
         if (world != context.world()) {
             world = context.world();
             previousTick = -1;
+            reported = -1;
             ready = false;
             next = 0;
         }
@@ -99,6 +104,14 @@ public final class PlateTrial implements ClientModInitializer {
             System.out.println("PLATE ready " + world.dimension().location());
         }
         if (!ready) return;
+        // A time sync packet can move the client's daylight clock back one tick. Hold
+        // the last drawn pose until daylight catches up. Captures still require the exact
+        // live tick and the log keeps every reversal visible.
+        if (now < previousTick) {
+            System.out.println("PLATE clock correction day=" + now + " game=" + world.getGameTime()
+                    + " holding=" + previousTick);
+            now = previousTick;
+        }
         long elapsed = now - START;
         while (next < FRAMES.length && elapsed > FRAMES[next]) {
             System.out.println("PLATE missed step=" + FRAMES[next++] + " day=" + now);

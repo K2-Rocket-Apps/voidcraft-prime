@@ -15,3 +15,9 @@ This is a scripted view using the production visibility calculation, full bright
 For the additional renderer runs use the Sodium and Iris versions and SHA-512 hashes in `scripts/protected-jar-live.py`. Keep all profile, mod and world directories separate.
 
 Add `-Dvoidcraft.trial.endeavour=true` to draw the same 2,388 unplated design cells as the lab's Endeavour with their default states. Move the ledge beyond Z=38 for that run. Add `-Dvoidcraft.trial.terrain=true` to request 24 chunks of distant terrain in the disposable client. This variant waits for a nonzero visible terrain radius on the remote source. Inspect the terrain log at every capture and reject a disabled or failed renderer. Use a fresh normal overworld with `ungenerated=generator` in its temporary server terrain properties for both halves of the comparison.
+
+A daylight correction can move a client back a tick. The test logs the actual correction and holds the last drawn pose until the server catches up. Capture still checks the actual day tick at the end of the render pass. Log and reject any repeated or decreasing drawn tick, missed checkpoint or hidden section.
+
+For the client physics check use a separate disposable loopback profile and both `-Dvoidcraft.trial.plate=true` and `-Dvoidcraft.trial.aboard=true`. Freeze daylight at 4000. Set a temporary landing pad with `fill -32 149 -9 -27 149 -4 minecraft:stone`, teleport the spectator to (-29.5, 150, -6.5), yaw and pitch zero, then switch that player to survival. The check runs once on the client thread. It restores the original player position and velocity after the check. Inspect the console for four private columns, an empty host block, 61 held samples each for standing and walking and `ABOARD PASS`.
+
+The probe supplies the hold packet and the scripted poses locally. It exercises the actual client player and deck movement in one batch. It does not verify server authority, network prediction, keyboard input or reconnects.
