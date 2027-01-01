@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -47,11 +49,18 @@ public final class TractorCamera {
     private static double closed = Double.NEGATIVE_INFINITY;
     private static boolean titled;
     private static Component title = Component.empty();
+    private static final TractorFilmPicker.Started STARTED = new TractorFilmPicker.Started();
     private static int health;
     /** The world it was opened in. */
     private static ClientLevel world;
 
     private TractorCamera() {
+    }
+
+    /** Hears which film this player starts, from the picker or in the chat. Called once at client start. */
+    static void registerAll() {
+        ClientSendMessageEvents.COMMAND.register(command -> STARTED.command(command, seconds()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STARTED.forget());
     }
 
     private static double seconds() {
@@ -138,7 +147,9 @@ public final class TractorCamera {
         KEEPER.open(now);
         world = client.level;
         titled = now - closed > AGAIN;
-        title = TractorCaptions.title(pair.map(seen -> seen.lead().sample().mode()).orElse(null));
+        title = TractorCaptions.title(STARTED.of(FILM.track().source(),
+                pair.map(seen -> seen.lead().age()).orElse(0.0), now),
+                pair.map(seen -> seen.lead().sample().mode()).orElse(null));
         WarpInputGate.viewChanged(true);
         opened = now;
         health = (int) Math.ceil(player.getHealth());
@@ -241,7 +252,8 @@ public final class TractorCamera {
                 .orElse(null);
         TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened)
                 : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
-                TractorCaptions.shows(cut.shot(), cut.age()), read, charge, cut.shot() == Shot.ALARM,
+                FILM.saidBefore() ? 0.0 : TractorCaptions.shows(cut.shot(), cut.age()), read, charge,
+                cut.shot() == Shot.ALARM,
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
                 Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
                         next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));

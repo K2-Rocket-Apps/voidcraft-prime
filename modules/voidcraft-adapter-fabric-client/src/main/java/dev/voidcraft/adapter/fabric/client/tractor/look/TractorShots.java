@@ -190,10 +190,13 @@ final class TractorShots {
                         0, 44);
             }
             case DIES -> {
-                Vector3d right = new Vector3d(s.up()).cross(s.heldBow());
+                // Along her own keel while that lies along the beam: one that tumbles would swing it off into the sky.
+                Vector3d keel = new Vector3d(s.ahead()).lerp(s.heldBow(),
+                        BeamFilm.ease(0.9, 0.98, s.ahead().dot(s.heldBow()))).normalize();
+                Vector3d right = new Vector3d(s.up()).cross(keel);
                 right = right.lengthSquared() < 0.01 ? new Vector3d(s.side()) : right.normalize().mul(hand);
-                yield view(new Vector3d(s.held()).fma(lerp(-6, 2, k) * h, s.heldBow()).fma(-lerp(62, 54, k) * h, right)
-                        .fma(lerp(14, 18, k) * h, s.up()), new Vector3d(s.held()).fma(-36 * h, s.heldBow()), 0, 36);
+                yield view(new Vector3d(s.held()).fma(lerp(-6, 2, k) * h, keel).fma(-lerp(62, 54, k) * h, right)
+                        .fma(lerp(14, 18, k) * h, s.up()), new Vector3d(s.held()).fma(-36 * h, keel), 0, 36);
             }
             case REEL -> {
                 Vector3d m = new Vector3d(s.lead()).lerp(s.held(), 0.45);
