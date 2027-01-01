@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -130,6 +131,11 @@ final class HookList implements Iterable<Hook> {
     }
 
     void lost(boolean first, BlockCell cell, Function<Hook, BlockCell> next, BiPredicate<Hook, Hook> reversed) {
+        lost(first, cell, next, reversed, (front, back) -> { });
+    }
+
+    void lost(boolean first, BlockCell cell, Function<Hook, BlockCell> next, BiPredicate<Hook, Hook> reversed,
+            BiConsumer<Hook, Hook> combine) {
         if (all.isEmpty()) {
             return;
         }
@@ -147,6 +153,7 @@ final class HookList implements Iterable<Hook> {
                     if (hook.of(!first).equals(other.of(!first))
                             && (hook.firstDrives == other.firstDrives
                                     ? Hook.face(hook.way) == Hook.face(other.way) : reversed.test(hook, other))) {
+                        combine.accept(hook, other);
                         if (hook.depth > other.depth || hook.depth == other.depth && hook.order < other.order) {
                             other.biteFrom(hook);
                         }
