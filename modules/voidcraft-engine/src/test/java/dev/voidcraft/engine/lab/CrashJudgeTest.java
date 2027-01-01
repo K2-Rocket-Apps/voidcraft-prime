@@ -54,6 +54,16 @@ class CrashJudgeTest {
     }
 
     @Test
+    void leavingTheSceneIsNotEnergySpentAndAnEmptyLedgerHasNoPercentage() {
+        CrashReport report = HandMadeRun.fair(0).takeOut(B).step().judge.finish();
+        assertEquals(240e6, report.removedJoules(), 1);
+        assertEquals(40e6, report.debrisJoules(), 1);
+        CrashReport empty = new HandMadeRun(80).judge.finish();
+        assertEquals(0, empty.removedJoules());
+        assertFalse(empty.text().contains("MJ removed ("), empty::text);
+    }
+
+    @Test
     void aCrashThatAddsUpIsAccepted() {
         CrashReport report = HandMadeRun.fair(0).judge.finish();
         assertEquals(List.of(), report.faults(), report::text);
@@ -525,7 +535,7 @@ class CrashJudgeTest {
         CrashReport r = other.report();
         CrashReport marked = new CrashReport(r.title(), r.table(), r.steps(), r.meetings(), r.lost(), r.lostByStep(),
                 r.groundLost(), r.worstOverlap(), 1, r.atStake(), r.damage(), r.unpaidShare(), r.debrisShare(),
-                r.energyError(), r.momentumError(), r.faults());
+                r.debrisJoules(), r.removedJoules(), r.energyError(), r.momentumError(), r.faults());
         CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(),
                 other.ticks(), other.end());
         assertTrue(CrashLab.compare(one, hidden).report().has(Fault.Kind.ORDER));
