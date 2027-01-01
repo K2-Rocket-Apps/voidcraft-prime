@@ -139,7 +139,7 @@ final class RecordCodec {
         private int next;
 
         Reader(String line) {
-            this(line, 3);
+            this(line, RecordingFile.VERSION);
         }
 
         Reader(String line, int version) {
@@ -149,6 +149,12 @@ final class RecordCodec {
 
         <T> T read(Class<T> type) {
             return type.cast(read((Type) type));
+        }
+
+        void finish() {
+            if (next != words.length) {
+                throw new IllegalArgumentException("unexpected data at end of recording line");
+            }
         }
 
         private Object read(Type type) {
@@ -172,7 +178,11 @@ final class RecordCodec {
                 }
                 throw new IllegalStateException(raw.getSimpleName() + " has no " + name);
             } else if (raw == Optional.class) {
-                return word().equals("1") ? Optional.of(read(part(type, 0))) : Optional.empty();
+                return switch (word()) {
+                    case "0" -> Optional.empty();
+                    case "1" -> Optional.of(read(part(type, 0)));
+                    default -> throw new IllegalArgumentException("invalid presence flag in recording");
+                };
             } else if (raw == OptionalDouble.class) {
                 String word = word();
                 return word.equals("-") ? OptionalDouble.empty() : OptionalDouble.of(Double.parseDouble(word));
@@ -234,6 +244,8 @@ final class RecordCodec {
                 } else if (version == 2 && raw == RecordedStep.Group.class
                         && parts[index].getName().equals("members")) {
                     values[index] = List.of();
+                } else if (version < 4 && raw == RecordedStep.Group.class && parts[index].getName().equals("ledger")) {
+                    values[index] = Optional.empty();
                 } else {
                     values[index] = read(parts[index].getGenericType());
                 }

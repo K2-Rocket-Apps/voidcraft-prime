@@ -24,7 +24,9 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class RecordingFile {
 
-    private static final String HEADER = "voidcraft-crash 3";
+    static final int VERSION = 4;
+    private static final String HEADER = "voidcraft-crash " + VERSION;
+    private static final String MEMBERS = "voidcraft-crash 3";
     private static final String RANGES = "voidcraft-crash 2";
     private static final String LEGACY = "voidcraft-crash 1";
 
@@ -51,10 +53,16 @@ public final class RecordingFile {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8))) {
             String header = in.readLine();
-            int format = LEGACY.equals(header) ? 1 : RANGES.equals(header) ? 2 : 3;
-            if (format == 3 && !HEADER.equals(header)) {
-                throw new IOException(file + " is not a crash recording this version can read");
+            if (header == null) {
+                throw new IOException(file + " has no recording header");
             }
+            int format = switch (header) {
+                case LEGACY -> 1;
+                case RANGES -> 2;
+                case MEMBERS -> 3;
+                case HEADER -> VERSION;
+                default -> throw new IOException(file + " is not a crash recording this version can read");
+            };
             String title = "";
             String table = "";
             int version = 0;
@@ -76,8 +84,11 @@ public final class RecordingFile {
                     default -> throw new IOException(file + " has a line this version cannot read: "
                             + line.substring(0, space));
                 }
+                value.finish();
             }
             return new CrashRecording(title, table, version, rows, bodies, steps);
+        } catch (IllegalArgumentException | IllegalStateException | IndexOutOfBoundsException malformed) {
+            throw new IOException(file + " contains a malformed recording", malformed);
         }
     }
 
