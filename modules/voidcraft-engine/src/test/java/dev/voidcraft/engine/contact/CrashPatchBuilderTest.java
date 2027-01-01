@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.ground.GroundWork;
 import dev.voidcraft.engine.live.CrashPatchBuilder;
@@ -21,6 +22,7 @@ import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.hull.CrashPatch;
 import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
@@ -93,6 +95,27 @@ class CrashPatchBuilderTest {
                 CrashPatchBuilderTest::surface));
         assertThrows(IllegalArgumentException.class, () -> CrashPatchBuilder.build(41, pair, IDS,
                 CrashPatchBuilderTest::surface));
+    }
+
+    @Test
+    void firstShipAtRightAnglesKeepsItsActualBlockAndNormalOnBothSidesOfTheHit() {
+        Rotation turn = Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2);
+        for (boolean drives : List.of(false, true)) {
+            var region = Small.region(GroundSource.space());
+            // The first ship's positive local Z is world X. Her nose is the z=7 layer.
+            var first = BodyMotion.still(new WorldPoint(0, 0, 0), turn).moving(new WorldVector(60, 0, 0));
+            var second = BodyMotion.still(new WorldPoint(9, 0, 0), turn);
+            Small.add(region, ONE, BodyKind.HULL, box(drives ? Small.ARMOR : PLATE, 4, 4, 8), first);
+            Small.add(region, TWO, BodyKind.HULL, box(drives ? PLATE : Small.ARMOR, 4, 4, 8), second);
+            var result = Small.run(region, StepInput.NONE, 5).stream().flatMap(step -> step.groups().stream())
+                    .filter(group -> !group.patches().isEmpty()).findFirst().orElseThrow();
+            var hit = CrashPatchBuilder.build(result.patches().get(0).step(), result, IDS,
+                    CrashPatchBuilderTest::surface).patches().get(0);
+            assertEquals(0, hit.sectionA());
+            assertEquals(7, hit.cellA() >> 4 & 15);
+            assertEquals(-1, hit.normal().z(), 1e-6);
+            assertEquals(drives ? Small.ARMOR : PLATE, hit.materialA());
+        }
     }
 
     @Test
