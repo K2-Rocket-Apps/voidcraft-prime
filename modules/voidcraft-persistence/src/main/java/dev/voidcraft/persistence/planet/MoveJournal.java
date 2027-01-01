@@ -1,14 +1,42 @@
 package dev.voidcraft.persistence.planet;
 
+import dev.voidcraft.model.hull.HullPose;
+import dev.voidcraft.model.hull.RegionId;
+import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.model.planet.PlanetTransfer.Bytes;
 import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
-/** Schema two. The flight prototype starts only with an empty transfer journal. */
-final class MoveJournal {
+/** Schema two. A single durable journal can name several independent moves in flight. */
+public final class MoveJournal {
 
     private static final int SCHEMA = 2;
 
+    public enum Stage {
+        INTENT,
+        ALL_SAFE,
+        DONE
+    }
+
+    public record Chunk(RegionId region, int x, int z) {
+    }
+
+    public record Move(long number, Stage stage, Map<ShipId, HullPose> ships, Map<UUID, HullPose> people,
+            List<Chunk> chunks, Map<String, String> files) {
+    }
+
     private MoveJournal() {
+    }
+
+    public static Bytes encode(EngineWorld.Identity identity, List<Move> moves) {
+        return empty(identity);
+    }
+
+    public static List<Move> decode(Bytes file, EngineWorld.Identity identity) throws IOException {
+        requireEmpty(file, identity);
+        return List.of();
     }
 
     static Bytes empty(EngineWorld.Identity identity) {
