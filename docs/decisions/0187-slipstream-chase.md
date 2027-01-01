@@ -365,16 +365,28 @@ host's, so a factor change is now an order only while he is out of warp.
   overlap hers, would make room at 5 s; it is not done, because a player who engaged before she went would be ahead
   of her in her own lane.
 - **The coach.** While the chase is his to fly, its one next step stands on his screen as a scenario caption, with the
-  seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press WARP, then
-  CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more.", "Your drive is charging.", "Press
-  ENGAGE." It is told again when the step changes and every 5 s; his client counts down only "Contact in N s", so the
-  seconds are a server count. Whether he is at the Helm is read from his console session (`Orders.helmAttended`,
-  `StationGateway.sessionsOn`); which page the Helm shows is the client's, so the SLIPSTREAM step names both presses.
+  seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press NAV, then
+  WARP, then CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more on the WARP panel.", "Your
+  drive is charging.", "Press ENGAGE on the WARP panel." It is told again when the step changes and every 5 s; his
+  client counts down only "Contact in N s", so the seconds are a server count. Whether he is at the Helm is read from
+  his console session (`Orders.helmAttended`, `StationGateway.sessionsOn`); which page the Helm shows is the client's,
+  so the SLIPSTREAM step names every press from the Helm's first page: WARP is a key of its NAV page, the factor keys
+  and ENGAGE are on the WARP panel that opens, and the panel's CHASE page holds only the ships, the sides and
+  SLIPSTREAM (2027-01-01).
   When he has given no chase order 15 s after he is at the Helm (sooner, half of what the lane leaves, when that is
   less), his crew takes the chase by `chase`'s own orders (full factor, SLIPSTREAM behind, confirm, ENGAGE) and says
   "You gave no order, so your crew is taking the chase." One half way through (a factor set, a drive armed, a chase
   ordered) is not overridden but told "One step is missing." and the step. Any order of his wins: once his factor or
-  his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines).
+  his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines). His factor is the one
+  set on his drive (`Orders.setFactor`, the drive record's), never the one it reports: that is 0 until his drive has
+  its facts and then her top, so a player who gave no order read as one half way through and lost her (2027-01-01).
+  A chase he ordered himself whose drive is ready and signed off (or under the emergency override) and not engaged
+  is engaged by his crew 3 s after READY, never later than 1 s before the last tick that still catches her, and says
+  "Your drive is ready and the chase cannot wait, so your crew engages it." (2027-01-01: his presses never reached
+  the drive). Each arming of his drive is its own: an abort of his, or a factor he sets once it is ready, is hands
+  off for that drive only, and the next he arms may be engaged again; each READY (after a hold, a lost sign-off or
+  the chase ordered again) gives him a whole 3 s again, and its factor is the one he set for it. It engages only
+  while a player is aboard her: with none aboard his crew waits, and engages once one is back (`CHASE-ENGAGE`).
 - The end says why: no chase order given, his drive never engaged, his factor too low (and which would have done), or
   too late (and by how much, when the pace is known). One who came out at the end first is told so, never that she
   arrived first.

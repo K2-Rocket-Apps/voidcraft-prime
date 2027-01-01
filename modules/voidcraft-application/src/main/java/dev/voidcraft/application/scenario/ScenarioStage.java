@@ -421,6 +421,17 @@ public interface ScenarioStage {
     Optional<WorldPoint> observerPosition(UUID player, DimensionKey dimension);
 
     /**
+     * Where a player stands now, in whatever dimension, recording nothing (unlike {@link #captureObserver}): for a
+     * start that must know whether clearing the scenario before it carried its player back where they came from.
+     *
+     * @param player the player
+     * @return their dimension, feet, facing and game mode; empty when they are offline or this stage cannot say
+     */
+    default Optional<ObserverSnapshot> standing(UUID player) {
+        return Optional.empty();
+    }
+
+    /**
      * Records what a player's camera looks like now, so it can be put back.
      *
      * @param player the player
