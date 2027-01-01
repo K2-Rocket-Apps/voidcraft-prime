@@ -64,6 +64,42 @@ final class GroupStep {
     /** So often the pushes are solved at most, until no shield face takes more than it has. */
     private static final int MOST_ROUNDS = 16;
 
+    /** A rejected landing part. Replay the pressure against the accepted pose before changing any cell. */
+    record LandingStop(int part, long body, BodyMotion accepted) {
+    }
+
+    private int partNumber;
+    private List<LandingStop> landings = List.of();
+    private List<LandingStop> rejected;
+    private Set<Mover> stopped = Set.of();
+    private int restored;
+
+    List<LandingStop> rejectedLandings() {
+        return rejected != null && rejected.size() > landings.size() ? rejected : null;
+    }
+
+    boolean retryLandings(List<LandingStop> retry) {
+        landings = retry;
+        return run() && restored == landings.size();
+    }
+
+    private void reject(Mover mover) {
+        // A replay can change the poses and timing of later parts. Collect only the first
+        // affected part and let the replay discover any later stops from the corrected poses.
+        if (rejected == null) {
+            rejected = new ArrayList<>(landings);
+        } else if (rejected.get(rejected.size() - 1).part() != partNumber) {
+            return;
+        }
+        long id = mover.number();
+        for (LandingStop stop : rejected) {
+            if (stop.part() == partNumber && stop.body() == id) {
+                return;
+            }
+        }
+        rejected.add(new LandingStop(partNumber, id, mover.body.motion()));
+    }
+
     private final long step;
     private final Set<BodyId> restless;
     private final RegionConfig config;
@@ -677,9 +713,11 @@ final class GroupStep {
             }
         }
         shared.clear();
+        partNumber++;
+        stopped = Set.of();
         work(solve, patches, hooks, faces, held, dt);
         for (Mover mover : all) {
-            if (!mover.still) {
+            if (!mover.still && !stopped.contains(mover)) {
                 move(mover);
             }
         }
@@ -708,6 +746,9 @@ final class GroupStep {
             if (pull.joules > 0.0) {
                 tear(pull);
             }
+        }
+        if (!stopped.isEmpty()) {
+            look();
         }
         settle();
     }
@@ -953,7 +994,9 @@ final class GroupStep {
             double[] a = between.get(one, two);
             double[] b = between.get(two, one);
             double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
+            patches.list.get(patch).offsetFromMiddle = move;
             double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
+            patches.list.get(patch).turnOffset = 0.5 + turn;
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
             double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
             double z = solve.push[patch] * solve.normal[3 * patch + 2] + solve.slide[3 * patch + 2];
@@ -1017,6 +1060,22 @@ final class GroupStep {
             int number = patch.number;
             double[] before = solve.apart(number, patch.holder.before, patch.giver.owner.before);
             double[] after = solve.apart(number, patch.holder.after, patch.giver.owner.after);
+            // A steady load acts for the whole part. Evaluate the relative speed due to that load
+            // at the instant this impulse acted. The corresponding displacement is in FreeMotion.
+            if (patch.offsetFromMiddle != 0) {
+                if (!patch.holder.still) {
+                    patch.holder.free.adjustMean(before, -patch.offsetFromMiddle);
+                }
+                if (!patch.owner.still) {
+                    patch.owner.free.adjustMean(before, patch.offsetFromMiddle);
+                }
+            }
+            if (!patch.holder.still) {
+                patch.holder.free.adjustTurn(before, -patch.turnOffset, solve.armOne, number);
+            }
+            if (!patch.owner.still) {
+                patch.owner.free.adjustTurn(before, patch.turnOffset, solve.armTwo, number);
+            }
             for (int axis = 0; axis < 3; axis++) {
                 double mean = 0.5 * (before[axis] + after[axis]);
                 pressed[at] += solve.push[number] * solve.normal[3 * number + axis] * mean;
@@ -1043,6 +1102,13 @@ final class GroupStep {
         if (keep == 0.0) {
             notes.spend(EnergyLine.HEAT, plus + minus);
         }
+        if (!landings.isEmpty() && keep > 0) {
+            for (LandingStop landing : landings) {
+                if (landing.part() == partNumber) {
+                    stopOnGround(landing, patches, pressed, rubbed, keep);
+                }
+            }
+        }
         for (int at = 0; at < count; at++) {
             Patches.Patch patch = patches.list.get(at);
             work(solve, patch, hooks, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
@@ -1066,6 +1132,45 @@ final class GroupStep {
         }
     }
 
+    /**
+     * Stop at the pose accepted by the clearance pass. Reprice the complete footprint before a cell
+     * is worn, picked up or lost. Applying the whole difference to the first corner makes the other
+     * columns pay for movement the solver has just cancelled.
+     */
+    private void stopOnGround(LandingStop landing, Patches patches, double[] pressed, double[] rubbed, double keep) {
+        Touching groundPair = null;
+        double total = 0;
+        for (int i = 0; i < pressed.length; i++) {
+            var pair = patches.list.get(i).pair;
+            if (pair.other.ground != null && pair.one.number() == landing.body()) {
+                groundPair = pair;
+                total += Math.max(0, pressed[i]) + Math.max(0, rubbed[i]);
+            }
+        }
+        if (groundPair == null || total <= 0) {
+            return;
+        }
+        Mover mover = groundPair.one;
+        if (stopped.isEmpty()) {
+            stopped = new HashSet<>();
+        }
+        stopped.add(mover);
+        restored++;
+        move(mover);
+        var brake = Mover.brake(mover, groundPair.other, Mover.left(mover, groundPair.other));
+        notes.away = notes.away.minus(brake.push());
+        double change = brake.joules() + mover.restore(landing.accepted());
+        double available = keep * total + change;
+        notes.unpaid += Math.max(0, -available);
+        double fraction = Math.max(0, available) / (keep * total);
+        for (int i = 0; i < pressed.length; i++) {
+            if (patches.list.get(i).pair == groundPair) {
+                pressed[i] *= fraction;
+                rubbed[i] *= fraction;
+            }
+        }
+    }
+
     private void work(PushSolve solve, Patches.Patch patch, Hooks hooks, double pressed, double rubbed, double dt) {
         Patches.Giver giver = patch.giver;
         int at = 3 * patch.number;
@@ -1082,6 +1187,9 @@ final class GroupStep {
             patch.holder.stoodOn.add(new BlockCell(giver.x, giver.y, giver.z));
         } else if (!onlyRubs && patch.holder.ground != null && solve.normal[at + 1] > STEEP) {
             giver.owner.stoodOn.add(new BlockCell(patch.holderX, patch.holderY, patch.holderZ));
+        }
+        if (pressed > 0 || rubbed > 0) {
+            patch.pair.pressedIn = partNumber;
         }
         Notes.Spot spot = notes.spot(patch.pair, giver.owner, giver.x, giver.y, giver.z);
         double[] apart = solve.apart(patch.number, patch.holder.before, giver.owner.before);
@@ -1351,7 +1459,7 @@ final class GroupStep {
     }
 
     /** One pair of blocks of the last look in which the block that has to make room gives. */
-    private record Against(Touching pair, int at, boolean oneGives) {
+    private record Against(Touching pair, int at, boolean oneGives, boolean down) {
     }
 
     /** One block that has to make room. */
@@ -1362,7 +1470,7 @@ final class GroupStep {
         final int y;
         final int z;
         final List<Against> against = new ArrayList<>();
-        boolean tooDeep;
+        double penetration;
 
         Pressed(Mover owner, int x, int y, int z) {
             this.owner = owner;
@@ -1401,7 +1509,7 @@ final class GroupStep {
      * still move past each other there. When that stops them at that place and is not enough, the rest comes off the
      * whole of their motion against each other. Only when they move as one body is anything left unpaid.
      */
-    private void pay(Touching pair, Pressed cell, Notes.Spot spot, boolean tearing, double owed) {
+    private double pay(Touching pair, Pressed cell, double owed) {
         WorldPoint place = cell.owner.middle(cell.x, cell.y, cell.z);
         Mover.Blow blow = Mover.blow(pair.one, pair.other, place, owed);
         if (pair.loads(pair.one)) {
@@ -1423,7 +1531,7 @@ final class GroupStep {
             notes.away = notes.away.minus(push);
         }
         notes.unpaid += Math.max(0.0, owed - paid);
-        notes.paid(spot, tearing, paid);
+        return paid;
     }
 
     /** Makes room until no two blocks of the last look are too deep in each other. */
@@ -1442,11 +1550,15 @@ final class GroupStep {
                 return;
             }
             List<Pressed> tooDeep = new ArrayList<>();
-            givers.values().forEach(cells -> cells.values().stream().filter(cell -> cell.tooDeep)
+            givers.values().forEach(cells -> cells.values().stream().filter(cell -> cell.penetration > DEEP)
                     .forEach(tooDeep::add));
             if (patient && tooDeep.size() > room()) {
                 tooDeep.sort(Comparator.comparing((Pressed cell) -> new BlockCell(cell.x, cell.y, cell.z), BY_CELL)
                         .thenComparingInt(cell -> cell.owner.rank));
+            } else if (ground != null && tooDeep.size() > 1) {
+                // One hull dent can also clear the shallow side overlaps of neighbouring columns.
+                // Keep the existing cell order for ties and for a limited batch of removals.
+                tooDeep.sort(Comparator.comparingDouble((Pressed cell) -> cell.penetration).reversed());
             }
             boolean last = round >= 8;
             int before = deeds;
@@ -1468,8 +1580,13 @@ final class GroupStep {
         if (!there(pair.one, c[i], c[i + 1], c[i + 2]) || !there(pair.other, c[i + 3], c[i + 4], c[i + 5])) {
             return false;
         }
-        double deep = deep(pair, at, depth(pair.one, c[i], c[i + 1], c[i + 2]),
-                depth(pair.other, c[i + 3], c[i + 4], c[i + 5]));
+        // A vertical contact can straddle the corners of four packed columns. The lines between
+        // cell centres then look lateral. Use the clearance direction both for giving and for cost.
+        var overlap = Boxes.contact(depth(pair.one, c[i], c[i + 1], c[i + 2]),
+                depth(pair.other, c[i + 3], c[i + 4], c[i + 5]),
+                pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2], pair.r);
+        double deep = overlap.depth();
+        boolean down = pair.other.ground != null && overlap.down();
         if (deep > DEEP && pair.contact == null) {
             begin(pair, new Patches.Begin(LiveContact.answer(giving.rule(pair.first(), pair.second()), 0.0, 0.0), 0.0,
                     0.0));
@@ -1481,21 +1598,16 @@ final class GroupStep {
             return false;
         }
         boolean oneGives = giving.oneGives(pair, oneHolds, giving.one(pair, at),
-                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds, giving.other(pair, at),
+                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds, giving.other(pair, at, down),
                 pair.other.cells.wearAt(c[i + 3], c[i + 4], c[i + 5]));
         Mover owner = oneGives ? pair.one : pair.other;
         int from = oneGives ? i : i + 3;
         Pressed cell = givers.computeIfAbsent(owner, missing -> new LinkedHashMap<>()).computeIfAbsent(
                 owner.key(c[from], c[from + 1], c[from + 2]),
                 missing -> new Pressed(owner, c[from], c[from + 1], c[from + 2]));
-        cell.against.add(new Against(pair, at, oneGives));
-        cell.tooDeep |= deep > DEEP;
+        cell.against.add(new Against(pair, at, oneGives, down));
+        cell.penetration = Math.max(cell.penetration, deep);
         return deep > DEEP;
-    }
-
-    private static boolean down(Touching pair, int at) {
-        return pair.other.ground != null
-                && Giving.down(pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2]);
     }
 
     private static double deep(Touching pair, int at, int depthOne, int depthOther) {
@@ -1506,6 +1618,11 @@ final class GroupStep {
     /** Pushes a face of a block in by as few quarters as make room, or takes the block off when none do. */
     private void makeRoom(Pressed cell, boolean last) {
         int now = depth(cell.owner, cell.x, cell.y, cell.z);
+        // Earlier edits or a pair put back in this same round may already have made room.
+        Against worst = worst(cell, now);
+        if (deep(worst, now) <= DEEP) {
+            return;
+        }
         int best = 0;
         double bestDeep = 0.0;
         if (!last) {
@@ -1526,7 +1643,6 @@ final class GroupStep {
             }
         }
         double wear = cell.owner.cells.wearAt(cell.x, cell.y, cell.z);
-        Against worst = worst(cell, now);
         Touching pair = worst.pair();
         if (best != 0) {
             damage(pair, cell.owner, cell.x, cell.y, cell.z, wear, best);
@@ -1534,14 +1650,11 @@ final class GroupStep {
         }
         int row = cell.owner.cells.materialAt(cell.x, cell.y, cell.z);
         boolean crushed = wear >= NEARLY;
-        Strength strength = giving.strength(cell.owner, cell.x, cell.y, cell.z, row, down(pair, worst.at()));
+        Strength strength = giving.strength(cell.owner, cell.x, cell.y, cell.z, row, worst.down());
         double owed = crushed ? (1.0 - wear) * strength.crush()
                 : Math.max(0.0, strength.tear() - wear * strength.crush());
         Mover breaker = pair.against(cell.owner);
         int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
-        if (deep(worst, now) <= DEEP) {
-            return;
-        }
         if (room() <= 0) {
             full |= patient;
             pair.contact.crowded = patient;
@@ -1556,7 +1669,7 @@ final class GroupStep {
                 stop(pair, cell, spot, wear, strength.crush());
                 return;
             }
-            pay(pair, cell, spot, !crushed, owed);
+            notes.paid(spot, !crushed, pay(pair, cell, owed));
         }
         lose(pair, cell.owner, cell.x, cell.y, cell.z, crushed ? LossCause.CRUSHED : LossCause.TORN, breaker,
                 breakerRow);
@@ -1568,10 +1681,29 @@ final class GroupStep {
      */
     private void stop(Touching pair, Pressed cell, Notes.Spot spot, double wear, double crush) {
         double left = Mover.left(pair.one, pair.other);
-        pay(pair, cell, spot, false, left);
-        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + left / crush),
+        double paid = pay(pair, cell, left);
+        // Braking uses the actual momentum. The work of a load on the part of the move we
+        // returned cannot crush the block, even if some of it was already spent by the push.
+        double correction = Mover.putBack(pair.one, pair.other);
+        if (correction != 0 && pair.other.ground != null && pair.pressedIn == partNumber
+                && !stopped.contains(pair.one)) {
+            reject(pair.one);
+        }
+        paid += correction;
+        if (paid < 0) {
+            double refund = notes.retract(spot, cell.owner, cell.x, cell.y, cell.z, -paid);
+            notes.unpaid += Math.max(0, -paid - refund);
+            if (cell.owner == pair.first()) {
+                pair.contact.firstGave -= refund;
+            } else {
+                pair.contact.secondGave -= refund;
+            }
+            paid = -refund;
+        } else {
+            notes.paid(spot, false, paid);
+        }
+        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + paid / crush),
                 depth(cell.owner, cell.x, cell.y, cell.z));
-        Mover.putBack(pair.one, pair.other);
         pair.putBack = true;
         pair.count = 0;
     }

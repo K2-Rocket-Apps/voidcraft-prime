@@ -25,6 +25,7 @@ import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
+import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashRun;
@@ -213,6 +214,22 @@ class WorkLimitTest {
     }
 
     /** What the whole region may do is shared by the crashes that go on, and never by who came first. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void oneUnitOfRegionalWorkCannotBeGrantedToTwoCrashes(int steps) {
+        var limits = new RegionConfig(1, steps, 15, 2000, 10, 1, 100, 24);
+        var region = new EngineRegion(limits, Small.TABLE, LabGround.soil(Small.TABLE), List.of(Gravity.DOWN));
+        var plate = box(PLATE, 1, 1, 1);
+        Small.add(region, ONE, BodyKind.HULL, plate, at(0, 0, 0, 0));
+        Small.add(region, TWO, BodyKind.HULL, plate, at(16, 0, 0, 0));
+        for (int tick = 1; tick <= 10; tick++) {
+            var result = region.tick(StepInput.NONE);
+            assertEquals(1, result.work().stream().mapToLong(GroupTick::solverWork).sum(), "tick " + tick);
+        }
+        assertEquals(5, region.view().body(ONE).finishedSteps());
+        assertEquals(5, region.view().body(TWO).finishedSteps());
+    }
+
     @Test
     void crashesShareTheWorkOfTheRegion() {
         CrashRun alone = Small.fault(CrashLab.run(bars().with(limits(2_000, NO_LIMIT, 300, NO_LIMIT_ON_BLOCKS))));

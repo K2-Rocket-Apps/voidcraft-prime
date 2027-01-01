@@ -18,9 +18,12 @@ import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -107,6 +110,86 @@ class GroundCellsTest {
                 && p.holderY == -21 && p.holderZ == 0 && p.closing > 0).findFirst().orElseThrow();
         assertEquals(4e6, top.giver.strength.push());
         assertEquals(0.1, top.face, 1e-8);
+    }
+
+    @Test
+    void aPlateOverFourPackedColumnsGivesToTheSameSupportWhenMakingRoom() {
+        // 45 cm of vertical overlap, 50 cm on each horizontal axis.
+        checkBed(BodyMotion.still(new WorldPoint(0.5, -21 + 0.55, 0.5), Rotation.IDENTITY));
+    }
+
+    @Test
+    void clearingTheLargestOverlapAlsoClearsTheShallowCornersOfTheSameBed() {
+        for (double offset : List.of(0.25, 0.75)) {
+            for (double degrees : List.of(-5.0, 0.0, 5.0)) {
+                var turn = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(degrees));
+                var bottom = new WorldPoint(offset + 0.5, -21 + 0.60, 1);
+                // The plate bridges the seam. After its bottom gives one quarter of a block,
+                // even its lowest corner is less than 20 cm into any undamaged column.
+                checkBed(BodyMotion.still(bottom.plus(turn.rotate(new ModelVector(-0.5, 0, -0.5))), turn));
+            }
+        }
+    }
+
+    private static void checkBed(BodyMotion state) {
+        var kept = new HashMap<BlockCell, GroundCells.Damage>();
+        for (int x = 0; x <= 1; x++) {
+            for (int z = 0; z <= 1; z++) {
+                for (int y = -1; y >= -20; y--) {
+                    var gone = new GroundCells.Damage(true, 1, CellDepth.NONE, SHE, -1 - y);
+                    kept.put(new BlockCell(x, y, z), gone);
+                }
+            }
+        }
+        var materials = new Materials(TABLE);
+        var ground = new GroundCells(SOIL, materials, kept, Set.of(SHE));
+        var cells = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        var body = new EngineBody(BodyStart.hull(new BodyId(SHE), cells, state), TABLE);
+        var plate = new Mover(body.fork(), 0, Outside.NONE, false);
+        plate.was = body;
+        var rules = BreakRules.ALL_BREAK;
+        var input = new RegionSolver.Input(1, List.of(body), Map.of(), Set.of(), Map.of(), Map.of(), Set.of(),
+                Set.of(), SHE, rules, false, List.of(), List.of());
+        var group = new GroupStep(input, 1, false, RegionConfig.STANDARD, new Giving(materials, rules),
+                new ContactBook(), new Marks(), List.of(plate), ground);
+        // Replay a previous step's driven overlap. An arbitrary initial intersection is marked
+        // as a world edit instead and left untouched until the blocks part.
+        var soil = group.pairs.get(0).other;
+        for (int x = 0; x <= 1; x++) {
+            for (int z = 0; z <= 1; z++) {
+                group.marks.motionDid(plate, 0, 0, 0, soil, x, -21, z);
+            }
+        }
+        assertTrue(group.run());
+        // Each packed column can push at 6.3 MN/m². The 4 MN/m² plate should give.
+        assertEquals(CellDepth.of(BlockFacing.DOWN, 1), plate.cells.depthAt(0, 0, 0));
+        assertTrue(ground.changed().isEmpty());
+    }
+
+    @Test
+    void startingTheNextQuarterCannotRestoreTheSideOfACrushedLayer() {
+        // The bottom of the plate is 10 cm above the bottom of the soil block.
+        assertEquals(0.90, exposedSide(0.1, 0.2499, 1), 1e-9);
+        assertEquals(0.65, exposedSide(0.1, 0.25, 1), 1e-9);
+        assertEquals(0.65, exposedSide(0.1, 0.2501, 2), 1e-9);
+        assertEquals(0.40, exposedSide(0.1, 0.5001, 3), 1e-9);
+        assertEquals(0.15, exposedSide(0.1, 0.75, 3), 1e-9);
+        // A dent limits how far the top can move, even if the side itself is badly worn.
+        assertEquals(0.65, exposedSide(0.1, 0.75, 1), 1e-9);
+    }
+
+    @Test
+    void aPlateAboveTheRemainingSoilCannotPressItsSide() {
+        assertEquals(0, exposedSide(0.6, 0.5, 2), 1e-9);
+        assertEquals(0, exposedSide(0.6, 0.5001, 3), 1e-9);
+    }
+
+    private static double exposedSide(double height, double wear, int quarters) {
+        var depth = CellDepth.of(BlockFacing.UP, quarters);
+        var cell = new GroundCells.Damage(false, wear, depth, SHE, 0);
+        var patches = press(-1, height, Map.of(new BlockCell(0, -1, 0), cell));
+        return patches.list.stream().filter(p -> p.owner.ground != null && !p.giver.down && p.closing > 0
+                && p.giver.x == 0 && p.giver.y == -1 && p.giver.z == 0).mapToDouble(p -> p.face).sum();
     }
 
     @Test

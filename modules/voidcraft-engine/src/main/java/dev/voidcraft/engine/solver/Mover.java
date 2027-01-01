@@ -227,12 +227,14 @@ final class Mover {
      * back: a small wreck that spins would turn a whole ship with it. Their common centre of mass stays where it is,
      * unless one of the two never moves.
      */
-    static void putBack(Mover one, Mover two) {
+    static double putBack(Mover one, Mover two) {
         boolean first = two.still
                 || !one.still && one.body.mass().kilograms() < two.body.mass().kilograms();
         Mover moves = first ? one : two;
         Mover stays = first ? two : one;
         WorldPoint from = moves.middle();
+        Rotation orientation = moves.body.motion().rotation();
+        WorldPoint other = stays.middle();
         moves.lie(stays);
         if (!stays.still) {
             double weight = moves.body.mass().kilograms();
@@ -241,6 +243,48 @@ final class Mover {
             moves.shift(back);
             stays.shift(back);
         }
+        return moves.reviseWork(from, orientation) + stays.reviseWork(other, null);
+    }
+
+    /** Restore the last accepted pose after braking against fixed ground on a retry. */
+    double restore(BodyMotion accepted) {
+        WorldPoint from = middle();
+        BodyMotion now = body.motion();
+        body.motion(new BodyMotion(accepted.pivot(), accepted.rotation(), now.velocity(), now.spin()));
+        return reviseWork(from, now.rotation());
+    }
+
+    /** A restored pose changes the distance and angle over which loads acted. Their impulses stay the same. */
+    private double reviseWork(WorldPoint from, Rotation orientation) {
+        if (still || outside.loads().isEmpty()) {
+            return 0;
+        }
+        WorldVector shift = middle().minus(from);
+        WorldVector turn = WorldVector.ZERO;
+        if (orientation != null && !orientation.equals(body.motion().rotation())) {
+            turn = correction(orientation, body.motion().rotation());
+        }
+        double correction = 0;
+        for (Outside.Load load : outside.loads()) {
+            double work = load.load().push().dot(shift) + load.load().turning().dot(turn);
+            if (work != 0) {
+                outsideSum.add(load.name(), WorldVector.ZERO, WorldVector.ZERO, work);
+                correction += work;
+            }
+        }
+        return correction;
+    }
+
+    /** Shortest turn from the trial pose to the accepted one, on the same world axes as the torque. */
+    private static WorldVector correction(Rotation from, Rotation to) {
+        Rotation delta = Vec.times(to, new Rotation(-from.x(), -from.y(), -from.z(), from.w()));
+        WorldVector axis = new WorldVector(delta.x(), delta.y(), delta.z());
+        double sine = axis.length();
+        if (sine == 0) {
+            return WorldVector.ZERO;
+        }
+        double angle = 2 * StrictMath.atan2(sine, Math.abs(delta.w()));
+        return axis.scaled(Math.copySign(angle, delta.w()) / sine);
     }
 
     /** Lies against another body, wherever that is now, as it did when the blocks last had room. */

@@ -26,7 +26,23 @@ final class LabDeck {
     }
 
     private static long key(BlockCell cell) {
-        return (long) cell.x() << 32 | cell.z() & 0xffffffffL;
+        return key(cell.x(), cell.z());
+    }
+
+    private static long key(int x, int z) {
+        return (long) x << 32 | z & 0xffffffffL;
+    }
+
+    /** A strut needs room to slide past the deck. A step beside it can dent its side as the ships rock. */
+    private static boolean clear(Map<Long, End> back, BlockCell base) {
+        for (int sign = -1; sign <= 1; sign += 2) {
+            End alongX = back.get(key(base.x() + sign, base.z()));
+            End alongZ = back.get(key(base.x(), base.z() + sign));
+            if (alongX != null && alongX.cell.y() > base.y() || alongZ != null && alongZ.cell.y() > base.y()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Line the ships up at their pivots and bridge only columns with solid backing at both ends. */
@@ -55,7 +71,9 @@ final class LabDeck {
             End below = back.get(key(end.cell));
             if (below != null) {
                 height = Math.max(height, below.cell.y() + 2 - end.cell.y());
-                push = Math.max(push, Math.min(end.push, below.push));
+                if (clear(back, below.cell)) {
+                    push = Math.max(push, Math.min(end.push, below.push));
+                }
             }
         }
         if (push == 0) {
@@ -65,19 +83,20 @@ final class LabDeck {
         List<int[]> free = new ArrayList<>();
         for (End end : bottom.values()) {
             End below = back.get(key(end.cell));
-            if (below != null && end.push >= push && below.push >= push) {
+            if (below != null && end.push >= push && below.push >= push && clear(back, below.cell)) {
                 free.add(new int[] {end.cell.x(), end.cell.y(), end.cell.z(), below.cell.y() + 1 - height});
             }
         }
         double leg = table.row(table.number(LEG, Place.HULL)).kilograms();
         double foot = table.row(table.number(GEAR, Place.HULL)).kilograms();
+        FootPattern pattern = new FootPattern(free, x / mass, z / mass);
         double loaded = mass;
         while (true) {
             int count = Math.max(4, needed(loaded, speed, push));
             if (count > free.size()) {
                 return Optional.empty();
             }
-            List<int[]> chosen = LabFeet.spread(free, count, x / mass, z / mass);
+            List<int[]> chosen = pattern.extend(count);
             if (chosen.size() < count) {
                 return Optional.empty();
             }

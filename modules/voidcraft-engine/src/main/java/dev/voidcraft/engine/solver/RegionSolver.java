@@ -546,6 +546,7 @@ public final class RegionSolver {
             WorkShares.Crash crash = crashes.computeIfAbsent(start.crash, missing -> new WorkShares.Crash());
             crash.bodies.add(start.body.id());
             crash.solved |= start.solved;
+            crash.completed = Math.min(crash.completed, start.body.finishedSteps());
             crash.flying += start.solved || start.idle ? 0 : 1;
         }
         if (limited) {
@@ -821,8 +822,7 @@ public final class RegionSolver {
             if (!start.idle && !start.held && start.nearGround
                     && (first == null || start.group < first.group)
                     && (cells.sawUnknown() || start.solved && done.get(start.group).sawUnknownGround())
-                    && touchesUnknown(start.solved ? done.get(start.group).mover(start.rank)
-                            : start.moved(start.alone), cells.unknown())) {
+                    && touchesUnknown(start, done.get(start.group), cells.unknown())) {
                 first = start;
             }
         }
@@ -849,6 +849,24 @@ public final class RegionSolver {
         // A fixed end of a tow is idle but shares the very same solve. It cannot rerun on its own.
         starts.stream().filter(start -> start.crash == crash && (!start.idle || start.solved))
                 .forEach(start -> start.hold(HeldReason.GROUND_UNKNOWN));
+    }
+
+    /** Until the step is accepted, newly separated wrecks travel from the same pose as their parent. */
+    private static boolean touchesUnknown(Start start, GroupStep group, GroundCells unknown) {
+        if (!start.solved) {
+            return touchesUnknown(start.moved(start.alone), unknown);
+        }
+        Mover parent = group.mover(start.rank);
+        if (touchesUnknown(parent, unknown)) {
+            return true;
+        }
+        for (Breakup.Piece piece : group.pieces()) {
+            if (piece.parent == parent && touchesUnknown(new Mover(piece.body, start.rank, Outside.NONE, false,
+                    parent.started), unknown)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether a body touches a cell on its way through the step. */
@@ -912,11 +930,24 @@ public final class RegionSolver {
             Map<BlockCell, GroundCells.Damage> earlier) {
         double share = starts.stream().filter(start -> start.group == group).findFirst().orElseThrow().share;
         // A crash that had to stop in the middle of a step has many blocks to take off, so it goes on carefully.
-        GroupStep one = group(input, share, share < 1.0, giving, starts, group, earlier);
+        boolean careful = share < 1.0;
+        GroupStep one = group(input, share, careful, giving, starts, group, earlier);
         if (!one.run()) {
             starts.get(group).retryWork += one.work();
+            careful = true;
             one = group(input, share, true, giving, starts, group, earlier);
             one.run();
+        }
+        while (one.rejectedLandings() != null) {
+            // Replay from the original forks. Each pass restores at least one more body and part,
+            // including all simultaneous ground stops in an island connected by a slack tow.
+            var retry = group(input, share, careful, giving, starts, group, earlier);
+            if (!retry.retryLandings(one.rejectedLandings())) {
+                starts.get(group).retryWork += retry.work();
+                break;
+            }
+            starts.get(group).retryWork += one.work();
+            one = retry;
         }
         return one;
     }
@@ -973,6 +1004,10 @@ public final class RegionSolver {
         return body;
     }
 
+    /** Every surviving piece still belongs to its parent's tentative solve until the step is accepted. */
+    private record End(Start start, Mover mover, Reach reach) {
+    }
+
     /**
      * Joins groups whose bodies ended up in each other although nobody saw it coming, because a crash turned one of
      * them aside. Their step is done again from the start. Returns whether there were any.
@@ -981,24 +1016,32 @@ public final class RegionSolver {
         if (done.isEmpty() && starts.stream().noneMatch(start -> start.held)) {
             return false;
         }
-        Map<Start, Mover> ends = new HashMap<>();
+        List<End> ends = new ArrayList<>(starts.size());
         for (Start start : starts) {
             Mover end = start.held ? start.mover(start.origin)
                     : start.solved ? done.get(start.group).mover(start.rank) : start.mover(start.alone);
             if (!end.gone) {
                 end.look(start.coasts() ? start.at(RegionConfig.STEP) : end.body.motion());
-                ends.put(start, end);
+                ends.add(new End(start, end, around(start, end)));
+            }
+        }
+        // Breakup already removed these cells from the parent. Wrecks have no shield of their own.
+        for (GroupStep group : done.values()) {
+            for (Breakup.Piece piece : group.pieces()) {
+                Start owner = starts.get(piece.parent.rank);
+                Mover end = new Mover(piece.body, owner.rank, Outside.NONE, false);
+                ends.add(new End(owner, end, around(owner, end)));
             }
         }
         boolean any = false;
-        for (Start one : starts) {
-            for (Start other : starts) {
+        for (End a : ends) {
+            Start one = a.start();
+            for (End b : ends) {
+                Start other = b.start();
                 if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved || one.held
                         || other.held) && !(one.held && other.held) && !(one.idle && other.idle)
-                        && ends.containsKey(one)
-                        && ends.containsKey(other) && around(one, ends.get(one)).meets(around(other, ends.get(other)))
-                        && (inEachOther(ends.get(one), ends.get(other))
-                        || Faces.touch(ends.get(one), ends.get(other)))) {
+                        && a.reach().meets(b.reach())
+                        && (inEachOther(a.mover(), b.mover()) || Faces.touch(a.mover(), b.mover()))) {
                     any = true;
                     discard(starts, done, one.group);
                     discard(starts, done, other.group);

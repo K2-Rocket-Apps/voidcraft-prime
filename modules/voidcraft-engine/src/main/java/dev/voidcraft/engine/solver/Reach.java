@@ -156,6 +156,32 @@ final class Reach {
         return false;
     }
 
+    /**
+     * The source's section hint is conservative. Before shortening a step for the ground, confirm that
+     * the swept box can actually reach solid cells. Otherwise two identical empty worlds give different
+     * integration intervals for the same ship collision. Reuse the group's cached terrain reads.
+     */
+    private boolean nearSolid(GroundCells ground) {
+        int x0 = (int) Math.floor(Math.nextDown(low[0]));
+        int y0 = (int) Math.floor(Math.nextDown(low[1]));
+        int z0 = (int) Math.floor(Math.nextDown(low[2]));
+        int x1 = (int) Math.floor(high[0]);
+        int y1 = (int) Math.floor(high[1]);
+        int z1 = (int) Math.floor(high[2]);
+        for (int y = y0 >> 4; y <= y1 >> 4; y++) {
+            for (int z = z0 >> 4; z <= z1 >> 4; z++) {
+                for (int x = x0 >> 4; x <= x1 >> 4; x++) {
+                    if (ground.maybe(x, y, z) && ground.hasSolid(
+                            Math.max(x0, x << 4), Math.max(y0, y << 4), Math.max(z0, z << 4),
+                            Math.min(x1, (x << 4) + 15), Math.min(y1, (y << 4) + 15), Math.min(z1, (z << 4) + 15))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private static int section(double at) {
         return (int) Math.floor(at) >> 4;
     }
@@ -181,7 +207,7 @@ final class Reach {
     static Sweep sweep(Mover one, Mover other, double seconds, boolean first, boolean shields, boolean edges) {
         Reach a = of(one.body, shields && other.body != null ? one.shields : List.of(), one.outside, seconds, first);
         if (other.body == null) {
-            double way = a.near(other.ground)
+            double way = a.nearSolid(other.ground)
                     ? seconds * a.fastest(null, NO_TURN, new double[3], a.low, a.high, false).total() : 0.0;
             return new Sweep(way, way);
         }

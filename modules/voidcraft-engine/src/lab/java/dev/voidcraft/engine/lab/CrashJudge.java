@@ -657,13 +657,25 @@ public final class CrashJudge {
             thrown += ledger.spent(EnergyLine.DEBRIS);
             double tear = ledger.spent(EnergyLine.TEARING);
             paidForBreaking += ledger.spent(EnergyLine.CRUSHING) + tear;
-            if (tear > 0 && !joints.isEmpty()) {
+            if (!joints.isEmpty()) {
                 double cut = 0;
                 for (BodyId id : group.bodies()) {
-                    cut += joints.getOrDefault(id, 0.0);
+                    Double required = joints.remove(id);
+                    if (required != null) {
+                        cut += required;
+                    }
+                }
+                // A split has to be paid for within its own group on this step.
+                // Crushing or a different group's bank of work cannot sever these joints.
+                if (cut - tear > 8 * Math.ulp(cut)) {
+                    fault(Fault.Kind.UNPAID_DAMAGE, String.format(Locale.ROOT,
+                            "%.1f MJ of intact joints, only %.1f MJ of tearing in this group", cut / 1e6, tear / 1e6));
                 }
                 paidForCuts += Math.min(cut, tear);
             }
+        }
+        if (!joints.isEmpty()) {
+            fault(Fault.Kind.UNPAID_DAMAGE, "no group accounted for the cut on " + joints.keySet());
         }
         double after = motion();
         WorldVector momentumAfter = momentum();

@@ -43,6 +43,61 @@ final class WorkSharesTest {
     }
 
     @Test
+    void aRemovedBodyFinishesItsWorldWritesWhileTheOtherShipFlies() {
+        var shares = new WorkShares(new RegionConfig(1, 1, 15, 2000, 10, 100, 1, 24), new ContactBook());
+        shares.open();
+        shares.did(next(shares), List.of(), 1, true, 4, RegionConfig.STEP, true);
+        shares.close();
+        var flyer = new WorkShares.Crash();
+        flyer.bodies.add(new BodyId(2));
+        flyer.flying = 1;
+        for (int tick = 1; tick <= 4; tick++) {
+            shares.open();
+            shares.choose(List.of(flyer));
+            shares.close();
+            assertFalse(flyer.held);
+            assertEquals((4 - tick) * 1000L, shares.books().leftBehind());
+        }
+    }
+
+    @Test
+    void abandoningAReplacementBodyRestoresTheOriginalTicksAllocation() {
+        var shares = new WorkShares(new RegionConfig(1, 3, 15, 2000, 10, 1, 4, 24), new ContactBook());
+        var first = new WorkShares.Crash();
+        first.bodies.add(ONE);
+        first.solved = true;
+        var second = new WorkShares.Crash();
+        second.bodies.add(new BodyId(2));
+        second.solved = true;
+        shares.open();
+        shares.choose(List.of(first, second));
+        assertFalse(first.held);
+        assertTrue(second.held);
+        var saved = shares.books();
+        var replacement = new WorkShares.Crash();
+        replacement.bodies.add(new BodyId(3));
+        replacement.solved = true;
+        shares.did(first, replacement.bodies, 0, false, 0, RegionConfig.STEP, true);
+        shares.choose(List.of(replacement, second));
+        assertFalse(replacement.held);
+        shares.back(saved);
+        shares.choose(List.of(replacement, second, first));
+        assertTrue(replacement.held);
+        assertTrue(second.held);
+        assertFalse(first.held);
+        // Retrying from the same snapshot must not add the replacement to that snapshot.
+        shares.did(first, replacement.bodies, 0, false, 0, RegionConfig.STEP, true);
+        shares.back(saved);
+        shares.choose(List.of(replacement, first));
+        assertTrue(replacement.held);
+        assertFalse(first.held);
+        shares.close();
+        shares.open();
+        shares.choose(List.of(replacement));
+        assertFalse(replacement.held);
+    }
+
+    @Test
     void countingTheLastStepCannotRestoreAForgottenBody() {
         WorkShares shares = shares();
         shares.open();

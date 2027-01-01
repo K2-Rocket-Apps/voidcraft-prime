@@ -60,10 +60,8 @@ final class Giving {
     }
 
     /**
-     * Whether a pair of blocks pushes down on the ground, and not from the side: the middle of the block that is not
-     * ground lies above the middle of the other one more than beside it.
-     *
-     * @param dx how far, along the ground's axes, and so on
+     * Whether the outward normal of a ground contact is steeper than 45 degrees.
+     * It need not be a unit vector.
      */
     static boolean down(double dx, double dy, double dz) {
         return dy > 0.0 && dy * dy > dx * dx + dz * dz;
@@ -114,7 +112,7 @@ final class Giving {
     }
 
     /** What the second block of a pair holds against the first one. */
-    Strength other(Touching pair, int at) {
+    Strength other(Touching pair, int at, boolean down) {
         int x = pair.cells[6 * at + 3];
         int y = pair.cells[6 * at + 4];
         int z = pair.cells[6 * at + 5];
@@ -123,7 +121,7 @@ final class Giving {
         double dz = pair.apart[3 * at + 2];
         Foot foot = foot(pair.other, x, y, z);
         return strength(pair.other, x, y, z, pair.other.cells.materialAt(x, y, z),
-                foot == null ? pair.other.ground != null && down(dx, dy, dz) : in(foot, dx, dy, dz));
+                foot == null ? pair.other.ground != null && down : in(foot, dx, dy, dz));
     }
 
     /**

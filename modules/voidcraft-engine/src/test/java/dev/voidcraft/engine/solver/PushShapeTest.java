@@ -1,12 +1,34 @@
 package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 /** The hot inner product must match the dense reference bit for bit, including accumulation order. */
 class PushShapeTest {
+
+    @Test
+    void anUnloadedPatchKeepsTheLimitingArmOfAnInitiallyClosingFace() {
+        var solve = new PushSolve(new Mover[0]);
+        var patches = new Patches(null, solve);
+        var patch = new Patches.Patch();
+        patch.closing = 2;
+        patch.enters = 0.125;
+        patch.mean = 0.4;
+        solve.normal[0] = 1;
+        solve.most[0] = 5;
+        double[] holder = new double[6];
+        double[] owner = new double[6];
+        // An arbitrarily small impulse acts at first contact. With twice the original
+        // closing speed removed by other patches, half its effect acts at the midpoint.
+        assertEquals(0.125, patches.when(patch, holder, owner, 0.5), 1e-12);
+        owner[0] = 4;
+        assertEquals(0.3125, patches.when(patch, holder, owner, 0.5), 1e-12);
+        patch.closing = 0;
+        assertEquals(0.5, patches.when(patch, holder, owner, 0.5), 1e-12);
+    }
 
     @Test
     void sparseLeversGiveTheSameLowerTriangleAsTheDenseProduct() {

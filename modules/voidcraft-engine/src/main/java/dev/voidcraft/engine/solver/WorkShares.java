@@ -56,8 +56,36 @@ final class WorkShares {
 
     // For the length of one tick
     private long blocksLeft;
-    private long share;
+    private Share share = Share.all(0);
     private final SortedMap<BodyId, GroupTick> used = new TreeMap<>();
+
+    /**
+     * One tick's allocation. Normally every group gets the same amount. When whole units run short,
+     * only the named bodies get one. An immutable allocation can be restored after a rejected step,
+     * including when the step had already assigned a share to a newly separated wreck.
+     */
+    private record Share(long units, Set<Long> recipients) {
+        static Share all(long units) {
+            return new Share(units, Set.of());
+        }
+
+        boolean everyone() {
+            return recipients.isEmpty();
+        }
+
+        boolean covers(long body) {
+            return everyone() || recipients.contains(body);
+        }
+
+        Share including(List<BodyId> bodies) {
+            if (everyone() || bodies.stream().allMatch(id -> covers(id.value()))) {
+                return this;
+            }
+            var extended = new HashSet<>(recipients);
+            bodies.forEach(id -> extended.add(id.value()));
+            return new Share(units, Set.copyOf(extended));
+        }
+    }
 
     /** All bodies of one crash, or one body that flies alone, in one step. */
     static final class Crash {
@@ -65,6 +93,7 @@ final class WorkShares {
         final List<BodyId> bodies = new ArrayList<>();
         /** How many of them touch nothing and still move. */
         int flying;
+        long completed = Long.MAX_VALUE;
         boolean solved;
         boolean held;
 
@@ -87,7 +116,7 @@ final class WorkShares {
     }
 
     /** What a step may change before it is known whether it succeeds. */
-    record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, long share,
+    record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, Share share,
             Map<BodyId, GroupTick> used) {
     }
 
@@ -135,15 +164,17 @@ final class WorkShares {
 
     void open() {
         blocksLeft = config.worldBlocksPerTick() * PARTS;
-        share = config.workPerGroupTick();
+        share = Share.all(config.workPerGroupTick());
         used.clear();
     }
 
     /** Ends a tick and tells what each crash used in it. */
     List<GroupTick> close() {
-        for (Account account : accounts.values()) {
-            account.owed = Math.max(0, account.owed - share);
-        }
+        accounts.forEach((body, account) -> {
+            if (share.covers(body)) {
+                account.owed = Math.max(0, account.owed - share.units());
+            }
+        });
         accounts.entrySet().removeIf(entry -> over(entry.getValue())
                 && together.stream().noneMatch(two -> two.has(entry.getKey())));
         return List.copyOf(used.values());
@@ -160,15 +191,26 @@ final class WorkShares {
                 flying += crash.flying;
             }
         }
+        working.sort(Comparator.comparing(Crash::first));
+        // Blocks left by removed hulls still get written in ticks with no active crash.
+        write(working);
         if (working.isEmpty()) {
             return;
         }
-        working.sort(Comparator.comparing(Crash::first));
-        write(working);
-        long all = (config.workPerTick() - flying * config.stepsPerTick()) / working.size();
-        share = Math.min(config.workPerGroupTick(), Math.max(1, all));
+        long available = Math.max(1, config.workPerTick() - flying * config.stepsPerTick());
+        if (share.everyone() && available < working.size()) {
+            // Do not round every fractional share up to one. Serve the least advanced groups
+            // first, with ties in body order. Keep those grants through every part of this tick.
+            var served = new HashSet<Long>();
+            working.stream().sorted(Comparator.comparingLong(crash -> crash.completed)).limit(available)
+                    .forEach(crash -> crash.bodies.forEach(body -> served.add(body.value())));
+            share = new Share(1, Set.copyOf(served));
+        } else if (share.everyone()) {
+            share = Share.all(Math.min(config.workPerGroupTick(), available / working.size()));
+        }
         for (Crash crash : working) {
-            crash.held = owed(crash) >= share || toWrite(crash) > 0;
+            boolean waiting = !share.everyone() && crash.bodies.stream().noneMatch(id -> share.covers(id.value()));
+            crash.held = waiting || owed(crash) >= share.units() || toWrite(crash) > 0;
             if (crash.held) {
                 int changed = crash.bodies.stream().mapToInt(id -> account(id).changed).sum();
                 used.merge(crash.first(), new GroupTick(crash.first(), 0, 0, changed, 0.0), (now, more) -> now);
@@ -237,6 +279,9 @@ final class WorkShares {
             account.changed = 0;
         });
         if (limited && !after.isEmpty()) {
+            if (before.solved) {
+                share = share.including(after);
+            }
             Account first = account(after.stream().min(Comparator.naturalOrder()).orElseThrow());
             first.toWrite += blocks * PARTS;
             first.changed = blocks;

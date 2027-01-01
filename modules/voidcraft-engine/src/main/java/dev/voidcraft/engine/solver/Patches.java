@@ -147,7 +147,12 @@ final class Patches {
         /** The shares of this time at which the face enters the block and the mean push acts. */
         double enters;
         double mean;
+        /** Fraction of the part from the actual time of the impulse to the middle. */
+        double offsetFromMiddle;
+        /** A bearing force without a hit turns the body from the start of this part. */
+        double turnOffset;
         int number;
+        boolean carriedPressure;
 
         /** A steady load that causes no wear. */
         boolean bears(PushSolve solve, double dt) {
@@ -219,7 +224,7 @@ final class Patches {
             double wornA = pair.one.cells.wearAt(ax, ay, az);
             double wornB = pair.other.cells.wearAt(bx, by, bz);
             boolean soil = pair.other.ground != null && pair.other.ground.soft(rowB);
-            Strength side = soil ? giving.strength(pair.other, bx, by, bz, rowB, false) : giving.other(pair, at);
+            Strength side = soil ? giving.strength(pair.other, bx, by, bz, rowB, false) : giving.other(pair, at, false);
             boolean lateral = giving.oneGives(pair, oneHolds, first, wornA, otherHolds, side, wornB);
             boolean vertical = soil ? giving.oneGives(pair, oneHolds, first, wornA, otherHolds,
                     giving.strength(pair.other, bx, by, bz, rowB, true), wornB) : lateral;
@@ -275,6 +280,21 @@ final class Patches {
         double wx = r[0] * sx + r[3] * sy + r[6] * sz;
         double wy = r[1] * sx + r[4] * sy + r[7] * sz;
         double wz = r[2] * sx + r[5] * sy + r[8] * sz;
+        // The centre of the receiving cell is the origin of the clipping planes.
+        double x = block.x + 0.5;
+        double y = block.y + 0.5;
+        double z = block.z + 0.5;
+        double px = block.owner.pivot[0] + r[0] * x + r[1] * y + r[2] * z;
+        double py = block.owner.pivot[1] + r[3] * x + r[4] * y + r[5] * z;
+        double pz = block.owner.pivot[2] + r[6] * x + r[7] * y + r[8] * z;
+        double vx = speed(holder, 0, px, py, pz) - speed(block.owner, 0, px, py, pz);
+        double vy = speed(holder, 1, px, py, pz) - speed(block.owner, 1, px, py, pz);
+        double vz = speed(holder, 2, px, py, pz) - speed(block.owner, 2, px, py, pz);
+        double half = 0.5 * dt;
+        double dx = half * (r[0] * vx + r[3] * vy + r[6] * vz);
+        double dy = half * (r[1] * vx + r[4] * vy + r[7] * vz);
+        double dz = half * (r[2] * vx + r[5] * vy + r[8] * vz);
+        clip.motion(dx, dy, dz, half * wx, half * wy, half * wz);
         int open = open(holder, hx, hy, hz);
         int depth = holder.cells.section(hx >> 4, hy >> 4, hz >> 4).depth(CellSection.index(hx, hy, hz));
         double[] corner = new double[3];
@@ -318,6 +338,8 @@ final class Patches {
             }
             room(giver, nx, ny, nz);
             int axis = front(nx, ny, nz);
+            boolean slides = wx != 0 || wy != 0 || wz != 0
+                    || axis != 0 && dx != 0 || axis != 1 && dy != 0 || axis != 2 && dz != 0;
             double along = axis == 0 ? nx : axis == 1 ? ny : nz;
             // A turning edge can reach the block before the centre does. Normal speed varies
             // across the face by (normal cross relative spin) dotted with the arm from its centre.
@@ -327,7 +349,9 @@ final class Patches {
             slope[2] = scale * (nx * wy - ny * wx);
             double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
             double sweep = centre - slope[0] * cx - slope[1] * cy - slope[2] * cz;
-            if (clip.sweep(low, high, axis, along, sweep, slope)) {
+            boolean reaches = slides ? clip.moving(low, high, axis, along, sweep, slope)
+                    : clip.sweep(low, high, axis, along, sweep, slope);
+            if (reaches) {
                 patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, k, dt);
             }
         }
@@ -374,8 +398,9 @@ final class Patches {
                 if (front) {
                     gone = 0.25 * Math.max(0, quarters - 1);
                 } else if (giver.owner.ground != null) {
-                    // Soil packs down by quarters. A side keeps supporting it until that layer is gone.
-                    gone = giver.wear >= 0.25 * quarters ? 0.25 * quarters : 0.0;
+                    // Each completed layer stays gone as the next starts. A dent can be ahead of the
+                    // work paid, and wear from another direction cannot remove more than the dent.
+                    gone = 0.25 * Math.min(quarters, Math.floor(4 * giver.wear));
                 } else if (giver.strength.push() == 0) {
                     gone = giver.wear > 0 ? 0.25 * quarters : 0.0;
                 } else {
@@ -479,6 +504,12 @@ final class Patches {
      */
     boolean timeArms(Patch patch, double[] holder, double[] owner, double dt) {
         int number = patch.number;
+        // An unloaded candidate has no impulse to move its lever arm. Once this solve
+        // loads the patch, follow the limiting arm even if a later iterate reaches zero.
+        patch.carriedPressure |= solve.push[number] > 0.0;
+        if (!patch.carriedPressure) {
+            return false;
+        }
         double time = when(patch, holder, owner, 0.5);
         Mover a = patch.holder;
         Mover b = patch.owner;
@@ -515,10 +546,12 @@ final class Patches {
     double when(Patch patch, double[] holder, double[] owner, double rest) {
         double push = solve.push[patch.number];
         double most = solve.most[patch.number];
-        if (push == 0.0) {
+        if (most == 0.0) {
             return rest;
         }
-        double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
+        // Keep the same lever arm as pressure approaches zero. Switching back to the
+        // midpoint at exactly zero can alternate a loaded patch with a sliding, unloaded one.
+        double full = push == 0.0 || most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
         double stopping = stopping(patch, holder, owner);
         return stopping * (patch.enters + (patch.mean - patch.enters) * full) + (1.0 - stopping) * rest;
     }
@@ -526,9 +559,11 @@ final class Patches {
     /** The share of what a patch pushed that took closing speed away. */
     double stopping(Patch patch, double[] holder, double[] owner) {
         double push = solve.push[patch.number];
-        return patch.closing <= 0.0 || push == 0.0 ? 0.0
-                : Math.min(patch.closing / Math.max(patch.closing, -closing(patch, holder, owner)),
-                        solve.stops(patch.number, patch.closing) / push);
+        if (patch.closing <= 0.0) {
+            return 0.0;
+        }
+        double share = patch.closing / Math.max(patch.closing, -closing(patch, holder, owner));
+        return push == 0.0 ? share : Math.min(share, solve.stops(patch.number, patch.closing) / push);
     }
 
     /** The share of what a patch held back sideways that took speed away with which the two slid past each other. */

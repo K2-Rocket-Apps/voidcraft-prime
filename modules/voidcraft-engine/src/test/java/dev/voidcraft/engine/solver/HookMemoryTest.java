@@ -840,6 +840,47 @@ class HookMemoryTest {
     }
 
     @Test
+    void pressingBeyondAllFourRecedingPointsCannotReleaseTheBuriedFace() {
+        for (double angle : List.of(-0.075, 0.075)) {
+            var pair = toothPair();
+            var a = pair.one;
+            var b = pair.other;
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.975, 0, 0), Rotation.IDENTITY));
+            press(pair, 100_000);
+            var initial = pair.contact.hooks.iterator().next();
+            initial.area = 0.01;
+            var u = new ModelVector(0, 0.025, 0);
+            var v = new ModelVector(0, 0, 0.025);
+            initial.span = new Hook.Span(u, v, u, v);
+            // The four points are 25 mm from the middle. With a 2.1 mm retreat they all
+            // withdraw slightly, while the corner outside that small dent moves further in.
+            var turn = Rotation.ofAxisAngle(0, 0, 1, angle);
+            var centre = new WorldPoint(0.0229, 0.5, 0.5);
+            var arm = turn.rotate(new ModelVector(1, 0.5, 0.5));
+            a.body.motion(BodyMotion.still(centre.plus(arm.scaled(-1)), turn));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.holder == a && p.face > 0.1).findFirst().orElseThrow();
+            var old = pair.contact.hooks.iterator().next();
+            assertTrue(Hooks.engaged(old, a.body, b.body, new Materials(TABLE)));
+            hooks.worn(face, solve, 10);
+            hooks.hook();
+            HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+            var bite = pair.contact.hooks.iterator().next();
+            assertTrue(Hooks.engaged(bite, a.body, b.body, new Materials(TABLE)),
+                    "none of the four original points has cleared the plate");
+            assertEquals(0, bite.clear);
+            assertTrue(bite.area * bite.depth <= 0.00025 + 10.0 / 4e6 + 1e-12);
+        }
+    }
+
+    @Test
     void aPivotingCornerDoesNotReleaseTheOppositeEmbeddedEdge() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         for (double angle : List.of(-0.075, 0.075)) {
@@ -1817,6 +1858,35 @@ class HookMemoryTest {
         list.add(far);
         list.lost(true, near.first, hook -> null);
         assertEquals(new BlockCell(1 << 21, 0, 0), far.first);
+    }
+
+    @Test
+    void anIdlePatchKeepsItsGeometricArmUntilItActuallyCarriesPressure() {
+        var a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 0, Outside.NONE, false);
+        var b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var solve = new PushSolve(new Mover[] {a, b});
+        var patches = new Patches(null, solve);
+        var patch = new Patches.Patch();
+        patch.holder = a;
+        patch.owner = b;
+        patch.closing = 1.5;
+        patch.number = solve.patch(0, 1, 0, 0, 1, 5);
+        patch.enters = 0.125;
+        patch.mean = 0.4;
+        a.after[0] = 2;
+        solve.arm(solve.armOne, patch.number, -a.centre[0], -a.centre[1], -a.centre[2]);
+        solve.arm(solve.armTwo, patch.number, -b.centre[0], -b.centre[1], -b.centre[2]);
+        double[] still = new double[6];
+        assertFalse(patches.timeArms(patch, still, still, 0.01));
+        assertEquals(-a.centre[0], solve.armOne[0], 1e-12);
+        // Once loaded, even the next iterate at zero follows the limiting time of the hit.
+        solve.push[0] = 1;
+        patches.timeArms(patch, still, still, 0.01);
+        solve.push[0] = 0;
+        patches.timeArms(patch, still, still, 0.01);
+        double shift = (0.5 - patch.enters) * 0.01;
+        assertEquals(shift - a.centre[0], solve.armOne[0], 1e-12);
+        assertEquals(-shift - b.centre[0], solve.armTwo[0], 1e-12);
     }
 
     @Test

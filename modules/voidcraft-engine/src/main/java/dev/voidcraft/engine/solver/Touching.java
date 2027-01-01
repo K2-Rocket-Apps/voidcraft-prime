@@ -21,6 +21,8 @@ final class Touching {
     boolean hull;
     /** This contact supplied a load to a hull in this step, independently of its remembered hit. */
     boolean strained;
+    /** Last part of this step in which contact work was applied, or -1. */
+    int pressedIn = -1;
     boolean touched;
     /** Whether the two were put back since the last look, to where they were not too deep in each other. */
     boolean putBack;

@@ -8,6 +8,7 @@ import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The feet the lab puts under a ship that cannot stand on her own keel. */
@@ -39,6 +40,22 @@ class LabFeetTest {
         assertTrue(feet.feet().size() >= LabKeel.SPARE * needed, () -> feet.feet().size() + " feet, and with her legs "
                 + needed + " are needed");
         assertTrue(keel.balanced(), "she would tip over on her feet");
+    }
+
+    @Test
+    void whenTheLegsNeedMoreFeetTheEarlierPairsStayPut() {
+        int[] west = {-3, 7, 0};
+        int[] east = {3, 5, 0};
+        int[] north = {0, 1, -3};
+        int[] south = {0, 6, 3};
+        int[] middle = {0, 4, 0};
+        int[] alone = {5, 2, 2};
+        // West and north tie. West comes first in the hull. The farthest column has no opposite.
+        var sites = new FootPattern(List.of(alone, west, north, middle, east, south), 0.5, 0.5);
+        var first = sites.extend(1);
+        assertEquals(List.of(west, east, north, south), sites.extend(4));
+        assertEquals(List.of(west, east, north, south, middle), sites.extend(7));
+        assertEquals(List.of(west, east), first);
     }
 
     /** The place in the middle has no other one across from it, and every place is needed. */

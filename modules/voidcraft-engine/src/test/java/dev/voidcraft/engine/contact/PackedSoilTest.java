@@ -17,18 +17,23 @@ import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.force.DragTable;
 import dev.voidcraft.engine.force.Gravity;
+import dev.voidcraft.engine.force.OutsideForce;
+import dev.voidcraft.engine.force.OutsideLoad;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -47,6 +52,105 @@ class PackedSoilTest {
 
     private static BodyMotion at(double height, double speed) {
         return BodyMotion.still(new WorldPoint(0, height, 0), Rotation.IDENTITY).moving(DOWN.scaled(speed));
+    }
+
+    private record Motor(double torque) implements OutsideForce {
+        @Override
+        public String name() {
+            return "motor";
+        }
+
+        @Override
+        public OutsideLoad on(BodyMotion motion, BodyMass mass) {
+            return new OutsideLoad(WorldVector.ZERO, new WorldVector(0, 0, torque), DragTable.NONE);
+        }
+    }
+
+    @Test
+    void aSteadyTorqueFromRestTurnsThroughHalfTheFinalSpeedTimesTime() {
+        var region = region(LabGround.soil(Small.TABLE), new Motor(2000));
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(1, 0));
+        var result = region.step(StepInput.NONE);
+        var body = result.view().bodies().get(ONE);
+        double angle = 2 * Math.asin(body.motion().rotation().z());
+        double spin = 2000 / body.mass().inertia().izz() / 60;
+        assertEquals(spin, body.motion().spin().z(), 1e-10);
+        assertEquals(spin / 120, angle, 1e-10);
+        assertTrue(result.groups().isEmpty());
+        double work = body.outside().get(0).joules();
+        assertEquals(2000 * angle, work, 1e-7);
+        assertEquals(0, work - 0.5 * body.mass().inertia().izz() * spin * spin, 1e-7);
+    }
+
+    private record Brake(double drag) implements OutsideForce {
+        @Override
+        public String name() {
+            return "brake";
+        }
+
+        @Override
+        public OutsideLoad on(BodyMotion motion, BodyMass mass) {
+            var damping = new DragTable(ModelVector.ZERO, new ModelVector(0, 0, drag), Double.POSITIVE_INFINITY);
+            return new OutsideLoad(WorldVector.ZERO, WorldVector.ZERO, damping);
+        }
+    }
+
+    @Test
+    void angularDragCannotTurnAMotorBackwardsFromRest() {
+        for (int torque : List.of(2000, -2000)) {
+            for (int drag : List.of(5000, 10000, 30000)) {
+                var region = region(LabGround.soil(Small.TABLE), new Motor(torque), new Brake(drag));
+                add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(1, 0));
+                var body = region.step(StepInput.NONE).view().body(ONE);
+                double angle = 2 * Math.asin(body.motion().rotation().z());
+                double inertia = body.mass().inertia().izz();
+                double spin = torque / (60 * inertia + drag);
+                assertEquals(spin, body.motion().spin().z(), 1e-10);
+                assertEquals(spin / 120, angle, 1e-10);
+                double total = 0;
+                for (var load : body.outside()) {
+                    double applied = load.force().equals("motor") ? torque : -drag * spin;
+                    assertEquals(applied * angle, load.joules(), 1e-7);
+                    total += load.joules();
+                }
+                assertEquals(0.5 * inertia * spin * spin, total, 1e-7);
+            }
+        }
+    }
+
+    @Test
+    void aMotorWorksThroughTheActualAngleDuringALateTouch() {
+        for (int torque : List.of(2000, -2000)) {
+            var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN, new Motor(torque));
+            add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(0.01, 1));
+            var result = region.step(StepInput.NONE);
+            var body = result.view().bodies().get(ONE);
+            double angle = 2 * Math.asin(body.motion().rotation().z());
+            var motor = body.outside().stream().filter(load -> load.force().equals("motor")).findFirst().orElseThrow();
+            assertTrue(result.changes().stream().anyMatch(Change.GroundDamaged.class::isInstance));
+            assertEquals(torque * angle, motor.joules(), 1e-7);
+            assertEquals(0, result.groups().get(0).ledger().energyResidual(), 1e-7);
+        }
+    }
+
+    @Test
+    void aBlockedTiltReturnsTheWorkOfTheRejectedTurn() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN, new Motor(2000));
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 2, 60, 1), at(0.02, 0));
+        double last = 0;
+        for (int i = 0; i < 110; i++) {
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(120, body.cells());
+            double angle = 2 * Math.asin(body.motion().rotation().z());
+            double work = body.outside().stream().filter(load -> load.force().equals("motor"))
+                    .mapToDouble(load -> load.joules()).sum();
+            assertEquals(2000 * (angle - last), work, 1e-7, "step " + step.step());
+            for (var group : step.groups()) {
+                assertEquals(0, group.ledger().energyResidual(), 1e-6);
+            }
+            last = angle;
+        }
     }
 
     @Test
@@ -153,6 +257,157 @@ class PackedSoilTest {
         assertEquals(Activity.RESTING, region.view().body(ONE).activity());
         run(region, StepInput.NONE, 60 * 60);
         assertEquals(deep, depth(region), 0.0, "she goes on sinking");
+    }
+
+    @Test
+    void weightActsOverTheDistanceActuallyFallenWhenTheFirstContactIsLate() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 45, 1), at(0.02, 0));
+        boolean touched = false;
+        for (int i = 0; i < 20; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(45, body.cells());
+            double fall = start.y() - centre(region).y();
+            double energy = 10 * body.mass().kilograms() * fall;
+            assertEquals(energy, body.outside().get(0).joules(), 1e-6, "step " + step.step());
+            for (var group : step.groups()) {
+                assertEquals(energy, group.ledger().outsideWork(), 1e-6);
+                assertEquals(0, group.ledger().energyResidual(), 1e-6);
+            }
+            touched |= !step.changes().isEmpty();
+        }
+        assertTrue(touched);
+    }
+
+    @Test
+    void aBlockedFallCannotSpendTheWeightOfARevertedMove() {
+        checkFall(45);
+    }
+
+    @Test
+    void aLightStopCannotKeepThePartOfThePressurePaidByARevertedMove() {
+        checkFall(60);
+    }
+
+    private static void checkFall(int height) {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, height, 1), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(height, body.cells());
+            double fall = start.y() - centre(region).y();
+            double energy = 10 * body.mass().kilograms() * fall;
+            double outside = body.outside().stream().mapToDouble(load -> load.joules()).sum();
+            assertEquals(energy, outside, 1e-6, "gravity at step " + step.step());
+            for (var group : step.groups()) {
+                var ledger = group.ledger();
+                assertEquals(energy, ledger.outsideWork(), 1e-6);
+                assertEquals(ledger.motionBefore() + energy - ledger.motionAfter(), ledger.spentInAll(), 1e-6);
+                assertTrue(ledger.spent().values().stream().allMatch(value -> value >= -1e-6));
+            }
+        }
+    }
+
+    @Test
+    void everyColumnOfAWideFootMustReturnTheRejectedPartOfTheFall() {
+        auditFootprint(2, 60, 1);
+        auditFootprint(3, 60, 1);
+        auditFootprint(2, 60, 2);
+    }
+
+    @Test
+    void aBlockAlreadyRemovedCannotKeepThePriceOfTheCancelledFall() {
+        auditFootprint(5, 45, 1);
+    }
+
+    private static void auditFootprint(int width, int height, int length) {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, width, height, length), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(width * height * length, body.cells());
+            double energy = (start.y() - centre(region).y()) * 10 * body.mass().kilograms();
+            for (var group : step.groups()) {
+                var ledger = group.ledger();
+                var when = "step " + step.step() + " for " + width + " by " + length;
+                assertEquals(energy, ledger.outsideWork(), 1e-5, when);
+                assertEquals(0, ledger.unpaidDamage(), 1e-5, when);
+                assertEquals(0, ledger.energyResidual(), 1e-5, when);
+                assertTrue(ledger.spent().values().stream().allMatch(value -> value >= -1e-6), when);
+            }
+        }
+    }
+
+    @Test
+    void aSlackTowCannotMakeTheSecondHullPayForABlockedLanding() {
+        var left = new Joint.Anchor(ONE, new BlockCell(0, 0, 0), new ModelPoint(0.5, 0.5, 0.5));
+        var right = new Joint.Anchor(TWO, new BlockCell(0, 0, 0), new ModelPoint(0.5, 0.5, 0.5));
+        var joined = StepInput.NONE.with(List.of(Joint.tow(left, right, 100, 1e6)));
+        for (int width : List.of(2, 3, 5)) {
+            var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+            var hull = box(Small.PLATE, width, 60, 1);
+            var untied = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+            var other = BodyMotion.still(new WorldPoint(16, 0.02, 0), Rotation.IDENTITY);
+            for (var scene : List.of(region, untied)) {
+                add(scene, ONE, BodyKind.HULL, hull, at(0.02, 0));
+                add(scene, TWO, BodyKind.HULL, hull, other);
+            }
+            boolean stopped = false;
+            for (int i = 0; i < 100; i++) {
+                var step = region.step(joined);
+                var when = "width " + width + ", step " + step.step();
+                var independent = untied.step(StepInput.NONE);
+                assertEquals(independent.changes(), step.changes(), when);
+                for (var group : step.groups()) {
+                    var ledger = group.ledger();
+                    assertEquals(0, ledger.energyResidual(), 1e-5, when);
+                    assertEquals(0, ledger.unpaidDamage(), 1e-5, when);
+                    if (ledger.motionBefore() > 1 && ledger.motionAfter() < 1e-6) {
+                        stopped = true;
+                        // Check uniform pressure directly under the two plates. A turning corner can
+                        // also graze an adjacent cell, covered by the full comparison above.
+                        var contacts = step.changes().stream().filter(Change.GroundDamaged.class::isInstance)
+                                .map(Change.GroundDamaged.class::cast)
+                                .filter(hit -> Math.floorMod(hit.cell().x(), 16) < width).toList();
+                        assertEquals(2 * width, contacts.size(), when);
+                        for (var contact : contacts) {
+                            assertEquals(contacts.get(0).wear(), contact.wear(), 1e-6, when);
+                        }
+                    }
+                }
+            }
+            assertTrue(stopped, "Both plates should come to a stop");
+        }
+    }
+
+    @Test
+    void identicalGroundColumnsKeepEqualWearWhenTheWholeFootStops() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 2, 60, 1), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var end = step.view().body(ONE);
+            if (Math.abs(start.y() - centre(region).y()) > 1e-10 || step.groups().isEmpty()
+                    || step.groups().get(0).ledger().motionBefore() < 1) {
+                continue;
+            }
+            var contacts = step.changes().stream().filter(Change.GroundDamaged.class::isInstance)
+                    .map(Change.GroundDamaged.class::cast).toList();
+            assertEquals(2, contacts.size());
+            assertEquals(contacts.get(0).wear(), contacts.get(1).wear(), 1e-6);
+            assertEquals(0, end.motion().velocity().length(), 1e-6);
+            var next = region.step(StepInput.NONE);
+            assertTrue(next.changes().stream().noneMatch(Change.GroundDamaged.class::isInstance));
+            return;
+        }
+        throw new AssertionError("The two columns never caught the falling plate");
     }
 
     /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */

@@ -35,6 +35,8 @@ public final class FreeMotion {
     private final WorldVector kickedSpin;
     private final WorldVector push;
     private final WorldVector momentum;
+    private final WorldVector motorImpulse;
+    private WorldVector travel = WorldVector.ZERO;
     private WorldVector contactPush = WorldVector.ZERO;
     private WorldVector contactTwist = WorldVector.ZERO;
     private WorldVector contactMove = WorldVector.ZERO;
@@ -62,12 +64,16 @@ public final class FreeMotion {
         this.kickedSpin = first && !outside.kicks().isEmpty() ? turned(before.rotation(), turning, true)
                 : before.spin();
         WorldVector force = WorldVector.ZERO;
+        WorldVector motor = WorldVector.ZERO;
         for (Outside.Load load : outside.loads()) {
             force = force.plus(load.load().push());
-            turning = turning.plus(load.load().turning().scaled(dt));
+            WorldVector twist = load.load().turning().scaled(dt);
+            turning = turning.plus(twist);
+            motor = motor.plus(twist);
         }
         this.push = force.scaled(dt);
         this.momentum = turning;
+        this.motorImpulse = motor;
         weaken();
     }
 
@@ -226,28 +232,58 @@ public final class FreeMotion {
         WorldPoint centre = before.toRegion(mass.centre()).plus(kicked.plus(velocity).scaled(dt / 2.0))
                 .plus(contactMove.scaled(1.0 / mass.kilograms()));
         WorldVector turning = momentum.plus(contactTwist);
+        WorldVector distributed = motorImpulse;
         ModelVector drag = turningDrag();
         if (!nothing(drag)) {
             InertiaTensor own = mass.inertia();
             InertiaTensor slowed = InertiaTensor.rowMajor(own.ixx() + drag.x(), own.ixy(), own.ixz(),
                     own.iyx(), own.iyy() + drag.y(), own.iyz(), own.izx(), own.izy(), own.izz() + drag.z());
-            turning = before.rotation().rotate(own.times(slowed.inverseTimes(before.rotation().unrotate(turning))));
+            WorldVector damped = before.rotation().rotate(
+                    own.times(slowed.inverseTimes(before.rotation().unrotate(turning))));
+            distributed = distributed.plus(damped.minus(turning));
+            turning = damped;
         }
-        WorldVector swing = turning.plus(contactTurn);
+        // Both the motor and its brake act throughout the part. Keep the full change in final
+        // momentum, but use half of each distributed impulse for the angular displacement.
+        WorldVector swing = turning.plus(contactTurn).minus(distributed.scaled(0.5));
         WorldVector spinNow = turned(before.rotation(), swing, true);
         // The axis of an uneven hull moves as she turns. One that tumbles fast is turned in many small parts, or the
         // error of each step would give her energy.
         int parts = (int) Math.max(1.0, Math.ceil(spinNow.length() * dt / TURN));
         Rotation rotation = before.rotation();
+        travel = WorldVector.ZERO;
         for (int part = 0; part < parts; part++) {
             // Half a part first: the axis in the middle is the fair one.
             Rotation middle = rotate(rotation, turned(rotation, swing, true), dt / parts / 2.0);
-            rotation = rotate(rotation, turned(middle, swing, true), dt / parts);
+            WorldVector rate = turned(middle, swing, true);
+            travel = travel.plus(rate.scaled(dt / parts));
+            rotation = rotate(rotation, rate, dt / parts);
         }
         WorldVector spin = turned(rotation, turning, true);
         WorldVector arm = rotation.rotate(new ModelVector(mass.centre().x(), mass.centre().y(), mass.centre().z()));
         after = new BodyMotion(centre.plus(arm.scaled(-1.0)), rotation, velocity, spin);
         return after;
+    }
+
+    /** Offset one endpoint of a two-sample mean to account for the time of a contact. */
+    void adjustMean(double[] speed, double fraction) {
+        double scale = 2 * fraction / mass.kilograms();
+        speed[0] += push.x() * scale;
+        speed[1] += push.y() * scale;
+        speed[2] += push.z() * scale;
+    }
+
+    /** Point speed due to a motor at the time a patch acted, relative to the midpoint. */
+    void adjustTurn(double[] speed, double fraction, double[] arms, int patch) {
+        if (fraction == 0 || motorImpulse.equals(WorldVector.ZERO)) {
+            return;
+        }
+        int at = 3 * patch;
+        WorldVector arm = new WorldVector(arms[at], arms[at + 1], arms[at + 2]);
+        WorldVector change = turned(before.rotation(), motorImpulse, true).cross(arm).scaled(2 * fraction);
+        speed[0] += change.x();
+        speed[1] += change.y();
+        speed[2] += change.z();
     }
 
     /** Adds what each outside force gave in this part of the step. */
@@ -272,7 +308,9 @@ public final class FreeMotion {
             Outside.Load load = outside.loads().get(index);
             WorldVector given = load.load().push().plus(dragPush(index, after.velocity())).scaled(dt);
             WorldVector turned = load.load().turning().plus(dragTurning(index, after.spin())).scaled(dt);
-            sum.add(load.name(), given, turned, given.dot(meanSpeed) + turned.dot(meanSpin));
+            double extra = load.load().push().dot(contactMove) / mass.kilograms();
+            extra += load.load().turning().dot(travel.minus(meanSpin.scaled(dt)));
+            sum.add(load.name(), given, turned, given.dot(meanSpeed) + turned.dot(meanSpin) + extra);
         }
     }
 
