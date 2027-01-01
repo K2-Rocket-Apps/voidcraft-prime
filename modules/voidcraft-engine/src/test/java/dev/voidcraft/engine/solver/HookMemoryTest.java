@@ -193,6 +193,50 @@ class HookMemoryTest {
     }
 
     @Test
+    void crossingTheMiddleOfThePlateCannotStartWithdrawalOver() {
+        checkRelease(-1.0 / 32);
+        checkRelease(-1.0 / 16);
+    }
+
+    private void checkRelease(double start) {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, start, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.0625}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start + slide, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, (slide == 0 ? 400000 : 40000) * face.face);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        assertEquals(0.11, bite.depth, 1e-9);
+        // Across the two presses the same tooth has moved sideways by 1/8 m.
+        // Its first 1/16 m must still count, even if the second footprint grew.
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.89, start + 0.125, 0), Rotation.IDENTITY));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, new PushSolve(new Mover[] {a, b}), RegionConfig.STEP);
+        assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
     void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
