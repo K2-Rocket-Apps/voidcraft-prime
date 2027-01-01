@@ -18,6 +18,7 @@ public final class EngineView {
     private final long version;
     private final Map<ShipId, HullState> hulls;
     private final List<Located> located;
+    private final List<ShipEvent> events;
     private final Map<Long, List<HullState>> groups;
 
     private record Located(HullState hull, WorldAabb bounds) {
@@ -29,6 +30,11 @@ public final class EngineView {
     }
 
     public EngineView(RegionId region, long serverTick, long step, long version, Map<ShipId, HullState> hulls) {
+        this(region, serverTick, step, version, hulls, List.of());
+    }
+
+    public EngineView(RegionId region, long serverTick, long step, long version, Map<ShipId, HullState> hulls,
+            List<ShipEvent> events) {
         this.region = Objects.requireNonNull(region);
         if (serverTick < 0 || step < 0 || version < 0) {
             throw new IllegalArgumentException("negative region clock");
@@ -37,6 +43,14 @@ public final class EngineView {
         this.step = step;
         this.version = version;
         this.hulls = Map.copyOf(hulls);
+        this.events = List.copyOf(events);
+        long previous = 0;
+        for (ShipEvent event : this.events) {
+            if (event.step() < previous || event.step() > step) {
+                throw new IllegalArgumentException("out of order ship event");
+            }
+            previous = event.step();
+        }
         var numbers = new HashSet<Long>();
         var ordered = new ArrayList<Located>(this.hulls.size());
         Map<Long, List<HullState>> linked = new HashMap<>();
@@ -69,6 +83,11 @@ public final class EngineView {
 
     public long version() {
         return version;
+    }
+
+    /** In application order. A ship removed during this tick still has an event. */
+    public List<ShipEvent> events() {
+        return events;
     }
 
     public Map<ShipId, HullState> hulls() {
