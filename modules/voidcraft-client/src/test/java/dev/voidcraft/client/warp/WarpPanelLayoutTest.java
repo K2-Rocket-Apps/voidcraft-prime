@@ -20,7 +20,8 @@ class WarpPanelLayoutTest {
         parts.addAll(layout.factors());
         parts.addAll(layout.gauges());
         parts.addAll(layout.orders());
-        parts.addAll(List.of(layout.back(), layout.checks(), layout.emergency()));
+        parts.addAll(List.of(layout.back(), layout.scanner(), layout.chase(), layout.survey(), layout.checks(),
+                layout.emergency()));
         return parts;
     }
 
@@ -60,6 +61,12 @@ class WarpPanelLayoutTest {
             assertTrue(layout.checks().height() >= 44, "four checks and a heading");
             assertTrue(layout.wordsY() + 22 <= layout.gauges().get(0).y(), "two lines of words over the gauges");
         }
+    }
+
+    @Test
+    @DisplayName("the panel's name keeps its room left of the keys beside it")
+    void theNameHasRoom() {
+        assertTrue(WarpPanelLayout.of(300, 3, 6).survey().x() >= 84, "WARP DRIVE is 62 wide from 10");
     }
 
     @Test

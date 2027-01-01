@@ -22,6 +22,15 @@ class OperationsEmitterPagingTest {
     }
 
     @Test
+    void twelveEmittersAreSixPagesSoT7ToT12CanBeOrderedAlone() {
+        assertEquals(3, OperationsConsoleMenu.nextPage(2, 12), "T7 and T8 are page 3");
+        assertEquals(5, OperationsConsoleMenu.nextPage(4, 12), "T11 and T12 are page 5");
+        assertEquals(0, OperationsConsoleMenu.nextPage(5, 12));
+        assertEquals(0, OperationsConsoleMenu.nextPage(5, 40), "no page past the twelve a report carries");
+        assertEquals(4, OperationsConsoleMenu.nextPage(3, 9), "nine emitters are five pages");
+    }
+
+    @Test
     void existingKeysResolveToDisplayedEmittersWithoutChangingTheirIds() {
         int holdT1 = TacticalTractorButtons.id(1, TacticalTractorButtons.Key.HOLD);
         int towT2 = TacticalTractorButtons.id(2, TacticalTractorButtons.Key.TOW);

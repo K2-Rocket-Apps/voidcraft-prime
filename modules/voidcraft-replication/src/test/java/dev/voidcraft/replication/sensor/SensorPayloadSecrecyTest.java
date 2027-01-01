@@ -103,7 +103,7 @@ class SensorPayloadSecrecyTest {
     }
 
     @Test
-    @DisplayName("a seat whose role holds SENSORS earns the exact frequency; nobody else receives it")
+    @DisplayName("a seat whose role holds SENSORS or WEAPONS earns the exact frequency; nobody else receives it")
     void onlySensorSeatsCarryTheFrequency() {
         assertTrue(contains(sweptFor(StationRoles.SCIENCE).payload(), SECRET_FREQUENCY_DECI_GHZ),
                 "Science analysed the target and should hold the frequency");
@@ -114,7 +114,9 @@ class SensorPayloadSecrecyTest {
         dev.voidcraft.model.station.StationPermissions permissions =
                 dev.voidcraft.model.station.StationPermissions.standard();
         for (StationRole role : StationRoles.builtIn()) {
-            if (permissions.allows(role, dev.voidcraft.model.station.CommandDomain.SENSORS)) {
+            if (permissions.allows(role, dev.voidcraft.model.station.CommandDomain.SENSORS)
+                    || permissions.allows(role, dev.voidcraft.model.station.CommandDomain.WEAPONS)) {
+                // ADR-0191 (plan 3.9, R1): Tactical is told everything Science is.
                 continue;
             }
             assertFalse(contains(sweptFor(role).payload(), SECRET_FREQUENCY_DECI_GHZ),
@@ -123,14 +125,16 @@ class SensorPayloadSecrecyTest {
     }
 
     @Test
-    @DisplayName("Tactical never receives the reactor output, however deep its scan went")
-    void tacticalNeverCarriesTheReactorOutput() {
+    @DisplayName("Tactical receives the reactor output once its scan is deep, as Science does (ADR-0191)")
+    void tacticalCarriesTheReactorOutputAtDepth() {
         Swept tactical = sweptFor(StationRoles.TACTICAL);
         assertEquals(ScanTier.DEEP, tactical.world().ledger
                         .knowledgeOf(tactical.observer().id()).orElseThrow()
                         .of(SweepWorld.TARGET_SHIP).orElseThrow().tier(),
-                "the scan did reach analysis depth, so this is a role gate and not a depth one");
-        assertFalse(contains(tactical.payload(), SweepWorld.SECRET_GENERATION));
+                "the scan did reach analysis depth");
+        assertTrue(contains(tactical.payload(), SweepWorld.SECRET_GENERATION));
+        assertFalse(contains(sweptFor(StationRoles.HELM).payload(), SweepWorld.SECRET_GENERATION),
+                "a Helm seat still earns no deep fact");
     }
 
     @Test
@@ -144,7 +148,7 @@ class SensorPayloadSecrecyTest {
         ContactProjection tactical = sweptFor(StationRoles.TACTICAL).contact();
         assertTrue(tactical.carries(KnowledgeField.WEAPON_MOUNT_CELLS));
         assertTrue(tactical.carries(KnowledgeField.STRUCTURAL_WEAKNESS));
-        assertFalse(tactical.carries(KnowledgeField.SUBSYSTEM_CELLS));
+        assertTrue(tactical.carries(KnowledgeField.SUBSYSTEM_CELLS), "ADR-0191: and every part Science is told");
 
         ContactProjection helm = sweptFor(StationRoles.HELM).contact();
         assertFalse(helm.carries(KnowledgeField.SUBSYSTEM_CELLS));

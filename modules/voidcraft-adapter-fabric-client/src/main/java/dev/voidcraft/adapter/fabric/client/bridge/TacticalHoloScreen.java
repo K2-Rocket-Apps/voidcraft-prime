@@ -5,6 +5,9 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
 import dev.voidcraft.adapter.fabric.bridge.TacticalBankButtons;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetChannel;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFleetLinks;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
@@ -40,11 +43,13 @@ import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.tactical.TacticalReadinessProjection;
 import dev.voidcraft.model.automation.EngagementPhase;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.firecontrol.FireOutcome;
 import dev.voidcraft.model.firecontrol.FireResult;
 import dev.voidcraft.model.firecontrol.FireTargetRelation;
 import dev.voidcraft.model.lock.LockState;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.targeting.AimSpec;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,7 +67,7 @@ import org.joml.Vector3d;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The Tactical console as a hologram (Issue #505, ADR-0135 Amendment 3): the whole window, five pages, every key a
+ * The Tactical console as a hologram (Issue #505, ADR-0135 Amendment 3): the whole window, six pages, every key a
  * classic Tactical key under its own button id.
  *
  * <p>It replaces {@link TacticalConsoleScreen} as the screen a Tactical console opens, and that screen stays one key
@@ -85,9 +90,81 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
+    private final BridgeTactical bridge = new BridgeTactical(this);
+    private TacticalFleetLinks.View fleet = TacticalFleetLinks.View.EMPTY;
+    private long fleetAt;
+
+    public static void registerFleet() {
+        ClientPlayNetworking.registerGlobalReceiver(TacticalFleetChannel.CHANNEL, (client, handler, buf, sender) -> {
+            if (buf.readableBytes() < 27 || buf.readableBytes() > 163) {
+                return;
+            }
+            int menuId = buf.readInt();
+            var report = TacticalFleetChannel.read(buf);
+            client.execute(() -> {
+                if (client.screen instanceof TacticalHoloScreen screen && screen.menu.containerId == menuId
+                        && client.getConnection() == handler) {
+                    screen.fleet = report;
+                    screen.fleetAt = Util.getMillis();
+                }
+            });
+        });
+    }
+
+    String vesselName() {
+        return bound() ? menu.vesselName() : "";
+    }
+
+    TacticalFleetLinks.View fleet() {
+        return bound() && Util.getMillis() - fleetAt < 10000 ? fleet : TacticalFleetLinks.View.EMPTY;
+    }
+
+    boolean fleetOrder(TacticalFleetLinks.Action action, long who, long target, int reply) {
+        if (!bound() || legacy || !ClientPlayNetworking.canSend(TacticalFleetChannel.CHANNEL)) {
+            return false;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeByte(action.ordinal());
+        packet.writeLong(who);
+        packet.writeLong(target);
+        packet.writeInt(reply);
+        ClientPlayNetworking.send(TacticalFleetChannel.CHANNEL, packet);
+        return true;
+    }
+    /** Only the current Tactical station has its own quiet mix. */
+    public static boolean quietTable(net.minecraft.client.gui.screens.Screen screen) {
+        return screen instanceof TacticalHoloScreen tactical && !tactical.legacy;
+    }
+
+    /** The same opaque fill used by render, never the optical feed or the previous console. */
+    public static boolean coversTerrain(net.minecraft.client.gui.screens.Screen screen,
+            boolean secondary, boolean overlay) {
+        return TacticalLens.coversTerrain(page, quietTable(screen), secondary, overlay);
+    }
+
+    private boolean legacy;
+
+    void openClassic() {
+        legacy = true;
+        show(HoloPage.TARGET);
+    }
+
+    void designate(long token) {
+        if (!legacy) {
+            bridge.selecting(token, Util.getMillis());
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(token);
+        packet.writeInt(0);
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
+    }
+
 
     /** The page and the weapon family last shown: kept for the session, so reopening the console returns to them. */
-    private static HoloPage page = HoloPage.BATTLESPACE;
+    private static HoloPage page = HoloPage.TARGET;
     private static WeaponFamily family = WeaponFamily.PHASERS;
 
     /** The holotank's camera, the reticle's tank.motion, the tank.trails and the fire results' effects. */
@@ -96,9 +173,35 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private long pageAt = openedAt;
 
     /** The Weapons and Defense pages' cameras. */
+    double ownZoom = 1;
     double defenseYaw = 0.8;
     double defensePitch = 0.35;
-    double targetYaw;
+    double targetYaw = 0.68;
+    double targetPitch = 0.35;
+    double targetZoom = 1.0;
+    double panX;
+    double panY;
+    double cut = 1.0;
+    int tab;
+    long confirmToken = -1;
+    long confirmUntil;
+    boolean slicing;
+    boolean trackView;
+    boolean boxMode;
+    double dragStartX;
+    double dragStartY;
+    long dragToken;
+    int lastPick = -1;
+    long pickAt;
+    long framedToken = -1;
+    dev.voidcraft.model.targeting.AimSpec framedAim;
+    dev.voidcraft.client.tactical.holo.TargetFrame goal;
+    long focusAt;
+    double fromYaw;
+    double fromPitch;
+    double fromZoom;
+    long pickToken;
+    dev.voidcraft.model.targeting.HullArea picked;
 
     /** The waves crossing the seat's own shield shell and the target's, and when its hull was last struck. */
     final List<HoloSolids.Ripple> ownRipples = new ArrayList<>();
@@ -116,7 +219,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     private long followedShipTarget = ReticleMotion.NONE;
     private dev.voidcraft.model.sensor.ContactToken followedOwn;
     private TacticalHoloFrame frame;
-    private boolean dragging;
+    boolean dragging;
     private final Set<Integer> held = new HashSet<>();
     private final ShipAlertPresentation alerts = new ShipAlertPresentation();
 
@@ -141,6 +244,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             if (!swapping) {
                 // Opened afresh, not by a swap: an H released while no console was open is not still down.
                 swapKeyDown = false;
+                page = HoloPage.TARGET;
             }
             swapping = false;
             HoloWeaponsPage.reset();
@@ -182,7 +286,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
      */
     public void show(HoloPage shown) {
         if (page != shown) {
-            if (page == HoloPage.VIEW || page == HoloPage.TARGET) {
+            if (page == HoloPage.VIEW || page == HoloPage.TARGET || page == HoloPage.FLEET) {
                 HoloExteriorView.leave();
             }
             page = shown;
@@ -211,8 +315,50 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return screen instanceof TacticalHoloScreen && page == HoloPage.VIEW;
     }
 
+    void fireFamily(dev.voidcraft.model.firecontrol.BankFamily family) {
+        if (!bound() || frame == null || !frame.seatDesignates() || frame.foreignTarget) {
+            return;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(frame.designated.token().value());
+        packet.writeByte(dev.voidcraft.adapter.fabric.bridge.TacticalGunPacket.key(family));
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TacticalGunPacket.CHANNEL, packet);
+    }
+
+    void submitSet(long token, int bits) {
+        submitSet(token, bits, null);
+    }
+
+    void submitSet(long token, int bits, dev.voidcraft.model.targeting.AimSpec.Salvo picks) {
+        if (frame == null || !frame.seatDesignates() || frame.designated.token().value() != token) {
+            return;
+        }
+        if (bits == 0) {
+            send(dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons.CENTRE);
+            return;
+        }
+        var packet = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+        packet.writeInt(menu.containerId);
+        packet.writeLong(token);
+        packet.writeInt(bits);
+        if (picks != null) {
+            packet.writeLong(picks.picks());
+            if ((picks.upper() | picks.tail()) != 0) {
+                packet.writeLong(picks.upper());
+                packet.writeShort((int) picks.tail());
+            }
+        }
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(
+                dev.voidcraft.adapter.fabric.bridge.TargetSetPacket.CHANNEL, packet);
+    }
+
     void send(int buttonId) {
         if (minecraft != null && minecraft.gameMode != null) {
+            if (!legacy && buttonId == BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT) {
+                bridge.selecting(0, Util.getMillis());
+            }
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
         }
     }
@@ -227,6 +373,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     boolean nullstarAuto() {
         return menu.status(BridgeStationBlockEntity.TAC_IDX_NULLSTAR_AUTO) != 0;
+    }
+
+    /** The ship's fire-control arrays: how many and the mode they share (ADR-0192). */
+    dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord fireControl() {
+        return dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord.decode(
+                menu.status(BridgeStationBlockEntity.TAC_IDX_FIRE_CONTROL));
     }
 
     // ------------------------------------------------------------------------------------------ frame
@@ -435,13 +587,20 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         graphics.pose().pushPose();
         graphics.pose().scale((float) scale, (float) scale, 1.0f);
         try {
+            if (!legacy) {
+                f.latest = f.ship.flatMap(FireResultClientState::tacticalImpact);
+                bridge.render(f, minecraft);
+                return;
+            }
             f.pen.alpha = Math.min(1.0, f.boot * 2.2);
             if (f.boot < 0.35 && !f.config.motionReduced() && !f.config.flashReduced() && (f.nowMs / 33) % 3 == 0) {
                 // The glass flickers as it comes up.
                 f.pen.alpha *= 0.5;
             }
             if (page != HoloPage.VIEW) {
+                f.pen.program(f, BridgePrograms.SIGNAL);
                 backdrop(f);
+                f.pen.program(f, BridgePrograms.GLASS);
             }
             if (!bound()) {
                 f.pen.text(Component.translatable("voidcraft.tactical.holo.unbound"), f.layout.width() / 2.0,
@@ -449,7 +608,8 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             } else {
                 switch (page) {
                     case BATTLESPACE -> HoloBattlespace.render(this, f);
-                    case TARGET -> HoloTargetPage.render(this, f, minecraft);
+                    case TARGET -> TargetDesk.render(this, f, minecraft);
+                    case FLEET -> TargetDesk.fleet(this, f, minecraft);
                     case WEAPONS -> HoloWeaponsPage.render(this, f);
                     case DEFENSE -> HoloDefensePage.render(this, f);
                     case VIEW -> HoloViewPage.render(this, f, minecraft);
@@ -457,9 +617,12 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 }
             }
             f.pen.flushText();
+            f.pen.program(f, BridgePrograms.GLASS);
             titleBar(f);
             commandBar(f);
+            follow(f);
             f.pen.flushText();
+            f.pen.program(f, null);
             dressing(f);
             f.pen.flushText();
         } finally {
@@ -542,6 +705,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         return shown.rows().isEmpty() ? null : shown.rows().get(0);
     }
 
+    /** The card of a follow through warp, over the command bar, while it is what matters. */
+    private void follow(TacticalHoloFrame f) {
+        WarpFollowReport report = WarpFollowLine.read(menu::status);
+        if (bound() && WarpFollowLine.leads(report, engage().phase())) {
+            WarpFollowLine.card(f, report);
+        }
+    }
+
     private void commandBar(TacticalHoloFrame f) {
         HoloPen pen = f.pen;
         HoloLayout.Box row = f.layout.commands();
@@ -578,6 +749,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     HoloExteriorView.showing() != HoloExteriorView.Source.EYES,
                     () -> HoloExteriorView.next(menu::status),
                     Component.translatable("voidcraft.tactical.holo.key.view_camera.tooltip"));
+        } else if (page != HoloPage.BATTLESPACE) {
+            f.key(at[5], Component.translatable(HoloPage.VIEW.nameKey()), HoloPen.CYAN, true,
+                    false, () -> show(HoloPage.VIEW), null);
         } else {
             f.key(at[5], Component.translatable("voidcraft.tactical.holo.key.camera." + tank.tankMode), HoloPen.CYAN,
                     page == HoloPage.BATTLESPACE, tank.tankMode != 0, () -> tank.tankMode = (tank.tankMode + 1) % 4,
@@ -589,7 +763,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         f.key(at[7], Component.translatable("voidcraft.tactical.holo.key.leave"),
                 HoloPen.DIM, true, false, this::onClose,
                 Component.translatable("voidcraft.tactical.holo.key.leave.tooltip"));
-        String[] hints = {"t", "r", "space", "g", "", "c", "h", "escape"};
+        String[] hints = {"t", "r", "space", "g", "e", "c", "h", "escape"};
         for (int index = 0; index < count; index++) {
             if (!hints[index].isEmpty()) {
                 f.hint(at[index], hints[index]);
@@ -643,14 +817,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         int h = f.layout.height();
         // The glass: a dark edge round it, and a scanline on every other real pixel row.
         pen.normal();
-        double edge = Math.min(w, h) * 0.22;
+        double edge = Math.min(w, h) * 0.12;
         pen.shade(0, 0, w, edge, 0x000000, 0.45, 0.45, 0.0, 0.0);
         pen.shade(0, h - edge, w, h, 0x000000, 0.0, 0.0, 0.45, 0.45);
         pen.shade(0, 0, edge, h, 0x000000, 0.45, 0.0, 0.0, 0.45);
         pen.shade(w - edge, 0, w, h, 0x000000, 0.0, 0.45, 0.45, 0.0);
         double row = 2.0 * pen.px;
         for (double y = 0; y < h; y += row) {
-            pen.rect(0, y, w, y + pen.px, 0x000000, 0.22);
+            pen.rect(0, y, w, y + pen.px, 0x000000, 0.055);
         }
         pen.additive();
         if (f.boot < 0.4) {
@@ -705,6 +879,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         TacticalHoloFrame f = frame;
         if (f == null || button != 0) {
+            dragging = button == 1 && page == HoloPage.TARGET;
             return true;
         }
         double toUnits = minecraft.getWindow().getGuiScale() / f.layout.unit();
@@ -714,10 +889,23 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             TacticalHoloFrame.Key key = f.keys.get(index);
             if (key.box().holds(x, y)) {
                 if (key.press() != null) {
+                    if (!legacy) {
+                        bridge.motion.press(key.box(), Util.getMillis());
+                        bridge.beginOrder(key.box(), x, y);
+                    }
                     key.press().run();
                 }
                 return true;
             }
+        }
+        dragStartX = x;
+        dragStartY = y;
+        dragToken = f.seatDesignates() ? f.designated.token().value() : -1;
+        HoloLayout.Box table = legacy ? f.layout.hero() : bridge.tableBounds();
+        if (page == HoloPage.TARGET && table.holds(x, y)
+                && (legacy ? x >= table.right() - 18 : bridge.overCut(x, y))) {
+            slicing = true;
+            cut = legacy ? TargetDesk.cut(table, y) : bridge.cutAt(y);
         }
         // A press on no key belongs to the page: it orbits a hologram or looks around. It is consumed here, so the
         // container screen never reads it as a click outside its panel.
@@ -727,25 +915,71 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        bridge.motion.release();
+        if (!legacy && button == 0 && frame != null && minecraft != null && page == HoloPage.FLEET) {
+            double unit = minecraft.getWindow().getGuiScale() / frame.layout.unit();
+            bridge.dropOrder(mouseX * unit, mouseY * unit);
+        }
+        if (dragging && button == 0 && !slicing && page == HoloPage.TARGET && frame != null
+                && minecraft != null && frame.seatDesignates() && dragToken == frame.designated.token().value()
+                && (legacy ? frame.layout.hero() : bridge.tableBounds()).holds(dragStartX, dragStartY)) {
+            double unit = minecraft.getWindow().getGuiScale() / frame.layout.unit();
+            if (legacy) {
+                TargetDesk.release(this, frame, mouseX * unit, mouseY * unit);
+            } else {
+                bridge.release(mouseX * unit, mouseY * unit);
+            }
+        }
         dragging = false;
+        slicing = false;
         return true;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (!dragging || button != 0 || minecraft == null) {
+        if (!dragging || minecraft == null) {
             return true;
         }
         double scale = minecraft.getWindow().getGuiScale();
+        if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            bridge.hand();
+            double step = scale / (frame.layout.unit() * bridge.unit());
+            defenseYaw -= dragX * step * .0125;
+            defensePitch = Math.max(-.65, Math.min(1.4, defensePitch + dragY * step * .010));
+            return true;
+        }
+        if (!legacy && bridge.dragCamera(dragX, dragY)) {
+            return true;
+        }
         switch (page) {
-            case BATTLESPACE -> {
+            case BATTLESPACE, FLEET -> {
                 tank.tankMode = 0;
                 tank.tankYaw += dragX * scale * 0.0035;
                 tank.tankYawGoal = tank.tankYaw;
                 tank.tankPitch = Math.max(0.08, Math.min(1.5, tank.tankPitch + dragY * scale * 0.003));
                 tank.tankPitchGoal = tank.tankPitch;
             }
-            case TARGET -> targetYaw += dragX * scale * 0.004;
+            case TARGET -> {
+                goal = null;
+                if (slicing && frame != null) {
+                    double y = mouseY * scale / frame.layout.unit();
+                    cut = legacy ? TargetDesk.cut(frame.layout.hero(), y) : bridge.cutAt(y);
+                } else if (boxMode && button == 0) {
+                    return true;
+                } else if (button == 1) {
+                    panX = Math.max(-100, Math.min(100, panX + dragX * scale / frame.layout.unit()));
+                    panY = Math.max(-90, Math.min(90, panY + dragY * scale / frame.layout.unit()));
+                } else {
+                    if (legacy) {
+                        targetYaw += dragX * scale * 0.004;
+                        targetPitch = Math.max(-1.45, Math.min(1.45, targetPitch + dragY * scale * 0.004));
+                    } else {
+                        double step = scale / (frame.layout.unit() * bridge.unit());
+                        targetYaw -= dragX * step * .0125;
+                        targetPitch = Math.max(-.6, Math.min(1.45, targetPitch + dragY * step * .010));
+                    }
+                }
+            }
             case WEAPONS -> {
                 // The fire control board is a plan: there is nothing to orbit.
             }
@@ -775,6 +1009,14 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+        if (!legacy && (page == HoloPage.WEAPONS || page == HoloPage.DEFENSE)) {
+            bridge.hand();
+            ownZoom = Math.max(.6, Math.min(7, ownZoom * Math.pow(1.14, delta)));
+            return true;
+        }
+        if (!legacy && bridge.zoomCamera(delta)) {
+            return true;
+        }
         if (delta == 0.0) {
             return true;
         }
@@ -782,7 +1024,11 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             HoloExteriorView.scroll(delta);
         } else if (page == HoloPage.VIEW) {
             zoom(delta > 0.0 ? ViewZoom.in(zoom) : ViewZoom.out(zoom));
-        } else if (page == HoloPage.BATTLESPACE) {
+        } else if (page == HoloPage.TARGET) {
+            goal = null;
+            targetZoom = Math.max(legacy ? .65 : .6, Math.min(legacy ? 4.2 : 7,
+                    targetZoom * Math.pow(1.14, delta)));
+        } else if (page == HoloPage.BATTLESPACE || !legacy && page == HoloPage.FLEET) {
             tank.tankZoomGoal = Math.max(0.6, Math.min(3.2, tank.tankZoomGoal * (delta > 0.0 ? 1.14 : 0.88)));
         } else if (page == HoloPage.WEAPONS) {
             HoloWeaponsPage.scroll(delta);
@@ -796,7 +1042,15 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             // A held key repeats; a command key is one press.
             return keyCode != GLFW.GLFW_KEY_ESCAPE || super.keyPressed(keyCode, scanCode, modifiers);
         }
+        if (!legacy && bridge.shortcut(keyCode)) {
+            return true;
+        }
         HoloPage[] pages = HoloPage.values();
+        if (page == HoloPage.TARGET && hasShiftDown() && keyCode >= GLFW.GLFW_KEY_1
+                && keyCode <= GLFW.GLFW_KEY_5) {
+            send(dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons.GROUP + keyCode - GLFW.GLFW_KEY_1);
+            return true;
+        }
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + pages.length) {
             show(pages[keyCode - GLFW.GLFW_KEY_1]);
             return true;
@@ -815,11 +1069,17 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                     send(TacticalBankButtons.TORPEDO_SALVO);
                 }
             }
+            case GLFW.GLFW_KEY_E -> send(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
+            case GLFW.GLFW_KEY_V -> show(pages[(page.ordinal() + 1) % pages.length]);
             case GLFW.GLFW_KEY_C -> {
-                if (page == HoloPage.VIEW) {
+                if (!legacy && page == HoloPage.VIEW) {
+                    bridge.cycleCamera();
+                } else if (page == HoloPage.VIEW) {
                     HoloExteriorView.next(menu::status);
-                } else {
+                } else if (page == HoloPage.BATTLESPACE) {
                     tank.tankMode = (tank.tankMode + 1) % 4;
+                } else {
+                    show(HoloPage.VIEW);
                 }
             }
             case GLFW.GLFW_KEY_H -> {
@@ -849,10 +1109,134 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         // The zoom belongs to the View page: leaving the console gives the player their own eyes back.
         PlayerViewFov.zoom(ViewZoom.minimum());
         HoloExteriorView.leave();
+        bridge.releaseSurfaces();
         super.removed();
     }
 
-    /** @return the frame last drawn, for the live harness; empty before the first */
+    /** Select the nearest disclosed echo within the playtest's staging tolerance. */
+    public boolean harnessPickNear(double dx, double dz) {
+        if (frame == null) {
+            return false;
+        }
+        double best = 22;
+        long chosen = 0;
+        for (var echo : frame.contacts.contacts()) {
+            if (echo.positioned()) {
+                double distance = Math.hypot(echo.positionX() - frame.ownX - dx, echo.positionZ() - frame.ownZ - dz);
+                if (distance < best) {
+                    best = distance;
+                    chosen = echo.token().value();
+                }
+            }
+        }
+        if (chosen > 0) {
+            designate(chosen);
+        }
+        return chosen > 0;
+    }
+
+    /** Exercise a visible DEEP marker with a real mouse press, skipping markers covered by other controls. */
+    public int harnessPickMarker() {
+        var f = frame;
+        if (f == null || minecraft == null || legacy || page != HoloPage.TARGET || tab != 2) {
+            return -1;
+        }
+        double factor = f.layout.unit() / minecraft.getWindow().getGuiScale();
+        var parts = TargetDesk.tableParts(f);
+        for (int i = parts.size() - 1; i >= 16; i--) {
+            var box = f.partBoxes[i];
+            if (box == null || parts.get(i).hp() <= 0) {
+                continue;
+            }
+            double x = box.x() + box.w() * .5, y = box.y() + box.h() * .5;
+            for (int k = f.keys.size() - 1; k >= 0; k--) {
+                var key = f.keys.get(k);
+                if (key.box().holds(x, y)) {
+                    if (key.box() == box && key.press() != null) {
+                        mouseClicked(x * factor, y * factor, 0);
+                        mouseReleased(x * factor, y * factor, 0);
+                        return i;
+                    }
+                    break;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** Whether the returned order contains exactly the currently disclosed matching parts. */
+    public boolean harnessMatchesLike(int selected) {
+        if (frame == null || !frame.seatDesignates() || frame.science.isEmpty()) {
+            return false;
+        }
+        var parts = TargetDesk.tableParts(frame);
+        if (selected < 0 || selected >= parts.size() || !(TargetDesk.aim(frame) instanceof AimSpec.Salvo aim)) {
+            return false;
+        }
+        var first = parts.get(selected);
+        var expected = new java.util.BitSet();
+        for (var part : parts) {
+            if (part.type() == first.type() && part.function() == first.function()) {
+                expected.set(part.index());
+            }
+        }
+        return aim.selectedSet().equals(expected);
+    }
+
+    /** Drive the existing hit regions, including the ordinary mouse-release path. */
+    public long harnessFleetDrag() {
+        if (legacy || page != HoloPage.FLEET || minecraft == null || frame == null) {
+            return -1;
+        }
+        double[] p = new double[4];
+        long target = bridge.dragTest(p);
+        if (target > 0) {
+            double k = frame.layout.unit() / minecraft.getWindow().getGuiScale();
+            mouseClicked(k * p[0], k * p[1], 0);
+            mouseDragged(k * p[2], k * p[3], 0, k * (p[2] - p[0]), k * (p[3] - p[1]));
+            mouseReleased(k * p[2], k * p[3], 0);
+        }
+        return target;
+    }
+
+    /** Exercise the actual map switch hit box in the playtest. */
+    public boolean harnessSwitchPlot(boolean fromScience) {
+        var button = bridge.mapSwitch(fromScience);
+        if (legacy || button == null || minecraft == null || frame == null) {
+            return false;
+        }
+        double k = frame.layout.unit() / minecraft.getWindow().getGuiScale();
+        double x = (button.x() + button.w() * .5) * k, y = (button.y() + button.h() * .5) * k;
+        mouseClicked(x, y, 0);
+        mouseReleased(x, y, 0);
+        return bridge.mapSwitch(!fromScience) != null;
+    }
+
+    /**
+     * @param expected the contact whose assembly the harness is recording
+     * @return time in the requested reveal, or a negative value until its mesh arrives
+     */
+    public long harnessBuildMillis(long expected) {
+        return bridge.buildMillis(expected);
+    }
+
+    /** @return the seat's observed aim and health for the live fight log */
+    public String harnessAim() {
+        var f = frame;
+        if (f == null || f.designated == null || !f.seatDesignates() || f.reportHeldTicks > 40) {
+            return "unavailable";
+        }
+        var rows = TargetDesk.tableParts(f);
+        int index = TargetDesk.focused(f, rows);
+        if (index < 0 || index >= rows.size()) {
+            return "unresolved " + index;
+        }
+        var part = rows.get(index);
+        return "slot=" + index + " name=" + part.name().getString() + " health=" + part.hp()
+                + " observedCell=" + part.cell();
+    }
+
+    /** @return the frame last drawn, for the live harness, empty before the first */
     public String harnessState() {
         TacticalHoloFrame f = frame;
         if (f == null) {
@@ -860,7 +1244,16 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
         }
         return page.name() + " designated=" + (f.designated == null ? "none" : f.designated.token().value())
                 + " lock=" + f.lock + " contacts=" + f.contacts.contacts().size() + " keys=" + f.keys.size()
+                + " faces=" + (f.tableMesh == null ? 0 : f.tableMesh.faces())
+                + " detail=" + (f.designated == null ? 0 : f.science.map(report ->
+                        dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.parts(
+                                report, f.designated.token().value()).size()).orElse(0))
+                + " wires=" + (f.designated == null ? 0 : f.science.map(report ->
+                        dev.voidcraft.adapter.fabric.client.sensor.TacticalMapClient.wires(
+                                report, f.designated.token().value()).size()).orElse(0))
+                + " cut=" + Math.round(cut * 100) + " firing=" + bridge.firing() + " stopped=" + bridge.fireStop()
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
-                + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0);
+                + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
+                + " engaged=" + (engage().phase() != EngagementPhase.OFF);
     }
 }

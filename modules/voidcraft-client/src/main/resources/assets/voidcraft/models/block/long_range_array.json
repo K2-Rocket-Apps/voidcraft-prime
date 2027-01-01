@@ -1,0 +1,8 @@
+{
+  "parent": "block/orientable",
+  "textures": {
+    "top": "voidcraft:block/long_range_array_top",
+    "front": "voidcraft:block/long_range_array_front",
+    "side": "voidcraft:block/long_range_array_side"
+  }
+}

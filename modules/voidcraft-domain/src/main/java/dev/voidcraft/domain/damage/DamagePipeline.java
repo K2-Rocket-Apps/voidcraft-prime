@@ -7,6 +7,7 @@ import dev.voidcraft.domain.component.BoundedInvalidationQueue;
 import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.damage.BodyInterception;
@@ -249,7 +250,7 @@ public final class DamagePipeline {
      * @return the view the resolve and the split observation share
      */
     public CellOccupancy occupancyView() {
-        return cell -> sampleWithPending(cell).map(BlockSample::solid);
+        return cell -> sampleWithPending(cell).map(OpenCells::holdsBlock);
     }
 
     /**
@@ -438,7 +439,7 @@ public final class DamagePipeline {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.STATE_CAPACITY, ship));
         }
         SplitObservation split = emptied.isEmpty() ? uncut()
-                : StructuralPartition.observe(cell -> hull.sample(cell).map(BlockSample::solid),
+                : StructuralPartition.observe(cell -> hull.sample(cell).map(OpenCells::holdsBlock),
                         emptied, config.partitionVisitBudget()).orElseThrow();
         int eu = request.hullEnergy();
         EnergyAccount account = new EnergyAccount(eu, 0, 0, eu, 0, eu, 0, 0);
@@ -817,8 +818,7 @@ public final class DamagePipeline {
                 return DamageResult.unavailable(sample.fault().orElseThrow());
             }
             BlockSample occupied = sample.orElseThrow();
-            if (!occupied.solid() || occupied.type().equals(BlockTypeId.AIR)
-                    || catalog.passesThrough(occupied.type())) {
+            if (!OpenCells.holdsBlock(occupied) || catalog.passesThrough(occupied.type())) {
                 // ADR-0148: a breach field's cells are the hole they seal. What the field took was
                 // already taken from its own integrity (the hit's field cap); the rest goes on.
                 continue;

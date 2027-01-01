@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementRules;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
@@ -609,6 +610,13 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
         banks.pursuing(status.active() && status.rules() == EngagementRules.PURSUIT);
     }
 
+    /** The band's first line: a follow through warp while it is what matters, else ENGAGE ALL's own. */
+    private Optional<TacticalConsolePanel.EngageLine> automationLine() {
+        WarpFollowReport follow = WarpFollowLine.read(menu::status);
+        return WarpFollowLine.leads(follow, engageShown.phase()) ? WarpFollowLine.line(follow)
+                : engageLine(engageShown);
+    }
+
     /**
      * ENGAGE ALL's line at the head of the alert band (ADR-0087): what the automation is doing, or why it last
      * stood down; nothing on a ship that has never engaged.
@@ -756,7 +764,7 @@ public final class TacticalConsoleScreen extends AbstractContainerScreen<Tactica
                 ScienceClientState.tick(),
                 accessibility,
                 !page.coversSections(),
-                engageLine(engageShown));
+                automationLine());
         boolean present = menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0;
         banks.update(banksViewOf(readouts), page == TacticalPage.BANKS && present);
         banks.nullstarAuto(menu.status(BridgeStationBlockEntity.TAC_IDX_NULLSTAR_AUTO) != 0);

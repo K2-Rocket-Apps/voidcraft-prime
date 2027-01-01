@@ -2,6 +2,7 @@ package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.power.PowerLinkExtension;
+import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.domain.power.PowerTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
@@ -10,6 +11,7 @@ import dev.voidcraft.model.component.ComponentExtension;
 import dev.voidcraft.model.component.ComponentHealth;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.power.PowerPublishedView;
 import dev.voidcraft.model.sensor.DisclosureMatrix;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ScanTier;
@@ -40,7 +42,7 @@ import java.util.Set;
  * oversight: an unbounded read here would be the whole-ship-per-tick work the architecture rules
  * forbid, and it would put an unbounded list on the wire.
  *
- * <p>Ordering is by {@link dev.voidcraft.model.component.ComponentKey} ascending, which matters
+ * <p>Ordering is by class priority and then stable component key, which matters
  * more than it looks. The inventory, health, and cell lists are parallel — entry {@code i} of each
  * is the same component — and {@link SubsystemIdentity} records that same order server-side, so a
  * Tactical officer selecting "subsystem 3" selects the component the scan actually resolved rather
@@ -57,12 +59,16 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     /** The top of the scale an exact reactor output is bucketed against, in declared capacity. */
     public static final long REACTOR_SCALE_CAPACITY = 100_000L;
 
-    /** The top of the scale a power topology size is bucketed against, in nodes. */
-    public static final long POWER_TOPOLOGY_SCALE_NODES = 256L;
-
     private final ComponentRegistry registry;
     private final SubsystemCatalog catalog;
     private final int scanLimit;
+    private final SubsystemSurveyIndex index;
+    private final Optional<PowerNetworkSystem> power;
+
+    /** Only the published topology may supply network membership. */
+    public ComponentTruthContributor(ComponentRegistry registry, SubsystemCatalog catalog, PowerNetworkSystem power) {
+        this(registry, catalog, DEFAULT_SCAN_LIMIT, Optional.of(power));
+    }
 
     /**
      * @param registry the authoritative component registry
@@ -79,12 +85,19 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      */
     public ComponentTruthContributor(
             ComponentRegistry registry, SubsystemCatalog catalog, int scanLimit) {
+        this(registry, catalog, scanLimit, Optional.empty());
+    }
+
+    private ComponentTruthContributor(ComponentRegistry registry, SubsystemCatalog catalog, int scanLimit,
+            Optional<PowerNetworkSystem> power) {
+        this.power = power;
         this.registry = Objects.requireNonNull(registry, "registry");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         if (scanLimit < 1) {
             throw new IllegalArgumentException("scan limit must be positive, got " + scanLimit);
         }
-        this.scanLimit = scanLimit;
+        this.scanLimit = Math.min(scanLimit, DEFAULT_SCAN_LIMIT);
+        this.index = new SubsystemSurveyIndex(registry, catalog);
     }
 
     /**
@@ -99,9 +112,41 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      */
     public List<SubsystemIdentity> subsystemsOf(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
-        List<ComponentRecord> window = resolvedWindow(ship);
-        Set<ComponentKey> mounts = disclosedMounts(ship);
-        Set<ComponentKey> weakness = disclosedWeakness(window);
+        return identities(scan(ship, Optional.empty()));
+    }
+
+    /** The same bounded read supplies both the reduced fields and the server's index into them. */
+    record Scan(List<ComponentRecord> records, Optional<SurveyRegion> region, int offset, long generation) {
+        Scan(List<ComponentRecord> records, Optional<SurveyRegion> region) {
+            this(records, region, 0, 0);
+        }
+    }
+
+    Scan scan(ShipKey ship, Optional<SurveyRegion> region) {
+        return new Scan(index.window(ship, scanLimit, region), region);
+    }
+
+    Scan panelScan(ShipKey ship, Optional<SurveyRegion> region, SurveyDetail pass) {
+        return index.panel(ship, scanLimit, region, pass);
+    }
+
+    SurveyDetail detail(Scan scan) {
+        int reported = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_INVENTORY).maximumEntries();
+        if (scan.records().size() <= reported && scan.offset() == 0) {
+            return SurveyDetail.EMPTY;
+        }
+        var cells = new ArrayList<SurveyDetail.Cell>();
+        for (int i = reported; i < scan.records().size(); i++) {
+            var part = scan.records().get(i);
+            cells.add(SurveyDetail.Cell.of(i + scan.offset(), part, catalog.classify(registry, part)));
+        }
+        return new SurveyDetail(cells, 0, scan.offset(), scan.generation());
+    }
+
+    List<SubsystemIdentity> identities(Scan scan) {
+        List<ComponentRecord> window = resolvedWindow(scan.records());
+        Set<ComponentKey> mounts = disclosedMounts(scan);
+        Set<ComponentKey> weakness = disclosedWeakness(window, scan.region());
         List<SubsystemIdentity> identities = new ArrayList<>(window.size());
         for (int index = 0; index < window.size(); index++) {
             ComponentRecord record = window.get(index);
@@ -125,10 +170,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * @param ship the target
      * @return the disclosed mounts
      */
-    private Set<ComponentKey> disclosedMounts(ShipKey ship) {
+    private Set<ComponentKey> disclosedMounts(Scan scan) {
         int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.WEAPON_MOUNT_CELLS).maximumEntries();
         Set<ComponentKey> disclosed = new LinkedHashSet<>();
-        for (ComponentRecord mount : orderedMounts(ship)) {
+        for (ComponentRecord mount : orderedMounts(scan)) {
             if (disclosed.size() >= cap) {
                 break;
             }
@@ -144,10 +189,11 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * @param window the components this scan resolved
      * @return the disclosed weak points
      */
-    private static Set<ComponentKey> disclosedWeakness(List<ComponentRecord> window) {
+    private static Set<ComponentKey> disclosedWeakness(List<ComponentRecord> window,
+            Optional<SurveyRegion> region) {
         int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.STRUCTURAL_WEAKNESS).maximumEntries();
         Set<ComponentKey> disclosed = new LinkedHashSet<>();
-        for (ComponentRecord record : orderedWeakness(window)) {
+        for (ComponentRecord record : orderedWeakness(window, region)) {
             if (disclosed.size() >= cap) {
                 break;
             }
@@ -156,23 +202,34 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         return disclosed;
     }
 
-    private List<ComponentRecord> orderedMounts(ShipKey ship) {
-        List<ComponentRecord> mounts =
-                new ArrayList<>(bounded(registry.byCapability(ship, WeaponTypes.WEAPON_MOUNT)));
-        mounts.sort(Comparator.comparingLong(record -> record.key().value()));
+    private List<ComponentRecord> orderedMounts(Scan scan) {
+        List<ComponentRecord> mounts = new ArrayList<>();
+        for (ComponentRecord record : resolvedWindow(scan.records())) {
+            if (registry.capabilitiesOf(record).contains(WeaponTypes.WEAPON_MOUNT)) {
+                mounts.add(record);
+            }
+        }
+        scan.region().ifPresent(region -> mounts.sort(nearestFace(region)));
         return mounts;
     }
 
-    private static List<ComponentRecord> orderedWeakness(List<ComponentRecord> window) {
+    private static Comparator<ComponentRecord> nearestFace(SurveyRegion region) {
+        return Comparator.<ComponentRecord>comparingDouble(record ->
+                record.placement().cell().centreInModel().minus(region.face()).length())
+                .thenComparingLong(record -> record.key().value());
+    }
+
+    private static List<ComponentRecord> orderedWeakness(List<ComponentRecord> window,
+            Optional<SurveyRegion> region) {
         List<ComponentRecord> damaged = new ArrayList<>();
         for (ComponentRecord record : window) {
             if (healthFraction(record.health()) < 1.0) {
                 damaged.add(record);
             }
         }
-        damaged.sort(Comparator
+        damaged.sort(region.map(ComponentTruthContributor::nearestFace).orElseGet(() -> Comparator
                 .<ComponentRecord>comparingDouble(record -> healthFraction(record.health()))
-                .thenComparingLong(record -> record.key().value()));
+                .thenComparingLong(record -> record.key().value())));
         return damaged;
     }
 
@@ -180,12 +237,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * The components one scan resolves, in disclosure order.
      *
      * <p>Bounded by the registry read and then by the matrix's inventory cap, and totally ordered
-     * by component key so that entry {@code i} means the same component to the truth, to the
+     * by priority and key so that entry {@code i} means the same component to the truth, to the
      * projection, and to {@link SubsystemIdentity}.
      */
-    private List<ComponentRecord> resolvedWindow(ShipKey ship) {
-        List<ComponentRecord> window = new ArrayList<>(registry.recordsOf(ship, scanLimit));
-        window.sort(Comparator.comparingLong(record -> record.key().value()));
+    private List<ComponentRecord> resolvedWindow(List<ComponentRecord> window) {
         int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.SUBSYSTEM_INVENTORY).maximumEntries();
         return window.size() <= cap ? List.copyOf(window) : List.copyOf(window.subList(0, cap));
     }
@@ -201,18 +256,23 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
             // would be a capability query per candidate per sweep for output that is discarded.
             return;
         }
-        contributeWeapons(ship, builder);
-        contributeEngines(ship, builder);
+        contribute(scan(ship, Optional.empty()), deepest, builder);
+    }
+
+    void contribute(Scan scan, ScanTier deepest, ShipTruth.Builder builder) {
+        List<ComponentRecord> records = scan.records();
+        contributeWeapons(scan, builder);
+        contributeEngines(records, builder);
         if (!deepest.atLeast(ScanTier.DEEP)) {
             // Nobody earned an analysis, so nobody can be told the inventory, the health, the
             // cells, the reactor, the topology, or the weak points. Reading them anyway would be
             // a registry window per candidate per sweep paid for output that is discarded.
             return;
         }
-        List<ComponentRecord> window = resolvedWindow(ship);
+        List<ComponentRecord> window = resolvedWindow(records);
         contributeInventory(builder, window);
-        contributePower(ship, builder);
-        contributeWeakness(builder, window);
+        contributePower(records, builder);
+        contributeWeakness(builder, window, scan.region());
     }
 
     private void contributeInventory(ShipTruth.Builder builder, List<ComponentRecord> window) {
@@ -220,17 +280,16 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         for (ComponentRecord record : window) {
             builder.scalar(KnowledgeField.SUBSYSTEM_INVENTORY,
                     catalog.classify(registry, record).ordinal(), classScale);
-            builder.vector(KnowledgeField.SUBSYSTEM_CELLS,
-                    record.placement().cell().x(),
-                    record.placement().cell().y(),
-                    record.placement().cell().z());
+            var cell = record.placement().cell();
+            builder.subsystem(cell.x(), cell.y(), cell.z(),
+                    record.typeId().equals(dev.voidcraft.domain.launcher.LauncherTypes.LAUNCHER_MOUNT));
             ComponentHealth health = record.health();
             builder.scalar(KnowledgeField.SUBSYSTEM_HEALTH, health.current(), health.maximum());
         }
     }
 
-    private void contributeWeapons(ShipKey ship, ShipTruth.Builder builder) {
-        List<ComponentRecord> ordered = orderedMounts(ship);
+    private void contributeWeapons(Scan scan, ShipTruth.Builder builder) {
+        List<ComponentRecord> ordered = orderedMounts(scan);
         if (ordered.isEmpty()) {
             return;
         }
@@ -241,8 +300,8 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
         for (int index = 0; index < ordered.size(); index++) {
             ComponentRecord mount = ordered.get(index);
             if (index < classCap) {
-                builder.scalar(KnowledgeField.WEAPON_CLASS,
-                        catalog.classify(registry, mount).ordinal(), classScale);
+                builder.mountClass(catalog.classify(registry, mount).ordinal(), classScale,
+                        WeaponTypes.kindOf(mount.typeId()));
             }
             if (index < cellCap) {
                 builder.vector(KnowledgeField.WEAPON_MOUNT_CELLS,
@@ -259,9 +318,9 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * an engine; what a scan sees fall is the output, which is the number that matters to whoever
      * is deciding whether the target can run.
      */
-    private void contributeEngines(ShipKey ship, ShipTruth.Builder builder) {
-        List<ComponentRecord> actuators =
-                bounded(registry.byCapability(ship, ThrusterTypes.PROPULSION_ACTUATOR));
+    private void contributeEngines(List<ComponentRecord> records, ShipTruth.Builder builder) {
+        List<ComponentRecord> actuators = records.stream().filter(record -> registry.capabilitiesOf(record)
+                .contains(ThrusterTypes.PROPULSION_ACTUATOR)).toList();
         if (actuators.isEmpty()) {
             return;
         }
@@ -278,13 +337,12 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
     }
 
     /**
-     * Reactor output is the generation the hull's own generators declare, and the power topology is
-     * how many nodes carry it. Both are read from the physical network rather than from a live
-     * allocation, because that is what a scan of somebody else's hull can actually resolve: you can
-     * see the plant they built, not the watts they are drawing this tick.
+     * The scan reads rated generation. Connectivity comes separately from the last published graph,
+     * with labels assigned only after checking the observing seat's disclosure rights.
      */
-    private void contributePower(ShipKey ship, ShipTruth.Builder builder) {
-        List<ComponentRecord> nodes = bounded(registry.byCapability(ship, PowerTypes.POWER_CONNECTABLE));
+    private void contributePower(List<ComponentRecord> records, ShipTruth.Builder builder) {
+        List<ComponentRecord> nodes = records.stream().filter(record -> registry.capabilitiesOf(record)
+                .contains(PowerTypes.POWER_CONNECTABLE)).toList();
         if (nodes.isEmpty()) {
             return;
         }
@@ -305,8 +363,11 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
             builder.scalar(KnowledgeField.REACTOR_OUTPUT_EXACT,
                     Math.min(generation, REACTOR_SCALE_CAPACITY), REACTOR_SCALE_CAPACITY);
         }
-        builder.scalar(KnowledgeField.POWER_TOPOLOGY,
-                Math.min(nodes.size(), POWER_TOPOLOGY_SCALE_NODES), POWER_TOPOLOGY_SCALE_NODES);
+    }
+
+    Optional<PowerPublishedView> publishedPower(ShipKey ship) {
+        return power.filter(system -> system.computed(ship) && !system.dirty(ship))
+                .flatMap(system -> system.published(ship));
     }
 
     /**
@@ -315,9 +376,10 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
      * property of its design — and it is why the field is gated to {@code WEAPONS}: it is an
      * aiming instruction, not an intelligence datum.
      */
-    private static void contributeWeakness(ShipTruth.Builder builder, List<ComponentRecord> window) {
+    private static void contributeWeakness(ShipTruth.Builder builder, List<ComponentRecord> window,
+            Optional<SurveyRegion> region) {
         int cap = DisclosureMatrix.INSTANCE.row(KnowledgeField.STRUCTURAL_WEAKNESS).maximumEntries();
-        List<ComponentRecord> damaged = orderedWeakness(window);
+        List<ComponentRecord> damaged = orderedWeakness(window, region);
         for (int index = 0; index < damaged.size() && index < cap; index++) {
             ComponentRecord record = damaged.get(index);
             builder.vector(KnowledgeField.STRUCTURAL_WEAKNESS,
@@ -325,14 +387,6 @@ public final class ComponentTruthContributor implements ShipTruthContributor {
                     record.placement().cell().y(),
                     record.placement().cell().z());
         }
-    }
-
-    /**
-     * The first {@link #scanLimit} of a capability query, so every read this class performs costs
-     * the same on a hull with five hundred mounts as on one with five.
-     */
-    private List<ComponentRecord> bounded(List<ComponentRecord> records) {
-        return records.size() <= scanLimit ? records : List.copyOf(records.subList(0, scanLimit));
     }
 
     private static double healthFraction(ComponentHealth health) {

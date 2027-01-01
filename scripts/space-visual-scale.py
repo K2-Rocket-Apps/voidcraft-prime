@@ -124,6 +124,9 @@ def main():
         return max([bs[key]["extent"]] + [bs[m]["orbit"] + bs[m]["extent"] for m in moons])
     for i, a in enumerate(planets):
         for b in planets[i + 1:]:
+            if bs[a]["parent"] != bs[b]["parent"]:
+                # Planets of different stars sweep round different roots (ADR-0194 put two more systems in the pack).
+                continue
             gap = abs(bs[a]["orbit"] - bs[b]["orbit"]) - reach(a) - reach(b)
             print(f"{'PASS' if gap > 0 else 'FAIL'} {a} and {b} sweep {gap / 1000:.1f} km apart")
             if gap <= 0:

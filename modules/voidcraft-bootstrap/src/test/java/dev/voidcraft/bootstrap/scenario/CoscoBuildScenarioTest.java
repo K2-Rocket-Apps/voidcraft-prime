@@ -67,6 +67,29 @@ class CoscoBuildScenarioTest {
         assertTrue(compartments.current(), "her compartment topology is published: " + compartments);
         assertTrue(compartments.size() > 0, "and holds her rooms: " + compartments);
 
+        // ADR-0097 D3, for a streamed hull too: once she is built only the chunks her blocks stand in stay forced, not
+        // the 16 blocks round her bounds she was streamed into.
+        BlockRegion extent = harness.world.blocks().extentOf(harness.world.handleOf(ship)).orElseThrow();
+        int x0 = extent.min().x() >> 4;
+        int x1 = extent.max().x() >> 4;
+        int z0 = extent.min().z() >> 4;
+        int z1 = extent.max().z() >> 4;
+        int own = 0;
+        int round = 0;
+        for (int x = x0 - 2; x <= x1 + 2; x++) {
+            for (int z = z0 - 2; z <= z1 + 2; z++) {
+                if (stage.operatorChunkStillForced(x, z)) {
+                    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) {
+                        own++;
+                    } else {
+                        round++;
+                    }
+                }
+            }
+        }
+        assertEquals((x1 - x0 + 1) * (z1 - z0 + 1), own, "every chunk of her own stays forced");
+        assertEquals(0, round, "and none round her");
+
         manager.stop();
         assertEquals(0, stage.forcedChunks(), "every shipyard and arena chunk was released");
     }

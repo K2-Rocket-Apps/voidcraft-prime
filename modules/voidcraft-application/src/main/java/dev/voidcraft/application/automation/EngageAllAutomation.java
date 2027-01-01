@@ -15,12 +15,14 @@ import dev.voidcraft.domain.navigation.NavigableContacts;
 import dev.voidcraft.domain.sensor.BelievedField;
 import dev.voidcraft.domain.sensor.ContactRecord;
 import dev.voidcraft.domain.sensor.KnowledgeLedger;
+import dev.voidcraft.domain.sensor.DiscoveredSubsystems;
 import dev.voidcraft.domain.sensor.ObserverKnowledge;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.station.StationRegistry;
 import dev.voidcraft.domain.targeting.TargetDesignation;
 import dev.voidcraft.domain.targeting.TargetDesignationRegistry;
+import dev.voidcraft.domain.targeting.TargetSolutionService;
 import dev.voidcraft.domain.weapon.WeaponTypes;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.automation.EngagementDoctrine;
@@ -28,6 +30,9 @@ import dev.voidcraft.model.automation.EngagementEnd;
 import dev.voidcraft.model.automation.EngagementPhase;
 import dev.voidcraft.model.automation.EngagementRules;
 import dev.voidcraft.model.automation.TargetScore;
+import dev.voidcraft.model.automation.WarpFollowReport;
+import dev.voidcraft.model.automation.WarpFollowStage;
+import dev.voidcraft.model.automation.WarpFollowWhy;
 import dev.voidcraft.model.combat.ShipCombatStatus;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.component.ComponentRecord;
@@ -40,6 +45,7 @@ import dev.voidcraft.model.firecontrol.SalvoResult;
 import dev.voidcraft.model.firecontrol.WeaponBank;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotOrder;
+import dev.voidcraft.model.helm.AutopilotRelease;
 import dev.voidcraft.model.helm.AutopilotView;
 import dev.voidcraft.model.helm.WaypointGeometry;
 import dev.voidcraft.model.pointdefense.PointDefenseMode;
@@ -72,9 +78,11 @@ import dev.voidcraft.model.station.StationResult;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSession;
+import dev.voidcraft.model.targeting.AimSpec;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.weapon.WeaponKind;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.ArrayDeque;
@@ -175,9 +183,7 @@ public final class EngageAllAutomation implements LeaseYield {
      */
     public static final int FIRST_LOOK_TICKS = 200;
     /**
-     * How long a pursuit's one target may be gone from her sensors before it is counted destroyed (ADR-0106): long
-     * enough that a flicker at the edge of her sensors' reach is not a kill, short enough that a hull blown apart
-     * ends the chase.
+     * How long a pursuit can lose contact before giving up the chase. Sensor loss is never a hull kill.
      */
     public static final int PURSUIT_LOST_TICKS = 200;
 
@@ -187,12 +193,18 @@ public final class EngageAllAutomation implements LeaseYield {
      * engagement takes two consecutive ids, Tactical then Helm.
      */
     public static final long SESSION_BASE = Long.MAX_VALUE - (1L << 20);
+    /**
+     * ADR-0187 D18: how long a ship following her target through warp may be fenced by the warp's move before the
+     * engagement is given up. A corridor move or a turn on the spot takes a tick or two.
+     */
+    public static final int RESEAT_TICKS = 600;
 
     /** The states in which the seat's sensors still hold a contact: it is seen, not remembered. */
     private static final Set<ContactState> SEEN =
             EnumSet.of(ContactState.ACQUIRING, ContactState.TRACKED, ContactState.DEGRADED);
 
     private final Ports ports;
+    private final Optional<PursuitAim.Transfer> transfers;
     private final Map<ShipKey, Engagement> engagements = new LinkedHashMap<>();
     private final Map<ShipKey, Ended> ended = new LinkedHashMap<>();
     private int nextSlot;
@@ -215,6 +227,8 @@ public final class EngageAllAutomation implements LeaseYield {
      * @param orders the orders the Tactical key's drain applied
      * @param fireResults what became of each seat's bank fires, for {@code inspect combat}
      * @param sides the side of every match ship: a ship of her own side is never chosen, pursued or held (Issue #314)
+     * @param warp what a follow of her target through warp reads (ADR-0187 D18): her own scanner's picture of the
+     *     target, her own drive, and her crew's switches
      */
     public record Ports(
             StationGateway gateway,
@@ -230,7 +244,8 @@ public final class EngageAllAutomation implements LeaseYield {
             ComponentRegistry registry,
             EngagementOrders orders,
             FireResultLedger fireResults,
-            MatchSides sides) {
+            MatchSides sides,
+            WarpFollowing warp) {
 
         /** The ports outside any match: no ship has a side. */
         public Ports(StationGateway gateway, StationRegistry stations, ShipDirectory directory, ShipStatePort state,
@@ -239,6 +254,15 @@ public final class EngageAllAutomation implements LeaseYield {
                 EngagementOrders orders, FireResultLedger fireResults) {
             this(gateway, stations, directory, state, knowledge, locks, designations, navigation, helm, banks,
                     registry, orders, fireResults, MatchSides.NONE);
+        }
+
+        /** The ports with no warp: nothing is ever followed through warp. */
+        public Ports(StationGateway gateway, StationRegistry stations, ShipDirectory directory, ShipStatePort state,
+                KnowledgeLedger knowledge, LockRegistry locks, TargetDesignationRegistry designations,
+                NavigableContacts navigation, HelmSystem helm, WeaponBankIndex banks, ComponentRegistry registry,
+                EngagementOrders orders, FireResultLedger fireResults, MatchSides sides) {
+            this(gateway, stations, directory, state, knowledge, locks, designations, navigation, helm, banks,
+                    registry, orders, fireResults, sides, WarpFollowing.NONE);
         }
 
         public Ports {
@@ -256,6 +280,7 @@ public final class EngageAllAutomation implements LeaseYield {
             Objects.requireNonNull(orders, "orders");
             Objects.requireNonNull(fireResults, "fireResults");
             Objects.requireNonNull(sides, "sides");
+            Objects.requireNonNull(warp, "warp");
         }
     }
 
@@ -298,6 +323,13 @@ public final class EngageAllAutomation implements LeaseYield {
      */
     public EngageAllAutomation(Ports ports) {
         this.ports = Objects.requireNonNull(ports, "ports");
+        this.transfers = Optional.empty();
+    }
+
+    /** The server binds the same observer discoveries and solutions the station handlers use. */
+    public EngageAllAutomation(Ports ports, DiscoveredSubsystems discovered, TargetSolutionService solutions) {
+        this.ports = Objects.requireNonNull(ports, "ports");
+        this.transfers = Optional.of(new PursuitAim.Transfer(discovered, solutions));
     }
 
     // -----------------------------------------------------------------
@@ -456,6 +488,23 @@ public final class EngageAllAutomation implements LeaseYield {
     }
 
     /**
+     * What one ship's follow through warp last did or why it did not (ADR-0187 D18), for her Tactical consoles: kept
+     * after the engagement stands down, until she is ordered again.
+     *
+     * @param ship the ship
+     * @return the report, {@link WarpFollowReport#NONE} with nothing to say
+     */
+    public WarpFollowReport followReport(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        Engagement running = engagements.get(ship);
+        if (running != null) {
+            return running.report;
+        }
+        Ended last = ended.get(ship);
+        return last == null ? WarpFollowReport.NONE : last.follow;
+    }
+
+    /**
      * Whether a session is one of the automation's own seats.
      *
      * @param session the session
@@ -515,6 +564,11 @@ public final class EngageAllAutomation implements LeaseYield {
                 running.helmStation, running.helm.session(),
                 ports.gateway().leaseOf(running.helm).isPresent() ? "held" : "NOT HELD"));
         lines.add("  doctrine: " + (running.doctrine == null ? "not yet read" : running.doctrine.describe()));
+        if (running.follow != null && (running.follow.stage() != WarpFollowStage.NONE || running.follow.over())) {
+            lines.add(String.format(Locale.ROOT, "  warp follow: %s %s of ship#%d, why %s, answer %s: %s",
+                    running.follow.stage(), running.follow.mode(), running.followed.value(), running.follow.why(),
+                    running.follow.refusal(), running.follow.words()));
+        }
         if (running.pursued != null) {
             lines.add("  PURSUE & DESTROY: ship#" + running.pursued.value() + ", last held by her sensors at tick "
                     + running.pursuedSeenAt);
@@ -591,8 +645,29 @@ public final class EngageAllAutomation implements LeaseYield {
             refuse(ship, order, EngagementEnd.NO_TARGET, now, "nothing designated to pursue: select a target first");
             return;
         }
+        Optional<PursuitAim> chosen = Optional.empty();
+        if (pursued.isPresent() && order.pursue().isEmpty() && order.requester().isPresent()) {
+            ObserverId pressing = observerOf(order.requester().get());
+            Optional<TargetDesignation> designation = ports.designations().of(pressing);
+            if (designation.isPresent() && !(designation.get().aim() instanceof AimSpec.Centre)) {
+                chosen = ports.knowledge().knowledgeOf(pressing)
+                        .filter(seat -> seat.context().ship().equals(ship))
+                        .flatMap(seat -> transfers.flatMap(transfer ->
+                                transfer.capture(seat, designation.get(), pursued.get(), now)));
+                if (chosen.isEmpty()) {
+                    if (running == null) {
+                        refuse(ship, order, EngagementEnd.NO_TARGET, now, "chosen pursuit aim unavailable");
+                    } else {
+                        running.decide(now, "PURSUE refused: chosen aim unavailable");
+                    }
+                    return;
+                }
+            }
+        }
         if (running != null) {
+            running.pursuitAim = chosen;
             running.rules = order.rules();
+            running.pursuitHeld = running.target != null && running.target.ship.equals(pursued.orElse(null));
             running.pursued = pursued.orElse(null);
             running.pursuedSeenAt = now.tick();
             if (running.target != null && running.pursued != null && !running.target.ship.equals(running.pursued)) {
@@ -638,6 +713,7 @@ public final class EngageAllAutomation implements LeaseYield {
         SessionKey helm = new SessionKey(SESSION_BASE + 2L * slot + 1L, incarnation);
         Engagement engagement = new Engagement(order.ship(), order.rules(), order.actor(), tactical, helm,
                 tacticalStation.orElseThrow().id(), helmStation.orElseThrow().id(), now);
+        engagement.pursuitAim = chosen;
         engagement.pursued = pursued.orElse(null);
         engagement.pursuedSeenAt = now.tick();
         StationResult<StationSession> openedTactical = ports.gateway().openSession(
@@ -717,7 +793,8 @@ public final class EngageAllAutomation implements LeaseYield {
     private void refuse(ShipKey ship, EngagementOrders.EngagementOrder order, EngagementEnd end, TickStamp now,
             String reason) {
         Ended refused = new Ended(order.rules(), end, now.tick(), 0,
-                new ArrayDeque<>(List.of("tick " + now.tick() + ": ENGAGE ALL refused, " + end + ": " + reason)));
+                new ArrayDeque<>(List.of("tick " + now.tick() + ": ENGAGE ALL refused, " + end + ": " + reason)),
+                WarpFollowReport.NONE);
         remember(ship, refused);
     }
 
@@ -732,7 +809,7 @@ public final class EngageAllAutomation implements LeaseYield {
         ports.gateway().release(engagement.helm, now);
         closeSeats(engagement, now);
         remember(engagement.ship.ship(), new Ended(engagement.rules, end, now.tick(), engagement.targetsEngaged,
-                engagement.decisions));
+                engagement.decisions, engagement.report));
     }
 
     private void closeSeats(Engagement engagement, TickStamp now) {
@@ -755,24 +832,41 @@ public final class EngageAllAutomation implements LeaseYield {
     // -----------------------------------------------------------------
 
     private void step(Engagement engagement, TickStamp now) {
+        // ADR-0187 D18: a ship following her target through warp is fenced by the warp's own moves, which end every
+        // lease and incarnation of hers; she is seated again rather than stood down.
+        boolean carried = engagement.follow != null && engagement.follow.ordered() && engagement.follow.holds();
         if (!current(engagement.ship)) {
-            standDown(engagement, EngagementEnd.SHIP_UNLOADED, now, "the ship left the active set");
-            return;
+            if (!carried) {
+                standDown(engagement, EngagementEnd.SHIP_UNLOADED, now, "the ship left the active set");
+                return;
+            }
+            if (!reseat(engagement, now)) {
+                return;
+            }
         }
         ports.gateway().touch(engagement.tactical, now);
         ports.gateway().touch(engagement.helm, now);
         if (ports.gateway().leaseOf(engagement.tactical).isEmpty()
                 || ports.gateway().leaseOf(engagement.helm).isEmpty()) {
-            standDown(engagement, EngagementEnd.CONTROL_LOST, now, "a seat's control lease ended");
-            return;
+            if (!carried) {
+                standDown(engagement, EngagementEnd.CONTROL_LOST, now, "a seat's control lease ended");
+                return;
+            }
+            if (!reseat(engagement, now)) {
+                return;
+            }
         }
+        engagement.fencedSince = -1;
         AutopilotView autopilot = ports.helm().autopilotOf(engagement.ship.ship());
         if (engagement.orderedAutopilot != null && autopilot.mode() != AutopilotMode.OFF) {
             engagement.autopilotFlying = true;
         }
         if (engagement.autopilotFlying && autopilot.mode() == AutopilotMode.OFF) {
             Optional<EngagementEnd> end = autopilot.lastRelease().flatMap(EngagementEnd::ofAutopilotRelease);
-            if (end.isPresent()) {
+            // Going to warp lets her autopilot go: the follow's own warp, not a hand taking her.
+            boolean warped = carried && autopilot.lastRelease().filter(why -> why == AutopilotRelease.WARP)
+                    .isPresent();
+            if (end.isPresent() && !warped) {
                 standDown(engagement, end.orElseThrow(), now,
                         "the autopilot it flew let go: " + autopilot.lastRelease().orElseThrow());
                 return;
@@ -781,6 +875,11 @@ public final class EngageAllAutomation implements LeaseYield {
             engagement.orderedAutopilot = null;
         }
         Optional<ObserverKnowledge> tactical = tacticalKnowledge(engagement);
+        if (followThroughWarp(engagement, tactical, now)) {
+            // Her target is out of her sensors because the follow holds her for it: nothing to choose, fire at or
+            // count lost until it lets go.
+            return;
+        }
         if (tactical.isEmpty()) {
             // Its seat becomes an observer at the next sensor sync; nothing to choose from before that.
             return;
@@ -799,26 +898,268 @@ public final class EngageAllAutomation implements LeaseYield {
         if (frame.isEmpty()) {
             return;
         }
+        if (engagement.pursued != null && !ports.directory().resolve(engagement.pursued).isAvailable()) {
+            Optional<ShipLifecycleState> state = ports.directory().stateOf(engagement.pursued).value();
+            if (hullGone(state, engagement.pursuitHeld)) {
+                targetDestroyed(engagement, now, "hull gone");
+            } else if (now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
+                targetLost(engagement, now, "contact unavailable");
+            } else if (engagement.target != null) {
+                dropTarget(engagement, now);
+            }
+            return;
+        }
         if (engagement.target != null) {
             holdOrDrop(engagement, tactical.orElseThrow(), frame.orElseThrow(), now);
+            if (engagements.get(engagement.ship.ship()) != engagement) {
+                return;
+            }
         }
         if (now.tick() - engagement.lastEvaluated >= EVALUATE_EVERY_TICKS) {
             engagement.lastEvaluated = now.tick();
             evaluate(engagement, tactical.orElseThrow(), frame.orElseThrow(), now);
+            if (engagements.get(engagement.ship.ship()) != engagement) {
+                return;
+            }
         }
         if (engagement.target != null) {
             fight(engagement, frame.orElseThrow(), now);
         }
     }
 
+    // -----------------------------------------------------------------
+    // Following through warp (ADR-0187 D18)
+    // -----------------------------------------------------------------
+
+    /**
+     * One look at the target's warp, by her own scanner only, and the Helm key it calls for. A pursuit follows its
+     * one ship; ENGAGE ALL only the target it is on. A follow over is looked at again only now and then, and a new
+     * warp of hers is followed afresh once nothing of the last is read.
+     *
+     * @return true while the follow holds her and her target is out of her sensors
+     */
+    private boolean followThroughWarp(Engagement engagement, Optional<ObserverKnowledge> tactical, TickStamp now) {
+        if (!ports.warp().available()) {
+            return false;
+        }
+        WarpPursuit follow = engagement.follow;
+        ShipKey candidate = follow != null && follow.holds() ? engagement.followed
+                : engagement.pursued != null ? engagement.pursued
+                        : engagement.target != null ? engagement.target.ship : null;
+        if (candidate == null) {
+            return false;
+        }
+        boolean seen = tactical.flatMap(held -> held.of(candidate)).filter(record -> SEEN.contains(record.state()))
+                .isPresent();
+        if (follow == null || !candidate.equals(engagement.followed)) {
+            follow = new WarpPursuit();
+            engagement.follow = follow;
+            engagement.followed = candidate;
+            engagement.followLooked = Long.MIN_VALUE / 2;
+        }
+        ShipKey ship = engagement.ship.ship();
+        if (follow.over()) {
+            if (now.tick() - engagement.followLooked < EVALUATE_EVERY_TICKS) {
+                return false;
+            }
+            engagement.followLooked = now.tick();
+            WarpPursuit.Sight sight = ports.warp().sight(ship, candidate, engagement.followPressedAt);
+            engagement.scanner = sight.scanner();
+            if (sight.field().isEmpty() && sight.wake().isEmpty()) {
+                engagement.follow = new WarpPursuit();
+            }
+            return false;
+        }
+        WarpPursuit.Sight sight = ports.warp().sight(ship, candidate, engagement.followPressedAt);
+        engagement.scanner = sight.scanner();
+        Optional<WarpPursuit.Press> press = follow.step(sight, ports.warp().switchedOn(ship,
+                engagement.pursued != null), ports.sides().sideOf(ship).isPresent(), seen, now.tick());
+        press.ifPresent(key -> pressWarp(engagement, key, now));
+        follow.news().ifPresent(words -> tell(engagement, words, now));
+        WarpFollowReport report = follow.report();
+        if (report.said()) {
+            engagement.report = report;
+        }
+        if (!follow.holds()) {
+            return false;
+        }
+        engagement.pursuedSeenAt = now.tick();
+        return !seen;
+    }
+
+    /** The Helm seat presses one warp key, as a crew's Helm does. */
+    private void pressWarp(Engagement engagement, WarpPursuit.Press press, TickStamp now) {
+        engagement.followPress = press;
+        engagement.followPressedAt = now.tick();
+        StationCommandKind kind;
+        CommandPayload payload;
+        switch (press.kind()) {
+            case FACTOR -> {
+                kind = StationCommandKinds.WARP_HELM;
+                payload = new CommandPayload.WarpFactorPayload(press.value());
+            }
+            case SLIPSTREAM -> {
+                kind = StationCommandKinds.NAV_SLIPSTREAM;
+                payload = new CommandPayload.SlipstreamPayload(press.value(),
+                        CommandPayload.SlipstreamPayload.BEHIND);
+            }
+            case CANCEL -> {
+                kind = StationCommandKinds.NAV_SLIPSTREAM;
+                payload = new CommandPayload.SlipstreamCancelPayload();
+            }
+            case INTERCEPT -> {
+                kind = StationCommandKinds.NAV_INTERCEPT;
+                payload = new CommandPayload.InterceptPayload(press.value());
+            }
+            case CONFIRM -> {
+                kind = StationCommandKinds.WARP_HELM;
+                payload = new CommandPayload.WarpPayload(Warp.Intent.CONFIRM);
+            }
+            case ENGAGE -> {
+                kind = StationCommandKinds.WARP_HELM;
+                payload = new CommandPayload.WarpPayload(Warp.Intent.ENGAGE);
+            }
+            default -> {
+                kind = StationCommandKinds.WARP_HELM;
+                payload = new CommandPayload.WarpPayload(Warp.Intent.ABORT);
+            }
+        }
+        boolean order = press.kind() == WarpPursuit.Press.Kind.FACTOR
+                || press.kind() == WarpPursuit.Press.Kind.SLIPSTREAM
+                || press.kind() == WarpPursuit.Press.Kind.INTERCEPT;
+        if (order && !AutopilotOrder.HOLD.equals(engagement.orderedAutopilot)) {
+            // She goes to warp at no more than a walking pace: the orbit she was flying stops, and she holds.
+            orderAutopilot(engagement, AutopilotOrder.HOLD, now);
+        }
+        engagement.decide(now, "warp follow: the Helm presses " + press.kind()
+                + (press.value() == 0 ? "" : " " + press.value()));
+        submit(engagement, engagement.helm, engagement.helmStation, kind, CommandTarget.NONE, payload, Purpose.WARP,
+                now);
+    }
+
+    private void tell(Engagement engagement, String words, TickStamp now) {
+        if (words.equals(engagement.followWords)) {
+            return;
+        }
+        engagement.followWords = words;
+        engagement.decide(now, words);
+        ports.warp().told(engagement.ship.ship(), words);
+    }
+
+    /**
+     * Why a target her sensors lost was not followed through warp, for the line that says she is lost: the follow's
+     * own words when it was refused, or her scanner's when it could read nothing. Told to her crew once.
+     */
+    private String followNote(Engagement engagement, ShipKey target, TickStamp now) {
+        if (!ports.warp().available()) {
+            return "";
+        }
+        String note = "";
+        if (engagement.follow != null && target.equals(engagement.followed)
+                && engagement.follow.stage() == WarpFollowStage.ENDED) {
+            engagement.report = engagement.follow.report();
+            note = engagement.report.words();
+        } else if (engagement.scanner != null) {
+            Optional<WarpFollowWhy> why = WarpPursuit.unseen(engagement.scanner);
+            if (why.isPresent()) {
+                engagement.report = WarpFollowReport.notFollowed(why.get());
+                note = engagement.report.words();
+            }
+        }
+        if (note.isEmpty()) {
+            return "";
+        }
+        tell(engagement, note, now);
+        return "; " + note;
+    }
+
+    /**
+     * Seats a ship following her target through warp again after the warp's fenced move: her new handle, new
+     * incarnations of her two seats, and their leases. Whoever holds the Helm's lease decides: a crew member who has
+     * it ends the engagement.
+     *
+     * @return true when she is seated and may go on this tick
+     */
+    private boolean reseat(Engagement engagement, TickStamp now) {
+        ShipKey ship = engagement.ship.ship();
+        var state = ports.directory().stateOf(ship);
+        ShipLifecycleState lifecycle = state.isAvailable() ? state.orElseThrow() : ShipLifecycleState.UNTRACKED;
+        if (lifecycle != ShipLifecycleState.ACTIVE && lifecycle != ShipLifecycleState.RECONCILING
+                && lifecycle != ShipLifecycleState.DISCOVERED) {
+            // Not a move in hand: unloaded, lost or gone.
+            standDown(engagement, EngagementEnd.SHIP_UNLOADED, now,
+                    "the ship left the active set (" + lifecycle + ")");
+            return false;
+        }
+        var resolved = ports.directory().resolve(ship);
+        if (lifecycle != ShipLifecycleState.ACTIVE || !resolved.isAvailable()) {
+            if (engagement.fencedSince < 0) {
+                engagement.fencedSince = now.tick();
+            }
+            if (now.tick() - engagement.fencedSince > RESEAT_TICKS) {
+                standDown(engagement, EngagementEnd.SHIP_UNLOADED, now, "fenced by the warp's move and not back in "
+                        + RESEAT_TICKS / 20 + " s");
+            }
+            return false;
+        }
+        engagement.ship = resolved.orElseThrow();
+        if (ports.gateway().leaseOf(engagement.tactical).isPresent()
+                && ports.gateway().leaseOf(engagement.helm).isPresent()) {
+            return true;
+        }
+        int incarnation = nextIncarnation++;
+        SessionKey tactical = new SessionKey(engagement.tactical.session(), incarnation);
+        SessionKey helm = new SessionKey(engagement.helm.session(), incarnation);
+        StationResult<StationSession> openedTactical = ports.gateway().openSession(tactical, engagement.actor,
+                engagement.ship, engagement.tacticalStation, StationAccessMode.SERVER, now);
+        StationResult<StationSession> openedHelm = openedTactical.isAvailable()
+                ? ports.gateway().openSession(helm, engagement.actor, engagement.ship, engagement.helmStation,
+                        StationAccessMode.SERVER, now)
+                : openedTactical;
+        engagement.tactical = tactical;
+        engagement.helm = helm;
+        engagement.pending.clear();
+        if (!openedTactical.isAvailable() || !openedHelm.isAvailable()) {
+            standDown(engagement, EngagementEnd.SEAT_REFUSED, now, "a seat was refused after the warp's move: "
+                    + (openedTactical.isAvailable() ? openedHelm : openedTactical).fault().orElseThrow().code());
+            return false;
+        }
+        StationResult<ControlLease> helmLease = ports.gateway().acquire(helm, now);
+        if (!helmLease.isAvailable() || ports.helm().tokenOf(ship)
+                .filter(token -> token.id() == helmLease.orElseThrow().id()).isEmpty()) {
+            standDown(engagement, EngagementEnd.STATION_CREWED, now,
+                    "a crew member holds the Helm after the warp's move");
+            return false;
+        }
+        if (!ports.gateway().acquire(tactical, now).isAvailable()) {
+            standDown(engagement, EngagementEnd.STATION_CREWED, now,
+                    "a crew member holds the Tactical console after the warp's move");
+            return false;
+        }
+        engagement.orderedAutopilot = null;
+        engagement.autopilotFlying = false;
+        engagement.navFor = null;
+        engagement.lastNavSelected = Long.MIN_VALUE / 2;
+        engagement.lastDesignated = Long.MIN_VALUE / 2;
+        engagement.lastTracked = Long.MIN_VALUE / 2;
+        engagement.fencedSince = -1;
+        engagement.decide(now, "seated again at her Helm and Tactical consoles after the warp's move");
+        return true;
+    }
+
+    /** A pruned tombstone is indistinguishable from an unknown order until the seat has held that ship. */
+    static boolean hullGone(Optional<ShipLifecycleState> state, boolean previouslyHeld) {
+        return state.map(value -> value == ShipLifecycleState.RETIRED).orElse(previouslyHeld);
+    }
+
     /** Stays on the target while the Tactical seat's sensors hold it; lets it go when they do not. */
     private void holdOrDrop(Engagement engagement, ObserverKnowledge tactical, ShipFrame frame, TickStamp now) {
         Target target = engagement.target;
         Optional<ContactRecord> record = tactical.of(target.ship);
-        if (engagement.pursued != null && !ports.directory().resolve(target.ship).isAvailable()) {
-            // ADR-0106: the one ship she was chasing no longer exists.
-            targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
-                    + ") is destroyed");
+        if (record.isPresent() && !record.get().token().equals(target.token)) {
+            // Reacquisition on a fresh token requires designation and an observer-local aim check again.
+            dropTarget(engagement, now);
+            engagement.lastEvaluated = Long.MIN_VALUE / 2;
             return;
         }
         if (record.isPresent() && SEEN.contains(record.orElseThrow().state())) {
@@ -833,12 +1174,12 @@ public final class EngageAllAutomation implements LeaseYield {
                 dropTarget(engagement, now);
                 return;
             }
-            if (outOfTheFight(record.orElseThrow())) {
+            if (outOfTheFight(record.orElseThrow())
+                    && !engagement.pursuitAim.map(PursuitAim::explicitGoal).orElse(false)) {
                 // Issue #312: her sensors show it out of the fight. She stops firing at it this tick rather
                 // than at the next evaluation, and takes it again only if her sensors show it back in.
                 if (engagement.pursued != null) {
-                    targetDestroyed(engagement, now, "#" + target.token.value() + " (ship#" + target.ship.value()
-                            + ") is out of the fight");
+                    targetDisabled(engagement, now);
                     return;
                 }
                 engagement.targetsEngaged++;
@@ -854,9 +1195,9 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         if (engagement.pursued != null) {
-            // A pursuit waits for its one target to come back into her sensors; evaluate() counts it destroyed if
-            // it does not within PURSUIT_LOST_TICKS.
-            engagement.decide(now, "#" + target.token.value() + " is no longer held by her sensors: searching for it");
+            // A pursuit waits for reacquisition. Its timeout is a lost contact.
+            engagement.decide(now, "#" + target.token.value() + " is no longer held by her sensors: searching for it"
+                    + followNote(engagement, target.ship, now));
             dropTarget(engagement, now);
             engagement.lastEvaluated = Long.MIN_VALUE / 2;
             return;
@@ -865,10 +1206,17 @@ public final class EngageAllAutomation implements LeaseYield {
         engagement.decide(now, String.format(Locale.ROOT, "#%d is no longer held by her sensors (%s) after %d s under"
                 + " fire: target done, %d so far", target.token.value(),
                 record.map(value -> value.state().name()).orElse("gone from her plot"),
-                (now.tick() - target.chosenAt) / 20, engagement.targetsEngaged));
+                (now.tick() - target.chosenAt) / 20, engagement.targetsEngaged)
+                + followNote(engagement, target.ship, now));
         dropTarget(engagement, now);
         // Choose the next one now rather than at the next evaluation.
         engagement.lastEvaluated = Long.MIN_VALUE / 2;
+    }
+
+    /** COMBAT_STATUS discloses loss of fighting capability, which alone cannot establish hull loss. */
+    private void targetDisabled(Engagement engagement, TickStamp now) {
+        engagement.targetsEngaged++;
+        standDown(engagement, EngagementEnd.TARGET_DISABLED, now, "TARGET DISABLED: out of the fight");
     }
 
     /** A pursuit's one target is gone (ADR-0106): the chase is over, and she holds station. */
@@ -945,7 +1293,7 @@ public final class EngageAllAutomation implements LeaseYield {
             if (!disclosed.contains(KnowledgeField.ESTIMATED_POSITION)) {
                 continue;
             }
-            if (outOfTheFight(record)) {
+            if (outOfTheFight(record) && !engagement.pursuitAim.map(PursuitAim::explicitGoal).orElse(false)) {
                 // Issue #312: out of the fight on the seat's own evidence. Never chosen, tracked or fired at;
                 // a pursuit that reaches here has nothing left to pursue.
                 outOfTheFight++;
@@ -993,13 +1341,11 @@ public final class EngageAllAutomation implements LeaseYield {
         track(engagement, tracked, now);
         if (pursuit && best == null) {
             if (outOfTheFight > 0) {
-                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is out of the fight");
-            } else if (!ports.directory().resolve(engagement.pursued).isAvailable()) {
-                targetDestroyed(engagement, now, "ship#" + engagement.pursued.value() + " is destroyed");
+                targetDisabled(engagement, now);
             } else if (now.tick() - engagement.observingSince >= FIRST_LOOK_TICKS
                     && now.tick() - engagement.pursuedSeenAt >= PURSUIT_LOST_TICKS) {
                 targetLost(engagement, now, "ship#" + engagement.pursued.value() + " has been out of her sensors"
-                        + " for " + PURSUIT_LOST_TICKS / 20 + " s");
+                        + " for " + PURSUIT_LOST_TICKS / 20 + " s" + followNote(engagement, engagement.pursued, now));
             }
             return;
         }
@@ -1042,6 +1388,7 @@ public final class EngageAllAutomation implements LeaseYield {
             return;
         }
         if (pursuit) {
+            engagement.pursuitHeld = true;
             engagement.pursuedSeenAt = now.tick();
         }
         Target chosen = new Target(best.target(), best.token(), bestScore, now.tick());
@@ -1083,16 +1430,23 @@ public final class EngageAllAutomation implements LeaseYield {
     private void fight(Engagement engagement, ShipFrame frame, TickStamp now) {
         Target target = engagement.target;
         ObserverId tacticalObserver = observerOf(engagement.tactical);
+        Optional<AimSpec> aim = engagement.pursuitAim.isEmpty() ? Optional.of(AimSpec.centre())
+                : tacticalKnowledge(engagement).flatMap(seat -> transfers.flatMap(transfer ->
+                        transfer.resolve(engagement.pursuitAim.get(), seat, target.ship, now)));
+        if (aim.isEmpty()) {
+            // Steering can continue while the new seat analyses the target. Never substitute a centre shot.
+            steer(engagement, now);
+            return;
+        }
         boolean designated = ports.designations().of(tacticalObserver)
-                .map(TargetDesignation::contact)
-                .filter(target.token::equals)
+                .filter(held -> held.contact().equals(target.token) && held.aim().equals(aim.get()))
                 .isPresent();
         if (!designated) {
             if (now.tick() - engagement.lastDesignated >= RETRY_TICKS) {
                 engagement.lastDesignated = now.tick();
                 submit(engagement, engagement.tactical, engagement.tacticalStation,
                         StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
-                        new CommandPayload.TargetSelectionPayload(target.token.value(), OptionalInt.empty()),
+                        new CommandPayload.TargetSelectionPayload(target.token.value(), aim.get()),
                         Purpose.DESIGNATE, now);
             }
         }
@@ -1186,6 +1540,11 @@ public final class EngageAllAutomation implements LeaseYield {
     private void steer(Engagement engagement, TickStamp now) {
         EngagementDoctrine doctrine = engagement.doctrine;
         if (doctrine == null) {
+            return;
+        }
+        if (engagement.follow != null && engagement.follow.ordered() && engagement.follow.holds()) {
+            // ADR-0187 D18: her drive is ordered after the target: she holds still to go to warp, and in warp the
+            // warp flies her.
             return;
         }
         ObserverId helmObserver = observerOf(engagement.helm);
@@ -1365,7 +1724,7 @@ public final class EngageAllAutomation implements LeaseYield {
 
     // -----------------------------------------------------------------
 
-    private enum Purpose { POINT_DEFENSE, DESIGNATE, RELEASE, NAV_TARGET, AUTOPILOT, FIRE, SALVO, TRACKS }
+    private enum Purpose { POINT_DEFENSE, DESIGNATE, RELEASE, NAV_TARGET, AUTOPILOT, FIRE, SALVO, TRACKS, WARP }
 
     private record Pending(SessionKey seat, long sequence) {
     }
@@ -1374,19 +1733,21 @@ public final class EngageAllAutomation implements LeaseYield {
     }
 
     private record Ended(EngagementRules rules, EngagementEnd end, long tick, int targetsEngaged,
-            ArrayDeque<String> decisions) {
+            ArrayDeque<String> decisions, WarpFollowReport follow) {
     }
 
     /** One ship's running engagement. */
     private final class Engagement {
-        final ShipHandle ship;
+        /** Her handle: a new one after the warp's fenced move (ADR-0187 D18). */
+        ShipHandle ship;
         final ActorKey actor;
         /** Each bank family's last press, by its command's sequence, for {@code inspect combat}. */
         final Map<BankFamily, Long> pressed = new EnumMap<>(BankFamily.class);
         /** The last flak cannon's press, by its command's sequence, for {@code inspect combat} (Issue #716). */
         long flakPressed = -1L;
-        final SessionKey tactical;
-        final SessionKey helm;
+        /** Her two seats: new incarnations of the same sessions after the warp's fenced move (ADR-0187 D18). */
+        SessionKey tactical;
+        SessionKey helm;
         final StationId tacticalStation;
         final StationId helmStation;
         final long startedAt;
@@ -1418,13 +1779,29 @@ public final class EngageAllAutomation implements LeaseYield {
         ContactToken navFor;
         /** A pursuit's one ship (ADR-0106); null for every other rule. */
         ShipKey pursued;
+        Optional<PursuitAim> pursuitAim = Optional.empty();
         /** When her sensors last held the pursued ship. */
+        boolean pursuitHeld;
         long pursuedSeenAt;
         /** The track list last pressed, and when (ADR-0106). */
         List<Long> tracksSent = List.of();
         long lastTracked = Long.MIN_VALUE / 2;
         boolean autopilotFlying;
         long observingSince;
+        /** ADR-0187 D18: the follow of a target through warp, the ship it follows, and its last press. */
+        WarpPursuit follow;
+        ShipKey followed;
+        WarpPursuit.Press followPress;
+        long followPressedAt = Long.MIN_VALUE / 2;
+        long followLooked = Long.MIN_VALUE / 2;
+        /** What her warp scanner was at the last look, null before one. */
+        WarpPursuit.Scanner scanner;
+        /** The follow's words last told her crew, kept after it is over. */
+        String followWords = "";
+        /** The follow's last report worth showing, for her Tactical consoles. */
+        WarpFollowReport report = WarpFollowReport.NONE;
+        /** When the warp's move fenced her, -1 while she is not fenced. */
+        long fencedSince = -1;
 
         Engagement(ShipHandle ship, EngagementRules rules, ActorKey actor, SessionKey tactical, SessionKey helm,
                 StationId tacticalStation, StationId helmStation, TickStamp now) {
@@ -1452,6 +1829,15 @@ public final class EngageAllAutomation implements LeaseYield {
 
         void refused(Purpose purpose, CommandAcknowledgement ack, TickStamp now) {
             String reason = ack.status() + ack.reason().map(code -> " " + code.name()).orElse("");
+            if (purpose == Purpose.WARP) {
+                // The drive's own reason is read from it at the next look (WarpFollowing.sight).
+                if (follow != null && followPress != null) {
+                    follow.refused(followPress, now.tick());
+                }
+                decide(now, "warp follow: " + (followPress == null ? "a warp key" : followPress.kind())
+                        + " refused: " + reason);
+                return;
+            }
             if (purpose == Purpose.DESIGNATE && target != null) {
                 // The pipeline would not let this seat designate it: pass it over for a while rather than
                 // pressing the same refused key forever.

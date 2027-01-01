@@ -26,11 +26,15 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class ResolutionRefitCoverageTest {
 
-    /** The supercapital trunk under the cores, fitted to the first three versions with their capital cores. */
+    /**
+     * The supercapital trunk under each plant's cores, in the lower deck's floor and the main deck's, fitted to the
+     * first three versions with their capital cores.
+     */
     static Set<BlockCell> trunk() {
         Set<BlockCell> trunk = new HashSet<>();
         for (int z = -13; z <= -4; z++) {
             trunk.add(new BlockCell(0, 1, z));
+            trunk.add(new BlockCell(0, 5, z));
         }
         return trunk;
     }

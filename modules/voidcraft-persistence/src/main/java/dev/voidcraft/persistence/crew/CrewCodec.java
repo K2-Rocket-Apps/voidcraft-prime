@@ -28,8 +28,9 @@ import java.util.zip.CRC32;
  * its declared component order, with no field count or tag. Version 2 adds independent angular damping, linear
  * damping and weight support to Helm assist flags. Version 1 remains readable with its four original assist
  * flags preserved and the three new flags false. Version 3 adds explicit Helm handling; both older versions
- * default that field to LEGACY and retain their exact original response. A change to any
- * reachable record is a change to this format, which
+ * default that field to LEGACY and retain their exact original response. Version 4 stores a full aim in a
+ * target order. Versions 1 through 3 stored an optional index that means a subsystem when present and the
+ * hull centre otherwise. A change to any reachable record is a change to this format, which
  * {@code CrewCodecTest.formatIsPinned} makes impossible to miss. Identity marks are a second frame
  * ({@link #IDENTITIES_VERSION}), pinned on their own. A new enum constant or sealed variant is additive and old
  * files still read; a record component added, changed, removed or reordered is not — an old file would be read
@@ -49,8 +50,8 @@ public final class CrewCodec {
             new StationCommandKind("voidcraft", "tractor.set_length", CommandDomain.WEAPONS,
                     CommandDisposition.ACTION), StationCommandKinds.TRACTOR_SET_LENGTH);
 
-    /** The schema this runtime writes for a ship's roster and board; versions 1 and 2 also remain readable. */
-    public static final int VERSION = 3;
+    /** The schema this runtime writes for a ship's roster and board; versions 1 through 3 remain readable. */
+    public static final int VERSION = 4;
 
     /**
      * The schema of {@code identities.dat}. Independent of {@link #VERSION} so a snapshot bump cannot refuse the
@@ -157,7 +158,7 @@ public final class CrewCodec {
         }
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(payload))) {
             int version = in.readInt();
-            boolean legacySnapshot = type == CrewShipSnapshot.class && (version == 1 || version == 2);
+            boolean legacySnapshot = type == CrewShipSnapshot.class && version >= 1 && version <= 3;
             if (version != expectedVersion && !legacySnapshot) {
                 throw new UnsupportedCrewSchemaException("unsupported crew schema " + version);
             }

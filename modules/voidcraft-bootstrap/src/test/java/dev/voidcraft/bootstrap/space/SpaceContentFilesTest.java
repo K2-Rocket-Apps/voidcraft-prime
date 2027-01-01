@@ -97,11 +97,12 @@ class SpaceContentFilesTest {
                 + "each has a world position")
         void celestialBodies() {
             ContentContents pack = SpaceContentFiles.defaultPack();
-            assertEquals(4, pack.systems().size());
+            assertEquals(6, pack.systems().size());
             assertEquals(Set.of("voidcraft:sol", "voidcraft:sol/mercury", "voidcraft:sol/venus",
                             "voidcraft:sol/earth", "voidcraft:sol/earth/luna", "voidcraft:sol/mars",
                             "voidcraft:centauri", "voidcraft:centauri/tessaly", "voidcraft:barnard",
-                            "voidcraft:vael"),
+                            "voidcraft:vael", "voidcraft:ilith", "voidcraft:ilith/aster", "voidcraft:ilith/morrow",
+                            "voidcraft:veyra", "voidcraft:veyra/sable"),
                     pack.bodies().stream().map(body -> body.key().toString()).collect(Collectors.toSet()));
             CelestialRegistry registry = new CelestialRegistry(RegistryLimits.standard());
             RegistryLoadReport report = registry.load(pack.systems(), pack.bodies());
@@ -131,7 +132,8 @@ class SpaceContentFilesTest {
             assertEquals(0L, pack.looks().get(key("voidcraft:sol")).visualRadiusMetres(),
                     "the Sun keeps its true size");
             assertEquals(SurfaceCategory.BARREN, pack.looks().get(key("voidcraft:sol/mercury")).category());
-            assertEquals(10, pack.looks().size(), "Sol's five, the Moon, and the other systems' four");
+            assertEquals(15, pack.looks().size(),
+                    "Sol's five, the Moon, the other systems' four, and Andromeda's two stars and three planets");
         }
 
         @Test

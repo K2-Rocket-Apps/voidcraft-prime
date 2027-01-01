@@ -29,6 +29,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.bridgeDiagnostics")) {
             it.jvmArgs("-Dvoidcraft.bridgeDiagnostics=true")
         }
+        // ADR-0095 Amendment 1: the ORBIT silhouette standoff's switch, forwarded by name so a live run can be the
+        // before half (off) of a before-and-after. Unset, the server draws circles round silhouettes.
+        String silhouetteStandoff = System.getProperty("voidcraft.helm.silhouetteStandoff", "").trim()
+        if (!silhouetteStandoff.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.helm.silhouetteStandoff=" + silhouetteStandoff)
+        }
         // Plan section 19.6: the transporter's developer fault pause (TransportFaultPause), forwarded by name on the
         // same terms, so scripts/transporter-crash-recovery-smoke.sh can stop a server at each journal fault point. It
         // does nothing without voidcraft.devCommands, and nothing at all unless a point is named.
@@ -57,6 +63,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (Boolean.getBoolean("voidcraft.warp.film")) {
             it.jvmArgs("-Dvoidcraft.warp.film=true")
         }
+        // ADR-0171 Amendment 14: the placement settle guard's switch (PlacementSettle), forwarded by name, for the
+        // before half of snapshots' cosco-hang drag2 run.
+        String placementSettle = System.getProperty("voidcraft.placementSettle", "").trim()
+        if (!placementSettle.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.placementSettle=" + placementSettle)
+        }
         // ADR-0180: the environmental engine's kill switch, forwarded by name, so a rig that builds hulls beside Sol to
         // measure flight or gravity rather than heat can turn it off.
         String environment = System.getProperty("voidcraft.environment", "").trim()
@@ -68,6 +80,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String tacticalLayout = System.getProperty("voidcraft.tactical.layout", "").trim()
         if (!tacticalLayout.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.tactical.layout=" + tacticalLayout)
+        }
+        // Tractor v2: `-Dvoidcraft.tractor.layout=classic` opens ADR-0119's Operations screen in place of the Tractor
+        // console, for one release, for anything that still clicks the old screen by position.
+        String tractorLayout = System.getProperty("voidcraft.tractor.layout", "").trim()
+        if (!tractorLayout.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.tractor.layout=" + tractorLayout)
         }
         // ADR-0148: the hull field render diagnostics (which hide path is active, each ship's draw mode for this
         // player, skin build times), forwarded by name on the same terms.
@@ -106,6 +124,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (buildBudget != null && buildBudget.matches("[0-9]{1,9}")) {
             it.jvmArgs("-Dvoidcraft.scenario.buildMutationsPerTick=" + buildBudget)
         }
+        // How long of one tick a streamed hull's build may take (ServerConfig's scenario.buildMillisPerTick), so a
+        // run can be measured at another budget, or 0 for none, without a config file.
+        String buildMillis = System.getProperty("voidcraft.scenario.buildMillisPerTick")
+        if (buildMillis != null && buildMillis.matches("[0-9]{1,4}")) {
+            it.jvmArgs("-Dvoidcraft.scenario.buildMillisPerTick=" + buildMillis)
+        }
         // ADR-0082 Amendment 2 (Issue #338): the switch that leaves a disabled capital drag controller's
         // block-change queue undrained, as it was before the amendment, so one build can be soaked with and
         // without the drain (scripts/capital-hull-server-compare.sh, CAPITAL_DRAG_QUEUE). Forwarded by name,
@@ -135,6 +159,23 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         String runJfr = System.getProperty("voidcraft.runJfr")
         if (runJfr != null && runJfr.matches("[A-Za-z0-9_./-]{1,200}\\.jfr")) {
             it.jvmArgs("-XX:StartFlightRecording=filename=" + runJfr + ",settings=profile,dumponexit=true")
+            // Without it a sample inside an inlined method is put on the nearest safepoint, often another method.
+            it.jvmArgs("-XX:+UnlockDiagnosticVMOptions", "-XX:+DebugNonSafepoints")
+        }
+        // A line in the server log for every whole tick longer than so many ms, by phase (SlowTickLog).
+        String slowTickLog = System.getProperty("voidcraft.slowTickLog")
+        if (slowTickLog != null && slowTickLog.matches("[0-9]{1,5}")) {
+            it.jvmArgs("-Dvoidcraft.slowTickLog=" + slowTickLog)
+        }
+        // ADR-0030: the world half of a ship's physics residency, off for a before-and-after run only.
+        String worldResidency = System.getProperty("voidcraft.vs.worldResidency")
+        if (worldResidency != null && worldResidency.matches("true|false")) {
+            it.jvmArgs("-Dvoidcraft.vs.worldResidency=" + worldResidency)
+        }
+        // The spawning check's shortcut (SpawnCheckShortcut): verify answers every chunk both ways, off leaves it out.
+        String spawnCheck = System.getProperty("voidcraft.spawnCheck")
+        if (spawnCheck != null && spawnCheck.matches("on|off|verify")) {
+            it.jvmArgs("-Dvoidcraft.spawnCheck=" + spawnCheck)
         }
         // A G1 log of the game JVM, written where asked, so a tick over a second can be matched to a collection
         // (plan Phase 11a, scripts/solo-skirmish-measure.sh); the R710 harness passes the same flag remotely.

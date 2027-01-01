@@ -80,8 +80,8 @@ public final class LiveDamageHull extends DamageHull {
         if (!sampled.isAvailable()) {
             // A cell beyond every block the ship has is empty, whether or not its chunk is loaded. A
             // ray walks its whole travel budget through the struck hull and out the far side, and
-            // the Valkyrien Skies adapter keeps only nine chunks (144 m) around a hull resident
-            // (ADR-0030 D2, sized for a beam's 128 cells). A spinal mount's ray walks 256, so its
+            // the Valkyrien Skies adapter keeps only two chunks around a hull resident (ADR-0030 D2,
+            // fifth amendment; nine until then, for a beam's 128 cells). A spinal mount's ray walks 256, so its
             // far end read REGION_NOT_RESIDENT, the whole plan was refused and retried every tick,
             // and no spinal hit on a live ship ever committed (Issue #171, ADR-0057 D4). Only a
             // cell inside the ship's own extent that cannot be read is unknown, and that one still

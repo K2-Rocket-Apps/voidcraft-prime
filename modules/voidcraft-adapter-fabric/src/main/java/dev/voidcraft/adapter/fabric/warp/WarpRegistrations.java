@@ -15,8 +15,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
 /**
- * Registers the warp coil blocks (Issue #43, ADR-0171 D2) and the Transwarp and Riptide cores (ADR-0185), their items
- * and their creative-tab entries.
+ * Registers the warp coil blocks (Issue #43, ADR-0171 D2), the Transwarp and Riptide cores (ADR-0185) and the warp
+ * scanners (ADR-0186), their items and their creative-tab entries.
  */
 public final class WarpRegistrations {
 
@@ -60,6 +60,18 @@ public final class WarpRegistrations {
     public static final Block RIPTIDE_CORE_STRATEGIC_BLOCK = new WarpDriveCoreBlock(properties(4.5f, 13.5f),
             ComponentClassStats.driveCore(ComponentGrade.STRATEGIC));
 
+    /** The warp scanners (ADR-0186), light to strategic. */
+    public static final Block WARP_SCANNER_LIGHT_BLOCK = new WarpScannerBlock(properties(2.5f, 7.5f),
+            ComponentClassStats.warpScanner(ComponentGrade.LIGHT));
+    public static final Block WARP_SCANNER_BLOCK = new WarpScannerBlock(properties(3.0f, 9.0f),
+            ComponentClassStats.warpScanner(ComponentGrade.STANDARD));
+    public static final Block WARP_SCANNER_CAPITAL_BLOCK = new WarpScannerBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.warpScanner(ComponentGrade.CAPITAL));
+    public static final Block WARP_SCANNER_SUPERCAPITAL_BLOCK = new WarpScannerBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.warpScanner(ComponentGrade.SUPERCAPITAL));
+    public static final Block WARP_SCANNER_STRATEGIC_BLOCK = new WarpScannerBlock(properties(4.5f, 13.5f),
+            ComponentClassStats.warpScanner(ComponentGrade.STRATEGIC));
+
     private WarpRegistrations() {
     }
 
@@ -80,6 +92,11 @@ public final class WarpRegistrations {
         register(WarpIds.RIPTIDE_CORE_CAPITAL, RIPTIDE_CORE_CAPITAL_BLOCK);
         register(WarpIds.RIPTIDE_CORE_SUPERCAPITAL, RIPTIDE_CORE_SUPERCAPITAL_BLOCK);
         register(WarpIds.RIPTIDE_CORE_STRATEGIC, RIPTIDE_CORE_STRATEGIC_BLOCK);
+        register(WarpIds.WARP_SCANNER_LIGHT, WARP_SCANNER_LIGHT_BLOCK);
+        register(WarpIds.WARP_SCANNER, WARP_SCANNER_BLOCK);
+        register(WarpIds.WARP_SCANNER_CAPITAL, WARP_SCANNER_CAPITAL_BLOCK);
+        register(WarpIds.WARP_SCANNER_SUPERCAPITAL, WARP_SCANNER_SUPERCAPITAL_BLOCK);
+        register(WarpIds.WARP_SCANNER_STRATEGIC, WARP_SCANNER_STRATEGIC_BLOCK);
         ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FUNCTIONAL_BLOCKS).register(entries -> {
             entries.accept(WARP_COIL_LIGHT_BLOCK);
             entries.accept(WARP_COIL_BLOCK);
@@ -96,6 +113,11 @@ public final class WarpRegistrations {
             entries.accept(RIPTIDE_CORE_CAPITAL_BLOCK);
             entries.accept(RIPTIDE_CORE_SUPERCAPITAL_BLOCK);
             entries.accept(RIPTIDE_CORE_STRATEGIC_BLOCK);
+            entries.accept(WARP_SCANNER_LIGHT_BLOCK);
+            entries.accept(WARP_SCANNER_BLOCK);
+            entries.accept(WARP_SCANNER_CAPITAL_BLOCK);
+            entries.accept(WARP_SCANNER_SUPERCAPITAL_BLOCK);
+            entries.accept(WARP_SCANNER_STRATEGIC_BLOCK);
         });
     }
 

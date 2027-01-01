@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -13,6 +14,8 @@ import dev.voidcraft.model.space.WorldPoint;
 import java.util.Optional;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Mirrors the translated/rotated/moving/large-coordinate structure of
@@ -324,5 +327,30 @@ class WeaponRaycastGoldenTest {
 
             assertEquals(new BlockCell(5, 0, 0), hit.cell());
         }
+    }
+
+    /**
+     * Water, lava and fire on her own deck are blocks to the Ship API and stop no shot: the ray goes on to what is
+     * behind them. A breach field in the line does stop it.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"water", "lava", "bubble_column", "fire", "soul_fire"})
+    void whatDoesNotFillItsCellIsNotHullInTheLine(String filling) {
+        WeaponRaycastFixture fixture = new WeaponRaycastFixture();
+        ShipFrame frame = WeaponRaycastFixture.identityFrame();
+        fixture.place(new BlockCell(3, 0, 0), new BlockTypeId("minecraft", filling));
+        assertEquals(Optional.empty(), WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20)
+                .map(WeaponRaycast.Hit::cell), "nothing of hers is in the line");
+
+        fixture.placeSolid(new BlockCell(5, 0, 0));
+        assertEquals(Optional.of(new BlockCell(5, 0, 0)), WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20)
+                .map(WeaponRaycast.Hit::cell), "and the hull behind it is");
+
+        fixture.place(new BlockCell(3, 0, 0), new BlockTypeId("voidcraft", "breach_field"));
+        assertEquals(Optional.of(new BlockCell(3, 0, 0)), WeaponRaycast.cast(
+                fixture, fixture.ship(), frame, new ModelPoint(0.5, 0.5, 0.5), PLUS_X, 20)
+                .map(WeaponRaycast.Hit::cell), "a field stops it");
     }
 }

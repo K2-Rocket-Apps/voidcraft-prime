@@ -28,7 +28,7 @@ class WarpRenderMatrixTest {
     private static final double EPSILON = 1e-9;
 
     /** A ship transform of these parts, whose {@code copy} makes another. */
-    private static ShipTransform transform(Vector3dc position, Vector3dc inShip, Quaterniondc rotation,
+    static ShipTransform transform(Vector3dc position, Vector3dc inShip, Quaterniondc rotation,
             Vector3dc scaling) {
         Matrix4d toWorld = new Matrix4d().translation(position).rotate(rotation).scale(scaling)
                 .translate(-inShip.x(), -inShip.y(), -inShip.z());
@@ -73,6 +73,8 @@ class WarpRenderMatrixTest {
             {0.4, -0.2, 7, 2.5, 1, 0.3}, // stretched and rolled
             {0, 0, 900, 50, 0, 0},       // hidden
             {0, 0, 0, 0.01, 1, 0},       // squeezed below the floor of 0.05
+            {4, 2, -80, 1, 1, 0.4, 0.9, -0.3}, // her bow swung as she breaks in
+            {4, 2, -80, 1.2, 1, 0.4, 0.9, -0.3, 8_388_610.5, 71, 12_288_020}, // and turned about her middle
         };
         for (Vector3d scaling : new Vector3d[] {new Vector3d(1, 1, 1), new Vector3d(0.5, 0.5, 0.5)}) {
             ShipTransform at = transform(position, inShip, rotation, scaling);
@@ -81,6 +83,49 @@ class WarpRenderMatrixTest {
                 Matrix4d far = WarpRenderMatrix.toWorld(position, inShip, rotation, scaling, o, new Matrix4d());
                 assertSame(near.getToWorld(), far, "scale " + scaling.x + ", frame " + java.util.Arrays.toString(o));
             }
+        }
+    }
+
+    @Test
+    void herBowIsSwungToHerRightAndUpAboutHerMiddle() {
+        Vector3d inShip = new Vector3d(10, 0, 20);
+        Vector3d middle = new Vector3d(12, 3, 35);
+        double[] o = {0, 0, 0, 1, 1, 0, Math.PI / 2, 0, middle.x, middle.y, middle.z};
+        Matrix4d at = WarpRenderMatrix.toWorld(new Vector3d(100, 50, 100), inShip, new Quaterniond(),
+                new Vector3d(1, 1, 1), new double[] {0, 0, 0, 1, 1, 0}, new Matrix4d());
+        Vector3d stood = at.transformPosition(new Vector3d(middle));
+        Matrix4d m = WarpRenderMatrix.toWorld(new Vector3d(100, 50, 100), inShip, new Quaterniond(),
+                new Vector3d(1, 1, 1), o, new Matrix4d());
+        assertTrue(m.transformPosition(new Vector3d(middle)).distance(stood) < EPSILON, "her middle stays put");
+        Vector3d bow = m.transformDirection(new Vector3d(0, 0, 1));
+        assertTrue(bow.distance(1, 0, 0) < EPSILON, "a quarter turn to her model x: " + bow);
+        o[6] = 0;
+        o[7] = 0.5;
+        bow = WarpRenderMatrix.toWorld(new Vector3d(), inShip, new Quaterniond(), new Vector3d(1, 1, 1), o,
+                new Matrix4d()).transformDirection(new Vector3d(0, 0, 1));
+        assertTrue(bow.distance(0, Math.sin(0.5), Math.cos(0.5)) < EPSILON, "and up: " + bow);
+    }
+
+    /** However she already lies, the turn is by her own axes, and her middle stays put however long she is drawn. */
+    @Test
+    void sheIsTurnedByHerOwnAxesAndStretchedAboutHerMiddle() {
+        Vector3d position = new Vector3d(40_123.5, 96.25, -2_017.75);
+        Vector3d inShip = new Vector3d(10, 0, 20);
+        Vector3d middle = new Vector3d(12, 3, 35);
+        Quaterniond rotation = new Quaterniond().rotateY(1.1).rotateX(-0.4).rotateZ(0.3);
+        Vector3d half = new Vector3d(0.5, 0.5, 0.5);
+        Vector3d stood = WarpRenderMatrix.toWorld(position, inShip, rotation, half, new double[] {0, 0, 0, 1, 1, 0},
+                new Matrix4d()).transformPosition(new Vector3d(middle));
+        double yaw = 0.7;
+        double pitch = -0.25;
+        for (double stretch : new double[] {1, 1.35, 50}) {
+            Matrix4d m = WarpRenderMatrix.toWorld(position, inShip, rotation, half, new double[] {0, 0, 0, stretch, 1,
+                0.2, yaw, pitch, middle.x, middle.y, middle.z}, new Matrix4d());
+            assertTrue(m.transformPosition(new Vector3d(middle)).distance(stood) < EPSILON, "her middle at " + stretch);
+            Vector3d bow = m.transformDirection(new Vector3d(0, 0, 1));
+            Vector3d wanted = rotation.transform(new Vector3d(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch),
+                    Math.cos(pitch) * Math.cos(yaw))).mul(0.5 * stretch);
+            assertTrue(bow.distance(wanted) < EPSILON * stretch, "her bow at " + stretch + ": " + bow);
         }
     }
 

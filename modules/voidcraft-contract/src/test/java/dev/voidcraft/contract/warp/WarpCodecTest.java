@@ -16,6 +16,8 @@ class WarpCodecTest {
     private final WarpCodec codec = new WarpCodec();
     /** Version 5's tail: the factor, the top factor and the drives she may choose, a byte each (ADR-0185). */
     private static final int V5_TAIL = 3;
+    /** Version 6's one byte, what her move waits for, after version 5's tail. */
+    private static final int V6_TAIL = 1;
 
     private static Warp.Progress fullest() {
         List<Warp.Check> checks = new ArrayList<>();
@@ -68,7 +70,7 @@ class WarpCodecTest {
         byte[] v2 = codec.encode(plain);
         // Version 1 is version 5 without its appended override (flag, two coil counts, block, an empty list), leg,
         // way, and the factor tail.
-        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1) - 8 - 1 - V5_TAIL);
+        byte[] v1 = Arrays.copyOf(v2, v2.length - (1 + 2 + 2 + 1 + 1) - 8 - 1 - V5_TAIL - V6_TAIL);
         v1[0] = (byte) WarpCodec.VERSION;
         assertTrue(v1.length <= WarpCodec.MAX_STATE_V1_BYTES);
         Warp.Progress read = codec.decodeState(v1);
@@ -80,7 +82,7 @@ class WarpCodecTest {
     @Test
     void anOverrideListThatNamesAPhysicalLimitOrIsTooLongIsRefused() {
         byte[] bytes = codec.encode(emergency());
-        int count = bytes.length - V5_TAIL - 8 - 1 - 1 - (int) Arrays.stream(Warp.Refusal.values())
+        int count = bytes.length - V5_TAIL - V6_TAIL - 8 - 1 - 1 - (int) Arrays.stream(Warp.Refusal.values())
                 .filter(Warp.Refusal::overridable).count();
         byte[] physical = bytes.clone();
         physical[count + 1] = (byte) Warp.Refusal.IN_GRAVITY_WELL.ordinal();
@@ -107,11 +109,11 @@ class WarpCodecTest {
         assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
         assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES, bytes.length + " > " + WarpCodec.MAX_STATE_BYTES);
         assertEquals(leg, codec.decodeState(bytes));
-        byte[] v2 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - 9);
+        byte[] v2 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - V6_TAIL - 9);
         v2[0] = (byte) WarpCodec.STATE_V2;
         assertEquals(0.0, codec.decodeState(v2).legMetres());
         byte[] negative = bytes.clone();
-        java.nio.ByteBuffer.wrap(negative, negative.length - V5_TAIL - 9, 8).putDouble(-1);
+        java.nio.ByteBuffer.wrap(negative, negative.length - V5_TAIL - V6_TAIL - 9, 8).putDouble(-1);
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(negative));
     }
 
@@ -124,7 +126,7 @@ class WarpCodecTest {
                     base.checks(), false, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16, way);
             byte[] bytes = codec.encode(sent);
             assertEquals(sent, codec.decodeState(bytes));
-            byte[] v3 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - 1);
+            byte[] v3 = Arrays.copyOf(bytes, bytes.length - V5_TAIL - V6_TAIL - 1);
             v3[0] = 3;
             assertEquals(Warp.Kind.NORMAL, codec.decodeState(v3).kind());
             assertEquals(4.13e16, codec.decodeState(v3).legMetres());
@@ -151,7 +153,7 @@ class WarpCodecTest {
                         (top + 1) / 2, top, drives);
                 byte[] bytes = codec.encode(sent);
                 assertEquals(WarpCodec.STATE_VERSION, bytes[0]);
-                assertEquals(5, WarpCodec.STATE_VERSION);
+                assertEquals(6, WarpCodec.STATE_VERSION);
                 assertTrue(bytes.length <= WarpCodec.MAX_STATE_BYTES);
                 assertEquals(sent, codec.decodeState(bytes));
             }
@@ -161,13 +163,13 @@ class WarpCodecTest {
                 List.of(), 0, Warp.Kind.NORMAL, 3, 5, 0b001);
         byte[] bytes = codec.encode(sent);
         byte[] tooFast = bytes.clone();
-        tooFast[tooFast.length - 3] = 10;
+        tooFast[tooFast.length - V6_TAIL - 3] = 10;
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(tooFast), "no factor 10");
         byte[] pastTop = bytes.clone();
-        pastTop[pastTop.length - 3] = 6;
+        pastTop[pastTop.length - V6_TAIL - 3] = 6;
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(pastTop), "never past her top");
         byte[] noSuchDrive = bytes.clone();
-        noSuchDrive[noSuchDrive.length - 1] = 0b1000;
+        noSuchDrive[noSuchDrive.length - V6_TAIL - 1] = 0b1000;
         assertThrows(IllegalArgumentException.class, () -> codec.decodeState(noSuchDrive), "three drives, three bits");
     }
 
@@ -177,7 +179,7 @@ class WarpCodecTest {
         Warp.Progress sent = new Warp.Progress(base.request(), Warp.State.CHARGING, Warp.Refusal.NONE,
                 Warp.DropCause.NONE, base.fromName(), base.toName(), 400, 100, 0, 600, false, 0.6f, -0.8f,
                 base.checks(), false, 9, 9, Warp.Refusal.NONE, List.of(), 4.13e16, Warp.Kind.TRANSWARP, 4, 7, 0b011);
-        byte[] v4 = Arrays.copyOf(codec.encode(sent), codec.encode(sent).length - V5_TAIL);
+        byte[] v4 = Arrays.copyOf(codec.encode(sent), codec.encode(sent).length - V5_TAIL - V6_TAIL);
         v4[0] = 4;
         Warp.Progress read = codec.decodeState(v4);
         assertEquals(0, read.factor(), "a version 4 sender said no factor");
@@ -233,6 +235,76 @@ class WarpCodecTest {
             eight.add(new Warp.Mate(i, Math.min(i, 6), 0));
         }
         assertThrows(IllegalArgumentException.class, () -> new Warp.Group(1, eight));
+    }
+
+    @Test
+    void aGroupMateCarriesTheSideAGuestBrokeInOn() {
+        // ADR-0187 C7: a guest is told apart from a formation place by the side she came in on.
+        Warp.Group group = new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(-9, 1, 0.35, 2),
+                new Warp.Mate(7, 2, 0.7)));
+        assertEquals(Warp.Mate.FORMATION, group.mates().get(2).side(), "a ship that went with her");
+        assertEquals(group, codec.decodeGroup(codec.encode(group)));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Mate(1, 1, 0, 3), "behind, above or below");
+        // A version 1 record (no sides) still reads, every mate a formation place.
+        byte[] v1 = {1, 0, 0, 0, 0, 0, 0, 0, 41, 1, 0, 0, 0, 0, 0, 0, 0, 41, 0, 0, 0, 0, 0};
+        assertEquals(new Warp.Group(41, List.of(new Warp.Mate(41, 0, 0))), codec.decodeGroup(v1));
+    }
+
+    @Test
+    void aBreachCueIsToldExactlyAndNothingElseIsTaken() {
+        Warp.Breach cue = new Warp.Breach(Warp.BreachStage.BREAKING_IN, Warp.BreachRole.CHASER, 41, -9, 1, 100,
+                Warp.Breach.STRAIN_PERMILLE, 100);
+        byte[] told = codec.encode(cue);
+        assertEquals(WarpCodec.BREACH_BYTES, told.length);
+        assertEquals(cue, codec.decodeBreach(told));
+        Warp.Breach tear = Warp.Breach.tear(Warp.BreachRole.HOST, 41, -9, 0);
+        assertEquals(Warp.Breach.TEAR_PERMILLE, tear.shakePermille());
+        assertEquals(Warp.Breach.TEAR_SHAKE_TICKS, tear.shakeTicks());
+        assertEquals(tear, codec.decodeBreach(codec.encode(tear)));
+        Warp.Breach mate = tear.toldTo(Warp.BreachRole.MATE);
+        byte[] toMate = codec.encode(mate);
+        assertEquals(Warp.BreachRole.MATE.ordinal(), toMate[2], "the role byte follows the version and the stage");
+        assertEquals(mate, codec.decodeBreach(toMate));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length - 1)));
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(Arrays.copyOf(told, told.length + 1)));
+        byte[] version = told.clone();
+        version[0] = 9;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(version));
+        byte[] stage = told.clone();
+        stage[1] = 9;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(stage));
+        byte[] side = told.clone();
+        side[19] = 3;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(side));
+        // The shake is a strength and a length: nothing in the cue can move anyone.
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Breach(Warp.BreachStage.TEAR,
+                Warp.BreachRole.HOST, 1, 2, 0, 0, 1_001, 10));
+        assertThrows(IllegalArgumentException.class, () -> new Warp.Breach(Warp.BreachStage.TEAR,
+                Warp.BreachRole.HOST, 1, 2, 0, 0, 500, Warp.Breach.MAX_SHAKE_TICKS + 1));
+    }
+
+    /** Version 2: the staging after the shake, the same in every stage; GOT_AWAY is read; a version 1 cue is not. */
+    @Test
+    void aBreachCueCarriesItsStagingAndGotAwayAndVersionOneIsRefused() {
+        Warp.Breach cue = new Warp.Breach(Warp.BreachStage.CLOSING, Warp.BreachRole.MATE, 41, -9, 2, 340, 0, 0)
+                .staged(4, 3, 5, 0xFFFF);
+        byte[] told = codec.encode(cue);
+        assertEquals(WarpCodec.BREACH_V2, told[0], "a stage version 2 knew is still written as version 2");
+        assertEquals(1 + 1 + 1 + 8 + 8 + 1 + 2 + 2 + 2 + 1 + 1 + 1 + 2, WarpCodec.BREACH_BYTES);
+        assertEquals(WarpCodec.BREACH_BYTES, told.length);
+        assertEquals(cue, codec.decodeBreach(told));
+        assertEquals(4, told[26], "berth after the shake");
+        assertEquals(3, told[27], "her turn");
+        assertEquals(5, told[28], "how many");
+        Warp.Breach away = new Warp.Breach(Warp.BreachStage.GOT_AWAY, Warp.BreachRole.CHASER, 41, -9, 0, 0, 0, 0)
+                .staged(0, 0, 2, 120);
+        assertEquals(away, codec.decodeBreach(codec.encode(away)));
+        byte[] old = told.clone();
+        old[0] = 1;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(old));
+        byte[] order = told.clone();
+        order[27] = 5;
+        assertThrows(IllegalArgumentException.class, () -> codec.decodeBreach(order), "her turn is among them");
     }
 
     @Test

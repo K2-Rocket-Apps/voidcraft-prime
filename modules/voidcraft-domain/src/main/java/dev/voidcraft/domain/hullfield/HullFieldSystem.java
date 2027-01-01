@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.hullfield;
 
+import dev.voidcraft.domain.atmosphere.ProductionSealCatalog;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.damage.DamageCommitObserver;
 import dev.voidcraft.domain.sensor.StealthSignature;
@@ -15,6 +16,7 @@ import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.BlockProperties;
 import dev.voidcraft.model.block.BlockSample;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.block.ShipStructureChange;
 import dev.voidcraft.model.component.ComponentKey;
@@ -355,6 +357,8 @@ public final class HullFieldSystem
         final List<List<BlockCell>> holes = new ArrayList<>();
         /** Exterior holes inside coverage no field could take yet (no shell, no emitter, at the limit, too hot). */
         final LinkedHashSet<BlockCell> unsealed = new LinkedHashSet<>();
+        /** Cells the ledger owns where a block stands that lets air past: no field's block is in them until it goes. */
+        final Set<BlockCell> heldOpen = new HashSet<>();
         /** How often each queued block write has failed, so a write that never lands is given up on. */
         final HashMap<BlockCell, Integer> opAttempts = new HashMap<>();
         boolean validated = true;
@@ -1127,6 +1131,7 @@ public final class HullFieldSystem
         state.clusters.remove(cluster.id);
         for (BlockCell cell : cluster.cells) {
             state.owner.remove(cell, cluster.id);
+            state.heldOpen.remove(cell);
         }
         touch(state);
     }
@@ -1300,6 +1305,10 @@ public final class HullFieldSystem
     }
 
     private Optional<Cluster> struckField(Ship state, BlockCell home, ModelPoint point) {
+        // Neighbour lookup tolerates an impact on a block edge. It must never bridge a known gap.
+        if (state.heldOpen.contains(home)) {
+            return Optional.empty();
+        }
         Cluster best = null;
         double bestDistance = Double.POSITIVE_INFINITY;
         for (int dx = -1; dx <= 1; dx++) {
@@ -1307,7 +1316,7 @@ public final class HullFieldSystem
                 for (int dz = -1; dz <= 1; dz++) {
                     BlockCell cell = home.offset(dx, dy, dz);
                     Integer id = state.owner.get(cell);
-                    if (id == null) {
+                    if (id == null || state.heldOpen.contains(cell)) {
                         continue;
                     }
                     Cluster cluster = state.clusters.get(id);
@@ -1560,18 +1569,27 @@ public final class HullFieldSystem
             return;
         }
         List<BlockCell> retry = new ArrayList<>();
+        List<BlockCell> heldOpen = new ArrayList<>();
         Iterator<BlockCell> it = state.unsealed.iterator();
-        while (it.hasNext() && retry.size() < UNSEALED_RETRY_CELLS) {
+        int remaining = UNSEALED_RETRY_CELLS;
+        while (it.hasNext() && remaining-- > 0) {
             BlockCell cell = it.next();
             it.remove();
             if (state.owner.containsKey(cell)) {
                 continue;
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
-            if (sample.isAvailable() && BlockTypeId.AIR.equals(sample.orElseThrow().type())) {
+            if (!sample.isAvailable()) {
+                // An unreadable section says nothing about a repair. Revisit it after the other holes.
+                heldOpen.add(cell);
+            } else if (OpenCells.isOpen(sample.orElseThrow().type())) {
                 retry.add(cell);
+            } else if (!ProductionSealCatalog.closes(sample.orElseThrow())) {
+                // A chest or a fence stands in the hole and closes nothing: it waits, behind the others.
+                heldOpen.add(cell);
             }
         }
+        unsealed(state, heldOpen);
         if (!retry.isEmpty()) {
             seal(state, retry, true);
         }
@@ -1604,6 +1622,12 @@ public final class HullFieldSystem
         Set<BlockCell> open = new LinkedHashSet<>();
         for (BlockCell cell : removed) {
             if (state.owner.containsKey(cell)) {
+                Cluster owned = state.clusters.get(state.owner.get(cell));
+                if (owned != null && state.heldOpen.remove(cell)) {
+                    // What stood in the field's cell was shot away: the field takes the cell back.
+                    putBack(state, owned, cell);
+                    touch(state);
+                }
                 continue;
             }
             // Recorded as a hull hole when it opened (or before her first scan). A shell scanned since sees it as
@@ -1664,7 +1688,7 @@ public final class HullFieldSystem
                 return BreachSealPlan.Neighbour.CLOSED;
             }
             ShipResult<BlockSample> sample = ports.blocks().sample(handle.orElseThrow(), cell);
-            return sample.isAvailable() && BlockTypeId.AIR.equals(sample.orElseThrow().type())
+            return sample.isAvailable() && !ProductionSealCatalog.closes(sample.orElseThrow())
                     ? BreachSealPlan.Neighbour.SPACE : BreachSealPlan.Neighbour.CLOSED;
         });
     }
@@ -1804,7 +1828,7 @@ public final class HullFieldSystem
             written.put(cell, entry.getValue());
             BlockTypeId standing = sample.orElseThrow().type();
             boolean field = HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing);
-            boolean empty = BlockTypeId.AIR.equals(standing);
+            boolean empty = OpenCells.isOpen(standing);
             switch (entry.getValue()) {
                 case REMOVE -> {
                     if (field) {
@@ -1821,9 +1845,12 @@ public final class HullFieldSystem
                         continue;
                     }
                     if (!empty && !field) {
-                        // Repaired before the field reached it: the cell is hull again.
-                        releaseCell(state, cluster, cell);
+                        // Built into before the field reached it.
+                        stoodIn(state, cluster, sample.orElseThrow());
                         continue;
+                    }
+                    if (state.heldOpen.remove(cell)) {
+                        touch(state);
                     }
                     mutations.add(new BlockMutation.SetBlock(cell, HullFieldTypes.BREACH_FIELD_BLOCK, Optional.empty(),
                             BlockProperties.of(Map.of(HullFieldTypes.PHASE_PROPERTY,
@@ -1859,6 +1886,35 @@ public final class HullFieldSystem
         return spent;
     }
 
+    /**
+     * Settles a cell of a field's that a block now stands in. One that closes the cell has repaired it, and the field
+     * gives the cell up. One that lets air past (a chest, a fence, a torch) has not: it is left standing, and the
+     * field keeps the cell and takes it back once that block is gone.
+     */
+    private void stoodIn(Ship state, Cluster cluster, BlockSample standing) {
+        BlockCell cell = standing.cell();
+        if (ProductionSealCatalog.closes(standing)) {
+            releaseCell(state, cluster, cell);
+            return;
+        }
+        boolean told = cluster.cells.stream().anyMatch(state.heldOpen::contains);
+        if (state.heldOpen.add(cell)) {
+            if (!told) {
+                warn(state, "breach field " + cluster.id + " held open: " + standing.type() + " at " + cell
+                        + " lets air past");
+            }
+            touch(state);
+        }
+    }
+
+    /** Has the field's own block written into a cell of it that holds none. */
+    private static void putBack(Ship state, Cluster cluster, BlockCell cell) {
+        if (cluster.phase.hasBlocks() && !state.ops.containsKey(cell)) {
+            state.ops.put(cell, cluster.phase == BreachFieldPhase.FORMING ? FieldOp.PLACE_FORMING
+                    : cluster.phase == BreachFieldPhase.UNSTABLE ? FieldOp.SET_UNSTABLE : FieldOp.SET_STABLE);
+        }
+    }
+
     private void releaseCell(Ship state, Cluster cluster, BlockCell cell) {
         int at = cluster.cells.indexOf(cell);
         if (at >= 0 && at < cluster.seal) {
@@ -1866,6 +1922,7 @@ public final class HullFieldSystem
         }
         cluster.cells.remove(cell);
         state.owner.remove(cell, cluster.id);
+        state.heldOpen.remove(cell);
         event(new HullFieldEvent.CellRepaired(state.handle.ship(), cluster.id, cell));
         if (cluster.cells.isEmpty()) {
             dropCluster(state, cluster);
@@ -1886,9 +1943,9 @@ public final class HullFieldSystem
                 }
                 BlockTypeId standing = sample.orElseThrow().type();
                 boolean field = HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing);
-                boolean empty = BlockTypeId.AIR.equals(standing);
+                boolean empty = OpenCells.isOpen(standing);
                 if (!field && !empty) {
-                    releaseCell(state, cluster, cell);
+                    stoodIn(state, cluster, sample.orElseThrow());
                 } else if (cluster.phase.hasBlocks()) {
                     state.ops.put(cell, cluster.phase == BreachFieldPhase.FORMING ? FieldOp.PLACE_FORMING
                             : cluster.phase == BreachFieldPhase.UNSTABLE ? FieldOp.SET_UNSTABLE : FieldOp.SET_STABLE);
@@ -1938,15 +1995,15 @@ public final class HullFieldSystem
             if (HullFieldTypes.BREACH_FIELD_BLOCK.equals(standing)) {
                 continue;
             }
-            if (BlockTypeId.AIR.equals(standing)) {
-                if (cluster.phase.hasBlocks() && !state.ops.containsKey(cell)) {
-                    // A field block vanished without the ledger removing it: put it back.
-                    state.ops.put(cell, cluster.phase == BreachFieldPhase.FORMING ? FieldOp.PLACE_FORMING
-                            : cluster.phase == BreachFieldPhase.UNSTABLE ? FieldOp.SET_UNSTABLE : FieldOp.SET_STABLE);
+            if (OpenCells.isOpen(standing)) {
+                // A field block vanished without the ledger removing it, or what stood in its place is gone.
+                if (state.heldOpen.remove(cell)) {
+                    touch(state);
                 }
+                putBack(state, cluster, cell);
                 continue;
             }
-            releaseCell(state, cluster, cell);
+            stoodIn(state, cluster, sample.orElseThrow());
         }
     }
 
@@ -2148,6 +2205,13 @@ public final class HullFieldSystem
         return state == null ? 0 : state.concealment;
     }
 
+    /** Direct sensor input. Avoid building a presentation or traversing cells for this one switch. */
+    public Optional<Boolean> polarizationSetting(ShipKey ship) {
+        Ship state = ships.get(ship);
+        return state == null || state.emitters.isEmpty() || hidingMode(ship) != StealthMode.OFF
+                ? Optional.empty() : Optional.of(state.polarize);
+    }
+
     @Override
     public int polarizationPermille(ShipKey ship) {
         Ship state = ships.get(ship);
@@ -2251,11 +2315,16 @@ public final class HullFieldSystem
             }
             BlockCell arrival = cluster.arrival != null ? cluster.arrival : cluster.cells.get(0);
             // Every cell the field holds now, seal first: a field restored from disk has no schedule yet, and a cell
-            // given up to a repair is not drawn. The client draws the field from these cells alone (its blocks have
-            // no model).
+            // given up to a repair, or with somebody's block in it, is not drawn. The client draws the field from
+            // these cells alone (its blocks have no model).
             Map<BlockCell, Integer> cells = new LinkedHashMap<>();
             for (BlockCell cell : cluster.cells) {
-                cells.put(cell, cluster.delays.getOrDefault(cell, 0));
+                if (!state.heldOpen.contains(cell)) {
+                    cells.put(cell, cluster.delays.getOrDefault(cell, 0));
+                }
+            }
+            if (cells.isEmpty()) {
+                continue;
             }
             fields.add(new HullFieldPresentation.Field(cluster.id, cluster.nonce, cluster.phase,
                     BreachFieldMath.bandOf(cluster.integrity, cluster.maxIntegrity), cluster.emitterCell,

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.domain.warp.BubbleSlots;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
@@ -75,9 +76,41 @@ class WarpStoreTest {
      */
     @Test
     void olderFilesReadAsOrdinaryWarps() throws Exception {
-        older(sample(), 1, 11);
-        older(sample(), 2, 10);
-        older(sample(), 3, 2);
+        older(sample(), 1, 11 + 1);
+        older(sample(), 2, 10 + 1);
+        older(sample(), 3, 2 + 1);
+    }
+
+    /** ADR-0187: every file before the chase (schema 4) reads as no ship a guest, and no join in hand. */
+    @Test
+    void schemaFourReadsAsNoSharedBubble() throws Exception {
+        WarpSaveCodec.Saved read = older(sample(), 4, 1);
+        for (WarpSaveCodec.ShipEntry entry : read.ships()) {
+            assertEquals(Optional.empty(), entry.record().bubble());
+            assertEquals(Optional.empty(), entry.journal().joining());
+        }
+    }
+
+    /** ADR-0187: a guest in her host's bubble, and one whose join is journalled, survive a restart exactly. */
+    @Test
+    void schemaFiveRoundTripsAGuest() {
+        WarpRecord.Bubble bubble = new WarpRecord.Bubble(new ShipKey(40), 6, BubbleSlots.Side.BELOW, 2, -135.5, -455,
+                12.25);
+        WarpRecord guest = new WarpRecord(SHIP, State.TRANSIT, 3, 900, Optional.of(LEG), 0, 160_000, 152_800,
+                412_000, true, 900, 2_622, 360, DropCause.NONE, Refusal.NONE, 4, Optional.empty(), false,
+                Kind.NORMAL, 7, Optional.empty(), Optional.of(bubble));
+        WarpJournal inBubble = new WarpJournal(SHIP, 3, WarpJournal.Stage.IN_CORRIDOR, 17,
+                Optional.of(new WorldPoint(6_000_000.5, 128, 6_020_000.5)), 5);
+        WarpJournal joining = new WarpJournal(new ShipKey(13), 2, WarpJournal.Stage.JOIN_INTENT, 4,
+                Optional.of(new WorldPoint(5_620_135.5, -326.5, 5_600_000.5)), 9, Optional.of(bubble));
+        WarpRecord chaser = new WarpRecord(new ShipKey(13), State.TRANSIT, 2, 950, Optional.of(LEG), 0, 1, 1, 0,
+                true, 950, 1_000, 200, DropCause.NONE, Refusal.NONE, 0, Optional.empty());
+        WarpSaveCodec.Saved saved = new WarpSaveCodec.Saved(77L, List.of(new WarpSaveCodec.ShipEntry(guest, inBubble),
+                new WarpSaveCodec.ShipEntry(chaser, joining)), List.of());
+        byte[] bytes = WarpSaveCodec.encode(saved);
+        assertEquals(saved, WarpSaveCodec.decode(bytes));
+        assertArrayEquals(bytes, WarpSaveCodec.encode(WarpSaveCodec.decode(bytes)), "encoding is deterministic");
+        assertEquals(5, WarpSaveCodec.SCHEMA);
     }
 
     /** ADR-0185: a #1067 file holding a transwarp in transit reads at her top factor, with no core to lose. */
@@ -88,7 +121,7 @@ class WarpStoreTest {
                 Kind.TRANSWARP);
         WarpSaveCodec.Saved saved = new WarpSaveCodec.Saved(5L, List.of(new WarpSaveCodec.ShipEntry(transwarp,
                 WarpJournal.none(SHIP))), List.of());
-        WarpRecord read = older(saved, 3, 2).ships().get(0).record();
+        WarpRecord read = older(saved, 3, 2 + 1).ships().get(0).record();
         assertEquals(Kind.TRANSWARP, read.kind());
         assertEquals(0, read.factor(), "her top");
         assertEquals(Optional.empty(), read.coreAtArm(), "no core, so none to lose in transit");
@@ -105,7 +138,6 @@ class WarpStoreTest {
                     WarpJournal.none(SHIP))), List.of());
             assertEquals(saved, WarpSaveCodec.decode(WarpSaveCodec.encode(saved)), grade.name());
         }
-        assertEquals(4, WarpSaveCodec.SCHEMA);
     }
 
     /** A name this build does not know (a drive from a later build, or an edited file) is unreadable, not a crash. */
@@ -128,9 +160,9 @@ class WarpStoreTest {
         store.close();
     }
 
-    /** A file from the next schema, after this one's factor and core, is kept as it is and never written over. */
+    /** A file from the next schema is kept as it is and never written over. */
     @Test
-    void schemaFiveFileIsKeptByteForByte(@TempDir Path dir) throws Exception {
+    void aNewerSchemaFileIsKeptByteForByte(@TempDir Path dir) throws Exception {
         byte[] newer = WarpSaveCodec.encode(sample());
         ByteBuffer.wrap(newer).putInt(4, WarpSaveCodec.SCHEMA + 1);
         Files.write(dir.resolve(FileWarpStore.FILE), newer);
@@ -166,13 +198,15 @@ class WarpStoreTest {
             writeJournal.invoke(null, j, entry.journal());
             j.flush();
             byte[] jb = journals.toByteArray();
-            out.write(jb);
+            // Before the chase (schema 5) a journal ended at its move generation, without the join's flag.
+            int journalMissing = schema < 5 ? 1 : 0;
+            out.write(jb, 0, jb.length - journalMissing);
             at += r.length + jb.length;
         }
         out.write(v2, at, v2.length - at);
         byte[] v1 = out.toByteArray();
         ByteBuffer.wrap(v1).putInt(4, schema);
-        assertEquals(v2.length - (long) missing * saved.ships().size(), v1.length);
+        assertEquals(v2.length - (long) (missing + (schema < 5 ? 1 : 0)) * saved.ships().size(), v1.length);
         WarpSaveCodec.Saved read = WarpSaveCodec.decode(v1);
         assertEquals(saved, read);
         return read;

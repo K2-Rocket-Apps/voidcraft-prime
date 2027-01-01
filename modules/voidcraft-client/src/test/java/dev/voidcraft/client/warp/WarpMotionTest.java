@@ -198,4 +198,29 @@ class WarpMotionTest {
         org.junit.jupiter.api.Assertions.assertEquals(0, WarpMotion.outOfLane(0, false)[2], 0);
         org.junit.jupiter.api.Assertions.assertArrayEquals(new double[] {0, 1, 1}, WarpMotion.outOfLane(0.2, true), 0);
     }
+
+    @Test
+    void sheShakesRightUpToTheSnapAndSettlesOnlyWhenTheServerIsLate() {
+        double onTime = 0;
+        double before = 0;
+        for (double t = 0; t < 20; t += 0.013) {
+            before = Math.max(before, Math.abs(WarpMotion.departure(-0.05, t, false).right()));
+            onTime = Math.max(onTime, Math.abs(WarpMotion.departure(WarpVisuals.heldClock(0.03), t, false).right()));
+            Pose late = WarpMotion.departure(WarpVisuals.heldClock(1), t, false);
+            assertEquals(0, late.right(), 2e-5, "held for a late server, she is not thrown about");
+            assertEquals(0, late.up(), 2e-5);
+        }
+        assertTrue(before > 0.007 && onTime > 0.9 * before, "her last shake is hers on time: " + onTime);
+    }
+
+    @Test
+    void theHeldClockRunsToTheSnapAndNeverReachesIt() {
+        assertEquals(-1.5, WarpVisuals.heldClock(-1.5), EPS);
+        double last = -3;
+        for (double run = -3; run < 60; run += 0.007) {
+            double k = WarpVisuals.heldClock(run);
+            assertTrue(k >= last && k < 0, "0 is the snap itself: " + run + " gave " + k);
+            last = k;
+        }
+    }
 }

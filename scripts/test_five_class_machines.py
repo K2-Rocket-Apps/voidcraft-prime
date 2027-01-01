@@ -22,8 +22,9 @@ import five_class_models as kit  # noqa: E402
 
 FAMILIES = (
     "reactor_core", "power_storage", "power_conduit", "main_engine", "thruster", "lift_engine", "warp_coil",
-    "life_support_unit", "gravity_generator", "search_array", "survey_array", "transporter_core",
-    "transporter_inhibitor", "pattern_buffer", "holo_projector",
+    "life_support_unit", "gravity_generator", "search_array", "survey_array", "fire_control_array",
+    "structural_scanner",
+    "transporter_core", "transporter_inhibitor", "pattern_buffer", "holo_projector",
 )
 FLAME = (kit.ROOT / "modules" / "voidcraft-adapter-fabric-client" / "src" / "main" / "java" / "dev" / "voidcraft"
          / "adapter" / "fabric" / "client" / "propulsion" / "ThrusterFlameMaterial.java")

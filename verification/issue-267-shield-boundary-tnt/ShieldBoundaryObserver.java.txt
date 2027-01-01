@@ -10,13 +10,18 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -60,11 +65,31 @@ public final class ShieldBoundaryObserver {
     private static long finishedSinceMillis;
     private static int[] finishedPicture;
     private static Vec3 finishedShipPoint;
+    private static long finishedNextWaitMillis;
     /** The share of the picture that may change while it counts as still. */
     private static final double STILL_SHARE = 0.001;
-    /** How long the picture must have stood still, with the ship in it and nothing left to draw. */
+    /**
+     * The least share of the picture unlike its sky (the median colour of its top sampled row). The camera looks down
+     * on the ship from above the horizon, so ground and hull fill most of a finished view: about 0.45 in CI runs
+     * 52964055406 and 53005145209. Run 53005145209's baseline, called finished, was 0.000, and 30 December's 0.028.
+     * Kept in step with {@code DRAWN_SHARE} in scripts/shield-boundary-visual-assert.py, which reads the same
+     * samples.
+     */
+    private static final double DRAWN_SHARE = 0.25;
+    /**
+     * The chunks asked about: every one within this many chunks of the camera's and of the target's. The server's view
+     * distance in the smoke is 4 round the player, who stands over the target 25 m from the camera, so each of these
+     * and its neighbours is sent and can be built.
+     */
+    private static final int GROUND_RADIUS_CHUNKS = 1;
+    /** How long the picture must have stood still, with the ship in it, drawn, and nothing left to draw. */
     private static final long FINISHED_STILL_MILLIS = 2_000L;
-    private static final long FINISHED_TIMEOUT_MILLIS = 50_000L;
+    /**
+     * A slow CI client drew the whole view within 22 s of the camera being placed in runs 52773353688 and 53005145209
+     * (their impact frames), and had built nothing yet 2 to 4 s after joining in every run looked at.
+     */
+    private static final long FINISHED_TIMEOUT_MILLIS = 60_000L;
+    private static final long FINISHED_WAIT_LOG_MILLIS = 5_000L;
     /** Ship blocks stand in the shipyard, tens of millions of blocks out, whatever the ship's place in the world. */
     private static final int SHIPYARD = 1_000_000;
 
@@ -118,42 +143,136 @@ public final class ShieldBoundaryObserver {
     }
 
     /**
-     * Takes the armed capture once the view is finished: the ship is where she should be, the renderer has no section
-     * left to build, and the picture has stood still for {@link #FINISHED_STILL_MILLIS}. A fixed two seconds after
-     * the camera was placed photographed a slow CI client before it had drawn the ship and most of the ground. A view
-     * never finished is captured at the deadline anyway and said so; the script and the pixel oracle then refuse it.
+     * Takes the armed capture once the view is finished, by positive proof that it is drawn: the ship is on the line
+     * from the camera to her and her own section is built (Valkyrien Skies answers {@code isChunkCompiled} for a
+     * shipyard position from the ship's render chunks), every chunk round the camera and the target is in the client's
+     * level with the section holding its surface built, at least {@link #DRAWN_SHARE} of the picture is unlike its sky,
+     * the renderer has nothing queued, and all of that has held, with the picture still, for
+     * {@link #FINISHED_STILL_MILLIS}.
+     *
+     * <p>Stillness and an empty queue prove nothing by themselves: in 1.20.1 {@code hasRenderedAllChunks()} is only
+     * "the compile queue is empty", which it is before anything was queued. In run 53005145209 the camera was placed in
+     * the tick the join's loading screen closed (it closes for a spectator whether or not the player's own section is
+     * built), 55 m from where the client had stood: the ship's blocks were already in the level, nothing was queued,
+     * and a picture of nothing but sky stood still for two seconds. A view never finished is captured at the deadline
+     * anyway and said so; the script and the pixel oracle then refuse it.
      */
     private static void pollFinishedCapture(Minecraft client) {
         if (finishedCapture == null) {
             return;
         }
         long now = System.currentTimeMillis();
-        boolean ship = shipInTheWayOf(client, finishedShipPoint);
+        BlockPos shipBlock = shipBlockInTheWayOf(client, finishedShipPoint);
+        boolean ship = shipBlock != null;
+        boolean shipSections = ship && client.levelRenderer.isChunkCompiled(shipBlock);
+        Ground ground = ground(client, client.gameRenderer.getMainCamera().getPosition(), finishedShipPoint);
         boolean drawn = client.levelRenderer.hasRenderedAllChunks();
         int[] picture = picture(client);
+        double unlikeSky = shareUnlikeSky(picture, client.getMainRenderTarget().width / 8);
         double changed = finishedPicture == null ? 1.0 : shareChanged(finishedPicture, picture);
-        if (!ship || !drawn || changed > STILL_SHARE) {
+        boolean proven = ship && shipSections && ground.complete() && unlikeSky >= DRAWN_SHARE && drawn;
+        if (!proven || changed > STILL_SHARE) {
             finishedPicture = picture;
             finishedSinceMillis = now;
         }
         boolean finished = now - finishedSinceMillis >= FINISHED_STILL_MILLIS;
+        String state = String.format(Locale.ROOT,
+                "ship=%s shipSections=%s ground=%d/%d picture=%.4f drawn=%s changed=%.4f", ship, shipSections,
+                ground.built(), ground.asked(), unlikeSky, drawn, changed);
+        String counts = String.format(Locale.ROOT, "chunksPresent=%d/%d sections=%d", ground.present(),
+                ground.asked(), client.levelRenderer.countRenderedChunks());
         if (finished || now >= finishedDeadlineMillis) {
             String name = finishedCapture;
             finishedCapture = null;
-            LOGGER.info("{} FINISHED-CAPTURE {} still for {} ms, ship={} drawn={} changed={}{}", TAG, name,
-                    now - finishedSinceMillis, ship, drawn, String.format(Locale.ROOT, "%.4f", changed),
-                    finished ? "" : " (TIMED OUT)");
+            // The pixel oracle reads this line: keep its fields, their order and the limits in step with FINISHED_LINE
+            // in scripts/shield-boundary-visual-assert.py. Anything after the changed share is for the reader.
+            LOGGER.info("{} FINISHED-CAPTURE {} still for {} ms, {}{} {}", TAG, name, now - finishedSinceMillis, state,
+                    finished ? "" : " (TIMED OUT)", counts);
             capture(client, name);
+        } else if (now >= finishedNextWaitMillis) {
+            finishedNextWaitMillis = now + FINISHED_WAIT_LOG_MILLIS;
+            LOGGER.info("{} FINISHED-WAIT {} {} {}", TAG, finishedCapture, state, counts);
         }
     }
 
-    /** Whether the line from the camera to a point inside the ship meets a block of a ship first. */
-    private static boolean shipInTheWayOf(Minecraft client, Vec3 inside) {
+    /** What the client has of the ground round the camera and the target: chunks asked about, present, built. */
+    private record Ground(int asked, int present, int built) {
+        boolean complete() {
+            return asked > 0 && built == asked;
+        }
+    }
+
+    /**
+     * Every chunk within {@link #GROUND_RADIUS_CHUNKS} of the camera's and of the target's: whether the client has it,
+     * and whether the section holding its surface, at its middle, is built.
+     */
+    private static Ground ground(Minecraft client, Vec3 eye, Vec3 target) {
+        Set<Long> chunks = new LinkedHashSet<>();
+        for (Vec3 centre : new Vec3[] {eye, target}) {
+            int chunkX = (int) Math.floor(centre.x) >> 4;
+            int chunkZ = (int) Math.floor(centre.z) >> 4;
+            for (int dx = -GROUND_RADIUS_CHUNKS; dx <= GROUND_RADIUS_CHUNKS; dx++) {
+                for (int dz = -GROUND_RADIUS_CHUNKS; dz <= GROUND_RADIUS_CHUNKS; dz++) {
+                    chunks.add(ChunkPos.asLong(chunkX + dx, chunkZ + dz));
+                }
+            }
+        }
+        int present = 0;
+        int built = 0;
+        for (long packed : chunks) {
+            int chunkX = ChunkPos.getX(packed);
+            int chunkZ = ChunkPos.getZ(packed);
+            if (!client.level.getChunkSource().hasChunk(chunkX, chunkZ)) {
+                continue;
+            }
+            present++;
+            int x = (chunkX << 4) + 8;
+            int z = (chunkZ << 4) + 8;
+            int surface = Math.max(client.level.getMinBuildHeight(),
+                    client.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
+            if (client.levelRenderer.isChunkCompiled(new BlockPos(x, surface, z))) {
+                built++;
+            }
+        }
+        return new Ground(chunks.size(), present, built);
+    }
+
+    /** The ship block the line from the camera to a point inside the ship meets first, or null when it meets none. */
+    private static BlockPos shipBlockInTheWayOf(Minecraft client, Vec3 inside) {
         Vec3 eye = client.gameRenderer.getMainCamera().getPosition();
         BlockHitResult hit = client.level.clip(new ClipContext(eye, inside, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, client.player));
-        return hit.getType() == HitResult.Type.BLOCK && (Math.abs(hit.getBlockPos().getX()) > SHIPYARD
+        boolean ship = hit.getType() == HitResult.Type.BLOCK && (Math.abs(hit.getBlockPos().getX()) > SHIPYARD
                 || Math.abs(hit.getBlockPos().getZ()) > SHIPYARD);
+        return ship ? hit.getBlockPos() : null;
+    }
+
+    /**
+     * The share of the sampled picture unlike its sky: the median, channel by channel, of its top sampled row, which in
+     * this view is sky. By the pixel oracle's own measure of a changed pixel, as share_unlike_sky in the script.
+     */
+    private static double shareUnlikeSky(int[] picture, int across) {
+        if (across <= 0 || picture.length < across) {
+            return 0.0;
+        }
+        int[] sky = new int[3];
+        int[] row = new int[across];
+        for (int channel = 0; channel < 3; channel++) {
+            for (int x = 0; x < across; x++) {
+                row[x] = picture[x] >> (8 * channel) & 0xFF;
+            }
+            Arrays.sort(row);
+            sky[channel] = row[across / 2];
+        }
+        int unlike = 0;
+        for (int pixel : picture) {
+            int delta = 0;
+            for (int channel = 0; channel < 3; channel++) {
+                delta += Math.abs((pixel >> (8 * channel) & 0xFF) - sky[channel]);
+            }
+            unlike += delta >= 36 ? 1 : 0;
+        }
+        return unlike / (double) picture.length;
     }
 
     /** Every eighth pixel each way of the framebuffer. */
@@ -249,6 +368,7 @@ public final class ShieldBoundaryObserver {
                 finishedCapture = parts[2];
                 finishedSinceMillis = System.currentTimeMillis();
                 finishedDeadlineMillis = finishedSinceMillis + FINISHED_TIMEOUT_MILLIS;
+                finishedNextWaitMillis = finishedSinceMillis + FINISHED_WAIT_LOG_MILLIS;
             }
             case "capture-live" -> {
                 if (parts.length != 5) {

@@ -11,6 +11,7 @@ import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.power.PowerPriority;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.atmosphere.DoorControlCommand;
@@ -127,6 +128,41 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
 
     private java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> warps = () -> null;
 
+    /** What {@code warp <ship> slipstream} takes. */
+    static final String SLIPSTREAM_FORM = "expected: /voidcraftdev warp <ship> slipstream <handle>"
+            + " <behind|above|below>, a handle from /voidcraftdev warp <ship> scan, or /voidcraftdev warp <ship>"
+            + " slipstream cancel";
+
+    /**
+     * ADR-0187: the words of {@code warp <ship> slipstream ...}, read into the Helm's own order. No side is behind.
+     *
+     * @param words the request's words: the ship, {@code slipstream}, then a handle and a side, or {@code cancel}
+     * @return the order
+     * @throws DevCommandGatewayException with the form, when they are not one
+     */
+    static CommandPayload slipstreamOf(String[] words) {
+        if (words.length == 3 && words[2].equalsIgnoreCase("cancel")) {
+            return new CommandPayload.SlipstreamCancelPayload();
+        }
+        int handle;
+        try {
+            handle = words.length < 3 ? 0 : Integer.parseInt(words[2]);
+        } catch (NumberFormatException notANumber) {
+            handle = 0;
+        }
+        String side = words.length > 3 ? words[3].toLowerCase(java.util.Locale.ROOT) : "behind";
+        int number = switch (side) {
+            case "behind" -> CommandPayload.SlipstreamPayload.BEHIND;
+            case "above" -> CommandPayload.SlipstreamPayload.ABOVE;
+            case "below" -> CommandPayload.SlipstreamPayload.BELOW;
+            default -> -1;
+        };
+        if (handle < 1 || number < 0 || words.length > 4) {
+            throw new DevCommandGatewayException(SLIPSTREAM_FORM);
+        }
+        return new CommandPayload.SlipstreamPayload(handle, number);
+    }
+
     /** Issue #43: {@code warp}. */
     public void attachWarp(java.util.function.Supplier<dev.voidcraft.bootstrap.warp.WarpRuntime> runtime) {
         warps = Objects.requireNonNull(runtime, "runtime");
@@ -151,7 +187,8 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         }
         String word = status ? "" : words[1].toLowerCase(java.util.Locale.ROOT);
         if (!status && !word.equals("inspect") && !word.equals("hazard") && !word.equals("turbulence")
-                && !word.equals("factor")) {
+                && !word.equals("factor") && !word.equals("scan") && !word.equals("intercept")
+                && !word.equals("slipstream") && !word.equals("trip")) {
             intentOf(word);
         }
         dev.voidcraft.bootstrap.warp.WarpRuntime runtime = warps.get();
@@ -166,6 +203,48 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
                 () -> new DevCommandGatewayException("no active ship " + key.value()));
         if (word.equals("inspect")) {
             return dev.voidcraft.bootstrap.warp.WarpInspection.lines(runtime, key);
+        }
+        if (word.equals("scan")) {
+            // ADR-0186: what her warp scanner read in its latest pass.
+            return dev.voidcraft.bootstrap.warp.WarpInspection.scanLines(runtime, key);
+        }
+        if (word.equals("intercept")) {
+            // ADR-0186: INTERCEPT the field her scanner shows under this handle, as the Helm presses it.
+            int handle;
+            try {
+                handle = words.length < 3 ? 0 : Integer.parseInt(words[2]);
+            } catch (NumberFormatException notANumber) {
+                handle = 0;
+            }
+            if (handle < 1) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp <ship> intercept <handle>, a"
+                        + " handle from /voidcraftdev warp <ship> scan");
+            }
+            var payload = new dev.voidcraft.model.station.CommandPayload.InterceptPayload(handle);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT, payload)));
+        }
+        if (word.equals("slipstream")) {
+            // ADR-0187: SLIPSTREAM the field or wake her scanner shows under this handle, or call it off, as the
+            // Helm presses it.
+            CommandPayload payload = slipstreamOf(words);
+            return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L),
+                    dev.voidcraft.model.station.StationCommandKinds.NAV_SLIPSTREAM, payload)));
+        }
+        if (word.equals("trip")) {
+            // ADR-0194: her charge and transit shortened for looking only, not saved.
+            int percent;
+            try {
+                percent = words.length == 3 ? Integer.parseInt(words[2]) : -1;
+            } catch (NumberFormatException notANumber) {
+                percent = -1;
+            }
+            try {
+                return List.of(runtime.shortenTrip(key, percent));
+            } catch (IllegalArgumentException outOfRange) {
+                throw new DevCommandGatewayException("expected: /voidcraftdev warp <ship> trip <1-100>, the share"
+                        + " of her real charge and transit she is flown, for looking only");
+            }
         }
         if (word.equals("turbulence")) {
             return List.of(runtime.turbulenceNow(key, words.length > 2 ? Integer.parseInt(words[2])
@@ -224,6 +303,31 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         return List.of(translating(() -> ctx.stationCommands().warp(ctx, ship, new ActorKey(1L), kind, payload)));
     }
 
+    private java.util.function.Supplier<dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime> surveys = () -> null;
+
+    /** ADR-0184: {@code inspect survey}. */
+    public void attachSurvey(java.util.function.Supplier<dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime> runtime) {
+        surveys = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    private List<String> inspectSurvey(dev.voidcraft.model.ship.ShipKey ship) {
+        dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime runtime = surveys.get();
+        if (runtime == null) {
+            throw new DevCommandException("scanning in space is not composed on this server");
+        }
+        List<String> lines = new java.util.ArrayList<>();
+        dev.voidcraft.bootstrap.survey.SensorsConfig config = runtime.config();
+        lines.add("sensors: space " + (config.spaceSensing() ? "on" : "off") + ", anomalies "
+                + (config.anomalyDetection() ? "on" : "off") + ", cross-system " + (config.crossSystem() ? "on" : "off")
+                + " (" + config.origin() + ")");
+        runtime.service().ifPresentOrElse(service -> lines.addAll(service.report(ship, 24).lines()),
+                () -> lines.addAll(dev.voidcraft.domain.survey.SurveyReport.of(runtime.log().entries(ship),
+                        Optional.empty(), dev.voidcraft.domain.navigation.InstrumentReach.NONE, 0, 24,
+                        dev.voidcraft.domain.survey.SurveyReport.Ahead.of(runtime.log().warpSurvey(ship),
+                                runtime.log().finds(ship), 24)).lines()));
+        return lines;
+    }
+
     private static dev.voidcraft.model.warp.Warp.Intent intentOf(String word) {
         return switch (word) {
             case "arm" -> dev.voidcraft.model.warp.Warp.Intent.ARM;
@@ -257,6 +361,17 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
         String[] words = request.trim().split("\\s+");
         ShipHandle ship = ctx.shipDirectory().resolve(new ShipKey(Long.parseLong(words[0]))).value().orElseThrow(
                 () -> new DevCommandGatewayException("no active ship " + words[0]));
+        if (words[1].equalsIgnoreCase("slipstream")) {
+            // ADR-0187: the chase is the Helm's; with her Helm held, the drive is asked as the Helm.
+            CommandPayload chase = slipstreamOf(words);
+            dev.voidcraft.model.warp.Warp.Refusal decided = chase instanceof CommandPayload.SlipstreamPayload order
+                    ? warps.get().slipstream(ship, order.handle(),
+                            dev.voidcraft.domain.station.SlipstreamCommandHandler.sideOf(order),
+                            dev.voidcraft.domain.warp.WarpMachine.Actor.HELM, ctx.tick())
+                    : warps.get().cancelSlipstream(ship, dev.voidcraft.domain.warp.WarpMachine.Actor.HELM, ctx.tick());
+            return List.of("her console is in use; asked the drive itself to " + String.join(" ",
+                    java.util.Arrays.copyOfRange(words, 1, words.length)) + ": " + decided);
+        }
         dev.voidcraft.model.warp.Warp.Intent intent = intentOf(words[1].toLowerCase(java.util.Locale.ROOT));
         var actor = intent == dev.voidcraft.model.warp.Warp.Intent.CONFIRM
                 ? dev.voidcraft.domain.warp.WarpMachine.Actor.ENGINEERING
@@ -694,6 +809,9 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "station" -> DevInspections.station(ctx, ship.ship());
             case "lock" -> DevInspections.lock(ctx, ship.ship());
             case "tractor" -> DevInspections.tractor(ctx, ship.ship());
+            case "sensors" -> ctx.inspectSensors(ship.ship());
+            case "scan" -> ctx.targeting().scan(ship.ship());
+            case "targetset" -> ctx.targeting().targetSet(ship.ship());
             case "combat" -> ctx.engagements()
                     .orElseThrow(() -> new DevCommandException("ENGAGE ALL is not composed on this server"))
                     .inspect(ship.ship(), ctx.tick());
@@ -702,6 +820,7 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
             case "defense" -> DevDefense.inspect(ctx, ship.ship());
             case "surface" -> DevSurface.inspect(ctx, ship.ship());
             case "transporter" -> DevTransporter.inspect(ctx, ship.ship());
+            case "survey" -> inspectSurvey(ship.ship());
             default -> throw new DevCommandException("unknown inspection kind '" + kind + "'");
         });
     }

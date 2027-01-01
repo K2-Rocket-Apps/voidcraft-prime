@@ -36,6 +36,8 @@ class WarpScenarioLegTest {
         private int coolFor;
         private int warmFor;
         Warp.State state = Warp.State.IDLE;
+        /** Why her last transit ended early, as the production drive reports it. */
+        Warp.DropCause dropCause = Warp.DropCause.NONE;
         Warp.Kind kind = Warp.Kind.NORMAL;
         private Warp.Refusal refusal = Warp.Refusal.NONE;
         private boolean confirmed;
@@ -49,6 +51,8 @@ class WarpScenarioLegTest {
         final List<Long> engagedAt = new ArrayList<>();
         /** How long her field takes to charge, ticks. */
         int chargeFor = 200;
+        /** How long she is in transit, ticks. */
+        int transitFor = 600;
         private int refusals;
 
         Drive(boolean refuses) {
@@ -107,7 +111,8 @@ class WarpScenarioLegTest {
                         go(Warp.State.ENGAGING);
                     }
                 }
-                case "abort" -> go(Warp.State.IDLE);
+                // As the production drive: an abort in transit drops her out (ADR-0171), and before it calls it off.
+                case "abort" -> go(state == Warp.State.TRANSIT ? Warp.State.ARRIVING : Warp.State.IDLE);
                 case "normal", "transwarp", "riptide" -> {
                     // As the production drive: the way may be changed until she is in warp.
                     if (!state.inWarp() && !refuses) {
@@ -115,6 +120,13 @@ class WarpScenarioLegTest {
                     }
                 }
                 default -> { }
+            }
+        }
+
+        /** She drops out of warp now: as a guest does when her host does (ADR-0187 D5). */
+        void dropOut() {
+            if (state == Warp.State.TRANSIT) {
+                go(Warp.State.ARRIVING);
             }
         }
 
@@ -151,7 +163,7 @@ class WarpScenarioLegTest {
             switch (state) {
                 case CHARGING -> next(chargeFor, Warp.State.READY);
                 case ENGAGING -> next(100, Warp.State.TRANSIT);
-                case TRANSIT -> next(600, Warp.State.ARRIVING);
+                case TRANSIT -> next(transitFor, Warp.State.ARRIVING);
                 case ARRIVING -> next(40, Warp.State.COOLDOWN);
                 case COOLDOWN -> next(400, Warp.State.IDLE);
                 default -> { }
@@ -176,7 +188,7 @@ class WarpScenarioLegTest {
         }
 
         private Warp.Progress progress(List<Warp.Check> checks) {
-            return new Warp.Progress(1, state, refusal, Warp.DropCause.NONE, "", "", 0, 0, 0, 0,
+            return new Warp.Progress(1, state, refusal, dropCause, "", "", 0, 0, 0, 0,
                     confirmed && state == Warp.State.READY, 0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE,
                     List.of(), 0, kind);
         }

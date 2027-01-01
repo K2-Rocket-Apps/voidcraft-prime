@@ -65,6 +65,15 @@ class SkySceneTest {
         }
 
         @Test
+        @DisplayName("ADR-0194: in Andromeda the stars are Andromeda's")
+        void andromeda() {
+            SkyProjection there = new SkyProjection(true, 1L, List.of(), 0,
+                    java.util.Optional.of(ViewerGalaxy.ANDROMEDA));
+            assertEquals(((SkyDraw.Point) SkyScene.build(there, FANCY).draws().get(7)).direction(),
+                    Starfield.generate(2_400, false, GalaxyBackdrop.Sky.ANDROMEDA).get(7).direction());
+        }
+
+        @Test
         @DisplayName("fancy draws 2,400 stars, fast draws 800, and a secondary pass draws 800 even when fancy")
         void starCounts() {
             assertEquals(2_400, SkyScene.build(SkyProjection.omitted(), FANCY).starCount());

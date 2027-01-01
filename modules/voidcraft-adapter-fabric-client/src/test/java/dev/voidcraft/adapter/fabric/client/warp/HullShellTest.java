@@ -1,13 +1,16 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashSet;
+import java.util.Random;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** Which cells of a ship's box space reaches: rooms, holes, the box's own edges and its limits. Pure, no game. */
+/** Which cells of a ship's box are seen from outside, and from where: rooms, hangars, holes, edges, limits. No game. */
 class HullShellTest {
 
     /** A hollow box of walls one block thick from (x0,y0,z0) to (x1,y1,z1), inclusive. */
@@ -15,9 +18,8 @@ class HullShellTest {
         for (int x = x0; x <= x1; x++) {
             for (int y = y0; y <= y1; y++) {
                 for (int z = z0; z <= z1; z++) {
-                    boolean wall = x == x0 || x == x1 || y == y0 || y == y1 || z == z0 || z == z1;
-                    if (wall) {
-                        shell.block(x, y, z);
+                    if (x == x0 || x == x1 || y == y0 || y == y1 || z == z0 || z == z1) {
+                        shell.set(x, y, z, true);
                     }
                 }
             }
@@ -25,140 +27,153 @@ class HullShellTest {
     }
 
     @Test
-    void aClosedRoomIsNotReached() {
+    void aClosedRoomIsNotSeen() {
         HullShell shell = new HullShell(5, 5, 5);
         room(shell, 0, 0, 0, 4, 4, 4);
-        shell.flood();
+        shell.look();
         for (int x = 1; x <= 3; x++) {
             for (int y = 1; y <= 3; y++) {
                 for (int z = 1; z <= 3; z++) {
-                    assertFalse(shell.open(x, y, z), "inside " + x + "," + y + "," + z);
+                    assertFalse(shell.seen(x, y, z), "inside " + x + "," + y + "," + z);
                 }
             }
         }
-        assertFalse(shell.seen(2, 2, 2), "the room's middle looks on nothing outside");
-        assertTrue(shell.seen(0, 2, 2), "a wall looks on space");
-        assertFalse(shell.open(1, 2, 2), "the wall's inner face looks into the closed room");
+        assertFalse(shell.shows(2, 2, 2), "the room's middle looks on nothing outside");
+        assertTrue(shell.shows(0, 2, 2, HullShell.WEST), "a wall's outer face");
+        assertFalse(shell.shows(0, 2, 2, HullShell.EAST), "its inner face");
     }
 
     @Test
-    void anOpenHangarIsReached() {
+    void anOpenHangarIsSeenToItsBackWall() {
         HullShell shell = new HullShell(7, 5, 9);
         room(shell, 0, 0, 0, 6, 4, 8);
         // The hangar's mouth: the whole +z wall but its rim.
         for (int x = 1; x <= 5; x++) {
             for (int y = 1; y <= 3; y++) {
-                unblock(shell, x, y, 8);
+                shell.set(x, y, 8, false);
             }
         }
-        shell.flood();
-        assertTrue(shell.open(3, 2, 1), "the back of the hangar");
-        assertTrue(shell.seen(3, 2, 0), "its back wall is seen from outside");
+        shell.look();
+        assertTrue(shell.shows(3, 2, 0, HullShell.SOUTH), "its back wall, from in front");
+        assertFalse(shell.seen(3, 2, 1, HullShell.NORTH), "and not from behind");
+        assertTrue(shell.shows(3, 0, 6, HullShell.UP), "its floor near the mouth");
     }
 
     @Test
-    void oneBlockHoleLetsSpaceIn() {
-        HullShell shell = new HullShell(5, 5, 5);
-        room(shell, 0, 0, 0, 4, 4, 4);
-        unblock(shell, 0, 2, 2);
-        shell.flood();
-        assertTrue(shell.open(0, 2, 2));
-        assertTrue(shell.open(3, 3, 3), "the far corner of the room through one hole");
+    void throughAHoleOneSeesWhatIsInLineWithIt() {
+        HullShell shell = new HullShell(9, 9, 9);
+        room(shell, 0, 0, 0, 8, 8, 8);
+        shell.set(0, 4, 4, false);
+        shell.look();
+        assertTrue(shell.shows(8, 4, 4, HullShell.WEST), "the wall across from it");
+        assertTrue(shell.seen(3, 7, 4), "and slantwise");
+        assertFalse(shell.seen(1, 1, 1), "but no corner beside it");
     }
 
     @Test
-    void aGapOnlyAtAnEdgeOrCornerLetsNothingIn() {
-        // Face-connected flood: a room whose walls meet only diagonally at a missing edge cell stays closed.
-        HullShell shell = new HullShell(5, 5, 5);
-        room(shell, 0, 0, 0, 4, 4, 4);
-        unblock(shell, 0, 0, 2); // an edge cell of the box: it touches the inside only along an edge
-        unblock(shell, 4, 4, 4); // a corner cell
-        shell.flood();
-        assertFalse(shell.open(1, 1, 2));
-        assertFalse(shell.open(3, 3, 3));
+    void aRoomBehindARoomStaysUnseen() {
+        // Two rooms joined by a door that is not in line with the window: space would flow in, sight does not.
+        HullShell shell = new HullShell(21, 9, 9);
+        room(shell, 0, 0, 0, 10, 8, 8);
+        room(shell, 10, 0, 0, 20, 8, 8);
+        shell.set(5, 4, 8, false);
+        shell.set(10, 1, 1, false);
+        shell.look();
+        assertTrue(shell.seen(5, 4, 4), "behind the window");
+        for (int x = 12; x <= 19; x++) {
+            assertFalse(shell.seen(x, 4, 4), "the next room at " + x);
+        }
     }
 
     @Test
-    void outsideTheBoxIsSpaceOnEverySide() {
-        HullShell shell = new HullShell(3, 4, 5);
-        for (int x = 0; x < 3; x++) {
-            for (int y = 0; y < 4; y++) {
-                for (int z = 0; z < 5; z++) {
-                    shell.block(x, y, z);
+    void aFloorIsSeenFromTheSideItLooksTo() {
+        HullShell shell = new HullShell(9, 9, 9);
+        for (int x = 0; x < 9; x++) {
+            for (int z = 0; z < 9; z++) {
+                shell.set(x, 4, z, true);
+            }
+        }
+        shell.look();
+        assertTrue(shell.shows(4, 4, 4, HullShell.UP));
+        assertTrue(shell.shows(4, 4, 4, HullShell.DOWN));
+        assertFalse(shell.seen(4, 5, 4, HullShell.DOWN), "the cell on it is not seen from below");
+        assertFalse(shell.shows(4, 4, 4, HullShell.EAST), "a side between two blocks");
+        assertTrue(shell.shows(8, 4, 4, HullShell.EAST), "the edge's side");
+    }
+
+    @Test
+    void whatIsSeenIsWhatHasAFreeLineOut() {
+        Random random = new Random(5);
+        HullShell shell = new HullShell(11, 9, 13);
+        boolean[][][] solid = new boolean[11][9][13];
+        for (int i = 0; i < 500; i++) {
+            int x = random.nextInt(11);
+            int y = random.nextInt(9);
+            int z = random.nextInt(13);
+            solid[x][y][z] = true;
+            shell.set(x, y, z, true);
+        }
+        shell.look();
+        for (int x = 0; x < 11; x++) {
+            for (int y = 0; y < 9; y++) {
+                for (int z = 0; z < 13; z++) {
+                    for (int side = 0; side < 6; side++) {
+                        assertEquals(freeLine(solid, x, y, z, side), shell.seen(x, y, z, side),
+                                x + "," + y + "," + z + " from " + side);
+                    }
                 }
             }
         }
-        shell.flood();
-        assertTrue(shell.open(-1, 0, 0));
-        assertTrue(shell.open(3, 0, 0));
-        assertTrue(shell.open(0, 4, 0));
-        assertTrue(shell.open(0, 0, 5));
-        assertTrue(shell.open(0, -1, 0));
-        assertTrue(shell.open(0, 0, -1));
-        assertFalse(shell.open(1, 1, 1));
-        assertTrue(shell.seen(0, 0, 0));
-        assertTrue(shell.seen(2, 3, 4), "the far corner block touches space");
-        assertTrue(shell.seen(1, 1, 0), "a block on the -z face");
-        assertTrue(shell.seen(1, 1, 4), "a block on the +z face");
-        assertFalse(shell.seen(1, 1, 2), "a buried block");
     }
 
-    @Test
-    void aRoomAgainstTheBoxEdgesOfANonCubeBoxDoesNotLeakAcrossRows() {
-        // Wide in x, thin in y, long in z, with the room flush against +x and -z: a flood that wrapped an x row into
-        // the next would reach it.
-        HullShell shell = new HullShell(11, 3, 17);
-        room(shell, 8, 0, 0, 10, 2, 2);
-        shell.flood();
-        assertFalse(shell.open(9, 1, 1));
-        assertFalse(shell.seen(9, 1, 1));
-        // And the same against -x and +z.
-        HullShell other = new HullShell(11, 3, 17);
-        room(other, 0, 0, 14, 2, 2, 16);
-        other.flood();
-        assertFalse(other.open(1, 1, 15));
-        assertTrue(other.open(5, 1, 8), "air in the middle of the box is reached");
-    }
-
-    @Test
-    void aBoxTooBigIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new HullShell(500, 500, 500));
-        assertThrows(IllegalArgumentException.class, () -> new HullShell(0, 5, 5));
-        assertThrows(IllegalArgumentException.class, () -> new HullShell(5, -1, 5));
-        // One that would overflow an int index if it were not refused first.
-        assertThrows(IllegalArgumentException.class, () -> new HullShell(2000, 2000, 2000));
-        assertDoesNotThrow(() -> new HullShell(1, 1, 1));
-    }
-
-    /**
-     * The Cosco's own box, 266 x 156 x 523, with nothing in it: the worst flood her size can need. It must end, and
-     * the worker's memory for it is what this measures (printed; see the review).
-     */
-    @Test
-    void theCoscosBoxFloodsWhole() {
-        HullShell shell = new HullShell(266, 156, 523);
-        Runtime runtime = Runtime.getRuntime();
-        long before = runtime.totalMemory() - runtime.freeMemory();
-        long start = System.nanoTime();
-        shell.flood();
-        long ms = (System.nanoTime() - start) / 1_000_000;
-        System.out.println("COSCO-FLOOD empty box: " + ms + " ms, heap now " + (runtime.totalMemory() - runtime
-                .freeMemory() - before) / (1 << 20) + " MB above before, max " + runtime.maxMemory() / (1 << 20)
-                + " MB");
-        assertTrue(shell.open(133, 78, 261));
-    }
-
-    /** Clears one cell by building the shell again without it: HullShell has no unblock, so the test keeps its own. */
-    private static void unblock(HullShell shell, int x, int y, int z) {
-        try {
-            java.lang.reflect.Field solid = HullShell.class.getDeclaredField("solid");
-            solid.setAccessible(true);
-            java.lang.reflect.Method index = HullShell.class.getDeclaredMethod("index", int.class, int.class,
-                    int.class);
-            index.setAccessible(true);
-            ((java.util.BitSet) solid.get(shell)).clear((int) index.invoke(shell, x, y, z));
-        } catch (ReflectiveOperationException e) {
-            throw new AssertionError(e);
+    /** The slow way: walks every line that leaves to that side. */
+    private static boolean freeLine(boolean[][][] solid, int x, int y, int z, int side) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    int[] d = {dx, -dx, dy, -dy, dz, -dz};
+                    if (d[side] != 1) {
+                        continue;
+                    }
+                    int a = x;
+                    int b = y;
+                    int c = z;
+                    while (a >= 0 && b >= 0 && c >= 0 && a < 11 && b < 9 && c < 13 && !solid[a][b][c]) {
+                        a += dx;
+                        b += dy;
+                        c += dz;
+                    }
+                    if (a < 0 || b < 0 || c < 0 || a >= 11 || b >= 9 || c >= 13) {
+                        return true;
+                    }
+                }
+            }
         }
+        return false;
+    }
+
+    @Test
+    void theCellsThatTurnedAreNamedAndNoOthers() {
+        HullShell shell = new HullShell(9, 9, 9);
+        room(shell, 0, 0, 0, 8, 8, 8);
+        shell.look();
+        HullShell.Seen before = shell.seen();
+        assertTrue(shell.set(0, 4, 4, false));
+        assertFalse(shell.set(0, 4, 4, false), "nothing new");
+        shell.look();
+        Set<String> turned = new HashSet<>();
+        shell.turned(before, (x, y, z) -> turned.add(x + "," + y + "," + z));
+        assertTrue(turned.contains("4,4,4") && turned.contains("0,4,4"), turned.toString());
+        assertFalse(turned.contains("1,1,1") || turned.contains("8,4,4"), turned.toString());
+    }
+
+    @Test
+    void theBoxHasItsLimits() {
+        HullShell shell = new HullShell(3, 3, 3);
+        shell.look();
+        assertTrue(shell.seen(-1, 0, 0) && shell.seen(0, 0, 3, HullShell.NORTH), "outside is seen from everywhere");
+        assertFalse(shell.set(3, 0, 0, true), "and holds none of her blocks");
+        assertThrows(IllegalArgumentException.class, () -> new HullShell(0, 3, 3));
+        assertThrows(IllegalArgumentException.class, () -> new HullShell(1_000, 1_000, 41));
     }
 }

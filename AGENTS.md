@@ -339,6 +339,9 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `verification/tow-tour/capture.sh` films the same scenario from a real client whose camera follows
   each beat, and asserts the reel-in, tow and push from where the client draws the hulls. It passed
   live on 2026-09-28 (21/21).
+  Tractor v2's emitter cycle, groups, levels, kept settings and auto catch are in
+  [`docs/tractor-beams.md`](docs/tractor-beams.md) ("The emitter cycle, groups and automatic levels");
+  `/voidcraftdev scenario towline|pushoff|bringin` are its movie scenarios (`TractorFilmScenarioIntegrationTest`).
   Issue #289 ([ADR-0081](docs/decisions/0081-tractor-classes-tow-and-dock.md)) adds light and capital
   emitters, TOW (a one-sided tether at the crew's tow length) and DOCK (to a hangar bay's dock cell,
   which `HangarService` names), and `/voidcraftdev scenario capture`. In it the Endeavour's capital beam
@@ -364,8 +367,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0057](docs/decisions/0057-first-playable-combat-scenario-and-its-live-rig.md).
 - `/voidcraftdev scenario dogfight|ambush|damage-control` fights a whole engagement from **one
   command**: it surveys an empty arena beside the player, builds and fits the ships, seats scripted
-  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (never moved), and
-  runs to an outcome read from committed state; `scenario status` and `scenario stop` report and
+  crews at their consoles through `StationGateway` server seats, switches the player to Creative where they stand (the
+  dogfight and damage-control never move them; the ambush is fought in `voidcraft:space` and carries them there, at the
+  same x, y and z, and back on `stop`, as `scenario warp` does), and runs to an outcome read from committed state;
+  `scenario status` and `scenario stop` report and
   undo it. The crews are scripted demonstrations, not NPCs or enemy AI (#46, #47): the scenario
   decides when a button is pressed, the production systems decide what happens. What is
   substituted (ship creation, in-memory scoped damage claims, the repair roster, reactor caps) is
@@ -373,7 +378,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   [ADR-0058](docs/decisions/0058-one-command-combat-scenarios.md).
   `scripts/combat-scenarios-live.sh <name> [--stop-restart]` is its live check against a real
   dedicated server and client; the in-process half is `DogfightScenarioIntegrationTest` and its two
-  siblings, which run on every build.
+  siblings, which run on every build. With `-Dvoidcraft.bridgeDiagnostics=true` the logger
+  `voidcraft/scenario-damage` writes every hit on a scenario's ship and what it cut, in her own cells, and the
+  ambush's aim at Raider B before each salvo ([ADR-0058](docs/decisions/0058-one-command-combat-scenarios.md)
+  Amendment 2), so a live fight and an in-process one compare hit by hit.
 - **Scenario casts** ([ADR-0138](docs/decisions/0138-scenario-casts.md)): `tow`, `capture` and `dogfight` cast their
   ships in parts (tower/towed/runner/shielded, capturer/captured/shielded, fighter/opponent). A player's bare command
   opens the cast picker (one holographic dropdown a part, `HoloDropdown`); `scenario <name> cast [<role>=<ship> ...]
@@ -661,6 +669,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   its grace; `/voidcraftdev status reset <ship>` returns it to a fresh record. ENGAGE ALL, return fire and
   `scenario fleet` read that status. See [`docs/dev-commands.md`](docs/dev-commands.md) and
   [ADR-0121](docs/decisions/0121-authoritative-ship-combat-status.md).
+- `/voidcraftdev inspect sensors <ship>` prints every sensor array on one hull, one line each: type, class, which
+  console sets its mode (Tactical for the fire-control array, Science for the rest), mode, heat against its limit and
+  watts served, read from retained state without seeding the sweep. See [`docs/dev-commands.md`](docs/dev-commands.md)
+  and [ADR-0192](docs/decisions/0192-fire-control-array-structural-scanner-and-tacticals-sensor-mode.md) (the
+  fire-control array, the structural scanner, and Tactical's `sensor.set_fire_control_mode`).
 - `/voidcraftdev inspect lock <ship>` reports every target lock the crew of one hull are holding:
   the lock's state and the cause that last moved it, what it delivers to guidance, how far an
   acquisition has got, its grace and retention clocks, the interference against it, and the ship
@@ -1131,6 +1144,24 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   The emergency override (ADR-0171 Amendment 5) is `/warp emergency`, the panels' held EMERGENCY WARP key, Lumen's
   `warp_emergency` and `/voidcraftdev warp <ship> emergency`. The tunnel and screen effects (Amendment 6) are
   prototyped in `verification/warp-visuals/prototype/index.html`, which opens in a browser.
+  Warp scanners, wakes and INTERCEPT ([ADR-0186](docs/decisions/0186-warp-scanners-wakes-and-intercept.md)):
+  `voidcraft:warp_scanner` (five classes) reads forming fields per class on `voidcraft:warp_scan`, never a ship her
+  stealth hides; `/voidcraftdev warp <ship> scan` prints the picture and each scanner's phase, and `warp <ship> intercept
+  <handle>` (or `/warp intercept <handle>`, `voidcraft:nav.intercept`) arms her for the end of a read field's lane.
+  The slipstream chase ([ADR-0187](docs/decisions/0187-slipstream-chase.md)): `warp <ship> slipstream <handle>
+  [behind|above|below]|cancel` (or `/warp slipstream ...`, `voidcraft:nav.slipstream`) chases a read ship into her
+  bubble; `/voidcraftdev scenario chase [1-5]` (and `chase-quarry`, `transwarp-chase`, `riptide-chase`) runs one by
+  itself, and `chase-fly` gives the player the chaser's Helm. The Helm chase page is `voidcraft:warp_chase`.
+  Inside the bubble a guest flies and fights after her break-in, out to 1,500 m (`BubbleFlight`; ADR-0187 D6, D14
+  to D16; log lines `WARP-FLY`, `WARP-KEEPOUT`, `WARP-EDGE`, `WARP-HELD`).
+  PURSUE and ENGAGE ALL follow their target through warp from ENGAGE ALL's own Helm seat, by her own scanner only
+  (ADR-0187 D18; `WarpPursuit`, `WarpFollowPort`, log `WARP-FOLLOW`, `inspect combat`'s `warp follow:` line, Tactical
+  words `WarpFollowWords`); the Automation Console switches `warp_follow_pursuit` (on) and `warp_follow_engage` (off).
+  The second galaxy ([ADR-0194](docs/decisions/0194-the-second-galaxy.md)): Andromeda, reached by the Transwarp-only
+  lane `voidcraft:lane/vael-ilith` (`Lane.requiredDrive`, `RouteFault`/`Warp.Refusal.NEEDS_TRANSWARP`); the sky names
+  the viewer's galaxy (`SkyProjection.galaxy`, client `ViewerGalaxy`) and the map has a level above the galaxies
+  (`NavMapRequest.KNOWN_SPACE`). `/voidcraftdev scenario galaxy-crossing` (or `-full`) flies an Endeavour there, and
+  `warp <ship> trip <percent>` shortens one ship's charge and transit for looking only (not saved).
 - **Batteries, breakers and the life support lock** ([ADR-0016](docs/decisions/0016-power-generation-storage-allocation.md)
   Amendment 1, PR #1065): battery sizes and limits are `PowerBlockRatings`. `LifeSupportLock` keeps batteries for life
   support once her plant is lost, and `power.release_life_support_lock` turns it off. It is not saved. Every breaker
@@ -1141,6 +1172,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-flight-comparison-smoke.sh` visits the six actual `halcyon-flight` chairs and checks physical
   response, independent settings, mouse capture, ordinary exit/re-entry and occupied cleanup. It shares the flight
   harness's exclusive Gradle slot. See [comparison controls](docs/halcyon-flight-comparison.md).
+- **Measuring the server's tick**: `-Dvoidcraft.runJfr=<name>.jfr` records from launch (with `-XX:+DebugNonSafepoints`;
+  never attach `jcmd JFR.start` to a server being measured), and `-Dvoidcraft.slowTickLog=<ms>` logs every whole tick
+  over that many ms with its phases on `voidcraft/slow-tick` (`SlowTickLog`). See
+  [`docs/dev-commands.md`](docs/dev-commands.md) ("Measuring the server's tick").
 - `scripts/ship-launch-repro.sh` (Issue #599, [ADR-0167](docs/decisions/0167-actuator-frames-expire-on-a-stalled-server.md))
   flies hulls on a dedicated server with `-Dvoidcraft.flightTrace=true` (`VsFlightRecorder`: per physics step, the
   velocity change nothing applied explains) in `LAUNCH_MODE` `programme`, `soak`, `stall`, `fire`, `ram` or `owner`, optionally
@@ -1162,6 +1197,22 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`HoloExteriorView`). `-Dvoidcraft.tactical.layout=classic` (forwarded to `runClient`) opens the classic console,
   which harnesses that click it by position pass. `verification/tactical-holo/capture.sh` is the real-client tour; run
   nothing else under Gradle meanwhile. See [`docs/tactical-console.md`](docs/tactical-console.md).
+- **ORBIT round a silhouette** ([ADR-0095](docs/decisions/0095-standoffs-measured-hull-to-hull.md) Amendment 1):
+  round a hull whose silhouette the seat holds (`BETTER`/`DEEP`), ENGAGE ALL's circle clears its plating, not its box
+  (`SilhouetteOutlines`, `AutopilotRun.outlineRadius`). `-Dvoidcraft.helm.silhouetteStandoff=off` restores the box for
+  a before-and-after; `CoscoDuelIntegrationTest` (`capitalScenarioTest`) measures both.
+- **Scanning in space** ([ADR-0184](docs/decisions/0184-scanning-in-space-survey-instruments-and-the-long-range-array.md)):
+  every ship's survey log of space objects (`SpaceSurveyLog`, `<world>/voidcraft/navigation/space-survey.dat`), the
+  space sensor, planet, far planet and solar system scanners (`SurveyInstrumentTypes`, five classes each, their own
+  capability so the sweep never reads them), the listening `long_range_array`, and a blind warp corridor
+  (`CorridorBlindness`). `/voidcraftdev inspect survey <ship>` prints the log, reach and flare horizon; Lumen's
+  `survey_log` reads the same `SurveyReport`. Switches in `config/voidcraft-sensors.properties`,
+  `-Dvoidcraft.sensors.space=off`. `python3 scripts/render-sensor-blocks.py` (`checkSensorBlocks`) draws the blocks.
+  See [`docs/space-content.md`](docs/space-content.md) and [`docs/navigation.md`](docs/navigation.md).
+  In warp the charting scanners survey the end of her lane from the charts only ([ADR-0193](docs/decisions/0193-surveying-the-destination-during-warp.md):
+  `WarpDestinationSurvey`, `WarpSurveyPass`, `WarpSurveyRuntime`; finds and the survey saved in the same file, schema 2;
+  log `WARP-SURVEY found`; `inspect survey`'s "survey ahead in warp" lines; client `WarpSurveyView` on
+  `voidcraft:warp_survey`).
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

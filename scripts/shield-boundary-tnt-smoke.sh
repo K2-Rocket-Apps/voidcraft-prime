@@ -408,11 +408,13 @@ PY
 )"
     observer "camera ${camera_x} ${camera_y} ${camera_z} ${twx} ${camera_target_y} ${twz}" \
         || { echo "stop"; return 0; }
-    # Taken by the observer once the ship is in the view and the client has nothing left to draw. Two seconds after the
-    # camera was placed, a slow CI client had drawn neither the ship nor most of the ground (runs 51012063687,
-    # 51904365605 and 51927788266), and the frame with the ripple was then compared with an almost empty one.
+    # Taken by the observer once it has proof the view is drawn: the ship on the line to her and her own section built,
+    # the ground round the camera and the target built, a quarter of the picture unlike its sky, nothing queued, and
+    # the picture still for two seconds. Two seconds after the camera was placed, a slow CI client had drawn neither
+    # the ship nor most of the ground (runs 51012063687, 51904365605 and 51927788266); and stillness with an empty queue
+    # passed a picture of nothing but sky (run 53005145209). The observer gives up at 60 s and says so; 100 s here.
     observer "capture-finished 01-dorsal-before-tnt ${twx} ${twy} ${twz}" || { echo "stop"; return 0; }
-    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 01-dorsal-before-tnt" 90 \
+    wait_for_client_line "SHIELD-BOUNDARY-OBSERVER CAPTURE 01-dorsal-before-tnt" 100 \
         || { echo "stop"; return 0; }
 
     mark PRECHARGED
@@ -529,11 +531,15 @@ mkdir -p "${visual_dir}"
 cp "${baseline_png}" "${visual_dir}/01-dorsal-before-tnt.png"
 cp "${impact_png}" "${visual_dir}/02-dorsal-external-tnt.png"
 grep 'SHIELD-BOUNDARY-OBSERVER' "${client_log}" > "${visual_dir}/client-observer.txt"
-# 200 px: the ripple and the blast's smoke stay inside it in every run looked at.
+# 560 px of the 1280x720 capture: Plasma lights the whole shell round the ship, not a small disc round the hit, and in
+# this fixed view the shell's lit pixels end 518 px from the centre (467 px by the check's own threshold; run
+# 52964055406). How far it lights is the shell's fixed reach, not how far its ring has travelled when the picture is
+# taken, so a later capture lights no more. Beyond 560 px lie 174,868 pixels (the four corners), and an unfinished
+# first picture changes 39.5 % of them (run 52773353688) against the 1 % allowed. The old 200 px fitted the Legacy disc.
 python3 scripts/shield-boundary-visual-assert.py --observer-log "${visual_dir}/client-observer.txt" \
-    --still-beyond 200 "${baseline_png}" "${impact_png}" \
+    --still-beyond 560 "${baseline_png}" "${impact_png}" \
     || fail "the real client DORSAL baseline or impact failed the visual check"
-grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt .*ship=true drawn=true changed=[0-9.]+$' \
+grep -qE 'SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt still for [0-9]+ ms, ship=true shipSections=true ground=([0-9]+)/\1 picture=[0-9.]+ drawn=true changed=[0-9.]+ chunksPresent=' \
     "${client_log}" || fail "the real client never held a finished, still view of the ship before the TNT"
 # Both facts are read from the frame that was captured: the observer logs the live ripples and the number of
 # impact-disc draws since arming in the same client tick it grabs the framebuffer. The EFFECTS and RENDERED lines

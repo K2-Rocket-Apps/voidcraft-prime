@@ -173,6 +173,12 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
         return List.copyOf(results);
     }
 
+    /** The most recent named bank strike for this seat, separate from its four single-shot answers. */
+    public Optional<FireResult> bankImpactOf(SessionKey session) {
+        Seat seat = seats.get(Objects.requireNonNull(session, "session"));
+        return seat == null ? Optional.empty() : Optional.ofNullable(seat.impact);
+    }
+
     /**
      * A counter that changes whenever any seat's results change, so a publisher can skip an idle
      * tick without comparing anything.
@@ -810,12 +816,19 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
             // A bank fire's shot is counted on its salvo, not shown on its own: sixty mounts' answers
             // would push every other result off the seat's four-result history.
             entry.salvo.observe(entry, result);
+            Seat current = seats.get(entry.session);
+            if (current != null && current.recent(entry.sequence).orElse(null) == entry.salvo
+                    && result.contact().isPresent()
+                    && (result.outcome() == FireOutcome.HIT_SHIELD || result.outcome() == FireOutcome.HIT_HULL)) {
+                current.impact = result;
+            }
             revision++;
             return;
         }
         // Least recently touched first: re-inserting moves this seat to the end, and the table's
         // head is then the seat to forget when it is full.
         Seat seat = seatFor(entry.session);
+        seat.impact = null;
         seat.shown.remove(entry);
         seat.shown.addLast(entry);
         while (seat.shown.size() > RESULTS_PER_SEAT) {
@@ -955,6 +968,7 @@ public final class FireResultLedger implements FireCommandObserver, BankFireObse
 
     /** One seat's shown results, newest last, and its last bank fire. */
     private static final class Seat {
+        private FireResult impact;
         private final Deque<Entry> shown = new ArrayDeque<>();
         /** The seat's last few salvos, newest last: a seat that presses several banks in one tick has each. */
         private final Deque<Salvo> recent = new ArrayDeque<>();

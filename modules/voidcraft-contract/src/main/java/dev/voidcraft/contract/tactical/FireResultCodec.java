@@ -39,6 +39,8 @@ public final class FireResultCodec {
      * ADR-0071) is version 1's results followed by the seat's last bank fire, when it has one.
      */
     public static final int VERSION = 2;
+    // The optional named strike uses the same validated row as a single press, before the bank totals.
+    private static final int WITH_IMPACT = 3;
 
     /**
      * Bytes a salvo takes before its bank rows: sequence, selector kind and argument, refusal, row
@@ -62,9 +64,12 @@ public final class FireResultCodec {
         Objects.requireNonNull(projection, "projection");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(bytes)) {
-            out.writeInt(VERSION);
-            out.writeByte(projection.results().size());
-            for (FireResult result : projection.results()) {
+            boolean impact = projection.bankImpact().isPresent();
+            out.writeInt(impact ? WITH_IMPACT : VERSION);
+            int singles = projection.results().size();
+            out.writeByte(singles);
+            for (int i = 0; i < singles + (impact ? 1 : 0); i++) {
+                FireResult result = i == singles ? projection.bankImpact().orElseThrow() : projection.results().get(i);
                 out.writeLong(result.sequence());
                 out.writeByte(result.mount().ordinal());
                 out.writeByte(result.slot());
@@ -104,7 +109,9 @@ public final class FireResultCodec {
     public FireResultProjection decode(byte[] data) {
         Objects.requireNonNull(data, "data");
         try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data))) {
-            if (in.readInt() != VERSION) {
+            int version = in.readInt();
+            boolean impact = version == WITH_IMPACT;
+            if (version != VERSION && !impact) {
                 throw new IllegalArgumentException("unsupported fire result version");
             }
             int count = in.readUnsignedByte();
@@ -112,7 +119,7 @@ public final class FireResultCodec {
                 throw new IllegalArgumentException("result count is outside the permitted range");
             }
             List<FireResult> results = new ArrayList<>(count);
-            for (int index = 0; index < count; index++) {
+            for (int index = 0; index < count + (impact ? 1 : 0); index++) {
                 long sequence = in.readLong();
                 FireMount mount = constant(FireMount.values(), in.readUnsignedByte());
                 int slot = in.readUnsignedByte();
@@ -139,7 +146,8 @@ public final class FireResultCodec {
             if (in.read() != -1) {
                 throw new IllegalArgumentException("payload carries trailing bytes");
             }
-            return new FireResultProjection(results, salvo);
+            Optional<FireResult> strike = impact ? Optional.of(results.remove(count)) : Optional.empty();
+            return new FireResultProjection(results, salvo, strike);
         } catch (IOException | IllegalArgumentException failure) {
             throw new MalformedFireResultException("fire result is not decodable", failure);
         }

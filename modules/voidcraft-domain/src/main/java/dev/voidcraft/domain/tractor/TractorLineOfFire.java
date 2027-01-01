@@ -7,6 +7,7 @@ import dev.voidcraft.domain.ship.ShipSegmentSweep;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.domain.weapon.WeaponRaycast;
 import dev.voidcraft.model.block.BlockSample;
+import dev.voidcraft.model.block.OpenCells;
 import dev.voidcraft.model.fault.ShipResult;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -236,15 +237,15 @@ public final class TractorLineOfFire {
     }
 
     /**
-     * Whether a held link's latched cell is still solid.
+     * Whether a held link's latched cell still holds a block.
      *
      * @param target the ship held
      * @param cell the latched cell
-     * @return true when the cell reads solid; an unreadable cell is not treated as gone
+     * @return true when it does; an unreadable cell is not treated as gone, and water in the cell is no hold
      */
     public boolean attachmentSolid(ShipHandle target, BlockCell cell) {
         ShipResult<BlockSample> sample = blocks.sample(target, cell);
-        return !sample.isAvailable() || sample.orElseThrow().solid();
+        return !sample.isAvailable() || OpenCells.holdsBlock(sample.orElseThrow());
     }
 
     /**

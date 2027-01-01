@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.appearance;
 
 import dev.voidcraft.adapter.fabric.appearance.AppearanceStates;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.contract.appearance.AppearanceChunkPayload;
 import dev.voidcraft.model.appearance.ChunkCellKey;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -295,5 +296,7 @@ public final class ClientAppearances {
         }
         sections.forEach((long section) -> client.levelRenderer.setSectionDirty(
                 SectionPos.x(section), SectionPos.y(section), SectionPos.z(section)));
+        // No block changed, so nothing else tells the model that is kept of a ship for her warp.
+        sections.forEach((long section) -> WarpClient.sectionChanged(section));
     }
 }

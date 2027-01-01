@@ -8,7 +8,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 
 /**
- * The one transform a warp render motion gives a hull ({@link WarpRenderMotion#at}'s six numbers), in plain
+ * The one transform a warp render motion gives a hull ({@link WarpRenderMotion#at}'s numbers), in plain
  * JOML: shared by the engine's own ships ({@link VsWarpRenderMotion}, through Valkyrien Skies' transform) and by the
  * far hulls of Issue #999, so the two draw a warping ship the same way.
  *
@@ -17,8 +17,9 @@ import org.joml.Vector3dc;
  * {@code o = {port, up, bow, stretch, shown, roll}}, with
  * <pre>T(position + R (S o)) R Rz(roll) S' Sz(stretch) T(-pivot)</pre>
  * where {@code S'} is {@code S}, or {@code S} shrunk to a ten-thousandth when she is hidden, and {@code Sz} stretches
- * along her model {@code z} (her bow) about the pivot, only while she is shown and the stretch differs from 1. The
- * offsets are metres along her model axes before her scale; the stretch is at least 0.05.
+ * along her model {@code z} (her bow) about the pivot, or about her middle when that is told, only while she is shown
+ * and the stretch differs from 1. The offsets are metres along her model axes before her scale; the stretch is at least
+ * 0.05.
  */
 public final class WarpRenderMatrix {
 
@@ -54,8 +55,35 @@ public final class WarpRenderMatrix {
         return dest.set(position).add(offset);
     }
 
-    /** @return her rotation turned by her roll about her bow, or {@code rotation} itself with no roll */
+    /**
+     * As above, for one whose bow is swung about her middle: the engine turns her about her pivot, so she is moved by
+     * what that would carry her middle away.
+     *
+     * @param pivot her model point the transform turns about
+     * @param o the offsets; with eleven, her middle in her model is {@code o[8], o[9], o[10]}
+     * @param dest receives the position
+     * @return {@code dest}
+     */
+    public static Vector3d position(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scaling,
+            double[] o, Vector3d dest) {
+        position(position, rotation, scaling, o, dest);
+        if (o.length <= 10) {
+            return dest;
+        }
+        Vector3d arm = new Vector3d(o[8], o[9], o[10]).sub(pivot).mul(scaling);
+        return dest.add(rotation.transform(arm, new Vector3d())).sub(rotation(rotation, o).transform(arm,
+                new Vector3d()));
+    }
+
+    /**
+     * @return her rotation turned by her roll about her bow, or {@code rotation} itself with no roll; with eight
+     *     offsets her bow is first swung by {@code o[6]} toward her model {@code x} and then up by {@code o[7]},
+     *     radians
+     */
     public static Quaterniondc rotation(Quaterniondc rotation, double[] o) {
+        if (o.length > 7 && (o[6] != 0 || o[7] != 0)) {
+            return new Quaterniond(rotation).rotateY(o[6]).rotateX(-o[7]).rotateZ(o[5]);
+        }
         return o.length > 5 && o[5] != 0 ? new Quaterniond(rotation).rotateZ(o[5]) : rotation;
     }
 
@@ -72,7 +100,7 @@ public final class WarpRenderMatrix {
      * Stretches a ship-to-world matrix along her model {@code z} about her pivot, in place.
      *
      * @param toWorld her matrix, unstretched
-     * @param pivot her model point the stretch is about
+     * @param pivot her model point the stretch is about ({@link #about})
      * @param stretch how much
      * @return {@code toWorld}
      */
@@ -95,10 +123,15 @@ public final class WarpRenderMatrix {
      */
     public static Matrix4d toWorld(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scaling,
             double[] o, Matrix4d dest) {
-        Vector3d at = position(position, rotation, scaling, o, new Vector3d());
+        Vector3d at = position(position, pivot, rotation, scaling, o, new Vector3d());
         Vector3d scale = scaling(scaling, o, new Vector3d());
         dest.translation(at).rotate(rotation(rotation, o)).scale(scale)
                 .translate(-pivot.x(), -pivot.y(), -pivot.z());
-        return stretched(o) ? stretch(dest, pivot, stretch(o)) : dest;
+        return stretched(o) ? stretch(dest, about(pivot, o), stretch(o)) : dest;
+    }
+
+    /** @return her model point she is stretched about: her middle when it is told, as she is then turned about it */
+    static Vector3dc about(Vector3dc pivot, double[] o) {
+        return o.length > 10 ? new Vector3d(o[8], o[9], o[10]) : pivot;
     }
 }
