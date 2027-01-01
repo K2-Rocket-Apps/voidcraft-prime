@@ -59,8 +59,10 @@ final class CompletedSteps {
         for (int i = 0; i < changes.size(); i++) {
             origins.put(i, changes.get(i).origin());
         }
-        return new StepResult(new RegionView(current.step(), totals), changes.stream().map(Deferred::change).toList(),
-                groups, spent, frozen.keySet(), origins);
+        var held = current.hooked().stream().filter(id -> totals.containsKey(id.first())
+                && id.second().filter(totals::containsKey).isPresent()).toList();
+        return new StepResult(new RegionView(current.step(), totals, held),
+                changes.stream().map(Deferred::change).toList(), groups, spent, frozen.keySet(), origins);
     }
 
     void restore(RegionView published, StepResult saved) {
@@ -96,7 +98,10 @@ final class CompletedSteps {
                 bodies.put(id, pose);
             }
         });
-        return new RegionView(raw.step(), bodies);
+        // The last pose of a waiting body must not be linked to a contact at its unpublished pose.
+        var held = raw.hooked().stream().filter(id -> !frozen.containsKey(id.first())
+                && id.second().filter(frozen::containsKey).isEmpty()).toList();
+        return new RegionView(raw.step(), bodies, held);
     }
 
     private void remember(StepResult step, long seal, Map<BodyId, BodyId> sources) {
@@ -173,7 +178,8 @@ final class CompletedSteps {
             }
         }
 
-        var bodies = new TreeMap<>(visible(raw.view()).bodies());
+        var shown = visible(raw.view());
+        var bodies = new TreeMap<>(shown.bodies());
         motion.entrySet().removeIf(entry -> {
             if (waiting.contains(entry.getKey())) {
                 return false;
@@ -181,7 +187,7 @@ final class CompletedSteps {
             bodies.computeIfPresent(entry.getKey(), (id, body) -> entry.getValue().finish(body));
             return true;
         });
-        RegionView view = new RegionView(raw.step(), bodies);
+        RegionView view = new RegionView(raw.step(), bodies, shown.hooked());
         var writes = new ArrayList<Change>();
         Map<Integer, StepResult.Origin> origins = new HashMap<>();
         changes.removeIf(edit -> {
@@ -263,7 +269,7 @@ final class CompletedSteps {
             var previous = last.bodies().get(id);
             return previous == null ? body : copy(body, previous.fromContacts(), previous.outside(), previous.held());
         });
-        return new RegionView(last.step(), poses);
+        return new RegionView(last.step(), poses, revised.hooked());
     }
 
     private static BodyView copy(BodyView body, List<ContactSpeedChange> contacts, List<OutsideTotal> outside,
