@@ -376,6 +376,49 @@ class LiveRegionTest {
     }
 
     @Test
+    void rejectingALaterWriteCannotExposeAnEarlierDentAfterRestart() {
+        var other = new BodyId(2);
+        var cell = new BlockCell(1, 0, 0);
+        var kept = new Change.CellDamaged(0, SHIP, new BlockCell(0, 0, 0), 0.5, CellDepth.NONE);
+        var plate = LabTables.block("voidcraft:hull_plating");
+        var split = new Change.Split(0, SHIP, other, Optional.empty(), CellMask.of(List.of(cell)), CellMask.EMPTY,
+                WorldVector.ZERO, WorldVector.ZERO);
+        var first = new StepResult(region.view(), List.of(
+                new Change.CellDamaged(0, SHIP, cell, 0.1, CellDepth.NONE),
+                new Change.GroundDamaged(0, SHIP, cell, 0.1, CellDepth.NONE), kept, split), List.of(), List.of(),
+                Set.of(), Map.of(2, new StepResult.Origin(4, SHIP)));
+        var last = new StepResult(region.view(), List.of(
+                new Change.CellLost(0, other, cell, plate, LossCause.CRUSHED, Optional.empty(), Optional.empty()),
+                new Change.GroundDamaged(0, other, cell, 0.5, CellDepth.NONE)), List.of(), List.of());
+        var tick = new TickResult(List.of(first, last), List.of());
+        var writes = new DamageWrites(region.config().worldBlocksPerTick());
+        writes.enqueue(7, tick);
+        var delivery = new LiveRegion.Delivery(tick, live.clock(), live.clock());
+        var snap = new LiveRegion.Snapshot(region.snapshot(), live.clock(), live.snapshot().deferred(),
+                Map.of(), 7, writes.snapshot(), Optional.of(delivery), Map.of());
+        var loaded = snap.restore(region.table(), GroundSource.space(), List.of(), Runnable::run);
+        var accepted = loaded.openWorld(new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                return !edit.cell().equals(cell);
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return true;
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertEquals(kept, edit.change());
+            }
+        }, batch -> assertEquals(2, batch.stale().size())).orElseThrow();
+        assertEquals(List.of(new DamageBatch.Edit(SHIP, kept.cell(), kept)), DamageBatch.from(accepted).edits());
+        assertEquals(List.of(kept, split), accepted.steps().get(0).changes());
+        assertEquals(Map.of(0, new StepResult.Origin(4, SHIP)), accepted.steps().get(0).origins());
+    }
+
+    @Test
     void aDeniedLossIsAddressedToTheParentButBelongsToTheSurvivingChild() {
         BodyId child = new BodyId(2);
         BlockCell lost = new BlockCell(1, 0, 0);
