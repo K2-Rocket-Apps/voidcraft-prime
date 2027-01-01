@@ -63,6 +63,11 @@ final class StagedCrew extends ServerPlayer implements EntityDeckFrameAccessor {
         return crew;
     }
 
+    @Override
+    public void jumpFromGround() {
+        setDeltaMovement(0, 0.42 * voidcraft$blockJumpFactor(), 0);
+    }
+
     /** As the game runs it: through {@code ServerPlayerDeckHurtMixin}. */
     @Override
     public boolean hurt(DamageSource source, float amount) {

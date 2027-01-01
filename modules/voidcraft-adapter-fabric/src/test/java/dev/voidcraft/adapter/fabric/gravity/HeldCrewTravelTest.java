@@ -51,6 +51,15 @@ class HeldCrewTravelTest {
     }
 
     @Test
+    void aDescendingDeckCannotTurnWalkingOffAnEdgeIntoAJump() {
+        // The server has already carried them a metre down along the inverted deck's up axis.
+        // The lagging world packet looks like a rise of 0.92 m, but their local feet fell by 0.08 m.
+        crew.setDeltaMovement(Vec3.ZERO);
+        assertTrue(HeldCrewTravel.takeOff(crew, new Vec3(0, -0.92, 0)));
+        assertEquals(Vec3.ZERO, crew.getDeltaMovement());
+    }
+
+    @Test
     void magmaUnderThemBurnsTheirFeet() {
         world.put(IN.below(), Blocks.MAGMA_BLOCK);
         assertTrue(travel.travel(crew));
