@@ -840,6 +840,47 @@ class HookMemoryTest {
     }
 
     @Test
+    void pressingBeyondAllFourRecedingPointsCannotReleaseTheBuriedFace() {
+        for (double angle : List.of(-0.075, 0.075)) {
+            var pair = toothPair();
+            var a = pair.one;
+            var b = pair.other;
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.975, 0, 0), Rotation.IDENTITY));
+            press(pair, 100_000);
+            var initial = pair.contact.hooks.iterator().next();
+            initial.area = 0.01;
+            var u = new ModelVector(0, 0.025, 0);
+            var v = new ModelVector(0, 0, 0.025);
+            initial.span = new Hook.Span(u, v, u, v);
+            // The four points are 25 mm from the middle. With a 2.1 mm retreat they all
+            // withdraw slightly, while the corner outside that small dent moves further in.
+            var turn = Rotation.ofAxisAngle(0, 0, 1, angle);
+            var centre = new WorldPoint(0.0229, 0.5, 0.5);
+            var arm = turn.rotate(new ModelVector(1, 0.5, 0.5));
+            a.body.motion(BodyMotion.still(centre.plus(arm.scaled(-1)), turn));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.holder == a && p.face > 0.1).findFirst().orElseThrow();
+            var old = pair.contact.hooks.iterator().next();
+            assertTrue(Hooks.engaged(old, a.body, b.body, new Materials(TABLE)));
+            hooks.worn(face, solve, 10);
+            hooks.hook();
+            HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+            var bite = pair.contact.hooks.iterator().next();
+            assertTrue(Hooks.engaged(bite, a.body, b.body, new Materials(TABLE)),
+                    "none of the four original points has cleared the plate");
+            assertEquals(0, bite.clear);
+            assertTrue(bite.area * bite.depth <= 0.00025 + 10.0 / 4e6 + 1e-12);
+        }
+    }
+
+    @Test
     void aPivotingCornerDoesNotReleaseTheOppositeEmbeddedEdge() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         for (double angle : List.of(-0.075, 0.075)) {
