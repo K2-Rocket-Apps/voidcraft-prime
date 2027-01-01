@@ -92,8 +92,8 @@ void main() {
     float cool = exp(-0.75 * max(age, 0.0));
     float torn = smoothstep(1.15 * (0.55 + 0.45 * cool), 0.25, far + (grain - 0.5) * 0.55);
     float heat = torn * cool * (0.45 + 0.75 * smoothstep(0.55, 0.95, vein));
-    // Seen from there only the plating it struck is torn, and no wall behind it.
-    heat *= max(lit, smoothstep(2.5, 1.5, local.z));
+    // Nor are the cracks: on a slanting strike a wall behind her plating is as near along its way as the plating is.
+    heat *= lit;
     vec3 hot = mix(vec3(0.62, 0.045, 0.008), vec3(1.0, 0.42, 0.10), smoothstep(0.25, 0.85, heat));
     light += hot * heat * heat * 1.9 * smoothstep(0.0, 0.08, age) * (0.6 + 0.4 * Burst.z);
     fragColor = vec4(light * smoothstep(4.0, 3.2, Burst.x), 1.0);
