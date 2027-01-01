@@ -272,6 +272,19 @@ class SplitTest {
     }
 
     @Test
+    void aNewSplitRestartsTheQuietPeriodEvenAfterTwoSecondsAlone() {
+        EngineRegion region = region(bar(32), TUMBLING);
+        region.removeCell(Small.ONE, z(31));
+        for (int step = 0; step < 120; step++) {
+            region.step(StepInput.NONE);
+        }
+        region.removeCell(Small.ONE, z(15));
+        StepResult split = region.step(StepInput.NONE);
+        assertEquals(1, splits(split).size());
+        assertEquals(2, region.remember(Small.ONE).bodies().size());
+    }
+
+    @Test
     void theSmallestWreckIsANumberOfTheRegion() {
         EngineRegion region = new EngineRegion(RegionConfig.STANDARD.withWrecks(3, 32), Small.TABLE,
                 GroundSource.space(), List.of());
