@@ -293,7 +293,7 @@ public final class CrewGravityClient {
             return;
         }
         CrewGravityPosePacket.Pose pose = new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
-                feet.z()), positionPackets);
+                feet.z()), positionPackets, onGround);
         if (!POSE_PACE.due(pose, player.getX(), player.getY(), player.getZ(), player.tickCount)) {
             return;
         }

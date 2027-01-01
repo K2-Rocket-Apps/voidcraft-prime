@@ -118,7 +118,15 @@ public final class CrewGravityHook implements HeldCrew {
     private long ticks;
 
     /** A client's report of where its player's feet are in a ship's frame. */
-    private record Report(long ship, ModelPoint feet, long tick) {
+    private record Report(CrewGravityPosePacket.Pose pose, long tick) {
+
+        long ship() {
+            return pose.shipId();
+        }
+
+        ModelPoint feet() {
+            return pose.feet();
+        }
     }
 
     /**
@@ -171,6 +179,9 @@ public final class CrewGravityHook implements HeldCrew {
                         : withoutGrace(before, evaluated.evaluation());
                 if (outcome.graced()) {
                     graced++;
+                }
+                if (!before.equals(outcome.holding())) {
+                    reports.remove(id);
                 }
                 if (poses && !before.equals(outcome.holding()) && outcome.holding().isPresent()) {
                     interactionPoses.forget(id);
@@ -366,7 +377,8 @@ public final class CrewGravityHook implements HeldCrew {
             return;
         }
         accepted++;
-        reports.put(id, new Report(pose.shipId(), pose.feet(), ticks));
+        freshReport(player).ifPresent(before -> HeldCrewTravel.accepted(player, before.pose(), pose));
+        reports.put(id, new Report(pose, ticks));
         leaving.remember(player, Optional.of(new CrewFooting(pose.shipId(), Optional.of(pose.feet()))));
         returns.ended(id);
         placeFromReport(player);

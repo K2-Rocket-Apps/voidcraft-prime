@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket.Pose;
 import dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel.Footing;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
@@ -56,6 +58,24 @@ class HeldCrewTravelTest {
         // The lagging world packet looks like a rise of 0.92 m, but their local feet fell by 0.08 m.
         crew.setDeltaMovement(Vec3.ZERO);
         assertTrue(HeldCrewTravel.takeOff(crew, new Vec3(0, -0.92, 0)));
+        assertEquals(Vec3.ZERO, crew.getDeltaMovement());
+    }
+
+    @Test
+    void theJumpOnARisingDeckIsCountedOnceFromAcceptedFeet() {
+        Quaterniond upright = lying(0);
+        Pose stood = new Pose(6, new ModelPoint(FEET.x, FEET.y, FEET.z), moves, true);
+        Pose rose = new Pose(6, new ModelPoint(FEET.x, FEET.y + 0.42, FEET.z), moves, false);
+        assertTrue(HeldCrewTravel.takeOff(crew, new Vec3(0, -0.58, 0)));
+        assertEquals(Vec3.ZERO, crew.getDeltaMovement());
+        HeldCrewTravel.accepted(crew, stood, rose);
+        assertEquals(0.42, inHerFrame(upright).y, 1e-6);
+        crew.setDeltaMovement(Vec3.ZERO);
+        HeldCrewTravel.accepted(crew, rose, new Pose(6, new ModelPoint(FEET.x, FEET.y + 0.75, FEET.z), moves, false));
+        HeldCrewTravel.accepted(crew, stood, new Pose(6, rose.feet(), moves, true));
+        HeldCrewTravel.accepted(crew, stood, new Pose(6, rose.feet(), moves + 1, false));
+        HeldCrewTravel.accepted(crew, stood, new Pose(7, rose.feet(), moves, false));
+        HeldCrewTravel.accepted(crew, stood, new Pose(6, new ModelPoint(FEET.x, FEET.y - 0.08, FEET.z), moves, false));
         assertEquals(Vec3.ZERO, crew.getDeltaMovement());
     }
 
