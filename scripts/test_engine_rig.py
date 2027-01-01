@@ -74,6 +74,35 @@ class PackagedEngineTest(unittest.TestCase):
         self.assertEqual(2, result["ownMixins"])
         self.assertEqual(7, result["oldMixins"])
 
+    def refmaps(self):
+        for jar, suffix in ((self.old, ""), (self.own, "-own")):
+            for config, prefix in ((CLIENT, "client-"), (PLANET, "")):
+                name = prefix + "voidcraft-prime" + suffix + "-refmap.json"
+                jar[config]["refmap"] = name
+                jar[name] = {"mappings": {config: {"method": "a"}}}
+
+    def test_loom_names_the_reference_maps_after_the_archive(self):
+        self.refmaps()
+        self.assertEqual(8, self.check()["classes"])
+
+    def test_reject_missing_reference_map_even_when_both_names_match(self):
+        for jar in (self.old, self.own):
+            jar[CLIENT]["refmap"] = "client-voidcraft-prime-refmap.json"
+        self.rejects("refmap")
+
+    def test_equal_config_and_map_names_cannot_hide_different_remapped_methods(self):
+        self.refmaps()
+        for config in (PLANET, CLIENT):
+            self.own[self.old[config]["refmap"]] = self.old[self.old[config]["refmap"]]
+            self.own[config]["refmap"] = self.old[config]["refmap"]
+        self.own[self.old[PLANET]["refmap"]] = {"mappings": {PLANET: {"method": "b"}}}
+        self.rejects("refmap|mixin")
+
+    def test_same_named_variant_with_one_changed_mapping(self):
+        self.refmaps()
+        self.own[self.own[CLIENT]["refmap"]]["mappings"][CLIENT]["method"] = "b"
+        self.rejects("refmap|mixin")
+
     def test_same_version_from_a_different_revision(self):
         with self.assertRaisesRegex(ValueError, "commit"):
             self.check("b" * 40)
