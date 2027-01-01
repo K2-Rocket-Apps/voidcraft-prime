@@ -602,6 +602,21 @@ final class Hooks {
         }
     }
 
+    /**
+     * A turning plate can withdraw at its centre but keep driving a corner in. Project the new
+     * contact onto the arms stored on both hulls when the first patch was struck.
+     */
+    private static double corner(Hook.Span span, ModelVector delta, ModelVector normal) {
+        ModelVector area = span.u().cross(span.v());
+        double square = area.dot(area);
+        if (!(square > 0)) {
+            return 0;
+        }
+        double u = delta.cross(span.v()).dot(area) / square;
+        double v = span.u().cross(delta).dot(area) / square;
+        return -u * span.caughtU().dot(normal) - v * span.caughtV().dot(normal);
+    }
+
     /** Hooks two blocks where they lie now. */
     private void drive(Hook hook, Worn wear) {
         Patches.Patch patch = wear.patch;
@@ -614,6 +629,11 @@ final class Hooks {
             WorldVector normal = driver.body.motion().rotation().rotate(
                     new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
             double advance = further.dot(normal);
+            if (driver == patch.holder && hook.span != null) {
+                ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
+                        wear.place[2] - hook.place[2]);
+                advance += corner(hook.span, delta, pair.against(driver).body.motion().rotation().unrotate(normal));
+            }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
             // cannot erase the embedded face or undo its sideways slip.
             if (advance <= 0 && hook.area >= patch.face && hook.depth + advance >= depth) {
