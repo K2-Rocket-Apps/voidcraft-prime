@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.mixin.LevelRendererAccessor;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldBoundaryRenderProbe;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,12 +11,11 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
-import java.util.LinkedHashSet;
 import java.util.Locale;
-import java.util.Set;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -76,12 +76,6 @@ public final class ShieldBoundaryObserver {
      * samples.
      */
     private static final double DRAWN_SHARE = 0.25;
-    /**
-     * The chunks asked about: every one within this many chunks of the camera's and of the target's. The server's view
-     * distance in the smoke is 4 round the player, who stands over the target 25 m from the camera, so each of these
-     * and its neighbours is sent and can be built.
-     */
-    private static final int GROUND_RADIUS_CHUNKS = 1;
     /** How long the picture must have stood still, with the ship in it, drawn, and nothing left to draw. */
     private static final long FINISHED_STILL_MILLIS = 2_000L;
     /**
@@ -145,8 +139,10 @@ public final class ShieldBoundaryObserver {
     /**
      * Takes the armed capture once the view is finished, by positive proof that it is drawn: the ship is on the line
      * from the camera to her and her own section is built (Valkyrien Skies answers {@code isChunkCompiled} for a
-     * shipyard position from the ship's render chunks), every chunk round the camera and the target is in the client's
-     * level with the section holding its surface built, at least {@link #DRAWN_SHARE} of the picture is unlike its sky,
+     * shipyard position from the ship's render chunks), every chunk round the camera and the target whose ground is in
+     * view is in the client's level with the section holding its surface built ({@link ShieldBoundaryGround}: 1.20.1
+     * builds only sections in its culling frustum, so in run 53026913708 the one behind the camera held the wait at 13
+     * of 14 for a minute), at least {@link #DRAWN_SHARE} of the picture is unlike its sky,
      * the renderer has nothing queued, and all of that has held, with the picture still, for
      * {@link #FINISHED_STILL_MILLIS}.
      *
@@ -165,7 +161,8 @@ public final class ShieldBoundaryObserver {
         BlockPos shipBlock = shipBlockInTheWayOf(client, finishedShipPoint);
         boolean ship = shipBlock != null;
         boolean shipSections = ship && client.levelRenderer.isChunkCompiled(shipBlock);
-        Ground ground = ground(client, client.gameRenderer.getMainCamera().getPosition(), finishedShipPoint);
+        ShieldBoundaryGround.Ground ground = ground(client, client.gameRenderer.getMainCamera().getPosition(),
+                finishedShipPoint);
         boolean drawn = client.levelRenderer.hasRenderedAllChunks();
         int[] picture = picture(client);
         double unlikeSky = shareUnlikeSky(picture, client.getMainRenderTarget().width / 8);
@@ -179,8 +176,8 @@ public final class ShieldBoundaryObserver {
         String state = String.format(Locale.ROOT,
                 "ship=%s shipSections=%s ground=%d/%d picture=%.4f drawn=%s changed=%.4f", ship, shipSections,
                 ground.built(), ground.asked(), unlikeSky, drawn, changed);
-        String counts = String.format(Locale.ROOT, "chunksPresent=%d/%d sections=%d", ground.present(),
-                ground.asked(), client.levelRenderer.countRenderedChunks());
+        String counts = String.format(Locale.ROOT, "chunksPresent=%d/%d outOfView=%d sections=%d", ground.present(),
+                ground.near(), ground.outOfView().size(), client.levelRenderer.countRenderedChunks());
         if (finished || now >= finishedDeadlineMillis) {
             String name = finishedCapture;
             finishedCapture = null;
@@ -195,46 +192,18 @@ public final class ShieldBoundaryObserver {
         }
     }
 
-    /** What the client has of the ground round the camera and the target: chunks asked about, present, built. */
-    private record Ground(int asked, int present, int built) {
-        boolean complete() {
-            return asked > 0 && built == asked;
-        }
-    }
-
     /**
-     * Every chunk within {@link #GROUND_RADIUS_CHUNKS} of the camera's and of the target's: whether the client has it,
-     * and whether the section holding its surface, at its middle, is built.
+     * The ground round the camera and the target that the game will build, by {@link ShieldBoundaryGround}: the chunks
+     * near whose surface section is in the culling frustum the last frame was drawn with, tested as
+     * {@code LevelRenderer.applyFrustum} tests it, the target's own chunk, and any chunk the client does not have yet.
      */
-    private static Ground ground(Minecraft client, Vec3 eye, Vec3 target) {
-        Set<Long> chunks = new LinkedHashSet<>();
-        for (Vec3 centre : new Vec3[] {eye, target}) {
-            int chunkX = (int) Math.floor(centre.x) >> 4;
-            int chunkZ = (int) Math.floor(centre.z) >> 4;
-            for (int dx = -GROUND_RADIUS_CHUNKS; dx <= GROUND_RADIUS_CHUNKS; dx++) {
-                for (int dz = -GROUND_RADIUS_CHUNKS; dz <= GROUND_RADIUS_CHUNKS; dz++) {
-                    chunks.add(ChunkPos.asLong(chunkX + dx, chunkZ + dz));
-                }
-            }
-        }
-        int present = 0;
-        int built = 0;
-        for (long packed : chunks) {
-            int chunkX = ChunkPos.getX(packed);
-            int chunkZ = ChunkPos.getZ(packed);
-            if (!client.level.getChunkSource().hasChunk(chunkX, chunkZ)) {
-                continue;
-            }
-            present++;
-            int x = (chunkX << 4) + 8;
-            int z = (chunkZ << 4) + 8;
-            int surface = Math.max(client.level.getMinBuildHeight(),
-                    client.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1);
-            if (client.levelRenderer.isChunkCompiled(new BlockPos(x, surface, z))) {
-                built++;
-            }
-        }
-        return new Ground(chunks.size(), present, built);
+    private static ShieldBoundaryGround.Ground ground(Minecraft client, Vec3 eye, Vec3 target) {
+        Frustum culling = ((LevelRendererAccessor) client.levelRenderer).voidcraft$cullingFrustum();
+        return ShieldBoundaryGround.ground(eye, target,
+                packed -> client.level.getChunkSource().hasChunk(ChunkPos.getX(packed), ChunkPos.getZ(packed)),
+                (x, z) -> Math.max(client.level.getMinBuildHeight(),
+                        client.level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) - 1),
+                client.levelRenderer::isChunkCompiled, ShieldBoundaryGround.asTheGameCulls(culling));
     }
 
     /** The ship block the line from the camera to a point inside the ship meets first, or null when it meets none. */

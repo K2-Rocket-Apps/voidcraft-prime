@@ -97,11 +97,14 @@ DRAWN_SHARE = 0.25
 SAMPLE_STEP = 8
 
 #: The observer's line for a finished baseline, exactly as ShieldBoundaryObserver writes it; keep the limits in step. A
-#: timeout also saves a screenshot, and writes " (TIMED OUT)" before the counts, which this refuses.
+#: timeout also saves a screenshot, and writes " (TIMED OUT)" before the counts, which this refuses. ``ground`` counts
+#: only the chunks near whose ground is in the game's view (ShieldBoundaryGround): 1.20.1 never builds a section
+#: outside its culling frustum, and run 53026913708 waited 60 s on the one behind the camera. So every chunk near is
+#: either asked about or out of view: ``asked + outOfView`` is the ``near`` of ``chunksPresent=present/near``.
 FINISHED_LINE = re.compile(
     r"still for (?P<still>[0-9]+) ms, ship=true shipSections=true ground=(?P<built>[0-9]+)/(?P<asked>[0-9]+) "
     r"picture=(?P<picture>[0-9]+[.][0-9]{4}) drawn=true changed=(?P<changed>[0-9]+[.][0-9]{4}) "
-    r"chunksPresent=[0-9]+/[0-9]+ sections=[0-9]+")
+    r"chunksPresent=[0-9]+/(?P<near>[0-9]+) outOfView=(?P<out>[0-9]+) sections=[0-9]+")
 FINISHED_STILL_MILLIS = 2000
 FINISHED_CHANGED = 0.001
 
@@ -154,6 +157,7 @@ def main() -> int:
         finished = FINISHED_LINE.fullmatch(captures[0]) if len(captures) == 1 else None
         if (not finished or int(finished["still"]) < FINISHED_STILL_MILLIS
                 or int(finished["asked"]) == 0 or finished["built"] != finished["asked"]
+                or int(finished["asked"]) + int(finished["out"]) != int(finished["near"])
                 or float(finished["picture"]) < DRAWN_SHARE or float(finished["changed"]) > FINISHED_CHANGED):
             raise SystemExit("FAIL: missing, duplicate or unfinished DORSAL baseline from the observer")
     baseline = read_png(asked.baseline)
