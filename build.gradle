@@ -738,6 +738,20 @@ tasks.register("checkShipFlightBaseline", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("checkShipFlightBaseline") }
 
+// Every ship engine world case must stay on the board. Completed rows require evidence for this build.
+tasks.register("testWorldRowsCovered", Exec) {
+    group = "verification"
+    description = "Exercises the checks for world rows, rigs and build-specific results."
+    commandLine "python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_world_rows.py", "-v"
+}
+tasks.register("checkWorldRows", Exec) {
+    group = "verification"
+    description = "Validates the ship engine world audit against available reports for this commit."
+    dependsOn tasks.named("testWorldRowsCovered")
+    commandLine "python3", "-B", "scripts/world_rows.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkWorldRows") }
+
 // Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
 // could skip Gradle tests against untested code. Lightweight stdlib unittest only.
 tasks.register("testCheckCiVerification", Exec) {

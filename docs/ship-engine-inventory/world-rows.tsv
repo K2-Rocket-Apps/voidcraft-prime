@@ -1,0 +1,136 @@
+id	phases	due	rig	tests	defect	status	scenario
+A1	6	run1	graphics	SubmergedRoomPictures	clear one room's bit in the mask	open	Sink the Endeavour in 10 steps and photograph each room on vanilla, Sodium, and Sodium with Iris.
+A2	6	run1	server	WaterReadersTest.dryRoomTwoMinutes	the air reader asks the world, not WaterAt	open	Player, cow and item for two minutes, 20 blocks down: full air, no swimming, no fog.
+A3	6	run1	server	DryRoomToolsTest	the bucket asks the world	open	Boat in a dry and a flooded hangar; bucket stays empty in a dry room; hold a ship over magma and soul sand columns.
+A4	6	run1	two-clients	FloodOneHoleTest,flood-live	a shut door counts as open	open	Hole one room: only joined rooms fill, and a shut door holds.
+A5	6	run1	two-clients	DiverThroughTheLockTest	the outer door opens before both sides match	open	Cycle a lock 20 blocks down; the inner room stays dry.
+A6	6	run1	server	BreachFieldUnderWaterTest	an unpowered field still closes the hole	open	Cut the field's power: flooding starts within a second.
+A7	6	run1	build	TiltReturnTest	the surface uses the ship's own down	open	Roll a half-full room 90 degrees and back: the same volume remains.
+A8	6	run1	build	OpenBoatTest.rim	the rim's height is ignored	open	A rim two blocks up stays dry; push it under and the hull fills.
+A9	6	run1	build	PumpNeedsSomewhereToPushTest	the pump runs with no watts	open	Patch, pump, dry in the expected time. With no power, no change.
+A10	6	run1	build	FloatingHullTest	dry rooms are left out of the lift	open	Drop every ship in the sea: her waterline is within 5% of the calculated one.
+A11	6	run1	build	SlamTest	the front push is counted twice	open	Drop at 5, 30 and 100 m/s and compare slowing, damage and spray.
+A12	6	run1	server	RiverLandingTest	one river block is written when she lands	open	Land in a river, take off: every water block is unchanged.
+A13	6	run1	server	SpilledBucketTest	spilled water runs to the ship's floor, not real down	open	Empty a bucket on a deck turned 90 degrees and check flow and push.
+A14	1,5	run1	build	EverySealingStateTest	a flower closes a hole	open	Put every registered block state in a breach; only full faces and Voidcraft's own seals hold air.
+A15	1,6	run1	server	SuitUnderWaterTest	the suit asks about the block, not the room	open	Suited under water: the tank falls and health does not.
+A16	6	run1	server	RoomWaterInOtherWorldsTest	space reads as Earth, so water stays	open	Fill a room, open it to space: the water goes.
+A17	6	run1	server	LavaRoomTest	a sealed cabin reads the lava outside	open	Park a sealed ship in Nether lava with crew aboard, then open a hole.
+A18	6,7	run1	server	BlastUnderWaterTest	the blast does not ask for the fluid	open	The same TNT and the same shot in air and in water.
+A19	6	run1	server	FloodedConsoleTest	the console never reads the level	open	Flood a console room: it stops, and works again when drained.
+A20	6	run1	server	FireInDryRoomTest	fire asks the world for water	open	Netherrack fire, campfire and candle 20 blocks down, then open a hole.
+A21	6	run1	server	WaterBlocksAboardTest	powder sets in a dry room	open	Concrete powder outside, in a dry room and in a flooded room.
+A22	6	run1	server	KelpAndIceTest	ice forms under the hull	open	Settle into kelp; leave a ship on a snowy ocean for a long run.
+A23	6	run2	two-clients	FloodedRejoinTest	the level is left out of the package	open	Flood, kill the server, rejoin with two clients: levels within 1%.
+A24	6	run1	two-clients	BeamIntoWetRoomTest	the landing check skips water	open	Beam into a dry and a flooded room at the same depth.
+B1	1	run1	graphics	RainHeightPictures	the height cutoff is taken out	open	Thunderstorm at y 250, 350, 500 and 5,000.
+B2	6	run1	graphics	RainUnderRoofPictures	the roof map ignores tilt	open	Ship at y 330, level and tilted 45 degrees, in rain.
+B3	1	run1	server	NoSnowOffEarthTest	the world rule table says snow for Luna	open	Start in rain; run a ship in space and chunks on Luna and Mars for 5,000 ticks: zero snow layers.
+B4	1	run1	two-clients	WeatherStaysHomeTest	the message goes to every world	open	Turn rain on and off on Earth; a client on Luna stays at zero.
+B5	1,4	run1	graphics	MotesOutOfRoomsPictures	the hull box is left out	open	Stand in a 20 m hangar at rest and at 100 m/s.
+B6	1,6	run2	server	SnowDuringCrossingTest	a snow layer fails the crossing's block check	open	Place one snow layer at each stage of a crossing: it still completes.
+B7	6	run1	server	SnowOnTopOnlyTest	snow uses the ship's own up	open	An upside-down ship, and a ship under a ship, in a long snowfall.
+B8	6	run1	server	SkyOpenReaderTest	one reader asks the world's height map	open	Zombie at noon and enderman in rain, in a cabin and on deck.
+B9	6	run1	server	GardenShipTest	farmland aboard reads the ground below her	open	The same garden ship over a desert and a rainy forest; farmland under a hovering ship.
+B10	6	run1	server	LightningOnShipTest	the strike picks the ground under her	open	50 forced strikes on a ship with a rod, crew and a wooden deck.
+B11	6	run1	server	CropAndDetectorTest	the detector reads the world's sky light	open	Wheat and a detector in sun, in a cave, under a lamp and upside down.
+B12	4	run1	graphics	CrewLightPictures	people take the world's light	open	A lit room at midnight and a dark room at noon.
+B13	4	run1	graphics	ShipWorldLightPictures	the hull is left out of world light	open	Fly into a cave, past a torch wall, and roll 180 degrees.
+B14	4,6	run1	server	ShadeUnderShipTest	zombies under her burn	open	Park at noon with zombies below.
+B15	4	run1	graphics	SunThroughWallPictures	the light ray skips hull cells	open	Photograph a 40 m sealed corridor with the sun behind it.
+B16	4	run1	graphics	CloudInRoomPictures	the mask is not bound for clouds	open	Hold a ship at y 194.
+B17	9	p9	graphics	OneSkyTest,rainy-climb	switch sky colour abruptly at the crossing	open	Film a rainy climb to space with no jump in colour.
+B18	1,9	run1	graphics	LunaMarsNoonPictures	Earth's clouds come back on Luna	open	Noon screenshots on both.
+B19	1,4	run1	server	BedAndRespawnTest	a bed aboard sets the world place	open	Use a bed on each world and aboard.
+B20	4	run1	graphics	GrassColourPictures	colour follows the world's biome	open	Fly a garden ship over three biomes.
+B21	6	run1	graphics	RainFrameTimeRun	the old rays are switched back on	open	Eight ships in heavy rain, within 0.5 ms of none.
+B22	3,4,6	run1	server	VsChecklistReplay	one item of the list is switched off	open	Record each one on VS, replay it on the new engine, compare.
+C1	1,5	run1	build	BlockUnderDoorTest	the popped door is not in the receipt	open	Destroy the block under a sealed room's door and read the room.
+C2	3	run1	two-clients	PlaceIntoPersonTest	bodies aboard are left out of the check	open	Two players on a ship turned 30 degrees; one builds into the other.
+C3	4	run1	server	PistonAboardTest	the push uses world axes	open	Each one at 45 degrees of turn and 30 of roll.
+C4	4	run1	server	TouchBlocksAboardTest	one block gets the world position	open	All 23 at 0, 45 and 90 degrees, plus a one-wide aisle between them.
+C5	4	run1	server	BerryBushTest	speed is taken in the world	open	Stand in one for 5 seconds at 20 m/s: no damage.
+C6	6	run1	server	FireToNextHullTest	OutsideCell answers nothing for a ship	open	Two wooden hulls one block and five blocks apart.
+C7	6	run1	server	SandAndAnvilOnDeckTest	sand passes through the deck	open	64 sand and an anvil, then a 50 degree roll.
+C8	3,6	run1	server	OverlapAppearsTest	the mark for unmoved overlap is taken out	open	Sapling, piston and dirt under a landed ship: no launch, no damage.
+C9	6	run1	server	OutwardBlocksTest	the dispenser writes past GroundWriter	open	Boat dispenser at the waterline; hopper over a dock chest.
+C10	6	run1	server	TouchListTest	"off" is never sent	open	A row of each under a landing ship.
+C11	4	run1	server	AnchorBlastAboardTest	the blast uses the band's cell	open	Four players round an anchor on a turned ship.
+C12	4,6	run1	server	BellAndBeaconTest	the beacon looks up through her	open	Ring a bell aboard; park over a beacon.
+C13	4	run1	server	LodestoneTest	the compass keeps the old place	open	Fly the ship 1,000 blocks away and follow the needle.
+C14	3,4,5	run1	server	TimerThroughSplitTest	timers stay with the parent	open	Press, then assemble, split, save and cross: it pops out on time.
+C15	3,6	run2	server	ParkedFarmTest	catch-up has no limit	open	Ten minutes aboard compared with ten on land.
+C16	5	run1	build	FlameAndCropInVacuumTest	the pressure event is not sent	open	Breach a room with a fire and wheat.
+D1	3,4	run1	server	CarriedIntoWallTest	the sweep skips the world	open	Stand on an open deck flying under a ledge.
+D2	3,5,6	run1	server	HullHitsPersonTest	bodies are hit without the PvP check	open	Cows and a player hit at 2, 20 and 200 m/s.
+D3	3,4	run1	two-clients	LoadingShipWalkTest	a hull not loaded reads as air	open	Walk round a loading ship with 500 ms of delay.
+D4	4	run1	server	LoosenedAboardTest	support ends after a second in the air	open	Bat, item and orb in a cabin at 100 m/s for 10 seconds.
+D5	3,4	run1	server	TiltAboardTest	down is the world's	open	Roll from 30 to 180 degrees with each kind aboard.
+D6	4	run1	server	LadderAnglesTest	the ladder ignores roll	open	0 to 180 degrees with a player and a zombie.
+D7	3	run1	server	BoulderInCabinTest	held crew skip the world	open	A boulder inside a powered cabin.
+D8	4,6	run1	server	StickyBlocksTest	held crew skip water and honey	open	A strip of each on a level and a 90 degree deck.
+D9	3	run1	two-clients	SeenWhereSheIsTest	the sent place is the unheld one	open	Client B sees and hits client A's real body on a rolled ship.
+D10	3	run1	server	DuctCrawlTest	standing up skips the ceiling	open	Crawl through a one-high duct.
+D11	5	run1	server	TrappedCrewTest	the free place is sought in the next room	open	Buckle a bulkhead across a full cabin.
+D12	3,8	run1	server	VanillaWalkReplayTest	a touch of a wall ends the move early	open	Replay recorded vanilla movement and compare.
+D13	4	run1	server	ProjectileTargetsAboardTest	targets are sought in the world box	open	At 0, 20 and 100 m/s.
+D14	1,4	run1	server	DropAndDieAboardTest	a dropped item has no ship speed	open	Drop, shoot and die at 100 m/s.
+D15	4	run1	server	FallTimesTest	one kind falls by Earth's gravity	open	Time a 10 block fall of each kind in each world.
+D16	4,6	run1	server	BoatOnDeckAndHitTest	the hull passes through a boat	open	60 seconds on a turning ship, then a hull hit afloat.
+D17	4	run1	server	LooseCartsTest	stands ignore the roll	open	Roll 180 degrees with each loose.
+D18	4	run1	server	TeleportKindsTest	a pearl lands inside a wall	open	100 chorus fruit, 50 pearls and a wolf.
+D19	4	run1	server	FallDamageNearShipsTest	damage uses world speed	open	The same closing speed made four different ways.
+D20	3,4	run1	server	LeftAboardTest	a rider is dropped at unload	open	Unload, move her 1,000 blocks, restart, count.
+D21	4	run1	server	MobsWalkAboardTest	paths stop at the ramp	open	Ten zombies through rooms, stairs and a ramp.
+D22	4	run1	server	SleepAboardTest	the sleeper stays behind	open	A villager through one night at 20 m/s.
+D23	4,5	run1	server	BedOnAWreckTest	a lost ship's bed still answers	open	Six wreck cases.
+D24	1,4	run1	server	LogOutAboardTest	login uses the world place	open	Log out, move her 5 km, log in.
+D25	3,5	run1	server	StandUpInAWreckTest	the exit is not checked for room	open	Ten wrecked cockpits.
+D26	3	run1	build	AimNearTwoShipsTest	the farther ship wins	open	200 random eyes compared with an exact check.
+D27	3,4	run1	server	ReachLimitTest	the limit is loosened for all	open	A 30 block jump is refused aboard and ashore.
+D28	5	run1	server	CrashMovesLooseThingsTest	loose things keep the ship's new speed	open	Stop from 60 m/s in one tick.
+D29	5	run1	server	MobNeedsAirTest	only players are asked	open	Cow, zombie, villager and player in one breach.
+D30	4,6	run1	server	NoSpawnAboardTest	the biome of the storage band is used	open	Three nights unlit, and 20 minutes in a warm ocean.
+D31	6	run1	server	NoiseAtFourHundredTest	each event visits all ships	open	Count events per tick with 400 ships; the cap holds.
+D32	4	run1	two-clients	SoundsRideTest	the sound stays in the world	open	100 to 200 m/s past a fixed camera.
+D33	4	run1	graphics	FreeCameraPictures	the camera keeps the world's up	open	Spectate a 360 degree roll.
+D34	4	run1	graphics	NameTagPictures	the tag is drawn at the band	open	0, 45 and 180 degrees.
+D35	3,6	run2	server	EntityMoveCostTest	the near lookup is skipped	open	Count checks with 0, 40 and 400 ships.
+E1	2,6	run1	graphics	CraterFarPictures	the far cell keeps only its top value	open	Craters of 8 to 60 m at 200 to 1,800 m.
+E2	1,6	run1	build	EveryTopBlockFarTest	lava has no far colour	open	Every block that can be a top block.
+E3	6	run1	graphics	DrainedPoolPictures	water changes are not sent to far terrain	open	Drain a 32 by 32 pool and look from 600 m.
+E4	1,6	run1	server	LongBattleTileTest	a tile waits for quiet	open	One block changed every tick; the near tile updates within 5 seconds.
+E5	3,6	run1	graphics	NearFarJoinPictures	the far tile is drawn over a real chunk	open	Remove a hill 100 m away and fly toward it.
+E6	3,4,6	run2	graphics	FlyPastTempestPictures	near and far are drawn together	open	Fly from 3 km to 50 m past a Tempest.
+E7	3,5,6	run1	two-clients	WreckFarShapeTest	the far shape is not remade after a split	open	Cut a ship and restart; split a Strake at 1 km.
+E8	4,5	run1	two-clients	HiddenShipPacketsTest	the wreck's number is sent to an outsider	open	Record every packet sent to a second client.
+E9	1,3,4,6	run2	server	LateChunksDiveTest	unknown ground reads as air	open	A full-speed dive with slow loading.
+E10	9	p9	graphics	SameCoastTest,seamless-switch	draw the old coast for one frame after the switch	open	Film each world; no frame over 100 ms.
+E11	6	run1	two-clients	CraterForLateJoinerTest	the late joiner gets the seed's terrain	open	Two clients and a late joiner see the same crater.
+E12	3,10	p10	two-clients	NeighbourBorderCrossings	keep the previous region's ship after crossing	open	100 border crossings.
+E13	4	run1	graphics	ScreenFarShipPictures	the screen skips the far feed	open	Photograph a ship 1 km away on the main screen.
+E14	6	run1	graphics	BridgeWindowPictures	the window has no skin of water	open	A bridge window 20 m down.
+E15	3,4,7	run1	graphics	RendererMatrix	the mixin is off under Sodium	open	Vanilla, Sodium, Iris off, Iris on.
+E16	6	run2	graphics	FourHundredInViewRun	the smallest shapes are never dropped	open	400 ships over terrain on a real graphics card.
+E17	7	p7	graphics	RendererMatrix.nightLava	drop the light value of a distant lava cell	open	A lava lake 1 km away at midnight.
+F1	1,3	run1	server	SprintHungerTest	hunger uses world distance	open	Sprint 10 seconds at 0 and at 100 m/s: the same hunger.
+F2	4,6	run2	server	VoidLineTest	crew are hurt at the world's line	open	Hold a crewed ship at y -460.
+F3	2,5,6	run1	server	CrashCargoTest	one crate is dropped	open	Crash a ship with full chests and TNT; account for every item after 10 minutes.
+F4	6	run1	server	PortalRefusedTest	crew are taken through the End portal	open	Hover over an End portal with crew aboard.
+F5	4	run1	two-clients	SpawnInParkedShipTest	the spawn place is not checked	open	Park on world spawn; 20 new players join.
+F6	6	run1	server	MobGriefAboardTest	one mob writes past the changed-cell path	open	Each mob aboard beside its target block.
+F7	4	run1	server	AssembleCountTest	a painting is lost	open	Frames, paintings, stand, bed and compass; assemble; count.
+F8	6	run1	server	RaidAboardTest	the raid is centred on the storage band	open	Bad Omen beside villagers aboard.
+F9	4,6	run2	server	WorldBorderTest	the border is not in the ground copy	open	Fly at a small border at 50 m/s.
+F10	6	run1	server	EngineWashTest	the wash ignores walls	open	Mobs and items 2, 5 and 15 blocks behind an engine.
+F11	4,6	run1	server	ShipInsideShipTest	the lookup stops at the first ship	open	A launched shuttle in a sunken, sealed hangar.
+F12	8	p8	server	SumClosesTest	drop one converted ship without recording it	open	Convert a world seeded with each leftover.
+F13	4,8	run1	server	CommandBlockAboardTest	it acts at the band's place	open	A command block aboard summons beside itself.
+M1	3,6	run1	two-clients	NoFlyingKickTest	support is not told to the server's check	open	Dedicated server with allow-flight off: stand still, walk and jump on a hovering ship for 60 seconds, with and without artificial gravity. Nobody is kicked.
+M2	3,5,6	run1	build	OpenFittingAirTest,OpenFittingWaterTest	an open trapdoor closes the hole	open	An oak door, trapdoor and fence gate between a vented and a sealed room, open and shut.
+M3	5,6	run1	two-clients	DockedHatchAirTest,DockedHatchWaterTest	the hatch stays open after they part	open	Dock two ships in space, open both hatches, then flood one under water, then pull them apart.
+M4	4,6	run1	server	WakeIntoStoneTest	she is woken without asking for ground	open	Store a ship, fill her place with stone, a tree and a second ship, then wake her in each case.
+M5	5,6	run1	build	HalfFloodedCutTest	both halves get the whole amount	open	Cut a half-flooded room in two: the two amounts add up to the old one.
+M6	6	run1	graphics	WaterSkinPictures	the hole is masked but has no surface	open	Photograph a window and an open moon pool from a dry room 20 m down, in vanilla, Sodium and Iris.
+M7	4,6	run1	server	LeadAcrossShoreTest	the lead's length uses the band's place	open	Tie a cow aboard to a fence ashore, then sail away: it snaps at the normal length.
+M8	6	run1	server	FrostWalkerCabinTest	the boots ask the world for water	open	Walk a cabin floor at y 63 with the boots on: no world block changes.
