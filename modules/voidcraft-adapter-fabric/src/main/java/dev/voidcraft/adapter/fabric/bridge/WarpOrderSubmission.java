@@ -70,7 +70,8 @@ public record WarpOrderSubmission(Optional<CommandAcknowledgement> ack, Unsent u
             // ADR-0187: from the Captain's chair too, as INTERCEPT is.
             return helmOrCaptain(role) ? Optional.of(StationCommandKinds.NAV_SLIPSTREAM) : Optional.empty();
         }
-        if (!(payload instanceof CommandPayload.WarpPayload) && !(payload instanceof CommandPayload.WarpFactorPayload)) {
+        if (!(payload instanceof CommandPayload.WarpPayload)
+                && !(payload instanceof CommandPayload.WarpFactorPayload)) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }
         if (role.equals(StationRoles.HELM)) {

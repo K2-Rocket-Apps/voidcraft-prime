@@ -64,7 +64,8 @@ class WarpChatCommandsTest {
         assertEquals(Optional.of(StationCommandKinds.WARP_HELM), WarpOrderSubmission.kindFor(StationRoles.HELM,
                 new CommandPayload.WarpPayload(Warp.Intent.ENGAGE)));
         assertEquals(Optional.of(StationCommandKinds.NAV_SLIPSTREAM), WarpOrderSubmission.kindFor(
-                StationRoles.CAPTAIN, new CommandPayload.SlipstreamPayload(3, CommandPayload.SlipstreamPayload.BEHIND)));
+                StationRoles.CAPTAIN, new CommandPayload.SlipstreamPayload(3,
+                        CommandPayload.SlipstreamPayload.BEHIND)));
         assertTrue(WarpOrderSubmission.kindFor(StationRoles.TACTICAL, new CommandPayload.WarpPayload(
                 Warp.Intent.ENGAGE)).isEmpty());
         assertTrue(WarpOrderSubmission.kindFor(StationRoles.ENGINEERING, new CommandPayload.InterceptPayload(3))

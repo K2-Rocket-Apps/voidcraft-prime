@@ -90,7 +90,8 @@ class ScenarioFrameworkTest {
         assertTrue(manager.active().isPresent());
         assertTrue(manager.status().stream().anyMatch(line -> line.equals("Failure: step s: the raider escaped")));
         assertTrue(stage.announcements().contains(
-                "[KEPT] The battlefield stays for inspection until the next scenario starts. /voidcraftdev scenario stop removes it now."));
+                "[KEPT] The battlefield stays for inspection until the next scenario starts."
+                        + " /voidcraftdev scenario stop removes it now."));
     }
 
     @Test

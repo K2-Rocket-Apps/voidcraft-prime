@@ -1751,8 +1751,8 @@ public final class ChaseScenario implements ScenarioDefinition {
 
         /**
          * The chase he ordered himself, his drive charged and signed off (or under the emergency override), and not
-         * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a factor
-         * he sets once it is ready, is hands off. A chase his crew took is flown by {@link #flyForHim} instead.
+         * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a
+         * factor he sets once it is ready, is hands off. A chase his crew took is flown by {@link #flyForHim} instead.
          */
         private void engageForHim(ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
                 long now, Consumer<String> beat, Consumer<String> note) {

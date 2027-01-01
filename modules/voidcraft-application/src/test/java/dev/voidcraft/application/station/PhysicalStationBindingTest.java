@@ -883,7 +883,7 @@ class PhysicalStationBindingTest {
         return console.reseatCarried(gateway, OVERWORLD, CONSOLE_CELL, now, actor -> attending);
     }
 
-    // ------------------------------------------------------------------ the seat a console leaves when its screen closes
+    // ---------------------------------------------------------------- the seat a console leaves when its screen closes
 
     /**
      * What {@code BridgeStationBlockEntity.onUse} does, in its order, against the real gateway: the reopen is marked,
