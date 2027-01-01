@@ -766,9 +766,9 @@ public final class CrashJudge {
             if (watch.rate > 0.0) {
                 watch.damageClosing += damageNow;
             }
-            double previous = watch.separation;
+            double previous = watch.share();
             separation(watch, rate);
-            if (watch.separation > previous) {
+            if (watch.share() > previous) {
                 watch.peak = peak(watch, rate, result);
             }
         }
