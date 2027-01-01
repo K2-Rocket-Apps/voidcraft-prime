@@ -90,7 +90,12 @@ public final class HullImpactClientNetworking {
                             ? CombatAudio.HullVantage.ABOARD_NEAR : CombatAudio.HullVantage.ABOARD_FAR;
             CombatAudio.HullSound sound = CombatAudio.hull(
                     payload.intensity(), vantage, AccessibilityHolder.get(), SoundSetHolder.get());
-            CombatAudioClient.play(client.level, sound.atImpact(), at);
+            // A torpedo's leftover that went off here through the face it broke has just been heard as the round's
+            // own explosion (ADR-0108 Amendment 2); the hull's knock at the same place is not played over it.
+            if (!dev.voidcraft.adapter.fabric.client.projectile.PunchThroughClientNetworking.sounds().heardNear(
+                    payload.shipId(), cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5, tick)) {
+                CombatAudioClient.play(client.level, sound.atImpact(), at);
+            }
             sound.toViewer().forEach(play -> CombatAudioClient.playToViewer(java.util.Optional.of(play)));
         });
         if (payload.hasSystem()) {

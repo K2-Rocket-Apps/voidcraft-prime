@@ -189,6 +189,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // one bounded spark/debris burst per committed hit; a Damage Control seat's region/system
         // readout is formatted by ScienceHud from the same store's last entitled payload.
         HullImpactClientNetworking.registerAll();
+        // ADR-0108 Amendment 2: a torpedo or missile through the shield face it broke, beside the hull impacts.
+        dev.voidcraft.adapter.fabric.client.projectile.PunchThroughClientNetworking.registerAll();
         WeaponFireClientNetworking.registerAll();
         WeaponBeamRenderer.registerAll();
         // ADR-0149: handheld phasers: trigger and keys, beams, impacts, HUD, settings, the armory rack's screen.
