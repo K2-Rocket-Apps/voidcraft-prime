@@ -119,6 +119,15 @@ final class HookList implements Iterable<Hook> {
         }
     }
 
+    private static boolean prefer(Hook front, Hook back) {
+        // A longer bite at another point may already have slid completely out in the last motion.
+        // Only compare depths when the bites are both live or both released.
+        if ((front.clear == 15) != (back.clear == 15)) {
+            return back.clear == 15;
+        }
+        return front.depth > back.depth || front.depth == back.depth && front.order < back.order;
+    }
+
     /**
      * A block is gone. Its hooks go to another block each, or have none on that side any more.
      *
@@ -154,7 +163,7 @@ final class HookList implements Iterable<Hook> {
                             && (hook.firstDrives == other.firstDrives
                                     ? Hook.face(hook.way) == Hook.face(other.way) : reversed.test(hook, other))) {
                         combine.accept(hook, other);
-                        if (hook.depth > other.depth || hook.depth == other.depth && hook.order < other.order) {
+                        if (prefer(hook, other)) {
                             other.biteFrom(hook);
                         }
                         known = true;
