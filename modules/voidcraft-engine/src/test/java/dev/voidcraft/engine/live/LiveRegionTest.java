@@ -12,6 +12,7 @@ import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.rule.BreakRules;
@@ -20,6 +21,7 @@ import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -270,5 +272,68 @@ class LiveRegionTest {
         live.seal(StepInput.NONE, true);
         assertThrows(IllegalStateException.class, () -> live.seal(StepInput.NONE, true));
         assertThrows(IllegalStateException.class, () -> live.seal(StepInput.NONE, false));
+    }
+
+    @Test
+    void aRefusedLossIsBackInTheVisibleHullAtPublication() {
+        var cell = new BlockCell(0, 0, 1);
+        var plate = LabTables.block("voidcraft:hull_plating");
+        region.placeCell(SHIP, cell, plate);
+        live.seal(StepInput.NONE, true);
+        live.open();
+        region.removeCell(SHIP, cell);
+        live.seal(StepInput.NONE, true);
+        live.open(tick -> assertTrue(region.giveBack(SHIP, cell, plate)));
+        assertEquals(region.view().body(SHIP).cells(), live.view().body(SHIP).cells());
+        assertEquals(region.view().body(SHIP).mass(), live.view().body(SHIP).mass());
+    }
+
+    @Test
+    void aThreeCellHitWithOneWritePerTickRestartsBeforePublishingItsClock() {
+        var wall = LabGround.wall(region.table(), true);
+        var config = new RegionConfig(1, 3, 15, 1000, 100000, 1000000, 1, 32);
+        var ships = new EngineRegion(config, region.table(), wall, List.of());
+        var column = LabHull.box("bar", LabTables.block("voidcraft:capital_armor"), 1, 1, 9);
+        var motion = new BodyMotion(new WorldPoint(0, -5, -9.01), Rotation.IDENTITY, new WorldVector(0, 0, 200),
+                WorldVector.ZERO);
+        ships.add(BodyStart.hull(SHIP, column.with(region.table()), motion));
+        var game = new LiveRegion(ships, Runnable::run);
+        var seen = new HashSet<DamageBatch.Edit>();
+        var blocks = new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                assertEquals(23, seal);
+                return true;
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return true;
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertTrue(seen.add(edit), "wrote the same edit twice");
+            }
+        };
+        game.seal(23, StepInput.NONE, true);
+        var first = game.openWorld(blocks, ignored -> { });
+        assertTrue(first.isEmpty());
+        assertEquals(1, seen.size());
+        assertEquals(0, game.view().step());
+        assertThrows(IllegalStateException.class, game::open);
+        assertThrows(IllegalStateException.class, () -> game.seal(StepInput.NONE, true));
+        var loaded = game.snapshot().restore(region.table(), wall, List.of(), Runnable::run);
+        assertEquals(0, loaded.view().step());
+        assertTrue(loaded.openWorld(blocks, ignored -> { }).isEmpty());
+        assertEquals(2, seen.size());
+        assertEquals(0, loaded.view().step());
+        var result = loaded.openWorld(blocks, ignored -> { }).orElseThrow();
+        assertEquals(3, seen.size());
+        assertEquals(Set.copyOf(DamageBatch.from(result).edits()), seen);
+        assertEquals(ships.view().step(), loaded.view().step());
+        assertTrue(loaded.openWorld(blocks, ignored -> { }).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> loaded.seal(23, StepInput.NONE, true));
+        loaded.seal(24, StepInput.NONE, true);
     }
 }

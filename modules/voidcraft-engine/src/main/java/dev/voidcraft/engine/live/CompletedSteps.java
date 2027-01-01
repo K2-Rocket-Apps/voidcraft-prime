@@ -237,6 +237,16 @@ final class CompletedSteps {
         });
     }
 
+    /** Giving back a refused block republishes the raw body without this tick's impulse totals. */
+    RegionView reconcile(RegionView last, RegionView revised) {
+        var poses = new TreeMap<>(revised.bodies());
+        poses.replaceAll((id, body) -> {
+            var previous = last.body(id);
+            return copy(body, previous.fromContacts(), previous.outside(), previous.held());
+        });
+        return new RegionView(last.step(), poses);
+    }
+
     private static BodyView copy(BodyView body, List<ContactSpeedChange> contacts, List<OutsideTotal> outside,
             HeldReason held) {
         return new BodyView(body.id(), body.kind(), body.motion(), body.mass(), body.cells(), body.activity(),

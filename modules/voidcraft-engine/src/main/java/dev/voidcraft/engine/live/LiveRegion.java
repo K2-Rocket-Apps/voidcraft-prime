@@ -36,6 +36,10 @@ public final class LiveRegion {
 
     private final Map<BodyId, ShipTime> restored = new HashMap<>();
     private Submission pending;
+    private long seal = -1;
+    private DamageWrites writes;
+    private Delivery delivery;
+    private Runnable committed = () -> { };
     private volatile EngineClock published;
     private boolean applying;
 
@@ -52,15 +56,23 @@ public final class LiveRegion {
         }
         this.executor = Objects.requireNonNull(executor, "executor");
         this.completed = new CompletedSteps(region.config().patchesPerGroup());
+        this.writes = new DamageWrites(region.config().worldBlocksPerTick());
         this.published = EngineClock.begin(region.view(), saved);
+    }
+
+    /** A completed tick whose last writes have not reached the world yet. */
+    public record Delivery(TickResult tick, EngineClock clock) {
     }
 
     /** Raw solver memory and the still visible side of a partially completed step belong to one save. */
     public record Snapshot(EngineRegion.Snapshot solver, EngineClock clock, StepResult deferred,
-            Map<BodyId, ShipTime> recalled) {
+            Map<BodyId, ShipTime> recalled, long seal, DamageWrites.Snapshot writes, Optional<Delivery> delivery) {
         public Snapshot {
             recalled = Map.copyOf(recalled);
-            if (solver.step() != deferred.step() || clock.view().step() != solver.step()) {
+            var next = delivery.map(Delivery::clock).orElse(clock);
+            if (solver.step() != deferred.step() || next.view().step() != solver.step()
+                    || delivery.isEmpty() != writes.waiting().isEmpty() || writes.newest() > seal
+                    || writes.limit() != solver.config().worldBlocksPerTick()) {
                 throw new IllegalArgumentException("inconsistent region save");
             }
         }
@@ -70,19 +82,23 @@ public final class LiveRegion {
             EngineRegion region = solver.restore(table, ground, outside);
             LiveRegion live = new LiveRegion(region, executor);
             live.published = clock;
-            live.completed.restore(clock.view(), deferred);
+            live.seal = seal;
+            live.writes = writes.restore();
+            live.delivery = delivery.orElse(null);
+            live.completed.restore(delivery.map(Delivery::clock).orElse(clock).view(), deferred);
             live.restored.putAll(recalled);
             return live;
         }
     }
 
-    /** Call after opening the last tick, on the server thread. */
+    /** Call after opening the last tick, including when it still has writes to finish. */
     public Snapshot snapshot() {
         checkOwner();
         if (pending != null) {
             throw new IllegalStateException("open the sealed tick before saving");
         }
-        return new Snapshot(region.snapshot(), published, completed.snapshot(region.view()), restored);
+        return new Snapshot(region.snapshot(), published, completed.snapshot(region.view()), restored,
+                seal, writes.snapshot(), Optional.ofNullable(delivery));
     }
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
@@ -90,10 +106,15 @@ public final class LiveRegion {
         seal(input, advance, () -> { });
     }
 
+    /** Use the same increasing number as the immutable block snapshot supplied by the server. */
+    public void seal(long number, StepInput input, boolean advance) {
+        seal(number, input, advance, () -> { });
+    }
+
     /** Seed a ship recalled between ticks with her saved ship time before the next submission. */
     public void restoreTime(BodyId id, ShipTime clock) {
         checkOwner();
-        if (pending != null || published.times().containsKey(id)) {
+        if (pending != null || delivery != null || published.times().containsKey(id)) {
             throw new IllegalStateException("restore a new ship only between solves");
         }
         var body = region.view().bodies().get(id);
@@ -104,13 +125,21 @@ public final class LiveRegion {
     }
 
     void seal(StepInput input, boolean advance, Runnable committed) {
+        seal(Math.incrementExact(seal), input, advance, committed);
+    }
+
+    private void seal(long number, StepInput input, boolean advance, Runnable committed) {
         checkOwner();
-        if (pending != null) {
+        if (pending != null || advance && delivery != null) {
             throw new IllegalStateException("collect the previous tick before sealing another");
         }
         Objects.requireNonNull(input, "input");
+        if (number <= seal) {
+            throw new IllegalArgumentException("seals must advance");
+        }
         if (!advance) {
             region.deferForces(input.forces());
+            seal = number;
             return;
         }
         RegionView current = completed.visible(region.view());
@@ -125,6 +154,7 @@ public final class LiveRegion {
         FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(reserved));
         executor.execute(job);
         pending = new Submission(job, before, committed);
+        seal = number;
     }
 
     /** The last fully applied view. A worker may already have advanced its private copy. */
@@ -142,14 +172,78 @@ public final class LiveRegion {
         return open(ignored -> { });
     }
 
-    /** Collects the previous tick once. Apply all writes on the owner thread before publishing any poses. */
-    public Optional<TickResult> open(Consumer<TickResult> apply) {
+    /** A partially written tick is saved with its uncommitted poses. Drain it before starting another solve. */
+    public boolean writing() {
         checkOwner();
-        Objects.requireNonNull(apply, "apply");
-        Submission submitted = pending;
-        if (submitted == null) {
+        return delivery != null;
+    }
+
+    /**
+     * The server calls this once per tick. Reconcile denied and stale edits before publication.
+     * When an allowance runs out, the remaining edits stay with this delivery, even through a save.
+     */
+    public Optional<TickResult> openWorld(DamageWrites.Blocks blocks, Consumer<DamageWrites.Result> reconcile) {
+        checkOwner();
+        Objects.requireNonNull(blocks, "blocks");
+        Objects.requireNonNull(reconcile, "reconcile");
+        if (delivery == null) {
+            if (pending == null) {
+                return Optional.empty();
+            }
+            collect();
+            writes.enqueue(seal, delivery.tick());
+        }
+        applying = true;
+        var before = region.view();
+        var result = writes.apply(blocks);
+        reconcile.accept(result);
+        refresh(before);
+        if (result.waiting() != 0) {
+            applying = false;
             return Optional.empty();
         }
+        return publish();
+    }
+
+    /** Synchronous consumers with no write backlog. World adapters must use openWorld. */
+    Optional<TickResult> open(Consumer<TickResult> apply) {
+        checkOwner();
+        Objects.requireNonNull(apply, "apply");
+        if (delivery != null) {
+            throw new IllegalStateException("finish writing this tick before opening another");
+        }
+        if (pending == null) {
+            return Optional.empty();
+        }
+        collect();
+        var before = region.view();
+        apply.accept(delivery.tick());
+        refresh(before);
+        return publish();
+    }
+
+    private void refresh(RegionView before) {
+        if (before != region.view()) {
+            var last = delivery.clock().view();
+            var revised = completed.visible(region.view());
+            var clock = new EngineClock(completed.reconcile(last, revised), delivery.clock().times());
+            delivery = new Delivery(delivery.tick(), clock);
+        }
+    }
+
+    private Optional<TickResult> publish() {
+        committed.run();
+        committed = () -> { };
+        restored.clear();
+        published = delivery.clock();
+        var result = delivery.tick();
+        delivery = null;
+        applying = false;
+        return Optional.of(result);
+    }
+
+    private void collect() {
+        Submission submitted = pending;
         // FutureTask allows only one runner, even if the worker starts in this call.
         FutureTask<TickResult> job = submitted.task();
         job.run();
@@ -159,16 +253,12 @@ public final class LiveRegion {
             applying = true;
             // A failed application leaves the region closed. Continuing would publish
             // the next step on top of partially written blocks.
-            TickResult result = completed.collect(submitted.before().view(), raw);
+            TickResult result = completed.collect(submitted.before().view(), raw, seal);
             RegionView last = result == raw || result.steps().isEmpty() ? completed.visible(region.view())
                     : result.steps().get(result.steps().size() - 1).view();
             EngineClock next = submitted.before().next(last, result);
-            apply.accept(result);
-            submitted.committed().run();
-            restored.clear();
-            published = next;
-            applying = false;
-            return Optional.of(result);
+            delivery = new Delivery(result, next);
+            committed = submitted.committed();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("interrupted joining the ship solver", interrupted);
