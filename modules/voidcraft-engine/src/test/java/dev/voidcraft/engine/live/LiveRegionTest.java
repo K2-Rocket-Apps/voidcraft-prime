@@ -50,6 +50,15 @@ class LiveRegionTest {
     }
 
     @Test
+    void aDifferentLabCadenceCannotAdvanceTheLiveWorld() {
+        for (int steps : List.of(1, 4)) {
+            var config = new RegionConfig(1, steps, 15, 2000, 200000, 800000, 4000, 24);
+            var other = new EngineRegion(config, region.table(), GroundSource.space(), List.of());
+            assertThrows(IllegalArgumentException.class, () -> new LiveRegion(other, jobs::add));
+        }
+    }
+
+    @Test
     void theTimeAndPoseOfAShipPublishTogetherOnlyOnAnAdvancingTick() {
         EngineClock start = live.clock();
         assertEquals(new ShipTime(0, 0, 0), start.time(SHIP));
