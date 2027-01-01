@@ -176,7 +176,8 @@ final class TractorConsoleFeed {
             tiles.add(tileOf(rows.get(index), emitterAt(in, rows, index)));
         }
         List<Group> groups = groupsOf(in, rows, strip, tiles);
-        int group = pickedPlace(groups, pickedGroup).orElseGet(() -> defaultGroup(groups, strip));
+        boolean designation = in.contacts().stream().anyMatch(Contact::designated);
+        int group = pickedPlace(groups, pickedGroup).orElseGet(() -> defaultGroup(groups, rows, strip, designation));
         Optional<Group> picked = group >= 0 ? Optional.of(groups.get(group)) : Optional.empty();
         int tile = -1;
         if (pickedEmitter.isPresent()) {
@@ -237,14 +238,16 @@ final class TractorConsoleFeed {
             }
         }
 
-        boolean designated = in.contacts().stream().anyMatch(Contact::designated);
+        boolean designated = designation;
         boolean anyOperational = rows.stream().anyMatch(TractorEmitterReadiness::operational);
         Set<Key> live = EnumSet.noneOf(Key.class);
         Set<Key> lit = EnumSet.noneOf(Key.class);
         if (anyOperational && (designated || holds(picked, tiles))) {
             live.addAll(EnumSet.of(Key.HOLD, Key.PULL, Key.PUSH, Key.TOW, Key.DOCK));
         }
-        if (pickedTile.map(TractorConsoleFeed::busy).orElse(false) || picked.isPresent()) {
+        // With no group picked and a designation, Release is the group key on her: it ends what reaches for her.
+        if (pickedTile.map(TractorConsoleFeed::busy).orElse(false) || picked.isPresent()
+                || designated && tiles.stream().anyMatch(TractorConsoleFeed::busy)) {
             live.add(Key.RELEASE);
         }
         if (tiles.stream().anyMatch(TractorConsoleFeed::busy)) {
@@ -289,13 +292,15 @@ final class TractorConsoleFeed {
         }
         // REPLAY stays dark: no replay is kept yet, so there is nothing to show.
         return new TractorConsoleView(levelOf(strip.level()), groups, group, tiles, tile, 0, blips, cones, mapRange,
-                strength, length, cameIn, live, lit, true, watching, false, aimedAt, reaching, refusal);
+                strength, length, cameIn, live, lit, true, watching, false, aimedAt, reaching, refusal,
+                rows.size() + report.omittedTractors(), strip.refusal().map(TractorOrderRefusal::count).orElse(0));
     }
 
     /**
-     * How many of her working emitters bear on the seat's designation now: within reach and inside the engage cone,
-     * the test the server makes before it sends an emitter (the owner's Aeternum bug), from where this client knows
-     * they sit and face and where it plots her.
+     * How many of her emitters the server would send at the seat's designation now: within reach and inside the
+     * engage cone, the test it makes before it sends one (the owner's Aeternum bug), from where this client knows
+     * they sit and face and where it plots her; and, by what their rows say, free to go, as {@link #free} decides.
+     * Only the rows the seat was sent are counted: of the emitters past them the report says nothing.
      *
      * @return the count, or -1 when it cannot tell: no designated contact with a place, or no emitter's place known
      */
@@ -313,12 +318,31 @@ final class TractorConsoleFeed {
             known++;
             TractorEmitterReadiness row = rows.get(index);
             TractorTuning tuning = TractorTuning.forGrade(row.grade());
-            if (row.operational() && bears(at.get(), aimed.get().place(), tuning.rangeMetres(),
+            TractorEmitterPhase phase = emitterAt(in, rows, index).flatMap(Emitter::sample)
+                    .map(TractorEmitterSample::phase).orElse(row.cycle().phase());
+            if (free(row, phase) && bears(at.get(), aimed.get().place(), tuning.rangeMetres(),
                     tuning.behaviour().engageConeDegrees())) {
                 bearing++;
             }
         }
         return known == 0 ? -1 : bearing;
+    }
+
+    /**
+     * Whether the server would send this emitter at the designation, by what its row says: it works, it is switched
+     * on, not tripped, fed, and not holding or on its way to another hull. One already on her counts: it reaches her.
+     * WARM and CLOSING count, as the server's lead takes them; the rows carry no rotation heat, so that is not asked.
+     */
+    static boolean free(TractorEmitterReadiness row, TractorEmitterPhase phase) {
+        if (!row.operational()) {
+            return false;
+        }
+        boolean onHer = row.relation() == FireTargetRelation.DESIGNATED;
+        return switch (phase) {
+            case OFFLINE, TRIPPED, NO_POWER -> false;
+            case BOOTING, CHARGING, LATCHING, HOLDING -> onHer;
+            default -> onHer || !row.engaging() && row.linkMode().isEmpty();
+        };
     }
 
     /**
@@ -463,7 +487,7 @@ final class TractorConsoleFeed {
                     : linked > 0 && need > force ? Status.UNDER_CAP : Status.NONE;
             groups.add(new Group(entry.getKey(), groupName(row, rows, places), modeOf(places, tiles), linked,
                     places.size(), force, need, strain, heat, status, syncTicks / TICKS_PER_SECOND,
-                    List.copyOf(places)));
+                    List.copyOf(places), onDesignation(row, rows, places)));
         }
         return groups;
     }
@@ -517,17 +541,50 @@ final class TractorConsoleFeed {
         return OptionalInt.empty();
     }
 
-    /** A seat that picked no group is shown the one on its designation, else the first. */
-    private static int defaultGroup(List<Group> groups, TractorShipReadiness strip) {
-        for (TractorGroupReadiness row : strip.groups()) {
-            if (row.relation() == FireTargetRelation.DESIGNATED) {
-                OptionalInt place = pickedPlace(groups, OptionalInt.of(row.id()));
-                if (place.isPresent()) {
-                    return place.getAsInt();
-                }
+    /**
+     * A seat that picked no group is shown the one on its designation. With a designation no group holds it is
+     * shown none: its keys then ask for her, as the server's do, and no other hull's group is mistaken for hers.
+     * With no designation it is shown the first.
+     */
+    private static int defaultGroup(List<Group> groups, List<TractorEmitterReadiness> rows,
+            TractorShipReadiness strip, boolean designation) {
+        for (int i = 0; i < groups.size(); i++) {
+            if (toldOnDesignation(groups.get(i), rows, strip)) {
+                return i;
             }
         }
-        return groups.isEmpty() ? -1 : 0;
+        return designation || groups.isEmpty() ? -1 : 0;
+    }
+
+    /** Whether the seat was told the group holds its designation, by its group row or a member's own. */
+    private static boolean toldOnDesignation(Group group, List<TractorEmitterReadiness> rows,
+            TractorShipReadiness strip) {
+        for (TractorGroupReadiness row : strip.groups()) {
+            if (row.id() == group.number() && row.relation() == FireTargetRelation.DESIGNATED) {
+                return true;
+            }
+        }
+        return group.members().stream().anyMatch(i -> rows.get(i).relation() == FireTargetRelation.DESIGNATED);
+    }
+
+    /**
+     * Whether a group holds the seat's designation, as far as it can tell: its group row's word, else a member's;
+     * with nothing said either way it is taken to, since its group key asks for the designation.
+     */
+    private static boolean onDesignation(Optional<TractorGroupReadiness> row, List<TractorEmitterReadiness> rows,
+            List<Integer> places) {
+        if (row.isPresent()) {
+            return row.get().relation() == FireTargetRelation.DESIGNATED;
+        }
+        boolean other = false;
+        for (int place : places) {
+            FireTargetRelation relation = rows.get(place).relation();
+            if (relation == FireTargetRelation.DESIGNATED) {
+                return true;
+            }
+            other |= relation == FireTargetRelation.OTHER_CONTACT;
+        }
+        return !other;
     }
 
     /** The emitters a key acts for: the picked one, else the picked group's, else every one. */
@@ -737,7 +794,7 @@ final class TractorConsoleFeed {
         for (int place : acting(tiles, group, tile)) {
             slots.add(tiles.get(place).number());
         }
-        boolean onDesignation = group.isEmpty() || groupOnDesignation(in, group.get());
+        boolean onDesignation = group.isEmpty() || group.get().designated();
         switch (press.key()) {
             case HOLD, PULL, PUSH, TOW, DOCK, RELEASE -> {
                 TractorMode mode = TractorMode.valueOf(press.key().name());
@@ -775,22 +832,6 @@ final class TractorConsoleFeed {
             }
         }
         return new Presses(List.copyOf(pager.ids), pager.page, OptionalLong.empty());
-    }
-
-    private static boolean groupOnDesignation(Inputs in, Group group) {
-        TacticalReadinessProjection report = in.readiness().orElseThrow();
-        for (TractorGroupReadiness row : report.tractorShip().groups()) {
-            if (row.id() == group.number()) {
-                return row.relation() == FireTargetRelation.DESIGNATED;
-            }
-        }
-        for (int member : group.members()) {
-            if (report.tractors().get(member).relation() == FireTargetRelation.DESIGNATED) {
-                return true;
-            }
-        }
-        // Nothing says she is another ship: the group key, which asks for the designation, decides.
-        return true;
     }
 
     private static void switched(Pager pager, List<Integer> slots, Optional<Tile> tile, Optional<Group> group,

@@ -2,12 +2,15 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Group;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Role;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Status;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorMode;
+import java.util.List;
 import java.util.Optional;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -66,5 +69,43 @@ class TractorConsoleWordsTest {
         assertEquals("90 / 400 kN", EnglishWords.of(TractorConsoleWords.force(90, 400)));
         assertEquals("2.9 / 2.5 MN", EnglishWords.of(TractorConsoleWords.force(2900, 2500)));
         assertEquals("0.4 / 2.5 MN", EnglishWords.of(TractorConsoleWords.force(400, 2500)));
+    }
+
+    /** The sample Tow line with nothing picked, aimed at the Kestrel, refused, and {@code emitters} aboard. */
+    private static TractorConsoleView aimedAtKestrel(TractorConsoleView v, int group, int emitters) {
+        return aimedAtKestrel(v, group, emitters, Optional.of(Component.literal("Her shield turns the beam")));
+    }
+
+    private static TractorConsoleView aimedAtKestrel(TractorConsoleView v, int group, int emitters,
+            Optional<Component> refusal) {
+        return new TractorConsoleView(v.level(), v.groups(), group, v.tiles(), v.tile(), v.page(), v.blips(),
+                v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(), v.lit(), v.signal(),
+                v.watching(), v.replay(), Optional.of(Component.literal("Kestrel")), 3,
+                refusal, emitters, 1);
+    }
+
+    @Test
+    @DisplayName("N OF M: M is every emitter the ship has, past the rows the seat was sent")
+    void reachCountsTheShip() {
+        TractorConsoleView view = aimedAtKestrel(TractorConsoleSamples.towLine(), -1, 20);
+        assertEquals("3 OF 20 REACH HER", EnglishWords.of(TractorConsoleWords.reach(view)));
+        assertEquals("Target Kestrel. 3 of 20 emitters reach.", EnglishWords.of(TractorConsoleWords.narration(
+                aimedAtKestrel(TractorConsoleSamples.towLine(), -1, 20, Optional.empty()))));
+    }
+
+    @Test
+    @DisplayName("the refusal is told beside the designation, not beside another hull's group")
+    void refusalOnlyForThePicked() {
+        TractorConsoleView v = TractorConsoleSamples.towLine();
+        assertEquals("Her shield turns the beam", EnglishWords.of(TractorConsoleWords.narration(aimedAtKestrel(v, -1,
+                10))));
+        List<Group> other = v.groups().stream().map(g -> new Group(g.number(), g.target(), g.mode(), g.linked(),
+                g.total(), g.force(), g.need(), g.strain(), g.heat(), g.status(), g.seconds(), g.members(), false))
+                .toList();
+        TractorConsoleView strake = aimedAtKestrel(new TractorConsoleView(v.level(), other, 0, v.tiles(), v.tile(),
+                v.page(), v.blips(), v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(),
+                v.lit(), v.signal(), v.watching(), v.replay()), 0, 10);
+        assertEquals("Strake, TOW, 2 of 2 emitters linked, strain 14 of 20, heat 640 of 1000",
+                EnglishWords.of(TractorConsoleWords.narration(strake)), "the Strake was refused nothing");
     }
 }
