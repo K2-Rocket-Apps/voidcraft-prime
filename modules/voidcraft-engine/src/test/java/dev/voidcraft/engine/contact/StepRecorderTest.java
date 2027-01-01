@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -102,6 +103,46 @@ class StepRecorderTest {
             contacts += left.effects().size();
         }
         assertTrue(contacts > 0);
+    }
+
+    @Test
+    void aTranslatedReplayMovesGroundOnlyInWholeBlocks() {
+        var pose = RecordedStep.of(ram().get(0));
+        BlockCell cell = new BlockCell(0, -1, 0);
+        var old = new Change.GroundLost(pose.step(), ONE, cell, PLATE, LossCause.CRUSHED, Optional.empty());
+        var local = new Change.CellPlaced(pose.step(), ONE, cell, PLATE);
+        var step = new RecordedStep(pose.step(), pose.poses(), List.of(old, local,
+                new Change.OnGround(pose.step(), ONE, cell), new Change.OffGround(pose.step(), ONE, cell)), List.of());
+        var offset = new WorldVector(100, 1, -40);
+        var drawn = RECORDER.replay(step, offset);
+        var target = new BlockCell(100, 0, -40);
+        assertEquals(target, ((Change.GroundLost) drawn.changes().get(0)).cell());
+        assertEquals(local, drawn.changes().get(1));
+        assertEquals(target, ((Change.OnGround) drawn.changes().get(2)).cell());
+        assertEquals(target, ((Change.OffGround) drawn.changes().get(3)).cell());
+        assertThrows(IllegalArgumentException.class, () -> RECORDER.replay(step, offset.scaled(0.5)));
+    }
+
+    @Test
+    void theTurnLimitIsInclusiveForEitherQuaternionSignAndIndependentOfNorm() {
+        Frame first = RECORDER.capture(ram().get(0));
+        for (double degrees : List.of(0.05, 0.0501)) {
+            double angle = Math.toRadians(degrees) / 2;
+            for (double norm : List.of(-1.0, 1.0, 1.0 + 8e-10)) {
+                Rotation rotation = new Rotation(0, norm * Math.sin(angle), 0, norm * Math.cos(angle));
+                var poses = new HashMap<>(first.poses());
+                poses.put(A, BodyMotion.still(poses.get(A).pivot(), rotation));
+                Frame frame = new Frame(first.step(), poses, first.changes(), first.effects());
+                assertEquals(degrees > 0.05, StepJudge.compare(first, frame).contains(Fault.POSE));
+            }
+        }
+    }
+
+    @Test
+    void aPoseCannotBeMissingBehindAPresentKey() {
+        var poses = new HashMap<ShipId, BodyMotion>();
+        poses.put(A, null);
+        assertThrows(NullPointerException.class, () -> new Frame(1, poses, List.of(), Map.of()));
     }
 
     @Test
