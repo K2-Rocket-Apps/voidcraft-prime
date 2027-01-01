@@ -1,0 +1,72 @@
+"""Cut a field-test reel from the real two-client captures and their wearer audio."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ff=sys.argv[1]
+base=Path(sys.argv[2]).resolve()
+font=Path(sys.argv[3]).resolve()
+assert font.is_file()
+# Camera 0 is the wearer (including the native F5 switch). Camera 1 is the other player.
+cuts=[
+    ('range',0,0.25,5.3,"PS-01   /   AEGIS","Personal shield projector"),
+    ('range',1,6,9,"",""),
+    ('range',0,10.3,15,"",""),
+    ('range',1,15,18.25,"Phaser pistol","6 EU per impact"),
+    ('range',0,18.25,21.15,"",""),
+    ('range',1,21.15,23.1,"",""),
+    ('range',0,23.1,31.2,"Recovery","Shield recharges from the onboard cell"),
+    ('strategic',1,6.2,11.1,"Endeavour 5","Offhand return fire on the strategic deck"),
+    ('strategic',0,14.1,18.85,"",""),
+    ('strategic',1,18.85,22.55,"AX-07   /   Penetrator","18 EU absorbed on the last shot     12 EU through"),
+    ('range',1,39.9,43.3,"AX-07   /   Scatter",""),
+    ('range',1,49.9,54.2,"AX-07   /   Heavy beam","Three pulses of 8 EU"),
+    ('range',1,59.4,62.6,"AX-07   /   Super torpedo","44 EU absorbed"),
+    ('range',0,62.6,65.9,"",""),
+    ('range',1,66.6,69.4,"Arrow",""),
+    ('range',0,70.2,74.4,"TNT",""),
+    ('endeavour',0,2.2,6.3,"Endeavour","Powered flight"),
+    ('endeavour',1,14,18.45,"",""),
+    ('eva',0,10.3,14.85,"EVA","Voidcraft space"),
+    ('eva',1,14.85,19.2,"",""),
+    ('eva',0,19.2,23.5,"",""),
+    ('beam',1,13.75,19.9,"Ship-mounted beam","Field overload"),
+    ('nullstar',1,14.5,20.5,"Nullstar","Field overload"),
+]
+final=base/'PS-01-Field-Trials.mp4'
+with tempfile.TemporaryDirectory(dir=base) as scratch:
+    tmp=Path(scratch)
+    shutil.copyfile(font,tmp/'type.ttf')
+    parts=[]
+    for i,(scene,cam,start,end,title,sub) in enumerate(cuts):
+        directory=base/scene
+        assert 'PS01 absorbed=' in (directory/'committed.txt').read_text(),scene
+        source=directory/'Two-players.mp4'
+        probe=subprocess.run([ff,'-hide_banner','-i',str(source)],capture_output=True,text=True).stderr
+        assert 'Audio:' in probe and '2560x720' in probe,scene
+        duration=end-start
+        video=f'crop=1280:720:{1280*cam}:0'
+        if title:
+            video+=(",drawbox=x=34:y=32:w=3:h="+("60" if sub else "36")+":color=0x5eecff:t=fill")
+            for y,text,size in [(36,title,25),(69,sub,17)]:
+                if text:
+                    colour='white' if y==36 else '0xb3f2fc'
+                    video+=f",drawtext=fontfile=type.ttf:text='{text}':fontsize={size}:fontcolor={colour}:x=52:y={y}:shadowcolor=black:shadowx=1:shadowy=2"
+        if i==0: video+=",fade=t=in:st=0:d=0.45"
+        if i==len(cuts)-1: video+=f",fade=t=out:st={duration-.65}:d=0.65"
+        audio=f'afade=t=in:st=0:d=0.04,afade=t=out:st={duration-.1}:d=0.10'
+        filename=f'{i:02d}.mp4'
+        subprocess.run([ff,'-v','error','-xerror','-ss',str(start),'-threads','2','-i',str(source),
+            '-t',str(round(duration,2)),'-filter_threads','2','-vf',video,'-af',audio,
+            '-c:v','libx264','-threads','3','-crf','16','-preset','fast','-pix_fmt','yuv420p',
+            '-c:a','aac','-b:a','192k',filename],check=True,cwd=tmp)
+        parts.append("file '"+filename+"'")
+    (tmp/'list.txt').write_text('\n'.join(parts))
+    subprocess.run([ff,'-v','error','-f','concat','-safe','1','-i','list.txt','-c','copy',
+                    '-movflags','+faststart','reel.mp4'],cwd=tmp,check=True)
+    subprocess.run([ff,'-v','error','-xerror','-threads','2','-i','reel.mp4','-f','null','-'],cwd=tmp,check=True)
+    os.replace(tmp/'reel.mp4',final)
+print(final)

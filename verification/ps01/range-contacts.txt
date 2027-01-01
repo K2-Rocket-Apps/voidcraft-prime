@@ -1,0 +1,16 @@
+[20:36:24] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=222550 heat=12 state=DAMAGED at=WorldPoint[x=0.5, y=97.08594990181946, z=1.41765400253722]
+[20:36:24] [Server thread/INFO] (voidcraft/personal) PHASER shot #1 PISTOL STANDARD 6 EU end=SHIELD bodies=0 endpoint=0.50 97.09 1.42 submitted=false ship=-
+[20:36:25] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=48000 cell=221450 heat=12 state=DAMAGED at=WorldPoint[x=0.5, y=97.08594990181946, z=1.41765400253722]
+[20:36:25] [Server thread/INFO] (voidcraft/personal) PHASER shot #2 PISTOL STANDARD 6 EU end=SHIELD bodies=0 endpoint=0.50 97.09 1.42 submitted=false ship=-
+[20:36:28] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=30 remaining=18000 cell=218550 heat=60 state=DAMAGED at=WorldPoint[x=0.5000000000000007, y=97.08595520452717, z=1.4176532936519246]
+[20:36:29] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=18 remaining=0 cell=216900 heat=63 state=COLLAPSED at=WorldPoint[x=0.5000000000000007, y=97.08595520452717, z=1.4176532936519246]
+[20:36:29] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took 12 EU (LETHAL, handheld): health 20.0 -> 12.8
+[20:36:49] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=143300 heat=12 state=DAMAGED at=WorldPoint[x=0.5000000000000009, y=96.87827308337211, z=-0.5587961426933203]
+[20:36:59] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=8 remaining=52000 cell=127300 heat=16 state=DAMAGED at=WorldPoint[x=0.5000000000000009, y=96.87827308337211, z=-0.5587961426933203]
+[20:36:59] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=8 remaining=44000 cell=127100 heat=28 state=DAMAGED at=WorldPoint[x=0.5000000000000009, y=96.87827308337211, z=-0.5587961426933203]
+[20:36:59] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=8 remaining=36000 cell=126900 heat=40 state=DAMAGED at=WorldPoint[x=0.5000000000000009, y=96.87827308337211, z=-0.5587961426933203]
+[20:37:09] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=44 remaining=16000 cell=93550 heat=88 state=CRITICAL at=WorldPoint[x=0.5000000000000006, y=96.87827308337214, z=-0.5587961426933226]
+[20:37:16] [Server thread/INFO] (Minecraft) Summoned new Arrow
+[20:37:16] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=5 remaining=32000 cell=65400 heat=10 state=DAMAGED at=WorldPoint[x=0.5, y=96.73041172171281, z=-0.5688860481281035]
+[20:37:19] [Server thread/INFO] (Minecraft) Summoned new Primed TNT
+[20:37:20] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=38 remaining=0 cell=55250 heat=76 state=COLLAPSED at=WorldPoint[x=0.5, y=96.64644297852291, z=-0.5817183939609876]

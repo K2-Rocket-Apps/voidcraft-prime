@@ -783,7 +783,8 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 terrain.isPresent(), ownerEligible, causeRef(shell.key()));
         results.addAll(resolution.results());
         if (terrain.isPresent() && resolution.terrainEnergy() > 0) {
-            worldBlocks.explodeTerrainShare(dimension, terrain.orElseThrow(), shell.tuning().warhead().blastRadiusCells(),
+            worldBlocks.explodeTerrainShare(dimension, terrain.orElseThrow(),
+                    shell.tuning().warhead().blastRadiusCells(),
                     resolution.terrainEnergy(), shell.provenance());
         }
         boolean shipHit = resolution.hits().stream().anyMatch(hit -> !hit.terrain());

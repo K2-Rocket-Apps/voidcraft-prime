@@ -6,7 +6,10 @@ normal Loom and Minecraft assets, acceptance of the Minecraft EULA and a real GP
 The classpath is the Gradle development runtime. The host uses KnotServer. The two
 KnotClient processes load the capture fixtures in a private copy of the launch groups.
 Deck runs also add an operator command and rack instrumentation to the disposable server.
-Do not run another build while recording.
+Use a private runtime while other checks run. Once psClasspath and compilation have
+finished, `python verification/ps01/snapshot.py` copies all build classpath entries
+and fixtures into a sibling directory and prints its location. Run the commands
+below from that directory to keep Gradle changes out of the game.
 
 From the checkout with Java 17, Python 3, Pillow, NumPy and FFmpeg available, run
 
@@ -20,7 +23,10 @@ The clients use their ordinary inventory, key mappings and attack handlers. The 
 the server to give both players equipment, switches them to Survival and records both clients.
 The shield must be filled with a power pack and enabled. Inspect the committed impact log,
 actual wearer HP and the recovered charge. The raw framebuffer recorder limits sampling to
-roughly 20 Hz. The short edit uses nearest samples and has no synthetic overlay or audio.
+roughly 20 Hz. The short edit uses nearest samples. On Windows set `PS01_CAPTURE_AUDIO=1` for the
+wearer's own OpenAL wave file, with music and records off. The audio starts at
+the file offset sampled with the first frame. It never uses the desktop or microphone.
+The default is silent. Set `PS01_COMPACT=1` to use JPEG samples instead of lossless RGB.
 Recording throughput is not an uncapped FPS or MSPT benchmark. This range alone does not
 qualify moving vessels, EVA, transitions, all weapon modes or the dedicated scale matrix.
 
@@ -127,10 +133,12 @@ its own temporary buffers. Evidence from unsuccessful scenes stays in the run di
 
 The strategic refit (`endeavour5`) and the optional ground variant (`reverse`) give the
 wearer the pistol in the off hand and require a return shot. For the ship fixtures,
-`Rack.java.txt` adds a short spur off a loaded conduit, inserts one empty projector
-and logs the armory's power allocation and milli-EU. The spur is removed at tick 250
+`Rack.java.txt` adds a short spur off a loaded conduit, inserts six empty projectors
+and logs the armory's power allocation and milli-EU. The latest fixture uses
+a four-watt emergency cable from tick 100. The spur is removed at tick 250
 and restored at 450. Check for a flat charge during the outage, then a renewed rise.
-A disconnected feeder does not exercise partial allocation on a saturated grid.
+The partial allocation check requires simultaneous charging in the first slot
+and no charge in the last slot with the feeder still connected.
 
 Run `python verification/ps01/scale.py --lifecycle` separately for the dedicated
 two-boot test. The protocol clients use normal interaction packets. Test resources
@@ -139,3 +147,52 @@ an expired nonce, blocked and grazing arrows, an outgoing arrow, hand and hotbar
 changes, a dimension round trip, friendly fire, simultaneous disconnects, reconnect,
 a critical arrow, restart and a spare projector. The output directory is recorded
 in `build/pslife.txt`. Both server logs and the sampled values are retained.
+
+Run `python verification/ps01/scale.py --weapons` to exercise every personal phaser
+setting over two local protocol connections. The target starts with one charged projector.
+Each shot waits for paid recovery. The final three maximum shots run inside the
+regeneration delay. The last must consume 16 EU and apply exactly 6 EU to the
+unarmoured target. [View the server and owner trace](phaser-settings.txt).
+The scale fixture uses only loopback clients and its own server.
+
+## Dedicated observations
+
+| Code revision | Scene | Finding |
+| --- | --- | --- |
+| 561e70cb | EVA | Two 6 EU pistol hits and AX-07 hits of 30 and 18 EU exhausted 60 EU. The suited target received the remaining 12 EU and recovered 16 EU of field by sample tick 615. |
+| e13fe5119 | Endeavour | Both flight inspections read 8.8089 m/s. The moving deck retained both clients. The same four contacts collapsed the field. |
+| e13fe5119 | [Armory trace](rack-e13fe5119.txt) | The initial one-slot test held 125 EU through 200 ticks without its feeder. It read 130 EU at tick 460 after restoration. |
+| e13fe5119 | [Two boots](lifecycle-e13fe5119.txt) | Duplicate toggle, old nonce, blocked and grazing arrows, outgoing shot, hotbar, dimension, team, melee, concurrent leave, rejoin and restart checked. A fresh device could not bypass the wearer lock. |
+| c8764037f | Strategic Endeavour 5 | Cruise at 2.3292 m/s. The wearer's offhand pistol took 6 EU to the other player's body. Two pistol hits and two AX-07 hits in response collapsed the field. The final shot sent 12 EU to the wearer. |
+| c8764037f | [Ground range](range-contacts.txt) | All four AX-07 modes, including three 8 EU pulses, a 44 EU torpedo, an arrow and a TNT collapse. Both clients exited normally. |
+| c8764037f | [Mounted beam](beam-contacts.txt) | Station fire exhausted 60 EU and the suited wearer received a lethal 36 EU. |
+| Local follow-up to c8764037f | [Nullstar](nullstar-contacts.txt) | The short wave originally vanished without a sweep. With the final sweep, the field overheated at 60 EU absorbed. Both exposed players died. |
+| Local follow-up to c8764037f | [Trident](lifecycle-trident.txt) | A slow trident spent 14 EU once and remained available for pickup after two server boots. |
+| c8764037f | [Six-slot brownout](rack-brownout.txt) | A new branch behind a 4 W emergency cable served four slots. The sixth stayed at 50 EU. Removing the cable froze both sampled cells at 112.5 and 50 EU. Replacing the original feeder restored six slots. The take missed the initial deck position tolerance at tick 100, so it only qualifies charging. |
+| Local follow-up to c8764037f | [Weapon matrix](phaser-settings.txt) | The nine settings, two paid cutting pulses and three maximum shots were resolved by the real server. The final shot passed 6 EU to the wearer after spending 16 EU on the field. |
+
+The first 45 m/s strategic take had an obstructed view after staging and is excluded.
+The placement check uses ship-local coordinates up to the last sample before the
+penetrating shot, which can knock the crew member off the original spot. Both clients
+must remain on the deck through recovery. The original near-Sol Creative range
+gave lethal crew radiation readings in Survival. Deck checks use a remote location
+in the same space dimension, with environmental exposure enabled.
+
+Recheck an existing take with `python verification/ps01/evidence.py RUN_DIRECTORY endeavour5`.
+Re-encode it with `python verification/ps01/film.py ffmpeg NAME RUN_DIRECTORY`.
+The optional `beam` and `nullstar` modes select a registered weapon on the ordinary
+Endeavour and call the operator's station fire command. Each uses a separate world.
+Firing a command alone does not qualify the weapon. Inspect acceptance, the field
+debit, any personnel damage and both cameras.
+
+
+## Editing the recordings
+
+After recording all six scenes with audio, place the verified takes under
+`range`, `strategic`, `endeavour`, `eva`, `beam` and `nullstar` in the gameplay
+directory. Run `python verification/ps01/reel.py ffmpeg GAMEPLAY_DIRECTORY FONT.ttf`
+to produce the 720p cut. It selects the actual wearer or observer framebuffer
+from the paired clips and uses the wearer audio throughout. The observer remains
+on the subject during the mounted impacts. Allow both clients to leave normally.
+A dying player's entity stops ticking before the observer's camera does, so the
+battery scenes use the client tick clock for the final camera hold.

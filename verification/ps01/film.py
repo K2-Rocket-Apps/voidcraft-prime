@@ -10,7 +10,7 @@ out.mkdir(exist_ok=True)
 server=(run/'server.log').read_text(errors='replace')
 assert 'Done (' in server and 'PS01 absorbed=' in server
 shots=[l for l in server.splitlines() if 'PS01 absorbed=' in l or 'PHASER shot #' in l or 'PERSONNEL ' in l
-       or 'PS_RACK ' in l or 'MOVING STAGED' in l or 'Encountered an unexpected exception' in l]
+       or 'PS_MOUNT ' in l or 'weapon.request_fire' in l or 'PS_RACK ' in l or 'MOVING STAGED' in l or 'Encountered an unexpected exception' in l]
 (out/'committed.txt').write_text('\n'.join(shots))
 ff=sys.argv[1]
 raw={}
@@ -31,8 +31,10 @@ with (out/'capture.csv').open('w',newline='') as file:
 def get(v,t):
     i=min(rows[v],key=lambda r:abs(r[2]-t))[0]
     return raw[v][i,::-1]
+battery = "PS_MOUNT " in server
 duration = int(min(r[-1][2] for r in rows.values()))
-for t in [52,150,275,317,340,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
+if battery: assert duration>=410, "Missing impact tail"
+for t in [52,150,275,317,335,340,345,360,366,370,380,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
     if t > duration: continue
     for v in rows:
         Image.fromarray(get(v,t)).save(out/f'{v}-{t}.png')
@@ -51,7 +53,7 @@ for split in [False,True]:
         '-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',str(path)],stdin=subprocess.PIPE)
     for t in range(duration):
         frame=np.hstack([get(v,t) for v in rows]) if split else get(
-            'observer' if 110<=t<205 or 300<=t<330 or 380<=t<419 or 480<=t<590 or 796<=t<875 or 1001<=t<1071 or 1200<=t<1240 or 1340<=t<1450 else 'client',t)
+            'observer' if (battery and 312<=t<420) or 110<=t<205 or 300<=t<330 or 380<=t<419 or 480<=t<590 or 796<=t<875 or 1001<=t<1071 or 1200<=t<1240 or 1340<=t<1450 else 'client',t)
         p.stdin.write(frame.tobytes())
     p.stdin.close()
     assert p.wait()==0

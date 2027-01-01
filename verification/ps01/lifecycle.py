@@ -137,5 +137,15 @@ def verify(env):
     until(lambda:first.enabled)
     assert first.charge<=295000
     passed("Spare activated after recovery",first.charge)
+    ticks(45)
+    assert first.field==60000 and not first.hits
+    command("execute at PSBot00 run summon trident ~ ~1.4 ~1.2 "
+            "{Motion:[0.0d,0.0d,-0.20d],Trident:{id:'minecraft:trident',Count:1b}}")
+    until(lambda:first.paid==[14],10)
+    ticks(10)
+    assert first.field==46000 and first.hits==1
+    command("data get entity @e[type=trident,limit=1] DealtDamage")
+    until(lambda:any("following entity data: 1b" in s for s in env.readlog("server")),8)
+    passed("Slow trident intercepted once, recoverable entity retained",first.field)
     close_all()
     assert "Encountered an unexpected exception" not in log.read_text(errors="replace")

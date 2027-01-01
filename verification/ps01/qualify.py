@@ -8,7 +8,7 @@ ffmpeg = sys.argv[1]
 modes = sys.argv[2:] or ['range','eva','endeavour']
 failed = []
 for mode in modes:
-    assert mode in ('range','reverse','eva','endeavour','endeavour5')
+    assert mode in ('range','reverse','eva','endeavour','endeavour5','beam','nullstar')
     compact=os.environ.get("PS01_COMPACT")=="1"
     minimum=(570_000_000 if mode in ("range","reverse") else 380_000_000) if compact else (
         3_200_000_000 if mode in ('range','reverse') else 2_200_000_000)

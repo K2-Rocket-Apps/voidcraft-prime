@@ -51,6 +51,7 @@ public final class AegisTour implements ClientModInitializer {
     private org.lwjgl.stb.STBIWriteCallback writer;
     private final java.util.zip.Deflater deflate = new java.util.zip.Deflater(1);
     private boolean recording;
+    private final boolean battery = Boolean.getBoolean("ps.battery");
     private final boolean observer = Boolean.getBoolean("ax.observer");
     private final int port = Integer.getInteger("ax.port");
     private final Path shared = Path.of(System.getProperty("ax.shared"));
@@ -98,7 +99,7 @@ public final class AegisTour implements ClientModInitializer {
 
     private void grab() {
         if (!recording) return;
-        double stamp = mc.player.tickCount - origin + (double) mc.getFrameTime();
+        double stamp = (battery ? cameraTick : mc.player.tickCount-origin) + (double) mc.getFrameTime();
         if (stamp-last<(stamp>620 && (stamp<807 || stamp>864 && stamp<1000 || stamp>1060 && stamp<1190 || stamp>1260 && stamp<1340) ? 3 : .91)) return;
         try {
             last = stamp;
@@ -146,6 +147,8 @@ public final class AegisTour implements ClientModInitializer {
     }
 
     private int attempts;
+    private boolean activated;
+    private int cameraTick=-1;
 
     private void tick(Minecraft client) {
         mc=client;
@@ -165,21 +168,36 @@ public final class AegisTour implements ClientModInitializer {
             ConnectScreen.startConnecting(mc.screen,mc,ServerAddress.parseString(addr),
                     new ServerData("Aegis qualification",addr,false),false);
         }
-        if (mc.player==null || mc.level==null || mc.screen!=null) return;
+        if (mc.player==null || mc.level==null || (mc.screen!=null && !(battery && phase==3))) return;
         if (phase==1) {
             phase=2;
             signal(observer?"joined2":"joined1");
         }
         if (phase==2 && has("roll")) {
+            // An equipment model can arrive before its lease after changing dimension.
+            // Neither camera nor the key script starts until the owner can actually act.
+            var lease=Aegis.views.get(mc.player.getId());
+            if (!observer && lease!=null && lease.nonce!=null && !has("ready")) signal("ready");
+            if (!has("ready")) return;
             phase=3;
             recording=true;
             origin=mc.player.tickCount;
         }
         if (phase!=3) return;
-        int t=mc.player.tickCount-origin;
+        // The dead player's tickCount freezes when Minecraft removes their entity.
+        // The camera still runs on END_CLIENT_TICK, including the blast aftermath.
+        int t=battery ? ++cameraTick : mc.player.tickCount-origin;
         if (!observer) {
             if (t==5) mc.options.keyShift.setDown(true);
-            if (t==12 || t==32) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
+            // Cell transfer and equipment refresh are separate server messages. Wait for
+            // the charged projector to return before asking for activation on a busy server.
+            var current=Aegis.views.get(mc.player.getId());
+            boolean ready=t>=32 && !activated && current!=null && current.nonce!=null && status().equals("OFF");
+            if (t==12 || ready) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
+            if (ready) {
+                activated=true;
+                System.out.println("PS ENABLE REQUEST "+t);
+            }
             if (t==20) mc.options.keyShift.setDown(false);
             if (t==170 && Boolean.getBoolean("ps.reverse")) {
                 System.out.println("RETURN SHOT " + PersonalWeaponClient.onAttackPressed(mc));
@@ -188,6 +206,16 @@ public final class AegisTour implements ClientModInitializer {
             if (t==390) mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
             var v=Aegis.views.get(mc.player.getId());
             if (v!=null && t%5==0) System.out.println("WEARER "+t+" "+status()+" "+v.readout+" HP "+mc.player.getHealth());
+        }
+        if (battery) {
+            if (!observer && t>=330 && !has("fire")) signal("fire");
+            // Preserve the actual blast, screen effects and observer frames after a lethal hit.
+            if (t>=420) {
+                recording=false;
+                if (!has(observer?"end2":"end1")) signal(observer?"end2":"end1");
+            }
+            if (has("stop")) end();
+            return;
         }
         if (observer && (t==315 || t==338 || t==395 || t==428 || t==820 || t==1020 || t==1210)) {
             System.out.println("TRIGGER "+t+" "+mc.player.getMainHandItem()+" "+PersonalWeaponClient.onAttackPressed(mc));

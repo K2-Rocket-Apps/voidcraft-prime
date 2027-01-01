@@ -165,7 +165,7 @@ def sample(n,combat):
 
 def start():
     capture.host=host=launch('server','server',server,cp,['nogui'],
-                             ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dvoidcraft.bridgeDiagnostics=false'])
+                             ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dvoidcraft.bridgeDiagnostics='+str('--weapons' in sys.argv).lower()])
     wait(lambda:any('Done (' in s for s in readlog('server')))
     for line in readlog('server'):
         if 'PS_ID ' in line:
@@ -176,6 +176,10 @@ def start():
 
 try:
     host=start()
+    if '--weapons' in sys.argv:
+        from weapons import verify
+        verify(sys.modules[__name__])
+        sys.exit(0)
     if '--lifecycle' in sys.argv:
         from lifecycle import verify
         verify(sys.modules[__name__])

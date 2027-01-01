@@ -1,0 +1,39 @@
+pistol stun 4 56000 293750
+pistol low 3 57000 284050
+pistol standard 6 54000 276700
+pistol maximum 12 48000 266300
+rifle stun 8 52000 248450
+rifle low 8 52000 234550
+rifle standard 15 45000 221700
+rifle maximum 22 38000 199700
+rifle cutting 36 24000 169300
+Maximum rifle collapse [22, 22, 16] 6 EU residual, health 20 to 16.4
+
+[01:18:57] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=4 remaining=56000 cell=293750 heat=8 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.402908580097964]
+[01:18:59] [Server thread/INFO] (voidcraft/personal) PHASER shot #1 PISTOL STUN 4 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:01] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=3 remaining=57000 cell=284050 heat=6 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:01] [Server thread/INFO] (voidcraft/personal) PHASER shot #2 PISTOL LOW 3 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:05] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=277000 heat=12 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:05] [Server thread/INFO] (voidcraft/personal) PHASER shot #3 PISTOL STANDARD 6 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:10] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=12 remaining=48000 cell=266300 heat=24 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:10] [Server thread/INFO] (voidcraft/personal) PHASER shot #4 PISTOL MAXIMUM 12 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:16] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=8 remaining=52000 cell=248450 heat=16 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:16] [Server thread/INFO] (voidcraft/personal) PHASER shot #5 RIFLE STUN 8 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:22] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=8 remaining=52000 cell=234850 heat=16 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:22] [Server thread/INFO] (voidcraft/personal) PHASER shot #6 RIFLE LOW 8 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:27] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=15 remaining=45000 cell=221700 heat=30 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:27] [Server thread/INFO] (voidcraft/personal) PHASER shot #7 RIFLE STANDARD 15 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:33] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=22 remaining=38000 cell=200000 heat=44 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:33] [Server thread/INFO] (voidcraft/personal) PHASER shot #8 RIFLE MAXIMUM 22 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:41] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=18 remaining=42000 cell=170100 heat=36 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:41] [Server thread/INFO] (voidcraft/personal) PHASER shot #9 RIFLE CUTTING 18 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:42] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=18 remaining=24000 cell=169600 heat=62 state=DAMAGED at=WorldPoint[x=0.5000000000000002, y=-58.82563883637222, z=1.4029068309860295]
+[01:19:42] [Server thread/INFO] (voidcraft/personal) PHASER shot #10 RIFLE CUTTING 18 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:52] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=22 remaining=38000 cell=122900 heat=44 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:52] [Server thread/INFO] (voidcraft/personal) PHASER shot #11 RIFLE MAXIMUM 22 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:54] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=22 remaining=16000 cell=121050 heat=51 state=DAMAGED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:54] [Server thread/INFO] (voidcraft/personal) PHASER shot #12 RIFLE MAXIMUM 22 EU end=SHIELD bodies=0 endpoint=0.50 -58.83 1.40 submitted=false ship=-
+[01:19:56] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=16 remaining=0 cell=118900 heat=40 state=COLLAPSED at=WorldPoint[x=0.5, y=-58.82564756187193, z=1.4029085800979635]
+[01:19:57] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player 826175ea-02a9-363d-90a1-ae13c5855564 took 6 EU (LETHAL, handheld): health 20.0 -> 16.4
+[01:19:57] [Server thread/INFO] (voidcraft/personal) PHASER shot #13 RIFLE MAXIMUM 22 EU end=PERSONNEL bodies=1 endpoint=0.50 -58.93 0.90 submitted=false ship=-
+[01:19:58] [Server thread/INFO] (Minecraft) PSBot00 has the following entity data: 16.4f

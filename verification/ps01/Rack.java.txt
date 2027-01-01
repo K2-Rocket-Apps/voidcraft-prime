@@ -22,7 +22,11 @@ private static void placeRack(net.minecraft.server.level.ServerLevel world, dev.
             if (Math.abs(lane.getX()-a.getX())<=2 || Math.abs(lane.getX()-b.getX())<=2) continue;
             boolean free=true;
             for (var d:net.minecraft.core.Direction.values()) {
-                if (!world.hasChunkAt(b.relative(d)) || conduit(world.getBlockState(b.relative(d)))) free=false;
+                // Keep the entire two-block test branch clear of alternate power paths.
+                for (var neighbour : java.util.List.of(a.relative(d), b.relative(d))) {
+                    if (neighbour.equals(p) || neighbour.equals(a) || neighbour.equals(b)) continue;
+                    if (!world.hasChunkAt(neighbour) || !world.getBlockState(neighbour).isAir()) free=false;
+                }
             }
             if (!free) continue;
             var reg=net.minecraft.core.registries.BuiltInRegistries.BLOCK;
@@ -33,7 +37,9 @@ private static void placeRack(net.minecraft.server.level.ServerLevel world, dev.
             if (world.getBlockEntity(b) instanceof dev.voidcraft.adapter.fabric.personal.ArmoryRackBlockEntity be) {
                 var item=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(
                         new net.minecraft.resources.ResourceLocation("voidcraft","personal_shield_projector"));
-                be.setItem(0,new net.minecraft.world.item.ItemStack(item));
+                for (int i=0; i<be.getContainerSize(); i++) {
+                    be.setItem(i,new net.minecraft.world.item.ItemStack(item));
+                }
                 station=b.immutable();
                 feed=a.immutable();
                 deckLevel=world;
@@ -52,13 +58,26 @@ private static void watchRack() {
     net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
         if (station==null) return;
         long t=deckLevel.getGameTime()-loaded;
+        // Six watts of real demand behind a four-watt link. Check both ends of
+        // the served slot range before removing the feeder completely.
+        // A disconnected interval forces discovery of a new link and its power rating.
+        if (t==100) deckLevel.removeBlock(feed,false);
+        if (t==125) {
+            var weak=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                    new net.minecraft.resources.ResourceLocation("voidcraft","emergency_cable"));
+            if (weak==net.minecraft.world.level.block.Blocks.AIR) throw new IllegalStateException("Cable missing");
+            deckLevel.setBlockAndUpdate(feed,weak.defaultBlockState());
+            System.out.println("PS_RACK weak "+deckLevel.getBlockState(feed));
+        }
         if (t==250) deckLevel.removeBlock(feed,false);
         if (t==450) deckLevel.setBlockAndUpdate(feed,cable);
-        if (t%10!=0) return;
+        if (t%10!=0 && (t<100 || t>150)) return;
         if (deckLevel.getBlockEntity(station) instanceof dev.voidcraft.adapter.fabric.personal.ArmoryRackBlockEntity be) {
             var tag=be.getItem(0).getTagElement("voidcraft_aegis");
+            var last=be.getItem(be.getContainerSize()-1).getTagElement("voidcraft_aegis");
             System.out.println("PS_RACK t="+t+" served="+be.data().get(1)+" wanted="+be.data().get(2)
-                    +" milli="+(tag==null?0:tag.getInt("charge")));
+                    +" milli="+(tag==null?0:tag.getInt("charge"))
+                    +" last="+(last==null?0:last.getInt("charge")));
         }
     });
 }

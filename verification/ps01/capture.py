@@ -62,7 +62,8 @@ abstract class Submit {
 ''')
     extras.append(extra)
 strategic='--endeavour5' in sys.argv
-aboard='--endeavour' in sys.argv or strategic
+battery=next((s for s in ('beam','nullstar') if '--'+s in sys.argv),None)
+aboard='--endeavour' in sys.argv or strategic or bool(battery)
 eva='--eva' in sys.argv
 reverse='--reverse' in sys.argv or strategic
 if aboard:
@@ -82,6 +83,10 @@ if aboard:
             'LongArgumentType.getLong(context, "ship")); ')+source[source.index('var handle =',begin):]
     source=source.replace('catch (ReflectiveOperationException failure) {',
         'catch (Exception failure) {failure.printStackTrace();')
+    if battery:
+        start=source.index('var extent =')
+        end=source.index('} catch (Exception failure)',start)
+        source=source[:start]+Path(__file__).with_name('Battery.java.txt').read_text()+source[end:]
     stage.write_text(source)
     extras.append(stage)
     data['entrypoints'].setdefault('server',[]).append('dev.voidcraft.bootstrap.gravity.MovingShipStage')
@@ -133,8 +138,11 @@ def command(line):
 if __name__=='__main__':
     try:
         host=launch('server','server',server,cp if aboard else (build/'ps.cp').read_text(),['nogui'],
-                    ['-Dfabric.dli.config='+str(run/'launch.cfg')] if aboard else [])
+                    ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dps.nullstar='+str(battery=='nullstar').lower()] if aboard else [])
         wait(lambda:'Done (' in (run/'server.log').read_text(errors='replace'))
+        # Protect both clients while the second JVM starts on a flat slime chunk.
+        command('gamerule doMobSpawning false')
+        command('kill @e[type=minecraft:slime]')
         (run/'listening').touch()
         for name,user in [('client','AegisPilot'),('observer','AegisLens')]:
             folder=run/name
@@ -145,11 +153,10 @@ if __name__=='__main__':
                 'soundCategory_master:'+('0.7' if name=='client' and os.environ.get('PS01_CAPTURE_AUDIO')=='1'
                     and os.name=='nt' else '0.0')+'\n')
             launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
-                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower()])
+                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower(),'-Dps.battery='+str(bool(battery)).lower()])
             if name=='client': wait(lambda:(run/'joined1').exists())
         wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
         for cmd in [
-            'gamerule doMobSpawning false','kill @e[type=minecraft:slime]',
             'gamerule sendCommandFeedback false','time set 18000',
             'tp AegisPilot 0.5 -60 0.5 0 0','tp AegisLens 0.5 -60 6.5 180 6',
             'execute as AegisPilot at @s run function voidcraft:ax07_range','kill @e[type=minecraft:iron_golem]',
@@ -180,18 +187,23 @@ if __name__=='__main__':
                 wait(lambda:re.search(pattern,serverText()) or 'Unknown or incomplete command' in serverText(),270)
                 ship=re.search(pattern,serverText())[1]
                 time.sleep(20)
-                command('voidcraftdev helm '+ship+' up')
-                time.sleep(1)
-                command('voidcraftdev helm '+ship+' stop')
+                if battery:
+                    command('voidcraftdev helm '+ship+' estop')
+                else:
+                    command('voidcraftdev helm '+ship+' up')
+                    time.sleep(1)
+                    command('voidcraftdev helm '+ship+' stop')
                 time.sleep(10)
             homeX,homeZ=(-1207960,-909040) if aboard else (-7960,-9040)
             for user,angle,z in [('AegisPilot','0 0',0),('AegisLens','180 6',6)]:
                 command(f'execute in voidcraft:space run tp {user} {homeX} 120 {homeZ+z} {angle}')
             if aboard:
                 # Bring the ship to cruise before placing the crew. No further helm changes during combat.
-                command('voidcraftdev helm '+ship+' forward')
-                time.sleep(2)
-                command('voidcraftdev helm '+ship+' idle')
+                if not battery: command('voidcraftdev helm '+ship+' forward')
+                # The strategic engines apply much higher thrust. Use a short tap to
+                # keep relative motion below the placement handoff's corridor width.
+                if not strategic: time.sleep(2)
+                if not battery: command('voidcraftdev helm '+ship+' idle')
                 time.sleep(3)
                 command('voidcraftdev inspect flight '+ship)
                 for who in ['AegisPilot','AegisLens']:
@@ -202,6 +214,10 @@ if __name__=='__main__':
                 command('data get entity AegisPilot Health')
         time.sleep(3)
         (run/'roll').touch()
+        if battery:
+            wait(lambda:(run/'fire').exists(),90)
+            mount=re.search(r'PS_MOUNT (\d+)',serverText())[1]
+            command(f'voidcraftdev fire {ship} {mount}')
         if not (aboard or eva):
             wait(lambda:(run/'arrow').exists())
             command('summon minecraft:arrow 0.5 97 4.5 {Motion:[0.0d,0.0d,-1.35d],damage:2.0d}')
@@ -209,9 +225,9 @@ if __name__=='__main__':
             command('tp AegisLens 0.5 96 10.5 180 5')
             command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
         def scene_finished():
-            if aboard:
+            if aboard and not battery:
                 log=serverText()
-                if 'AegisPilot died' in log or 'AegisLens died' in log:
+                if re.search(r'Aegis(?:Pilot|Lens) (?:died|was (?:slain|killed|vaporised))',log):
                     raise RuntimeError('Crew death during deck run '+str(run))
             return all((run/x).exists() for x in ('end1','end2'))
         wait(scene_finished)
@@ -224,7 +240,7 @@ if __name__=='__main__':
         for p in procs: p.wait(timeout=45)
         assert host.returncode==0,run
         from evidence import check
-        check(run,aboard,eva,reverse)
+        check(run,aboard,eva,reverse,battery)
     finally:
         for p in procs:
             if p.poll() is None:
