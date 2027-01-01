@@ -18,7 +18,6 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -299,7 +298,7 @@ class HeldCrewWiringTest {
         MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
                 Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
         CrewGravityServerMoves.heldBy(one -> true);
-        stage.run("voidcraft$serverMovedThePlayer", MixinStage.unmade(ClientboundPlayerPositionPacket.class),
+        stage.run("voidcraft$serverMovedThePlayer", CrewMovementPackets.teleport(there.x, there.y, there.z),
                 null, new CallbackInfo("send", false));
         assertEquals(there, new Vec3(player.xOld, player.yOld, player.zOld));
     }
