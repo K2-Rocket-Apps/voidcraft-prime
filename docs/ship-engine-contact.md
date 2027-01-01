@@ -184,6 +184,11 @@ somebody asks. A ship that nobody hit never has any.
 
 `SnapTest` has beams whose plane and moment of breaking are worked out by hand.
 
+The work paid to break a whole plane enters the tearing line of the ledger. There is no single struck cell
+that represents this fracture. The contact report counts it once in the work left out of the individual
+patches. For example, the beam in `SnapTest.theHitPaysForThePlane` contributes 64 MJ even when no contact
+patch on the surface tears during that step.
+
 ## When there is too much to do
 
 Nothing of a crash is ever skipped. A crash that is too much work goes slower than the rest of the world, and everybody
