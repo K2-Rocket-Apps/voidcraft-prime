@@ -22,6 +22,7 @@ import dev.voidcraft.engine.event.WakeCause;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
@@ -79,6 +80,19 @@ class CoastTest {
 
     private static final BodyMotion TUMBLING = new BodyMotion(new WorldPoint(10, 20, 30), Turn.about(1, 2, 3, 40),
             new WorldVector(3, -2, 11), new WorldVector(0.5, 0.2, -0.3));
+
+    @Test
+    void theLastShipInACrashCanCoastAfterTheOtherLosesItsLastBlock() {
+        EngineRegion region = Small.region(GroundSource.space());
+        Small.add(region, ONE, BodyKind.HULL, box(Small.ARMOR, 5, 5, 5), at(0, 0, -5.1, 60));
+        var dirt = LabTables.block("minecraft:dirt");
+        Small.add(region, TWO, BodyKind.HULL, box(dirt, 1, 1, 1), at(2, 2, 0, 0));
+        for (int tick = 0; tick < 60; tick++) {
+            region.tick(alone(region));
+        }
+        assertEquals(1, region.view().bodies().size());
+        assertEquals(Activity.COASTING, activity(region, ONE));
+    }
 
     @Test
     void itFliesStraightOnAndTurnsAboutTheAxisItHad() {

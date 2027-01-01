@@ -145,6 +145,24 @@ class JointTest {
 
     /** 1.52 MN on 152 t is 10 m/s each second, for both of them. The line carries 270 kN. */
     @Test
+    void onlyTautLinesCostSolverWork() {
+        var tow = StepInput.NONE.with(List.of(line(1_000_000)));
+        var taut = tug(0).tick(tow).work().get(0);
+        var slack = tug(1).tick(tow).work().get(0);
+        assertTrue(taut.steps() > 0);
+        assertEquals(taut.steps(), taut.solverWork());
+        assertEquals(0, slack.solverWork());
+    }
+
+    @Test
+    void eachSeatedClampHasTwoDirectionsOfContact() {
+        var clamps = clamps(1_000_000);
+        var tick = docked().tick(StepInput.NONE.with(clamps)).work().get(0);
+        assertTrue(tick.steps() > 0);
+        assertEquals(2L * clamps.size() * tick.steps(), tick.solverWork());
+    }
+
+    @Test
     void aTugTakesHerBargeAlong() {
         EngineRegion region = tug(0);
         Joint line = line(1e6);
