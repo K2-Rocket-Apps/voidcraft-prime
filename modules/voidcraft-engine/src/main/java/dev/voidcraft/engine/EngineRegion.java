@@ -391,6 +391,11 @@ public final class EngineRegion {
         return true;
     }
 
+    /** Settle the estimated write budget once every published edit has reached the server thread. */
+    public void written(Set<BodyId> unfinished) {
+        solver.written(unfinished);
+    }
+
     /** How often a caller gave a cell back. */
     public long givenBack() {
         return givenBack;

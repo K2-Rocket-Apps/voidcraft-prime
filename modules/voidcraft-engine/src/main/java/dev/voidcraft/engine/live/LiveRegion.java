@@ -10,6 +10,7 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -124,11 +125,31 @@ public final class LiveRegion {
         restored.put(id, clock);
     }
 
-    void seal(StepInput input, boolean advance, Runnable committed) {
-        seal(Math.incrementExact(seal), input, advance, committed);
+    long nextSeal() {
+        checkOwner();
+        return Math.incrementExact(seal);
     }
 
-    private void seal(long number, StepInput input, boolean advance, Runnable committed) {
+    /** A retired, still-visible body cannot consume a push. Unknown bodies are still rejected by the solver. */
+    private StepInput activeForces(StepInput input) {
+        if (input.forces().isEmpty()) {
+            return input;
+        }
+        var active = region.view().bodies();
+        var visible = published.view().bodies();
+        var unfinished = completed.unfinished();
+        var kept = input.forces().stream().filter(frame -> active.containsKey(frame.body())
+                || !visible.containsKey(frame.body()) || delivery == null && !unfinished.contains(frame.body()))
+                .toList();
+        return kept.size() == input.forces().size() ? input : new StepInput(kept, input.rules(), input.faces(),
+                input.nobodyNear(), input.keepAwake(), input.joints(), input.links());
+    }
+
+    void seal(StepInput input, boolean advance, Runnable committed) {
+        seal(nextSeal(), input, advance, committed);
+    }
+
+    void seal(long number, StepInput input, boolean advance, Runnable committed) {
         checkOwner();
         if (pending != null || advance && delivery != null) {
             throw new IllegalStateException("collect the previous tick before sealing another");
@@ -137,8 +158,9 @@ public final class LiveRegion {
         if (number <= seal) {
             throw new IllegalArgumentException("seals must advance");
         }
+        StepInput active = activeForces(input);
         if (!advance) {
-            region.deferForces(input.forces());
+            region.deferForces(active.forces());
             seal = number;
             return;
         }
@@ -150,7 +172,7 @@ public final class LiveRegion {
             clocks.keySet().retainAll(current.bodies().keySet());
             before = EngineClock.begin(current, clocks);
         }
-        StepInput reserved = completed.reserve(input);
+        StepInput reserved = completed.reserve(active);
         FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(reserved));
         executor.execute(job);
         pending = new Submission(job, before, committed);
@@ -192,6 +214,10 @@ public final class LiveRegion {
             }
             collect();
             writes.enqueue(seal, delivery.tick());
+            // From here the inputs are durably represented in the pending delivery. The callback
+            // only acknowledges one-shot requests and cannot be serialized through a restart.
+            committed.run();
+            committed = () -> { };
         }
         applying = true;
         var before = region.view();
@@ -202,6 +228,7 @@ public final class LiveRegion {
             applying = false;
             return Optional.empty();
         }
+        region.written(completed.unfinished());
         return publish();
     }
 
@@ -227,7 +254,13 @@ public final class LiveRegion {
             var last = delivery.clock().view();
             var revised = completed.visible(region.view());
             var clock = new EngineClock(completed.reconcile(last, revised), delivery.clock().times());
-            delivery = new Delivery(delivery.tick(), clock);
+            var steps = new ArrayList<>(delivery.tick().steps());
+            if (!steps.isEmpty()) {
+                var end = steps.get(steps.size() - 1);
+                steps.set(steps.size() - 1, new StepResult(clock.view(), end.changes(), end.groups(), end.faces(),
+                        end.unfinished(), end.origins()));
+            }
+            delivery = new Delivery(new TickResult(steps, delivery.tick().work()), clock);
         }
     }
 

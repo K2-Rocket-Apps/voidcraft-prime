@@ -20,7 +20,17 @@ import java.util.Set;
  * @param unfinished bodies that still owe part of this step after the solver reached its work limit
  */
 public record StepResult(RegionView view, List<Change> changes, List<ContactGroup> groups,
-        List<FaceSpent> faces, Set<BodyId> unfinished, Map<Integer, Long> origins) {
+        List<FaceSpent> faces, Set<BodyId> unfinished, Map<Integer, Origin> origins) {
+
+    /** Hull that held the block when a deferred change was sealed. */
+    public record Origin(long seal, BodyId body) {
+        public Origin {
+            Objects.requireNonNull(body);
+            if (seal < 0) {
+                throw new IllegalArgumentException("negative seal");
+            }
+        }
+    }
 
     public StepResult(RegionView view, List<Change> changes, List<ContactGroup> groups,
             List<FaceSpent> faces, Set<BodyId> unfinished) {
@@ -39,7 +49,7 @@ public record StepResult(RegionView view, List<Change> changes, List<ContactGrou
         unfinished = Set.copyOf(unfinished);
         origins = Map.copyOf(origins);
         for (var entry : origins.entrySet()) {
-            if (entry.getKey() < 0 || entry.getKey() >= changes.size() || entry.getValue() < 0) {
+            if (entry.getKey() < 0 || entry.getKey() >= changes.size()) {
                 throw new IllegalArgumentException("invalid origin of a deferred change");
             }
         }

@@ -81,6 +81,10 @@ public final class RegionSolver {
         this.memory = new CrashMemory(book, marks, ground, stands, shares, joints, shieldsDown);
     }
 
+    public void written(Set<BodyId> unfinished) {
+        shares.written(unfinished);
+    }
+
     /** Begins a tick. Until it ends, a crash with more work than its share has to wait. */
     public void open() {
         shares.open();

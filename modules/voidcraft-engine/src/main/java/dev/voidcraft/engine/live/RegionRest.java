@@ -94,9 +94,13 @@ public final class RegionRest implements ShipRest {
 
     /** Freeze all requests against one view. A skipped tick or rejected submission does not spend them. */
     public void seal(LiveRegion region, StepInput input, boolean advance) {
+        seal(region, region.nextSeal(), input, advance);
+    }
+
+    public void seal(LiveRegion region, long seal, StepInput input, boolean advance) {
         checkOwner();
         if (!advance || requested.isEmpty() && linked.isEmpty()) {
-            region.seal(input, advance);
+            region.seal(seal, input, advance);
             return;
         }
         Map<ShipId, HullState> hulls = view.get().hulls();
@@ -123,7 +127,7 @@ public final class RegionRest implements ShipRest {
             }
         }
         links.sort(Comparator.comparing(StepInput.Link::first).thenComparing(StepInput.Link::second));
-        region.seal(new StepInput(input.forces(), input.rules(), input.faces(), input.nobodyNear(), awake,
+        region.seal(seal, new StepInput(input.forces(), input.rules(), input.faces(), input.nobodyNear(), awake,
                 input.joints(), links), true, () -> {
                     // Leave a new request or a reconnected link alone, even with exactly the same name.
                     linked.removeIf(retired::contains);

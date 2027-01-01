@@ -34,7 +34,7 @@ final class CompletedSteps {
 
     private final Map<BodyId, BodyView> frozen = new HashMap<>();
     private final Map<BodyId, Movement> motion = new HashMap<>();
-    private record Deferred(Change change, long seal) {
+    private record Deferred(Change change, StepResult.Origin origin) {
     }
 
     private final List<Deferred> changes = new ArrayList<>();
@@ -55,9 +55,9 @@ final class CompletedSteps {
                 totals.put(id, accumulated.pose(body));
             }
         });
-        Map<Integer, Long> origins = new HashMap<>();
+        Map<Integer, StepResult.Origin> origins = new HashMap<>();
         for (int i = 0; i < changes.size(); i++) {
-            origins.put(i, changes.get(i).seal());
+            origins.put(i, changes.get(i).origin());
         }
         return new StepResult(new RegionView(current.step(), totals), changes.stream().map(Deferred::change).toList(),
                 groups, spent, frozen.keySet(), origins);
@@ -67,7 +67,7 @@ final class CompletedSteps {
         for (BodyId id : saved.unfinished()) {
             frozen.put(id, published.bodies().get(id));
         }
-        remember(saved, 0);
+        remember(saved, 0, new HashMap<>());
         groups.addAll(saved.groups());
         spent.addAll(saved.faces());
         saved.view().bodies().forEach((id, body) -> motion.computeIfAbsent(id, unused -> new Movement()).add(body));
@@ -99,9 +99,24 @@ final class CompletedSteps {
         return new RegionView(raw.step(), bodies);
     }
 
-    private void remember(StepResult step, long seal) {
+    private void remember(StepResult step, long seal, Map<BodyId, BodyId> sources) {
         for (int i = 0; i < step.changes().size(); i++) {
-            changes.add(new Deferred(step.changes().get(i), step.origins().getOrDefault(i, seal)));
+            var change = step.changes().get(i);
+            var origin = step.origins().get(i);
+            if (origin == null) {
+                origin = new StepResult.Origin(seal, sources.getOrDefault(change.body(), change.body()));
+            }
+            changes.add(new Deferred(change, origin));
+        }
+    }
+
+    Set<BodyId> unfinished() {
+        return Set.copyOf(frozen.keySet());
+    }
+
+    private static void inherit(Map<BodyId, BodyId> sources, Change change) {
+        if (change instanceof Change.Split split) {
+            sources.put(split.child(), sources.getOrDefault(split.parent(), split.parent()));
         }
     }
 
@@ -114,21 +129,25 @@ final class CompletedSteps {
             return tick;
         }
         List<StepResult> steps = new ArrayList<>();
+        // A sealed snapshot belongs to the parent, even if the split is published before a later loss.
+        Map<BodyId, BodyId> sources = new HashMap<>();
+        changes.forEach(edit -> inherit(sources, edit.change()));
         for (StepResult raw : tick.steps()) {
-            StepResult step = collect(before, raw, seal);
+            raw.changes().forEach(change -> inherit(sources, change));
+            StepResult step = collect(before, raw, seal, sources);
             steps.add(step);
             before = step.view();
         }
         return new TickResult(steps, tick.work());
     }
 
-    private StepResult collect(RegionView before, StepResult raw, long seal) {
+    private StepResult collect(RegionView before, StepResult raw, long seal, Map<BodyId, BodyId> sources) {
         if (frozen.isEmpty() && raw.unfinished().isEmpty()) {
             return raw;
         }
         supersedeGround(raw.changes());
         groups.addAll(raw.groups());
-        remember(raw, seal);
+        remember(raw, seal, sources);
         spent.addAll(raw.faces());
         Set<BodyId> waiting = new HashSet<>(raw.unfinished());
         for (BodyId id : frozen.keySet()) {
@@ -164,13 +183,13 @@ final class CompletedSteps {
         });
         RegionView view = new RegionView(raw.step(), bodies);
         var writes = new ArrayList<Change>();
-        Map<Integer, Long> origins = new HashMap<>();
+        Map<Integer, StepResult.Origin> origins = new HashMap<>();
         changes.removeIf(edit -> {
             if (waiting.contains(edit.change().body())) {
                 return false;
             }
-            if (edit.seal() != seal) {
-                origins.put(writes.size(), edit.seal());
+            if (edit.origin().seal() != seal) {
+                origins.put(writes.size(), edit.origin());
             }
             return writes.add(edit.change().atStep(raw.step()));
         });

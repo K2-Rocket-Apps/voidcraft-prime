@@ -121,6 +121,18 @@ final class WorkShares {
         accounts.put(body, account);
     }
 
+    /** The live world has finished the admitted edits. Only private slices still have blocks to publish. */
+    void written(Set<BodyId> unfinished) {
+        accounts.forEach((number, account) -> {
+            if (!unfinished.contains(new BodyId(number))) {
+                account.toWrite = 0;
+            }
+        });
+        if (unfinished.isEmpty()) {
+            leftBehind = 0;
+        }
+    }
+
     void open() {
         blocksLeft = config.worldBlocksPerTick() * PARTS;
         share = config.workPerGroupTick();
