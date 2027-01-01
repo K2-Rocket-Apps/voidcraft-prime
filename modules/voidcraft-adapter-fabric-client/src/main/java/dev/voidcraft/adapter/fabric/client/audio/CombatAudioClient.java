@@ -116,7 +116,7 @@ public final class CombatAudioClient {
             return Optional.empty();
         }
         SoundInstance sound = new SimpleSoundInstance(event(play.cue()).getLocation(), SoundSource.MASTER,
-                play.volume(), play.pitch(), RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE,
+                presentationVolume(play), play.pitch(), RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE,
                 0.0, 0.0, 0.0, true);
         Minecraft.getInstance().getSoundManager().play(sound);
         return Optional.of(sound);
@@ -133,7 +133,7 @@ public final class CombatAudioClient {
                 x = at.x;
                 y = at.y;
                 z = at.z;
-                volume = play.volume();
+                volume = presentationVolume(play);
                 pitch = play.pitch();
             }
 
@@ -182,9 +182,27 @@ public final class CombatAudioClient {
                 x, y, z,
                 event(play.cue()),
                 SoundSource.BLOCKS,
-                play.volume(),
+                presentationVolume(play),
                 play.pitch(),
                 false);
+    }
+
+    private static float presentationVolume(CuePlay play) {
+        var screen = Minecraft.getInstance().screen;
+        if (!dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen.quietTable(screen)) {
+            return play.volume();
+        }
+        // A single incoming beam generates impact, shield and alert events in the same tick.
+        // Keep the station cues distinct from the spatial sounds, and preserve critical alarms.
+        return play.volume() * switch (play.cue()) {
+            case BEAM_IMPACT, PROJECTILE_IMPACT, TURRET_LOCK -> .055f;
+            case EXPLOSION, SHIELD_COLLAPSE -> .10f;
+            case PHASER_FIRE, PHASER_FIRE_LIGHT, PHASER_FIRE_CAPITAL, TORPEDO_LAUNCH -> .14f;
+            case SHIELD_IMPACT, HULL_IMPACT_LIGHT, HULL_IMPACT_HEAVY -> .13f;
+            case ALERT_CAUTION -> .09f;
+            case ALERT_WARNING -> .08f;
+            default -> 1f;
+        };
     }
 
     private static boolean admit(CuePlay play, double x, double y, double z) {

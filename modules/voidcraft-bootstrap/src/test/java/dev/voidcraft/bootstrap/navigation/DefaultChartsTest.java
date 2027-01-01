@@ -87,8 +87,8 @@ class DefaultChartsTest {
             assertTrue(catalog.destinations().stream().anyMatch(destination -> destination.tier() == tier),
                     "every tier is in the shipped charts: " + tier);
         }
-        assertEquals(4, catalog.systems().size());
-        assertEquals(5, catalog.lanes().size());
+        assertEquals(6, catalog.systems().size(), "Sol, Centauri, Barnard's, Vael, and Andromeda's two (ADR-0194)");
+        assertEquals(7, catalog.lanes().size());
     }
 
     @Test
@@ -205,6 +205,53 @@ class DefaultChartsTest {
                 "the uncharted region is not disclosed by the breadcrumb");
         assertEquals(key("vael"), view.shipPlace().orElseThrow().key());
     }
+
+    @Test
+    @DisplayName("the warp layer: a scanner's traces lie on their lanes among the stars, at their places in a system")
+    void warpTracesLieOnTheirLanesAndAtTheirPlaces() throws Exception {
+        catalog();
+        WorldPoint earth = space.worldPositionOf(key("sol/earth"), 0L).orElseThrow();
+        where.put(SHIP, RouteOrigin.inSpace(service.catalog(), space, earth, 0L).orElseThrow());
+        var projector = new dev.voidcraft.replication.navigation.NavMapProjector(service);
+        WorldPoint near = new WorldPoint(earth.x() + 3_000, earth.y(), earth.z() - 4_000);
+        projector.useWarpTraces(ship -> List.of(
+                new dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace(
+                        NavMapView.WarpTraceKind.DEPARTED, near, Optional.of(key("lane/sol-centauri")),
+                        Optional.of(key("centauri")), 1_200, dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL,
+                        Optional.of(dev.voidcraft.model.warp.Warp.Kind.NORMAL)),
+                new dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace(
+                        NavMapView.WarpTraceKind.FIELD, near, Optional.empty(), Optional.empty(), 0,
+                        dev.voidcraft.model.component.ComponentGrade.STANDARD, Optional.empty())));
+        NavMapRequest region = new NavMapRequest(Optional.of(key("orion_arm/local_bubble")), Optional.empty(), 0);
+        NavMapView stars = projector.project(SHIP, region);
+        NavMapView.MapPoint sol = stars.children().stream().filter(n -> n.place().key().equals(key("sol")))
+                .findFirst().orElseThrow().at();
+        NavMapView.MapPoint centauri = stars.children().stream()
+                .filter(n -> n.place().key().equals(key("centauri"))).findFirst().orElseThrow().at();
+        assertEquals(1, stars.warp().size(), "a field whose lane is not read has no place among the stars");
+        NavMapView.MapWarpTrace wake = stars.warp().get(0);
+        double f = dev.voidcraft.replication.navigation.NavMapProjector.ON_LANE;
+        assertEquals(sol.x() + (centauri.x() - sol.x()) * f, wake.at().x(), 1e-6, "on her lane, at Sol's end");
+        assertEquals(sol.z() + (centauri.z() - sol.z()) * f, wake.at().z(), 1e-6);
+        assertEquals(1_200, wake.ageTicks());
+        assertEquals(dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL, wake.sensor());
+        if (wake.lane() >= 0) {
+            NavMapView.MapLane lane = stars.lanes().get(wake.lane());
+            java.util.Set<String> ends = java.util.Set.of(stars.children().get(lane.from()).place().key().path(),
+                    stars.children().get(lane.to()).place().key().path());
+            assertEquals(java.util.Set.of("sol", "centauri"), ends, "the lane it lies on");
+        }
+
+        NavMapView system = projector.project(SHIP, NavMapRequest.here());
+        assertEquals(2, system.warp().size(), "in her own system, every trace at its place");
+        NavMapView.MapPoint ship = system.shipAt().orElseThrow();
+        for (NavMapView.MapWarpTrace trace : system.warp()) {
+            assertEquals(ship.x() + 3_000, trace.at().x(), 1e-6);
+            assertEquals(ship.z() - 4_000, trace.at().z(), 1e-6);
+            assertEquals(-1, trace.lane());
+        }
+    }
+
     @Test
     @DisplayName("Issue #43 review: a man-overboard marker is measured from the system the warp left, either way")
     void overboardMarkerFollowsTheWarpsDirection() throws Exception {

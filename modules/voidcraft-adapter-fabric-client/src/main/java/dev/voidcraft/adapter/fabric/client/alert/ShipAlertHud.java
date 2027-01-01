@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleScreens;
 import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
 import dev.voidcraft.client.alert.ShipAlertBoard;
 import dev.voidcraft.client.alert.ShipAlertPresentation;
 import java.util.Optional;
@@ -22,8 +23,14 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 public final class ShipAlertHud {
 
-    /** The HUD panel's width in GUI pixels. */
+    /** The HUD panel's width in GUI pixels, when every alert in it fits. */
     public static final int WIDTH = 220;
+    /** As wide as it may grow for a longer one ("WARP BUBBLE BREACHED - VESSEL IN SLIPSTREAM" was cut at 220). */
+    static final int MOST = 330;
+    /** Half of what the warp strip takes at the middle of the top edge, with room to spare, in the game's pixels. */
+    private static final int STRIP_HALF = 132;
+    /** Just under the warp strip and its line of speed, in the game's pixels. */
+    static final int STRIP_BOTTOM = 52;
 
     private static final int MARGIN = 6;
 
@@ -80,13 +87,36 @@ public final class ShipAlertHud {
         float factor = HudLayout.push(graphics);
         try {
             int screenWidth = (int) Math.floor(graphics.guiWidth() / factor);
-            int width = Math.min(WIDTH, screenWidth - 2 * MARGIN);
+            int widest = ShipAlertDrawing.widest(client.font, frame);
+            int width = width(widest, screenWidth);
             int x = screenWidth - width - MARGIN;
-            int height = ShipAlertDrawing.draw(graphics, client.font, frame, x, MARGIN, width, true);
+            int y = top(widest, screenWidth, factor, WarpClient.stripShown());
+            int height = ShipAlertDrawing.draw(graphics, client.font, frame, x, y, width, true);
             left = (int) Math.floor(x * factor);
-            bottom = (int) Math.ceil((MARGIN + height) * factor);
+            bottom = (int) Math.ceil((y + height) * factor);
         } finally {
             graphics.pose().popPose();
         }
+    }
+
+    /**
+     * @param widest what the longest alert needs, GUI pixels
+     * @param screen the screen's width
+     * @return the panel's width: grown for a long alert, and never off the screen
+     */
+    static int width(int widest, int screen) {
+        return Math.min(Math.max(WIDTH, Math.min(widest, MOST)), screen - 2 * MARGIN);
+    }
+
+    /**
+     * @param widest what the longest alert needs, in the panel's own pixels
+     * @param screen the screen's width, in the same
+     * @param factor how many of the game's GUI pixels one of them is: the strip is drawn in the game's
+     * @param strip whether the warp strip is there
+     * @return the panel's top edge: in the corner, or under the warp strip when it does not fit beside it
+     */
+    static int top(int widest, int screen, float factor, boolean strip) {
+        int room = screen / 2 - (int) Math.ceil(STRIP_HALF / factor) - MARGIN;
+        return !strip || width(widest, screen) <= room ? MARGIN : (int) Math.ceil(STRIP_BOTTOM / factor);
     }
 }

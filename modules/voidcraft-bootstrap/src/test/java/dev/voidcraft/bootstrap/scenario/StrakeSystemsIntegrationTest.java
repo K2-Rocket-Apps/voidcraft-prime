@@ -386,7 +386,7 @@ class StrakeSystemsIntegrationTest {
         positionDrone(rig, below, Rotation.ofAxisAngle(1, 0, 0, -Math.PI / 2));
         rig.run(20);
         rig.ctx().crew().tractor(operator, 1, dev.voidcraft.model.tractor.TractorMode.HOLD);
-        rig.run(10);
+        rig.run(70); // tractor v2: boot and charge before the latch
         var held = rig.ctx().systems().tractors().emittersOf(rig.strake().key()).get(0);
         assertEquals(drone.key(), held.link().orElseThrow(() -> new AssertionError(held)).target());
         assertTrue(held.servedWatts() > 0, "the placed emitter draws real delivered power");

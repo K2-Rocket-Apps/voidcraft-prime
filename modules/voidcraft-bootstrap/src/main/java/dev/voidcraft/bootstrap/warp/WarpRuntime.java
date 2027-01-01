@@ -26,6 +26,8 @@ import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpMachine;
 import dev.voidcraft.domain.warp.WarpTurn;
 import dev.voidcraft.domain.warp.WarpRecord;
+import dev.voidcraft.domain.warp.WarpWakes;
+import dev.voidcraft.domain.warp.WarpIntercept;
 import dev.voidcraft.domain.warp.WarpRecovery;
 import dev.voidcraft.domain.warp.WarpStorms;
 import dev.voidcraft.domain.warp.WarpTurbulence;
@@ -50,6 +52,7 @@ import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
@@ -57,6 +60,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandDomain;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.warp.ChaseBerths;
 import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.Intent;
 import dev.voidcraft.model.warp.Warp.Refusal;
@@ -147,10 +151,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Ticks a move waits for its journal entry to be on disk before the journal is saved again. */
     public static final int SAVE_RETRY_TICKS = 100;
     /**
-     * Test-only fault point ({@code -Dvoidcraft.warp.faultPause=corridor|arrival}, honoured only with the developer
-     * commands flag): a move of that kind whose journal entry is on disk is held, not made, and said so once
+     * Test-only fault point ({@code -Dvoidcraft.warp.faultPause=corridor|arrival|join|bubble}, honoured only with the
+     * developer commands flag): a move of that kind whose journal entry is on disk is held, not made, and said so once
      * ({@code WARP-FAULTPAUSE}), so a crash test can kill the server between the journal and the move. Both moves are
-     * otherwise made on the tick their entry is acknowledged, and the arrival settles in the same tick.
+     * otherwise made on the tick their entry is acknowledged, and the arrival settles in the same tick. {@code bubble}
+     * (ADR-0187 C8) holds a join after its move, before her place in the bubble is saved.
      */
     private final String faultPause = Boolean.getBoolean("voidcraft.devCommands")
             ? System.getProperty("voidcraft.warp.faultPause", "").trim() : "";
@@ -224,7 +229,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** A move whose journal entry has been queued for saving, waiting for it to be acknowledged. */
     private record PendingMove(ShipKey ship, long request, long generation, Motion target, boolean corridor,
-            Warp.DropCause cause) { }
+            Warp.DropCause cause, Optional<WarpRecord.Bubble> join, long notBefore) {
+        PendingMove(ShipKey ship, long request, long generation, Motion target, boolean corridor,
+                Warp.DropCause cause) {
+            this(ship, request, generation, target, corridor, cause, Optional.empty(), 0);
+        }
+
+        /** @return the purpose her destination's tickets are held under */
+        String purpose() {
+            return join.isPresent() ? "join" : corridor ? "corridor" : "arrival";
+        }
+    }
 
     /** A move the engine is carrying out. */
     private static final class Settling {
@@ -238,10 +253,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         final float radius;
         /** The frame to which a player's look belonged before this move. */
         final Rotation before;
+        /** ADR-0187: the bubble a join puts her in; empty for every other move. */
+        final Optional<WarpRecord.Bubble> join;
         int ticks;
 
         Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
-                List<ChunkPos> tickets, WorldPoint source, float radius, Rotation before) {
+                List<ChunkPos> tickets, WorldPoint source, float radius, Rotation before,
+                Optional<WarpRecord.Bubble> join) {
+            this.join = join;
             this.before = before;
             this.ship = ship;
             this.request = request;
@@ -276,6 +295,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks;
     /** ADR-0185: the drive cores' {@code phase}, at most 32 writes a tick across the server. */
     private final dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks;
+    /** ADR-0186: the warp scanners' {@code phase}, written once a scan, at most 32 writes a tick across the server. */
+    private final dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks;
     private WarpConfig config;
 
     private final Map<ShipKey, WarpRecord> records = new LinkedHashMap<>();
@@ -289,6 +310,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<UUID, ShipKey> placeOnJoin = new LinkedHashMap<>();
     private final List<Overboard> overboard = new ArrayList<>();
     private final Map<ShipKey, WarpFacts> lastFacts = new HashMap<>();
+    /**
+     * ADR-0187 D18: each ship's drive's answer to the last order given her (command, factor, INTERCEPT, SLIPSTREAM)
+     * and its tick, so a follow through warp whose press the station pipeline folded to a coarser fault reads the
+     * drive's own reason. In memory only, bounded by the ships ordered.
+     */
+    private final Map<ShipKey, Answer> lastAnswers = new HashMap<>();
+
+    private record Answer(Refusal refusal, long tick) {
+    }
     /** The warp clock each ship's last move settled at: her riders are not judged until the frames catch up. */
     private final Map<ShipKey, Long> settledAt = new HashMap<>();
     /** Destination preparation (ADR-0171 D2): chunk tickets held for a ship's corridor slot and her arrival. */
@@ -298,9 +328,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * How many purposes hold each ticketed chunk. Tickets are not counted by the chunk system, so a chunk two purposes
      * (or two ships) hold is ticketed once and given back only when the last of them lets it go; a queued release
-     * no longer takes away a ticket held again since (Issue #43 review).
+     * no longer takes away a ticket held again since (Issue #43 review). Put down {@link #PLACES_PER_TICK} and taken
+     * up {@link #RELEASES_PER_TICK} a tick.
      */
-    private final Map<ChunkPos, Integer> ticketCounts = new HashMap<>();
+    private final ChunkTicketMeter tickets = new ChunkTicketMeter();
     /** Ticks each pending move has waited for its journal entry to be acknowledged on disk. */
     private final Map<ShipKey, Integer> waitingForSave = new HashMap<>();
     /** Lane moves that could not be worked out yet (no published pose), tried again each tick. */
@@ -311,16 +342,26 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Long> arrivalReleaseAt = new HashMap<>();
     /** Where each ship left for her lane, and the places at the far end already chosen (several ships on one lane). */
     private final WarpArrivals arrivalPlaces = new WarpArrivals();
-    /** Ticks each pending move has waited for its destination's chunk. */
-    private final Map<ShipKey, Integer> waitingForChunk = new HashMap<>();
-    /** The most a move waits for its destination chunk before it goes ahead and says so. */
+    /** How long each pending move has waited for its ground, and what that wait says (exacthull finding 4). */
+    private final MoveWaits moveWaits = new MoveWaits();
+    /**
+     * How often a move still waiting for its destination's chunks says so. It never goes before they are built (the
+     * Cosco hang, 2026-12-29): she must not arrive where the world is not there.
+     */
     public static final int CHUNK_WAIT_TICKS = 200;
     /** Chunks of margin ticketed round a destination beyond the hull's own radius. */
     public static final int PREPARE_MARGIN_CHUNKS = 1;
     /** Seconds of a drop-out's coast whose chunks are built before she is placed. */
     public static final double TRACK_SECONDS = 4;
-    /** The most chunks one destination is ticketed for, square and track together. */
+    /** The most chunks a hull recovered after a restart is ticketed for. */
     public static final int PREPARE_MAX_CHUNKS = 256;
+    /**
+     * The most warp tickets put down a tick. The Cosco hang (2026-12-29): the chunk system schedules every chunk a
+     * ticket reaches in the tick the ticket is put down, and her residency's 1,600 at once made a 4.4 s tick. Her
+     * whole footprint ({@link WarpFootprint}) is put down a few a tick from ARM for her corridor place and from
+     * DEPART for her arrival, and her move waits for it.
+     */
+    public static final int PLACES_PER_TICK = 32;
     /**
      * The most warp tickets given back a tick. Seen live (2026-11-22): every ticketed chunk holds a halo of partly
      * built chunks about twelve chunks round it, and in {@code voidcraft:space} each is 64 sections tall; giving a few
@@ -328,8 +369,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * the watchdog stopped it. Given back a few a tick, the unloads spread out.
      */
     public static final int RELEASES_PER_TICK = 16;
-    /** Tickets waiting to be given back, a few a tick. */
-    private final java.util.ArrayDeque<ChunkPos> releasing = new java.util.ArrayDeque<>();
     /** The most chunks of radius a destination is ticketed for, whatever the hull. */
     public static final int PREPARE_MAX_RADIUS_CHUNKS = 8;
     /** Ticks an arrival's chunks stay ticketed after she is placed. */
@@ -385,6 +424,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private final Map<ShipKey, Set<UUID>> spinUpTold = new HashMap<>();
     /** Whether a ship's stealth field hides her from a player (ADR-0148 D5); nobody until the bootstrap says. */
     private java.util.function.BiPredicate<ShipKey, UUID> hiddenFrom = (ship, player) -> false;
+
+    /** ADR-0186: how often each crew's warp scanner is read, ticks (once a second). */
+    public static final int SCAN_INTERVAL = 20;
+    /** ADR-0186: each crew's warp scanner picture, and the handles it names fields by. */
+    private final WarpScanService scans = new WarpScanService();
+
+    /**
+     * The star map's warp layer for one ship (ADR-0186, the master plan's section 8): what her own warp scanner
+     * read in its latest pass, as her crew were shown it.
+     *
+     * @param ship the ship whose map
+     * @return her traces; empty when she reads nothing
+     */
+    public List<dev.voidcraft.replication.navigation.NavMapProjector.WarpTrace> warpTraces(ShipKey ship) {
+        return scans.traces(ship);
+    }
+    /** ADR-0186 B3: the wakes ships leave where they go to warp and come out of it; a restart clears them. */
+    private final WarpWakes wakes = new WarpWakes();
+    /** ADR-0186 B4: how full each forming field is, as of her last step, for the emission profile's warp term. */
+    private volatile Map<ShipKey, Integer> fieldLoudness = Map.of();
+    /** The last picture each player was sent, so an unchanged one is not sent again. */
+    private final Map<UUID, byte[]> scanSent = new HashMap<>();
+    private final dev.voidcraft.contract.warp.WarpScanCodec scanCodec = new dev.voidcraft.contract.warp.WarpScanCodec();
+    /** ADR-0187 C9: the Helm chase page each player was last sent. */
+    private final Map<UUID, byte[]> chaseSent = new HashMap<>();
+    private final dev.voidcraft.contract.warp.WarpChaseCodec chaseCodec =
+            new dev.voidcraft.contract.warp.WarpChaseCodec();
     /**
      * How near her corridor slot someone must be to be in it, metres: one farther away has been taken somewhere else
      * (a teleport, a scenario putting its player back), and is neither carried by her nor put out on her lane.
@@ -408,8 +474,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     private WarpRuntime(MinecraftServer server, ShipMoves ships,
             dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
-            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks, Sources sources, FileWarpStore store,
-            WarpConfig config, Path worldDirectory) {
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks,
+            dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks, Sources sources,
+            FileWarpStore store, WarpConfig config, Path worldDirectory) {
         this.server = server;
         this.worldDirectory = worldDirectory;
         this.ships = ships;
@@ -419,6 +486,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         this.config = config;
         this.coilLooks = coilLooks;
         this.coreLooks = coreLooks;
+        this.scannerLooks = scannerLooks;
     }
 
     /**
@@ -429,6 +497,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param ships the ships, and the moves a warp makes with them
      * @param coilLooks what writes the drive onto her coils
      * @param coreLooks what writes the selected drive state onto its cores
+     * @param scannerLooks what writes onto the warp scanners whether they read
      * @param sources what the drive reads
      * @param worldDirectory the world's root directory
      * @param config the operator's switches
@@ -436,12 +505,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public static WarpRuntime start(MinecraftServer server, ShipMoves ships,
             dev.voidcraft.bootstrap.presentation.WarpCoilProjection coilLooks,
-            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks, Sources sources, Path worldDirectory,
-            WarpConfig config) {
+            dev.voidcraft.bootstrap.presentation.WarpCoreProjection coreLooks,
+            dev.voidcraft.bootstrap.presentation.WarpScannerProjection scannerLooks, Sources sources,
+            Path worldDirectory, WarpConfig config) {
         FileWarpStore store = new FileWarpStore(worldDirectory.resolve("voidcraft").resolve("warp"));
         WarpRuntime runtime = new WarpRuntime(Objects.requireNonNull(server, "server"),
                 Objects.requireNonNull(ships, "ships"), Objects.requireNonNull(coilLooks, "coilLooks"),
-                Objects.requireNonNull(coreLooks, "coreLooks"),
+                Objects.requireNonNull(coreLooks, "coreLooks"), Objects.requireNonNull(scannerLooks, "scannerLooks"),
                 Objects.requireNonNull(sources, "sources"), store,
                 Objects.requireNonNull(config, "config"), Objects.requireNonNull(worldDirectory, "worldDirectory"));
         runtime.hazards = WarpHazardCatalog.load(worldDirectory.resolve("voidcraft"));
@@ -452,7 +522,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || load.outcome() == FileWarpStore.Outcome.NEWER_SCHEMA_KEPT) {
             runtime.config = new WarpConfig(false, config.secondsPerLightYear(), config.arrivalStandoffMetres(),
                     config.arrivalSpeed(), config.halfTurnSeconds(), config.turnBankDegrees(),
-                    config.origin() + "; held: " + load.detail());
+                    config.origin() + "; held: " + load.detail(), config.chase(), config.chaseMaxShips());
             LOGGER.error("WARP-LOAD {}; warp cannot be armed this run", load.detail());
         } else {
             LOGGER.info("WARP-LOAD {} ({} ships, {} crew records, clock {})", load.detail(), runtime.records.size(),
@@ -468,6 +538,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         for (WarpSaveCodec.ShipEntry entry : saved.ships()) {
             records.put(entry.record().ship(), entry.record());
             journals.put(entry.record().ship(), entry.journal());
+            if (entry.record().state().busy()) {
+                restoredMidWarp.add(entry.record().ship());
+            }
             if (entry.record().state().inWarp() || entry.journal().stage() != WarpJournal.Stage.NONE) {
                 recovering.put(entry.record().ship(), true);
             }
@@ -549,7 +622,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /**
      * The station bus's domain hold (ADR-0171 D3): a ship in warp takes no FLIGHT, WEAPONS, TRACTOR or TRANSPORTER
-     * command; navigation (the drive's own abort), power, shields, damage control and the rest go on.
+     * command; navigation (the drive's own abort), power, shields, damage control and the rest go on. In a bubble with
+     * another ship in it her weapons are hers, and a guest past her break-in has her Helm (the master plan's section
+     * 9, step 5; {@link BubbleFlight}).
      *
      * @param ship a ship
      * @param domain a command's domain
@@ -559,8 +634,82 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (!inWarp(ship)) {
             return false;
         }
-        return domain == CommandDomain.FLIGHT || domain == CommandDomain.WEAPONS || domain == CommandDomain.TRACTOR
-                || domain == CommandDomain.TRANSPORTER;
+        return BubbleFlight.held(domain, placeOf(ship));
+    }
+
+    /** @return where she is in her bubble, for what she may do there: alone but in transit in the corridor */
+    BubbleFlight.Place placeOf(ShipKey ship) {
+        WarpRecord record = records.get(ship);
+        if (record == null || record.state() != State.TRANSIT || pendingMoves.containsKey(ship)
+                || settling.containsKey(ship) || journalOf(ship).stage() != WarpJournal.Stage.IN_CORRIDOR) {
+            return BubbleFlight.Place.ALONE;
+        }
+        if (record.bubble().isPresent()) {
+            return flying.contains(ship) ? BubbleFlight.Place.FREE : BubbleFlight.Place.LED;
+        }
+        return groups.of(ship).map(g -> g.members().size()).orElse(1) > 1 ? BubbleFlight.Place.WITH_OTHERS
+                : BubbleFlight.Place.ALONE;
+    }
+
+    /**
+     * Tells her crew, in words, why a command the hold refused cannot act in her bubble (a tractor beam, a transport,
+     * her Helm while the slipstream still leads her in): once in {@link BubbleFlight#TELL_TICKS} a domain.
+     *
+     * @param ship the ship whose command was held
+     * @param domain its domain
+     */
+    public void tellHeld(ShipKey ship, CommandDomain domain) {
+        Optional<String> words = BubbleFlight.words(domain, placeOf(ship));
+        if (words.isEmpty() || server == null) {
+            return;
+        }
+        String key = ship.value() + "/" + domain;
+        Long last = heldTold.get(key);
+        if (last != null && clock - last < BubbleFlight.TELL_TICKS) {
+            return;
+        }
+        if (heldTold.size() >= 256) {
+            heldTold.clear();
+        }
+        heldTold.put(key, clock);
+        LOGGER.info("WARP-HELD ship={} domain={}: {}", ship, domain, words.get());
+        crewOf(ship, server.getPlayerList().getPlayers()).forEach(player ->
+                dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, words.get()));
+    }
+
+    /**
+     * Tells her crew what a PURSUE or ENGAGE ALL follow through warp does or why it does not (ADR-0187 D18), and logs
+     * it as {@code WARP-FOLLOW}. The words name no ship, place or route; the caller says each once.
+     *
+     * @param ship the following ship
+     * @param words the follow's words
+     */
+    public void tellFollow(ShipKey ship, String words) {
+        LOGGER.info("WARP-FOLLOW ship={} {}", ship, words);
+        if (server == null) {
+            return;
+        }
+        crewOf(ship, server.getPlayerList().getPlayers()).forEach(player ->
+                dev.voidcraft.adapter.fabric.warp.WarpChat.tell(player, words));
+    }
+
+    /**
+     * The keep-out's push on a flying guest, for the actuator frame (the master plan's section 9): taken once, on the
+     * frame it is asked for, in her own axes. Stale pushes are dropped.
+     *
+     * @param ship a ship
+     * @param tick the frame's tick
+     * @return the impulse, newton seconds; empty when none is staged
+     */
+    public Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> keepOutImpulse(
+            ShipHandle ship, TickStamp tick) {
+        Push push = keepOut.remove(ship.ship());
+        if (push == null || clock - push.at() > 2) {
+            return Optional.empty();
+        }
+        return ships.state().frameOf(ship).value().map(frame ->
+                new dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench(ship, tick,
+                        new dev.voidcraft.model.physics.Wrench(frame.toModel(push.impulse()), ModelVector.ZERO)));
     }
 
     /**
@@ -599,6 +748,151 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         int reached = record.state() == State.TRANSIT ? WarpMachine.reachedAt(record, clock) : record.reachedPermille();
         return lanePoint(ship, record.leg().get(), Math.min(1000, reached), false);
+    }
+
+    /**
+     * ADR-0187: the handle a ship's own warp scanner showed another under in its latest pass, for a server seat that
+     * reads its picture as a crew would (a scenario's crew): her field while it forms, else (D20) her departed wake.
+     *
+     * @param observer the reading ship
+     * @param target the ship read
+     * @return the handle; empty when her scanner did not read that ship in its latest pass
+     */
+    public java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+        return scans.chaseHandle(observer, target);
+    }
+
+    /**
+     * ADR-0187 D18: what PURSUE's or ENGAGE ALL's follow through warp sees of the ship it follows, from her own
+     * scanner's latest picture only, and her own drive. Her drive is judged from facts gathered now while it is at rest
+     * and the picture shows the other ship going (so her top factor is known before she is armed), else as her crew
+     * are told it.
+     *
+     * @param ship the following ship
+     * @param target the ship followed
+     * @param answeredSince the tick of the follow's last press: an answer older than it is not that press's
+     * @return the sight
+     */
+    public dev.voidcraft.application.automation.WarpPursuit.Sight followSight(ShipKey ship, ShipKey target,
+            long answeredSince) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(target, "target");
+        Optional<WarpScanService.Seen> seen = scans.seenOf(ship, target);
+        boolean going = seen.map(s -> s.field().isPresent() || s.wake().isPresent()).orElse(false);
+        Warp.Progress progress = going && recordOf(ship).state() == State.IDLE ? assess(ship) : progressOf(ship);
+        Answer answer = lastAnswers.get(ship);
+        Refusal last = answer != null && answer.tick() >= answeredSince ? answer.refusal() : Refusal.NONE;
+        return WarpFollowSights.of(seen, progress, chaseOf(ship), chaseWhy(ship), last);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return where her pursuit stands, {@link Warp.ChaseJoin#NONE} without one
+     */
+    public Warp.ChaseJoin chaseOf(ShipKey chaser) {
+        return chases.of(chaser).map(WarpChases.Pursuit::join).orElse(Warp.ChaseJoin.NONE);
+    }
+
+    /**
+     * @param ship a ship
+     * @return {@code inspect}'s line of what a chase holds of her ({@link WarpInspection#chaseLine})
+     */
+    String chaseLine(ShipKey ship) {
+        List<ShipKey> chasedBy = chases.all().stream().filter(p -> p.chased().equals(ship))
+                .map(WarpChases.Pursuit::chaser).toList();
+        return WarpInspection.chaseLine(chases.of(ship), chases.closingToldOf(ship), breakIns.stageOf(ship),
+                recordOf(ship).bubble(), joining(ship), chasedBy);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return why her pursuit failed, {@link Refusal#NONE} unless it did
+     */
+    public Refusal chaseWhy(ShipKey chaser) {
+        return chases.of(chaser).map(WarpChases.Pursuit::why).orElse(Refusal.NONE);
+    }
+
+    /**
+     * @param chaser a ship
+     * @return what her pursuit's latest solve says while she pursues and cannot catch her
+     *     ({@link WarpChaseRules#outrunAtEnd}); {@link Refusal#NONE} otherwise
+     */
+    public Refusal chaseOutrun(ShipKey chaser) {
+        return chases.of(chaser).flatMap(WarpChaseRules::outrunAtEnd).orElse(Refusal.NONE);
+    }
+
+    /**
+     * @param from a system
+     * @param to another
+     * @return the celestial metres between their origins, as a lane between them is flown; empty when either is not
+     *     known
+     */
+    public java.util.OptionalDouble laneMetres(CelestialKey from, CelestialKey to) {
+        Optional<NavigationService> nav = sources.navigation().get();
+        Optional<dev.voidcraft.model.celestial.CelestialPoint> a = nav.flatMap(n -> n.space().system(from))
+                .map(d -> d.origin());
+        Optional<dev.voidcraft.model.celestial.CelestialPoint> b = nav.flatMap(n -> n.space().system(to))
+                .map(d -> d.origin());
+        if (a.isEmpty() || b.isEmpty()) {
+            return java.util.OptionalDouble.empty();
+        }
+        double dx = (double) a.get().x() - (double) b.get().x();
+        double dy = (double) a.get().y() - (double) b.get().y();
+        double dz = (double) a.get().z() - (double) b.get().z();
+        return java.util.OptionalDouble.of(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    /** @return this server's {@code seconds_per_light_year} */
+    public double secondsPerLightYear() {
+        return config.secondsPerLightYear();
+    }
+
+    /** A scenario's own pace for one of its ships, seconds a light-year ({@link #flyAt}); not saved. */
+    private final Map<ShipKey, Double> paces = new HashMap<>();
+
+    /**
+     * A scenario's own pace for one of its ships: her warps are reckoned at it, and no other ship's are, until it is
+     * put back. Not saved: after a restart she flies at the server's pace.
+     *
+     * @param ship a ship of the scenario's
+     * @param secondsPerLightYear her pace, 1 to 600 seconds a light-year as {@code seconds_per_light_year} is; empty
+     *     to put her back to the server's
+     */
+    public void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+        Objects.requireNonNull(ship, "ship");
+        if (secondsPerLightYear.isEmpty()) {
+            if (paces.remove(ship) != null) {
+                LOGGER.info("WARP-PACE ship={} back to the server's {} s a light-year", ship,
+                        config.secondsPerLightYear());
+            }
+            return;
+        }
+        double seconds = secondsPerLightYear.getAsDouble();
+        if (!(seconds >= 1.0 && seconds <= 600.0)) {
+            throw new IllegalArgumentException("a pace is 1 to 600 s a light-year, not " + seconds);
+        }
+        paces.put(ship, seconds);
+        LOGGER.info("WARP-PACE ship={} flies at {} s a light-year (the server's is {})", ship, seconds,
+                config.secondsPerLightYear());
+    }
+
+    /** @return the pace her warps are reckoned at: a scenario's for her, else the server's */
+    private double paceOf(ShipKey ship) {
+        return paces.getOrDefault(ship, config.secondsPerLightYear());
+    }
+
+    /**
+     * @param chaser a ship
+     * @return ticks to her own tear while it is staged and her pursuit stands, as CLOSING tells her crew; empty
+     *     otherwise
+     */
+    public java.util.OptionalInt chaseTearIn(ShipKey chaser) {
+        Warp.ChaseJoin join = chaseOf(chaser);
+        if (join != Warp.ChaseJoin.PURSUING && join != Warp.ChaseJoin.BREAKING_IN) {
+            return java.util.OptionalInt.empty();
+        }
+        return chases.tearOf(chaser).map(tear -> java.util.OptionalInt.of((int) Math.max(0, tear.tickOf(chaser)
+                - clock))).orElse(java.util.OptionalInt.empty());
     }
 
     /**
@@ -651,7 +945,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         ? overridden.subList(0, Warp.Progress.MAX_OVERRIDES) : overridden,
                 r.leg().map(WarpLeg::distanceMetres).filter(d -> Double.isFinite(d) && d > 0).orElse(0.0),
                 r.way(), facts == null ? 0 : WarpMachine.effectiveFactor(r, facts),
-                facts == null ? 0 : facts.topFactor(r.way()), facts == null ? 1 : facts.driveCores().drives());
+                facts == null ? 0 : facts.topFactor(r.way()), facts == null ? 1 : facts.driveCores().drives())
+                .waitingFor(pendingMoves.containsKey(ship) ? moveWaits.waiting(ship) : Warp.Waiting.NONE);
     }
 
     /**
@@ -702,6 +997,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 new WarpMachine.Authority(helmConfirms, helmCommands || helmConfirms), facts, clock);
         LOGGER.info("WARP-COMMAND ship={} intent={} actor={} state={} answer={}", ship.ship(), intent, actor,
                 record.state(), step.refusal());
+        lastAnswers.put(ship.ship(), new Answer(step.refusal(), tick.tick()));
         if (step.accepted()) {
             apply(ship, step, tick, false);
         }
@@ -727,10 +1023,185 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpMachine.Step step = machine.factor(record, factor, actor, gather(ship, record), clock);
         LOGGER.info("WARP-FACTOR ship={} factor={} actor={} state={} answer={}", ship.ship(), factor, actor,
                 record.state(), step.refusal());
+        lastAnswers.put(ship.ship(), new Answer(step.refusal(), tick.tick()));
         if (step.accepted()) {
             apply(ship, step, tick, false);
         }
         return step.refusal();
+    }
+
+    /**
+     * ADR-0186: INTERCEPT, from the station pipeline. The handle is resolved against the scan her crew were last sent;
+     * a route to the end of the lane it read is planned from her own charts and confirmed, and her warp is armed for it
+     * by the ordinary ARM, so her cores, factor, power and group decide it as for any warp. Her crew are shown the
+     * answer, with how much sooner (at least) or later she would arrive going now at full power, over every warp of
+     * the route, and how many stops it has on the way, which nothing can time.
+     *
+     * @param ship the ship's incarnation
+     * @param handle the field's handle in her crew's picture
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    @Override
+    public Refusal intercept(ShipHandle ship, int handle, WarpMachine.Actor actor, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Refusal refusal = planIntercept(ship, handle, actor, tick);
+        LOGGER.info("WARP-INTERCEPT ship={} handle={} actor={} answer={}", ship.ship(), handle, actor, refusal);
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
+        return refusal;
+    }
+
+    private Refusal planIntercept(ShipHandle ship, int handle, WarpMachine.Actor actor, TickStamp tick) {
+        if (recovering.containsKey(ship.ship())) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.UNAVAILABLE), "");
+        }
+        if (recordOf(ship.ship()).state() != State.IDLE) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.BUSY), "");
+        }
+        Optional<WarpScanService.Read> read = scans.resolve(ship.ship(), handle);
+        if (read.isEmpty()) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.NO_WARP_READING), "");
+        }
+        dev.voidcraft.model.warp.WarpFieldReading her = read.get().reading();
+        Optional<NavigationService> nav = sources.navigation().get();
+        if (nav.isEmpty()) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.UNAVAILABLE), her.toName());
+        }
+        Optional<CelestialKey> here = nav.get().originOf(ship.ship()).flatMap(o -> o instanceof RouteOrigin.InSpace
+                space ? Optional.of(space.system()) : Optional.empty());
+        Optional<WarpIntercept.Solve> refused = WarpIntercept.refuse(her, here);
+        if (refused.isPresent()) {
+            return answer(ship.ship(), handle, refused.get(), her.toName());
+        }
+        CelestialKey to = her.to().orElseThrow();
+        Optional<RoutePlanBook.Confirmed> before = nav.get().plans().of(ship.ship());
+        dev.voidcraft.domain.navigation.RoutePlanner.Result planned = nav.get().plan(ship.ship(), to,
+                dev.voidcraft.model.navigation.RoutePreference.FASTEST);
+        if (planned.plan().isEmpty() || !nav.get().plans().confirm(planned.plan().get(), nav.get().tick(),
+                nav.get().knowledge().revision(ship.ship()))) {
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(Refusal.NO_INTERCEPT_ROUTE),
+                    her.toName());
+        }
+        // Her ordinary ARM, after the route it needs: cores, factor, power and her group all decide it here.
+        Refusal armed = command(ship, Intent.ARM, actor, tick);
+        if (armed != Refusal.NONE) {
+            // Refused, she keeps the course her crew had, not one she was never armed for.
+            putBackRoute(nav.get().plans(), ship.ship(), before);
+            return answer(ship.ship(), handle, WarpIntercept.Solve.refusedFor(armed), her.toName());
+        }
+        int spinUp = machine.tuning().spinUpTicks(recordOf(ship.ship()).way());
+        WarpIntercept.Her hers;
+        if (her.etaTicks() != dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN || !read.get().inSystem()) {
+            double left = Math.max(1.0, read.get().laneMetres());
+            hers = WarpIntercept.her(her, left, Math.max(left, read.get().wholeLaneMetres()),
+                    machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL)), config.secondsPerLightYear());
+        } else {
+            // A jump within one system lasts its floor however short it is.
+            hers = new WarpIntercept.Her((her.spinningUp() ? 0
+                    : machine.tuning().spinUpTicks(her.kind().orElse(Warp.Kind.NORMAL))) + SYSTEM_TRANSIT_TICKS,
+                    false);
+        }
+        // Her own time, going now at full power: her coils' rated draw, not what her plant serves them, which before
+        // they draw is not known (the screen says "at full power"). ARM's gather made these facts for the leg it took.
+        WarpRecord drive = recordOf(ship.ship());
+        WarpFacts facts = lastFacts.get(ship.ship());
+        long charge = 0;
+        long transit = 0;
+        if (facts != null) {
+            long left = Math.max(0, facts.drive().requiredWattTicks() - drive.chargeWattTicks());
+            long rate = Math.max(1, facts.drive().chargeWatts());
+            // VALIDATING holds one tick before the coils draw anything.
+            charge = 1 + (left + rate - 1) / rate;
+            transit = facts.drive().transitTicks();
+        }
+        NavigationService charts = nav.get();
+        Later rest = later(planned.plan().get().legs(), drive.leg().map(WarpLeg::to).orElse(to),
+                leg -> charts.catalog().systemOf(leg.to()).flatMap(system -> charts.space().system(system))
+                        .map(d -> (double) d.metresPerWorldMetre()).orElse(1.0));
+        long laterTicks = WarpIntercept.laterWarpTicks(flownDrive(ship, drive), spinUp, SYSTEM_TRANSIT_TICKS,
+                rest.warps());
+        // Over the speed a bubble forms at, her field charges as her crew slow her, but she cannot spin up until they
+        // have: nothing times that, so her time is only the soonest and no lead is claimed.
+        boolean slowFirst = facts != null && WarpIntercept.mustSlowFirst(facts.speedMetresPerSecond(),
+                machine.tuning().maxEngageSpeed());
+        return answer(ship.ship(), handle, WarpIntercept.solve(hers, to, here, charge, spinUp, transit, laterTicks,
+                rest.stops(), slowFirst), her.toName());
+    }
+
+    /**
+     * Puts back the course a ship had before an INTERCEPT whose ARM was refused confirmed its own.
+     *
+     * @param plans the route book
+     * @param ship the ship
+     * @param before her confirmed plan before the INTERCEPT, if she had one
+     */
+    static void putBackRoute(RoutePlanBook plans, ShipKey ship, Optional<RoutePlanBook.Confirmed> before) {
+        if (before.isPresent()) {
+            plans.restore(List.of(before.get()));
+        } else {
+            plans.clear(ship);
+        }
+    }
+
+    /**
+     * Her route past the warp she was armed for.
+     *
+     * @param warps the later warps her drive times, in order
+     * @param stops every leg but the armed one: where her crew slow her and arm again, or fly her, which nothing times
+     */
+    record Later(List<WarpIntercept.LaterWarp> warps, int stops) {
+    }
+
+    /**
+     * ADR-0186: what of an INTERCEPT's route lies past the warp her ARM took, read as her drive will fly it.
+     *
+     * @param legs the confirmed route's legs, in order
+     * @param armedTo where the warp her ARM took ends
+     * @param systemScale the celestial metres a world metre stands for in a jump's system (for a jump within one)
+     * @return the later warps and the stops
+     */
+    static Later later(List<RouteLeg> legs, CelestialKey armedTo,
+            java.util.function.ToDoubleFunction<RouteLeg> systemScale) {
+        int armed = -1;
+        for (int i = 0; i < legs.size() && armed < 0; i++) {
+            if (legs.get(i).mode().warp() && legs.get(i).to().equals(armedTo)) {
+                armed = i;
+            }
+        }
+        List<WarpIntercept.LaterWarp> warps = new ArrayList<>();
+        for (int i = armed + 1; i < legs.size(); i++) {
+            RouteLeg leg = legs.get(i);
+            if (leg.mode() == LegMode.WARP) {
+                warps.add(new WarpIntercept.LaterWarp(Math.max(1.0, leg.distanceMetres()), false));
+            } else if (leg.mode() == LegMode.SYSTEM_WARP) {
+                // As her drive reads a jump within one system: its world metres at that system's scale.
+                warps.add(new WarpIntercept.LaterWarp(Math.max(1.0, leg.distanceMetres()
+                        * systemScale.applyAsDouble(leg)), true));
+            }
+        }
+        // Every leg but the one she is armed for has her stop and go on; with none found, every leg does.
+        return new Later(List.copyOf(warps), armed < 0 ? legs.size() : legs.size() - 1);
+    }
+
+    /**
+     * Forgets the picture a player was last sent: their client let go of it on leaving or joining, so the next scan
+     * sends it again however little it changed.
+     *
+     * @param sent what each player was last sent
+     * @param player the player
+     */
+    static void forgetScans(Map<UUID, byte[]> sent, UUID player) {
+        sent.remove(player);
+    }
+
+    /** Shows her crew the answer, and returns its refusal. */
+    private Refusal answer(ShipKey ship, int handle, WarpIntercept.Solve solve, String toName) {
+        scans.answered(ship, new dev.voidcraft.contract.warp.WarpScanProjection.Intercept(handle, solve.refusal(),
+                toName, solve.yourArrivalTicks(), solve.herArrivalTicks(), solve.marginTicks(), solve.exact(),
+                Math.min(solve.stops(), dev.voidcraft.contract.warp.WarpScanProjection.Intercept.MAX_STOPS),
+                solve.slowFirst()), clock);
+        return solve.refusal();
     }
 
     /**
@@ -960,9 +1431,23 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     config.turnBankDegrees()).levelling(lies), lies);
             swings.put(key, swing);
             sources.helm().holdHeadingForWarp(key, true);
-            LOGGER.info("WARP-TURN ship={} request={} turn={} ticks={}", key, record.request(), Math.round(off),
-                    swing.turn.ticks());
-            if (Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
+            int crowd = crowding(ship);
+            if (crowd > 0) {
+                // The 2026-12-30 Cosco: swung in place, her 523 m hull ran through the corvette 58 m off her beam
+                // and was knocked to 40 m/s, so her engage was refused TOO_FAST with nobody at her Helm. Crowded, she
+                // is not turned here at all: the corridor move carries her onto her lane's heading.
+                swing.stuck = true;
+                LOGGER.warn("WARP-TURN ship={} request={} turn={} not swung: {} other ship(s) in her turning circle;"
+                        + " the corridor move turns her", key, record.request(), Math.round(off), crowd);
+                if (Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
+                    sources.crewMessage().accept(key, "Too close to other ships to come about: we go on this heading"
+                            + " and come onto our lane in the corridor.");
+                }
+            } else {
+                LOGGER.info("WARP-TURN ship={} request={} turn={} ticks={}", key, record.request(), Math.round(off),
+                        swing.turn.ticks());
+            }
+            if (crowd == 0 && Math.abs(off) > dev.voidcraft.model.warp.WarpHeading.ALIGN_TOLERANCE_DEGREES) {
                 sources.crewMessage().accept(key, "The warp field has the helm: coming about onto our lane.");
             }
         } else {
@@ -1091,10 +1576,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Ships that go to warp together, as one (the owner's order of 2026-12-29). */
     private final WarpGroups groups = new WarpGroups();
+    /** ADR-0194: a developer's shortened trips, for looking only; not saved. */
+    private final WarpTripScale trips = new WarpTripScale();
     /** What each grouped ship's crew were last told of her group, so leaving it is told once. */
     private final Map<ShipKey, Warp.Group> groupTold = new HashMap<>();
-    /** How often a group is told to its crews, ticks. */
+    /** How often a group is looked at for a change to tell its crews, ticks. */
     private static final int GROUP_TELL_TICKS = 10;
+    /** How often a group that has not changed is told again, for a crew member who came aboard since, ticks. */
+    static final int GROUP_REFRESH_TICKS = 40;
     /** How long a ship of a group waits past her own spin-up for her leader to snap before she goes alone, ticks. */
     private static final int GROUP_WAIT_TICKS = 100;
 
@@ -1107,7 +1596,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double[] size = sizeOf(ship);
         armedBeside.left(key);
         WarpGroups.Group group = groups.engaged(key, record.leg().get().lane().toString(), record.way(),
-                frame.worldAnchor(), size[0], size[1], clock);
+                frame.worldAnchor(), size[0], size[1], clock, other -> apart(key, other));
         LOGGER.info("WARP-GROUP ship={} request={} place={} of {} leader={} unit={}m", key, record.request(),
                 group.place(key), group.members().size(), group.leader(), Math.round(group.unit()));
         WarpJournal journal = journalOf(key);
@@ -1143,6 +1632,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /**
+     * @return her block extent along her own axes, as she lies in the corridor (her bow, model +z, down the lane):
+     *     breadth, height and length, metres, as {@link ChaseBerths} takes a ship
+     */
+    private double[] dimsOf(ShipHandle ship) {
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        return new double[] {extent.map(e -> e.max().x() - e.min().x() + 1.0).orElse(16.0),
+            extent.map(e -> e.max().y() - e.min().y() + 1.0).orElse(16.0),
+            extent.map(e -> e.max().z() - e.min().z() + 1.0).orElse(16.0)};
+    }
+
     /** @return her length as the Movie measures it and half her bounding box's diagonal, metres */
     private double[] sizeOf(ShipHandle ship) {
         Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
@@ -1168,8 +1668,31 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         double[] size = sizeOf(ship);
         return Optional.of(armedBeside.engaged(ship.ship(), record.leg().get().lane().toString(), record.way(),
-                frame.get().worldAnchor(), size[0], size[1], clock));
+                frame.get().worldAnchor(), size[0], size[1], clock, other -> apart(ship.ship(), other)));
     }
+
+    /** @return whether these two may not go as one group: either chases, or both were restored mid-warp */
+    private boolean apart(ShipKey one, ShipKey other) {
+        return WarpChaseRules.apart(one, other, this::pursues, restoredMidWarp::contains);
+    }
+
+    /** @return the ship she pursues, or is being armed to pursue on this order; empty for none */
+    private Optional<ShipKey> pursues(ShipKey ship) {
+        if (ship.equals(armingChaser)) {
+            return Optional.ofNullable(armingChased);
+        }
+        return chases.of(ship).map(WarpChases.Pursuit::chased);
+    }
+
+    /**
+     * Ships restored by a restart in the middle of a warp (armed, charging or in warp), until it is over: a restart
+     * forgets every pursuit, so these are kept apart from each other ({@link WarpChaseRules#apart}).
+     */
+    private final Set<ShipKey> restoredMidWarp = new java.util.HashSet<>();
+
+    /** The chaser a SLIPSTREAM order is arming, and whom for, while it arms: her pursuit is recorded only after. */
+    private ShipKey armingChaser;
+    private ShipKey armingChased;
 
     /**
      * Once a tick, after every ship's step: each ship foreseen in another's slot has her place there made, measured
@@ -1289,7 +1812,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * @param leaderMoving whether the leader's move into the corridor is asked for, waiting for her chunks or settling
      * @return how long one of her group waits for a leader who has not gone: while the leader's move is under way, as
-     *     long as it can take ({@link #CHUNK_WAIT_TICKS} for her chunks, then the move made anyway) and the usual wait
+     *     long as it can take ({@link #CHUNK_WAIT_TICKS} for her chunks, then as long as they take) and the usual wait
      *     beyond it, so nobody goes before her; otherwise the usual wait, so a held leader holds nobody for ever
      */
     static long groupWaitLimit(boolean leaderMoving) {
@@ -1345,13 +1868,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             List<Warp.Mate> mates = new ArrayList<>();
             for (ShipKey member : group.get().members()) {
                 int place = group.get().place(member);
+                int side = group.get().side(member).map(Enum::ordinal).orElse(Warp.Mate.FORMATION);
                 ships.engineIdFor(member).ifPresent(id -> mates.add(new Warp.Mate(id, place,
-                        group.get().beatTicks(member) / 20.0)));
+                        group.get().beatTicks(member) / 20.0, side)));
             }
             grouped.add(ship);
             Warp.Group told = new Warp.Group(engineId.get(), mates);
-            groupTold.put(ship, told);
-            crewOf(ship, players).forEach(player -> WarpPackets.send(player, told));
+            Warp.Group was = groupTold.put(ship, told);
+            if (retellGroup(was, told, clock)) {
+                crewOf(ship, players).forEach(player -> WarpPackets.send(player, told));
+            }
         }
         for (java.util.Iterator<Map.Entry<ShipKey, Warp.Group>> it = groupTold.entrySet().iterator(); it.hasNext();) {
             Map.Entry<ShipKey, Warp.Group> was = it.next();
@@ -1361,6 +1887,1333 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 it.remove();
             }
         }
+    }
+
+    /**
+     * Whether a grouped ship's crews are sent her group now: when it changed, and otherwise every
+     * {@value #GROUP_REFRESH_TICKS} ticks for whoever came aboard since. Re-sending it unchanged every 10 ticks was
+     * a client log line twice a second for each crew member (the 2026-12-29 chase).
+     *
+     * @param was what her crews were last told, or null
+     * @param now her group now
+     * @param clock the warp clock, ticks
+     * @return whether it is sent
+     */
+    static boolean retellGroup(Warp.Group was, Warp.Group now, long clock) {
+        return was == null || !was.equals(now) || clock % GROUP_REFRESH_TICKS == 0;
+    }
+
+    // ------------------------------------------------------------------------------------------- ADR-0187 chase
+
+    /** The slipstream chases in hand. */
+    private final WarpChases chases = new WarpChases();
+    /** ADR-0187 D20: chasers holding station beside the ship they chase, and ships chased whose arrival waits. */
+    private final ChasePacer pacer = new ChasePacer();
+    /** Chasers who came level with her since the last solve: their catch is a fact, solved on the next tick. */
+    private final Set<ShipKey> levelled = new java.util.LinkedHashSet<>();
+    /** ADR-0187: each break-in as far as it has been told, for the far hulls the ships' crews are shown. */
+    private final WarpBreakIns breakIns = new WarpBreakIns();
+    /** Guests recovered in their host's slot, to be taken back into his group once both are known. */
+    private final Set<ShipKey> reboarding = new java.util.LinkedHashSet<>();
+    /** The master plan's section 9: when each guest's break-in began to lead her, server ticks. */
+    private final Map<ShipKey, Long> joinedAt = new HashMap<>();
+    /** Guests let go to fly inside their host's bubble. */
+    private final Set<ShipKey> flying = new java.util.HashSet<>();
+    /** A keep-out push staged for a flying guest's actuator frame, world newton seconds, and when it was. */
+    private record Push(WorldVector impulse, long at) {
+    }
+
+    private final Map<ShipKey, Push> keepOut = new HashMap<>();
+    /** The physics observation each flying guest's keep-out was last judged from. */
+    private final Map<ShipKey, Long> keepOutJudged = new HashMap<>();
+    /** When each crew was last told a held domain's words: "ship/domain" to tick, at most 256. */
+    private final Map<String, Long> heldTold = new HashMap<>();
+    /** Each hull's occupied blocks as counted for a shared bubble, once a warp. */
+    private final WarpChaseRules.BlockCounts chaseBlocks = new WarpChaseRules.BlockCounts();
+    /** The most blocks the hulls of one shared bubble hold together: six of 4,096, so no capital hull shares one. */
+    public static final int CHASE_MAX_BLOCKS = 6 * 4_096;
+
+    /**
+     * ADR-0187: SLIPSTREAM, from the station pipeline. The handle names a field or a wake in her crew's own scanner
+     * picture; the ship it is (never told to them) is pursued, and the break-in is decided on both ships' true runs.
+     * A ship at rest is first armed for the end of that lane by the ordinary ARM, as INTERCEPT arms her.
+     *
+     * @param ship the ship's incarnation
+     * @param handle the field's or wake's handle
+     * @param side the side she breaks in on
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    @Override
+    public Refusal slipstream(ShipHandle ship, int handle, dev.voidcraft.domain.warp.BubbleSlots.Side side,
+            WarpMachine.Actor actor, TickStamp tick) {
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(side, "side");
+        Refusal refusal = orderChase(ship, handle, side, actor, tick);
+        LOGGER.info("WARP-SLIPSTREAM ship={} handle={} side={} actor={} answer={}{}", ship.ship(), handle, side, actor,
+                refusal, words(refusal));
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
+        return refusal;
+    }
+
+    /**
+     * ADR-0187: her crew call off the chase before the break-in.
+     *
+     * @param ship the ship's incarnation
+     * @param actor who asked
+     * @param tick the tick
+     * @return why it was refused, or {@link Refusal#NONE}
+     */
+    @Override
+    public Refusal cancelSlipstream(ShipHandle ship, WarpMachine.Actor actor, TickStamp tick) {
+        Optional<WarpChases.Pursuit> pursuit = chases.of(ship.ship());
+        Refusal refusal;
+        if (pursuit.isEmpty()) {
+            refusal = Refusal.NOTHING_TO_ABORT;
+        } else if (pursuit.get().join() == Warp.ChaseJoin.IN_BUBBLE || joining(ship.ship())) {
+            // In, or going in: she leaves the bubble by aborting her warp, as any ship of it does.
+            refusal = Refusal.TOO_LATE;
+        } else {
+            chases.cancel(ship.ship());
+            tellChaseEndings();
+            refusal = Refusal.NONE;
+        }
+        LOGGER.info("WARP-SLIPSTREAM ship={} cancel actor={} answer={}{}", ship.ship(), actor, refusal,
+                words(refusal));
+        lastAnswers.put(ship.ship(), new Answer(refusal, tick.tick()));
+        return refusal;
+    }
+
+    private Refusal orderChase(ShipHandle ship, int handle, dev.voidcraft.domain.warp.BubbleSlots.Side side,
+            WarpMachine.Actor actor, TickStamp tick) {
+        boolean enabled = config.enabled() && config.chase();
+        Optional<WarpScanService.Read> field = enabled ? scans.resolve(ship.ship(), handle) : Optional.empty();
+        Optional<WarpWakes.Wake> wake = !enabled || field.isPresent() ? Optional.empty()
+                : scans.resolveWake(ship.ship(), handle).filter(w -> w.end() == WarpWakes.End.DEPARTED);
+        Optional<ShipKey> chased = field.map(WarpScanService.Read::ship).or(() -> wake.map(WarpWakes.Wake::ship));
+        WarpRecord mine = recordOf(ship.ship());
+        WarpChaseRules.Order order = WarpChaseRules.order(new WarpChaseRules.OrderFacts(enabled,
+                recovering.containsKey(ship.ship()), ship.ship(), chased,
+                chased.map(c -> recordOf(c).state().busy()).orElse(false), field.isPresent(),
+                field.map(f -> f.reading().lane().isPresent()).orElse(false), mine.bubble().isPresent(),
+                joining(ship.ship()), mine.state()));
+        if (order.refusal() != Refusal.NONE) {
+            return order.refusal();
+        }
+        // Armed as the chaser she is about to be, so that she is not foreseen in her quarry's group at ARM.
+        armingChaser = ship.ship();
+        armingChased = chased.orElseThrow();
+        Refusal armed;
+        try {
+            armed = switch (order.arm()) {
+                case INTERCEPT -> intercept(ship, handle, actor, tick);
+                case LANE_END -> armFor(ship, wake.orElseThrow().leg().to(), actor, tick);
+                case NONE -> Refusal.NONE;
+            };
+        } finally {
+            armingChaser = null;
+            armingChased = null;
+        }
+        if (armed != Refusal.NONE) {
+            return armed;
+        }
+        chases.pursue(ship.ship(), chased.orElseThrow(), handle, side, clock);
+        // A chaser goes in no group (WarpChaseRules.apart): a formation leader who orders SLIPSTREAM leaves hers now,
+        // as she would at her tear, and her guests ride on with the next of it; one foreseen beside others at ARM
+        // leaves that too.
+        armedBeside.left(ship.ship());
+        Optional<WarpGroups.Group> formation = groups.of(ship.ship());
+        if (formation.isPresent()) {
+            LOGGER.info("WARP-GROUP ship={} leaves her group: she chases {}", ship.ship(), chased.orElseThrow());
+            groups.left(ship.ship());
+            rehost(ship.ship(), formation.get());
+        }
+        // A pursuit she had is replaced: a warning it gave the crew it chased is called off.
+        tellChaseEndings();
+        return Refusal.NONE;
+    }
+
+    /** @return whether her move into a bubble is journalled and held for its tear, or under way */
+    private boolean joining(ShipKey ship) {
+        PendingMove pending = pendingMoves.get(ship);
+        Settling moving = settling.get(ship);
+        return (pending != null && pending.join().isPresent()) || (moving != null && moving.join.isPresent());
+    }
+
+    /** A route to the end of a lane, confirmed from her own charts, and her ordinary ARM for it. */
+    private Refusal armFor(ShipHandle ship, CelestialKey to, WarpMachine.Actor actor, TickStamp tick) {
+        Optional<NavigationService> nav = sources.navigation().get();
+        if (nav.isEmpty()) {
+            return Refusal.UNAVAILABLE;
+        }
+        Optional<RoutePlanBook.Confirmed> before = nav.get().plans().of(ship.ship());
+        dev.voidcraft.domain.navigation.RoutePlanner.Result planned = nav.get().plan(ship.ship(), to,
+                dev.voidcraft.model.navigation.RoutePreference.FASTEST);
+        if (planned.plan().isEmpty() || !nav.get().plans().confirm(planned.plan().get(), nav.get().tick(),
+                nav.get().knowledge().revision(ship.ship()))) {
+            return Refusal.NO_INTERCEPT_ROUTE;
+        }
+        Refusal armed = command(ship, Intent.ARM, actor, tick);
+        if (armed != Refusal.NONE) {
+            putBackRoute(nav.get().plans(), ship.ship(), before);
+        }
+        return armed;
+    }
+
+    /** @return the bubble a ship flies in: her group's leader, or herself */
+    private ShipKey hostOf(ShipKey ship) {
+        return groups.of(ship).map(WarpGroups.Group::leader).orElse(ship);
+    }
+
+    /** @return the tick a ship in transit arrives, or null when she is not in transit */
+    private Long arrivalTickOf(ShipKey ship) {
+        WarpRecord record = recordOf(ship);
+        return record.state() == State.TRANSIT ? record.transitStartTick() + Math.max(1, record.transitTicks())
+                : null;
+    }
+
+    /** @return her run on her lane: where she was on its start tick and how fast she goes; empty out of transit */
+    static Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> runOf(WarpRecord record) {
+        if (record.state() != State.TRANSIT || record.leg().isEmpty()) {
+            return Optional.empty();
+        }
+        int start = record.leg().get().startPermille();
+        double rate = (1000.0 - start) / Math.max(1, record.transitTicks());
+        return rate > 0 ? Optional.of(new dev.voidcraft.domain.warp.SlipstreamSolve.Run(record.transitStartTick(),
+                start, rate)) : Optional.empty();
+    }
+
+    /** @return the factor she flies at, her group's when it is slower */
+    private int flownFactor(ShipKey ship, WarpRecord record) {
+        WarpFacts facts = lastFacts.get(ship);
+        int own = facts != null ? WarpMachine.effectiveFactor(record, facts)
+                : record.factor() == 0 ? dev.voidcraft.model.warp.WarpFactors.MAX : record.factor();
+        int flown = groups.of(ship).map(g -> g.flownAt(ship, own)).orElse(own);
+        return Math.max(dev.voidcraft.model.warp.WarpFactors.MIN, Math.min(dev.voidcraft.model.warp.WarpFactors.MAX,
+                flown));
+    }
+
+    /**
+     * Once a tick, after recovery: guests recovered in their host's slot are taken back into his group; every
+     * {@link dev.voidcraft.domain.warp.SlipstreamSolve#RESOLVE_TICKS} each pursuit is solved from both ships' true
+     * runs; break-ins are told {@link WarpChases#NOTICE_TICKS} ahead and made on their tick.
+     */
+    private void chase() {
+        tellChaseEndings();
+        reboard();
+        endRides();
+        flyGuests();
+        boolean every = clock % dev.voidcraft.domain.warp.SlipstreamSolve.RESOLVE_TICKS == 0;
+        if (every || !levelled.isEmpty()) {
+            for (WarpChases.Pursuit pursuit : chases.all()) {
+                if (pursuit.join() == Warp.ChaseJoin.PURSUING && (every || levelled.contains(pursuit.chaser()))) {
+                    solve(pursuit);
+                }
+            }
+            levelled.clear();
+            // One outrun is told she got away on the tick it was decided.
+            tellChaseEndings();
+        }
+        WarpChases.Planned planned = chases.plan(chaseLanes, clock);
+        for (WarpChases.Tear tear : planned.staged()) {
+            LOGGER.info("WARP-CHASE host={} staged tear={} in={} kind={} chasers={}", tear.host(), tear.tick(),
+                    tear.tick() - clock, tear.kind(), seatsOf(tear));
+        }
+        // ADR-0187 as the Movie has it: CLOSING from the moment the catch is solved, 17 s before the tear, to every
+        // crew of the tear; told again whenever her own tick moves by more than two ticks.
+        for (WarpChases.Tear tear : chases.staged()) {
+            tellClosing(tear);
+        }
+        for (WarpChases.Tear tear : planned.locked()) {
+            LOGGER.info("WARP-CHASE host={} tear={} in={} chasers={}", tear.host(), tear.tick(), tear.tick() - clock,
+                    seatsOf(tear));
+            // ADR-0187 C7: each join is saved and its chunks built now, 100 ticks ahead, and the move is held for her
+            // own tick, so the film's q = 0 is the move.
+            queueJoins(tear);
+        }
+        // A tear whose last tick has come is no longer held against the host: the next may be staged.
+        chases.due(clock);
+    }
+
+    /** ADR-0187 D20: the transits the chase paces, as this tick finds them. */
+    private ChasePacer.Transits transits(TickStamp tick) {
+        return new ChasePacer.Transits() {
+            @Override
+            public Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> run(ShipKey ship) {
+                return runOf(recordOf(ship));
+            }
+
+            @Override
+            public ShipKey hostOf(ShipKey chased) {
+                return WarpRuntime.this.hostOf(chased);
+            }
+
+            @Override
+            public boolean sameLane(ShipKey one, ShipKey other) {
+                Optional<WarpLeg> a = recordOf(one).leg();
+                Optional<WarpLeg> b = recordOf(other).leg();
+                return a.isPresent() && b.isPresent() && a.get().lane().equals(b.get().lane())
+                        && a.get().from().equals(b.get().from());
+            }
+
+            @Override
+            public boolean inBubble(ShipKey ship) {
+                return recordOf(ship).bubble().isPresent();
+            }
+
+            @Override
+            public void keep(ShipKey ship, int permille, long end) {
+                ships.directory().resolve(ship).value().ifPresent(h -> apply(h, machine.keep(recordOf(ship),
+                        permille, end, clock), tick, false));
+            }
+
+            @Override
+            public void retime(ShipKey ship, long end) {
+                ships.directory().resolve(ship).value().ifPresent(h -> apply(h, machine.retime(recordOf(ship), end,
+                        clock), tick, false));
+            }
+
+            @Override
+            public void log(String line) {
+                LOGGER.info(line);
+            }
+        };
+    }
+
+    /** @return a tear's chasers with their seats and ticks, for the server log */
+    private static String seatsOf(WarpChases.Tear tear) {
+        StringBuilder out = new StringBuilder("[");
+        for (ShipKey chaser : tear.chasers()) {
+            WarpChases.Seat seat = tear.seat(chaser);
+            out.append(out.length() > 1 ? ", " : "").append(chaser).append(" berth=").append(seat.berth())
+                    .append(" order=").append(seat.order()).append(" together=").append(seat.together())
+                    .append(" longest=").append(seat.longest()).append(" at=").append(tear.tickOf(chaser));
+        }
+        return out.append(']').toString();
+    }
+
+    /** What the chase book asks of the lanes. */
+    private final WarpChases.Lanes chaseLanes = new WarpChases.Lanes() {
+        @Override
+        public ShipKey hostOf(ShipKey chased) {
+            return WarpRuntime.this.hostOf(chased);
+        }
+
+        @Override
+        public Long arrivalOf(ShipKey host) {
+            return arrivalTickOf(host);
+        }
+
+        @Override
+        public boolean underWay(ShipKey chaser) {
+            State state = recordOf(chaser).state();
+            return state == State.ENGAGING || state == State.TRANSIT;
+        }
+
+        @Override
+        public Warp.Kind kindOf(ShipKey host) {
+            return recordOf(host).way();
+        }
+
+        @Override
+        public int onSide(ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side) {
+            int there = (int) groups.of(host).map(WarpGroups.Group::guests).orElse(List.of()).stream()
+                    .filter(p -> p.side() == side).count();
+            return there + (int) joiningPlaces(host).stream().filter(p -> p.side() == side).count();
+        }
+
+        @Override
+        public double lengthOf(ShipKey ship) {
+            return ships.directory().resolve(ship).value().map(h -> ChaseBerths.length(dimsOf(h))).orElse(16.0);
+        }
+    };
+
+    /**
+     * At the tear: whether the join held for it can still be made. When her host has left the warp she caught, or she
+     * has left her own, nothing has been moved: her journal goes back to her own slot and the chase ends, said so.
+     */
+    private boolean stillJoinable(PendingMove move) {
+        WarpRecord.Bubble bubble = move.join().orElseThrow();
+        WarpRecord his = recordOf(bubble.host());
+        WarpRecord mine = recordOf(move.ship());
+        Optional<Refusal> why = WarpChaseRules.whyNotJoinable(his, bubble, mine,
+                recovering.containsKey(bubble.host()));
+        if (why.isEmpty()) {
+            return true;
+        }
+        WarpJournal intent = journalOf(move.ship());
+        pendingMoves.remove(move.ship());
+        moveWaits.forget(move.ship());
+        release(move.ship(), "join");
+        if (intent.stage() == WarpJournal.Stage.JOIN_INTENT) {
+            journals.put(move.ship(), dev.voidcraft.domain.warp.SlipstreamJoin.stayed(intent,
+                    slotPoint(intent.slot())));
+            dirty = true;
+        }
+        LOGGER.info("WARP-JOIN ship={} host={} called off at the tear: host {} request {}, hers {}: {}", move.ship(),
+                bubble.host(), his.state(), his.request(), mine.state(), why.get());
+        failChase(move.ship(), why.get());
+        return false;
+    }
+
+    /**
+     * ADR-0187 C7: one stage of a break-in, told to the chaser's crew, to the crew of the bubble she breaks into, and
+     * to the crew of every other ship already in it ({@link Warp.BreachRole#MATE}, a weaker shake). The shake is the
+     * strain before the tear and the tear's one knock, a strength and a length only.
+     */
+    private void tellBreach(ShipKey chaser, ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side,
+            Warp.BreachStage stage, int tearInTicks) {
+        Optional<Warp.Breach> whole = cueOf(chaser, host, side, stage, tearInTicks);
+        if (whole.isEmpty()) {
+            return;
+        }
+        Map<Warp.BreachRole, List<ShipKey>> crews = tearCrews(chaser, host);
+        sendBreach(chaser, whole.get(), crews, server.getPlayerList().getPlayers());
+        for (List<ShipKey> told : crews.values()) {
+            for (ShipKey crew : told) {
+                chases.toldTo(chaser, crew, clock + Math.max(0, tearInTicks));
+            }
+        }
+        breakIns.told(chaser, host, stage, clock, recordOf(chaser).request(), recordOf(host).request());
+        // Red through the host's own alert book, as every alert is raised, at the tear and not before; it lapses by
+        // itself after the film. Never aboard her, and not for a host whose crew her stealth hides her from, all of
+        // them: the alarm would give her away.
+        for (ShipKey ship : WarpChaseRules.alarmed(stage, chaser, host, hiddenFrom.test(chaser, NOBODY_ABOARD))) {
+            sources.alarm().accept(ship, dev.voidcraft.model.alert.ShipAlertKind.SLIPSTREAM_BREACH);
+        }
+        LOGGER.info("WARP-BREACH stage={} chaser={} host={} side={} in={} berth={} order={} together={} tick={}",
+                stage, chaser, host, side, Math.max(0, tearInTicks), whole.get().berth(), whole.get().order(),
+                whole.get().together(), clock);
+    }
+
+    /**
+     * One stage of her break-in as the host's crew are told it, with the staging her tear gave her (the Movie's
+     * berth, her turn, how many come and the longest of them), the same in every stage; a chaser of no tear comes
+     * alone at her side's first berth.
+     */
+    private Optional<Warp.Breach> cueOf(ShipKey chaser, ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side,
+            Warp.BreachStage stage, int tearInTicks) {
+        Optional<Long> hostId = ships.engineIdFor(host);
+        Optional<Long> guestId = ships.engineIdFor(chaser);
+        if (hostId.isEmpty() || guestId.isEmpty()) {
+            return Optional.empty();
+        }
+        int in = Math.max(0, Math.min(0xFFFF, tearInTicks));
+        Warp.Breach whole = switch (stage) {
+            case TEAR -> Warp.Breach.tear(Warp.BreachRole.HOST, hostId.get(), guestId.get(), side.ordinal());
+            case BREAKING_IN -> new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(),
+                    side.ordinal(), in, Warp.Breach.STRAIN_PERMILLE, Math.min(in, Warp.Breach.MAX_SHAKE_TICKS));
+            case CLOSING -> new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(), side.ordinal(),
+                    in, 0, 0);
+            default -> new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(), side.ordinal(), 0,
+                    0, 0);
+        };
+        Optional<WarpChases.Seat> seat = chases.tearOf(chaser).map(t -> t.seat(chaser));
+        return Optional.of(seat.map(s -> whole.staged(s.berth(), s.order(), s.together(), s.longest()))
+                .orElse(whole));
+    }
+
+    /**
+     * ADR-0187 as the owner ordered it: whose crews are told of one chaser of a tear. Every chaser of it, as the
+     * CHASER (each crew told of all of them, each with her own cue), the host, and every other ship already in his
+     * bubble.
+     */
+    private Map<Warp.BreachRole, List<ShipKey>> tearCrews(ShipKey chaser, ShipKey host) {
+        List<ShipKey> fellows = new ArrayList<>(List.of(chaser));
+        chases.tearOf(chaser).ifPresent(tear -> tear.chasers().stream().filter(c -> !c.equals(chaser))
+                .filter(c -> chases.of(c).filter(p -> p.join() != Warp.ChaseJoin.FAILED).isPresent())
+                .forEach(fellows::add));
+        return WarpChaseRules.breachCrews(fellows, host,
+                groups.of(host).map(WarpGroups.Group::members).orElse(List.of()));
+    }
+
+    /**
+     * ADR-0187: who else feels a break-in: every ship of the host's group but the host and the chaser, the formation
+     * mates and the earlier guests already in his bubble.
+     *
+     * @param members the host's group, in place order; empty when he flies alone
+     * @param host the host
+     * @param chaser the ship breaking in
+     * @return the mates, in place order
+     */
+    /**
+     * ADR-0187 with ADR-0148 D5: whether one player is told a stage of a break-in. A cue says where the chaser comes
+     * through, so it is withheld from those her stealth hides her from, as the rest of her warp's events are; her own
+     * crew are aboard her and always told.
+     *
+     * @param role whose crew the player is of
+     * @param chaserHiddenFromThem whether the chaser's stealth hides her from them now
+     * @return whether they are told
+     */
+    static boolean breachToldTo(Warp.BreachRole role, boolean chaserHiddenFromThem) {
+        return role == Warp.BreachRole.CHASER || !chaserHiddenFromThem;
+    }
+
+    /**
+     * Sends one cue to the crews of each role, each as told to that role; a cue says where she comes through, so it
+     * is withheld from those her stealth hides her from, as her warp's other events are (ADR-0148 D5). She cannot be
+     * cloaked in warp (ADR-0171); camouflage can be up.
+     */
+    private void sendBreach(ShipKey chaser, Warp.Breach whole, Map<Warp.BreachRole, List<ShipKey>> crews,
+            List<ServerPlayer> players) {
+        for (Map.Entry<Warp.BreachRole, List<ShipKey>> each : crews.entrySet()) {
+            Warp.BreachRole role = each.getKey();
+            Warp.Breach cue = whole.toldTo(role);
+            for (ShipKey crew : each.getValue()) {
+                crewOf(crew, players).stream().filter(player -> breachToldTo(role,
+                        hiddenFrom.test(chaser, player.getUUID()))).forEach(player -> WarpPackets.send(player, cue));
+            }
+        }
+    }
+
+    /**
+     * ADR-0187 C7: every pursuit that ended owing the crews it told something is told how it came out, as
+     * {@link Warp.BreachStage#FAILED}: a break-in told and never made, to everyone it was told to; a warning that she
+     * was closing, to the chased crew, when she never broke in. Called wherever a pursuit can end and once a tick, so
+     * none is owed past the tick it ended on.
+     */
+    private void tellChaseEndings() {
+        for (WarpChases.Ended ended : chases.ended()) {
+            WarpChases.Pursuit p = ended.pursuit();
+            ShipKey host = ended.tear().map(WarpChases.Tear::host).orElse(hostOf(p.chased()));
+            Warp.BreachStage stage = ended.tell() == WarpChases.Tell.GOT_AWAY ? Warp.BreachStage.GOT_AWAY
+                    : Warp.BreachStage.FAILED;
+            Optional<Long> hostId = ships.engineIdFor(host);
+            Optional<Long> guestId = ships.engineIdFor(p.chaser());
+            if (hostId.isPresent() && guestId.isPresent()) {
+                Warp.Breach whole = new Warp.Breach(stage, Warp.BreachRole.HOST, hostId.get(), guestId.get(),
+                        p.side().ordinal(), 0, 0, 0);
+                Optional<WarpChases.Seat> seat = ended.tear().map(t -> t.seat(p.chaser()));
+                sendBreach(p.chaser(), seat.map(s -> whole.staged(s.berth(), s.order(), s.together(),
+                        s.longest())).orElse(whole), WarpChaseRules.endingCrews(ended, host),
+                        server.getPlayerList().getPlayers());
+            }
+            // Her far hull is shown while her going is pictured, and then no more; a failure lets it go now.
+            breakIns.told(p.chaser(), host, stage, clock, recordOf(p.chaser()).request(), recordOf(host).request());
+            LOGGER.info("WARP-BREACH stage={} chaser={} chased={} host={}: {} to {}", stage, p.chaser(), p.chased(),
+                    host, ended.tell(), ended.toldTo());
+        }
+    }
+
+    /**
+     * ADR-0187 with ADR-0182: the far hulls each player is shown for the break-ins still open, besides what plain
+     * sight shows them ({@link dev.voidcraft.domain.farhull.FarHullSight#shownInBreach}).
+     *
+     * @param open the break-ins still open, by engine id
+     * @param crews the players aboard a ship, by her engine id
+     * @param now this tick
+     * @return the ships each player is shown; nobody else is in it
+     */
+    static Map<UUID, Set<Long>> breachShown(List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open,
+            java.util.function.LongFunction<List<UUID>> crews, long now) {
+        return breachShown(open, crews, (chaser, own) -> true, now);
+    }
+
+    /**
+     * As {@link #breachShown(List, java.util.function.LongFunction, long)}, but while she only closes a ship's crew
+     * are shown her, and she them, only when they were told she closes: the bubble's crews by their own scanner.
+     *
+     * @param open the break-ins still open, by engine id
+     * @param crews the players aboard a ship, by her engine id
+     * @param told whether the crew of a ship (the second id) were told of a chaser's chase (the first)
+     * @param now this tick
+     * @return the ships each player is shown; nobody else is in it
+     */
+    static Map<UUID, Set<Long>> breachShown(List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open,
+            java.util.function.LongFunction<List<UUID>> crews, java.util.function.BiPredicate<Long, Long> told,
+            long now) {
+        Map<UUID, Set<Long>> shown = new HashMap<>();
+        for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
+            Set<Long> parts = new java.util.LinkedHashSet<>(breakIn.mates());
+            parts.add(breakIn.chaser());
+            parts.add(breakIn.host());
+            if (breakIn.stage() == Warp.BreachStage.CLOSING) {
+                // While she only closes, those not told of her are shown nothing of her, nor she them.
+                long chaser = breakIn.chaser();
+                parts.removeIf(own -> own != chaser && !told.test(chaser, own));
+            }
+            for (long own : parts) {
+                Set<Long> seen = new java.util.HashSet<>(dev.voidcraft.domain.farhull.FarHullSight.shownInBreach(
+                        breakIn, own, now));
+                seen.retainAll(parts);
+                if (seen.isEmpty()) {
+                    continue;
+                }
+                for (UUID player : crews.apply(own)) {
+                    shown.computeIfAbsent(player, ignored -> new java.util.HashSet<>()).addAll(seen);
+                }
+            }
+        }
+        shown.replaceAll((player, ids) -> Set.copyOf(ids));
+        return Map.copyOf(shown);
+    }
+
+    /**
+     * ADR-0187 with ADR-0182: the far hulls each player aboard a ship of an open break-in is shown from the corridor,
+     * by engine id. Their stealth is the far hulls' to apply. Server thread.
+     *
+     * @return the ships each player is shown, and the ticks to the tear of each; none while no break-in is open
+     */
+    public dev.voidcraft.domain.farhull.FarHullSight.BreachView breachHulls() {
+        if (breakIns.isEmpty()) {
+            return dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE;
+        }
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
+        return breachHulls(breakIns, clock, ship -> {
+            WarpRecord record = recordOf(ship);
+            return inWarpOf(record.state(), record.request());
+        }, ship -> ships.engineIdFor(ship).map(java.util.OptionalLong::of).orElse(java.util.OptionalLong.empty()),
+                host -> {
+                    List<ShipKey> mates = new ArrayList<>(groups.of(host).map(WarpGroups.Group::members)
+                            .orElse(List.of()).stream().filter(member -> !member.equals(host)).toList());
+                    // The other chasers of her tear are beside her from her CLOSING on, and shown as his mates are.
+                    chases.chasersInto(host).stream().filter(c -> !mates.contains(c)).forEach(mates::add);
+                    return mates;
+                }, ships::shipKeyForEngine,
+                key -> crewOf(key, players).stream().map(ServerPlayer::getUUID).toList(),
+                (her, theirs) -> chases.toldAt(her, theirs) != null,
+                chaser -> chases.tearOf(chaser).map(tear -> java.util.OptionalLong.of(tear.tickOf(chaser)))
+                        .orElse(java.util.OptionalLong.empty()));
+    }
+
+    /**
+     * ADR-0187: the warp a break-in's ship is in, for {@link WarpBreakIns#open}: her request while she spins up for it
+     * or is in transit. A chaser is solved, staged and told CLOSING with the others of her tear while her drive may
+     * still be spinning up; taken for one who had left, her break-in was let go on the first look and nothing of it
+     * shown before her BREAKING_IN.
+     *
+     * @param state her drive's state
+     * @param request her warp's request
+     * @return her request while she is in that warp, else empty: she has left it
+     */
+    static java.util.OptionalLong inWarpOf(State state, long request) {
+        return state == State.ENGAGING || state == State.TRANSIT ? java.util.OptionalLong.of(request)
+                : java.util.OptionalLong.empty();
+    }
+
+    /**
+     * {@link #breachHulls()} over explicit reads of the runtime, so a test can run the same code.
+     *
+     * @param breakIns the break-ins as told
+     * @param now this tick
+     * @param transitRequest the request of a ship's warp while she is in it, else empty
+     * @param engineId a ship's engine id, empty while the engine does not know her
+     * @param mates every other ship already in a host's bubble, the other chasers of a tear among them
+     * @param keyOfEngine the ship of an engine id
+     * @param crewOf the players aboard a ship
+     * @param told whether a ship's crew (the second) were told of a chaser's chase (the first)
+     * @param tearTick the tick a chaser tears in on, on this clock, while her tear is known
+     * @return the ships each player is shown, by engine id, and the ticks to the soonest tear each is in
+     */
+    static dev.voidcraft.domain.farhull.FarHullSight.BreachView breachHulls(WarpBreakIns breakIns, long now,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> transitRequest,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> engineId,
+            java.util.function.Function<ShipKey, List<ShipKey>> mates,
+            java.util.function.LongFunction<Optional<ShipKey>> keyOfEngine,
+            java.util.function.Function<ShipKey, List<UUID>> crewOf,
+            java.util.function.BiPredicate<ShipKey, ShipKey> told,
+            java.util.function.Function<ShipKey, java.util.OptionalLong> tearTick) {
+        List<dev.voidcraft.domain.farhull.FarHullSight.BreakIn> open = breakIns.open(now, transitRequest, engineId,
+                mates);
+        if (open.isEmpty()) {
+            return dev.voidcraft.domain.farhull.FarHullSight.BreachView.NONE;
+        }
+        Map<Long, ShipKey> byId = new HashMap<>();
+        Map<Long, Long> ticksToTear = new HashMap<>();
+        for (dev.voidcraft.domain.farhull.FarHullSight.BreakIn breakIn : open) {
+            for (long id : breakIn.mates()) {
+                keyOfEngine.apply(id).ifPresent(key -> byId.put(id, key));
+            }
+            keyOfEngine.apply(breakIn.chaser()).ifPresent(key -> byId.put(breakIn.chaser(), key));
+            keyOfEngine.apply(breakIn.host()).ifPresent(key -> byId.put(breakIn.host(), key));
+            ShipKey chaser = byId.get(breakIn.chaser());
+            java.util.OptionalLong tear = chaser == null ? java.util.OptionalLong.empty() : tearTick.apply(chaser);
+            if (tear.isPresent()) {
+                long in = tear.getAsLong() - now;
+                List<Long> parts = new ArrayList<>(breakIn.mates());
+                parts.add(breakIn.chaser());
+                parts.add(breakIn.host());
+                for (long id : parts) {
+                    ticksToTear.merge(id, in, Math::min);
+                }
+            }
+        }
+        Map<UUID, Set<Long>> shown = breachShown(open, id -> {
+            ShipKey key = byId.get(id);
+            return key == null ? List.of() : crewOf.apply(key);
+        }, (chaser, own) -> {
+            ShipKey her = byId.get(chaser);
+            ShipKey theirs = byId.get(own);
+            return her != null && theirs != null && told.test(her, theirs);
+        }, now);
+        return new dev.voidcraft.domain.farhull.FarHullSight.BreachView(shown, ticksToTear);
+    }
+
+    static List<ShipKey> breachMates(List<ShipKey> members, ShipKey host, ShipKey chaser) {
+        List<ShipKey> mates = new ArrayList<>();
+        for (ShipKey member : members) {
+            if (!member.equals(host) && !member.equals(chaser)) {
+                mates.add(member);
+            }
+        }
+        return List.copyOf(mates);
+    }
+
+    /**
+     * ADR-0187 as the Movie has it: each chaser of a staged tear is told CLOSING, with the ticks to her own tear, to
+     * the crews of every chaser of it, and to the host's and his mates' when their own scanner reads; again whenever
+     * her tick moves by more than {@link WarpChases#RETELL_TICKS}.
+     */
+    private void tellClosing(WarpChases.Tear tear) {
+        List<ServerPlayer> players = null;
+        for (ShipKey chaser : tear.chasers()) {
+            Optional<WarpChases.Pursuit> pursuit = chases.of(chaser);
+            if (pursuit.isEmpty()) {
+                continue;
+            }
+            long tick = tear.tickOf(chaser);
+            Optional<Warp.Breach> whole = cueOf(chaser, tear.host(), pursuit.get().side(), Warp.BreachStage.CLOSING,
+                    (int) (tick - clock));
+            if (whole.isEmpty()) {
+                continue;
+            }
+            Map<Warp.BreachRole, List<ShipKey>> due = new java.util.EnumMap<>(Warp.BreachRole.class);
+            for (Map.Entry<Warp.BreachRole, List<ShipKey>> each : tearCrews(chaser, tear.host()).entrySet()) {
+                for (ShipKey crew : each.getValue()) {
+                    // The bubble's crews know of her by their own scanner, and only while it reads.
+                    boolean reads = each.getKey() == Warp.BreachRole.CHASER || scans.latest(crew).map(p -> p.status()
+                            == dev.voidcraft.contract.warp.WarpScanProjection.Status.READING).orElse(false);
+                    if (reads && WarpChases.tellAgain(chases.toldAt(chaser, crew), tick)) {
+                        due.computeIfAbsent(each.getKey(), ignored -> new ArrayList<>()).add(crew);
+                    }
+                }
+            }
+            if (due.isEmpty()) {
+                continue;
+            }
+            if (players == null) {
+                players = server.getPlayerList().getPlayers();
+            }
+            sendBreach(chaser, whole.get(), due, players);
+            for (List<ShipKey> told : due.values()) {
+                for (ShipKey crew : told) {
+                    chases.toldTo(chaser, crew, tick);
+                }
+            }
+            breakIns.told(chaser, tear.host(), Warp.BreachStage.CLOSING, clock, recordOf(chaser).request(),
+                    recordOf(tear.host()).request());
+            LOGGER.info("WARP-BREACH stage=CLOSING chaser={} host={} in={} berth={} order={} together={} tick={}"
+                    + " to={}", chaser, tear.host(), tick - clock, whole.get().berth(), whole.get().order(),
+                    whole.get().together(), clock, due);
+        }
+    }
+
+    /** Solves one pursuit from where both ships really are on the lane, or ends it when it can no longer be made. */
+    private void solve(WarpChases.Pursuit pursuit) {
+        ShipKey chaser = pursuit.chaser();
+        WarpRecord mine = recordOf(chaser);
+        ShipKey host = hostOf(pursuit.chased());
+        WarpRecord hers = recordOf(host);
+        if (!mine.state().busy()) {
+            failChase(chaser, Refusal.NOTHING_ARMED);
+            return;
+        }
+        if (!hers.state().busy() || hers.state() == State.DROPPING_OUT || hers.state() == State.ARRIVING) {
+            // She is out: one her solves said could not catch her is told so, not that the field is gone.
+            failChase(chaser, WarpChaseRules.outrunAtEnd(pursuit).orElse(Refusal.NO_WARP_READING));
+            return;
+        }
+        Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> yours = runOf(mine);
+        Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Run> her = runOf(hers);
+        if (yours.isEmpty() || her.isEmpty()) {
+            // One of them is still on her way into the lane: solved once both are in it.
+            return;
+        }
+        WarpLeg myLeg = mine.leg().orElseThrow();
+        WarpLeg herLeg = hers.leg().orElseThrow();
+        if (!myLeg.lane().equals(herLeg.lane()) || !myLeg.from().equals(herLeg.from())) {
+            failChase(chaser, Refusal.NOT_AT_LEG_START);
+            return;
+        }
+        // ADR-0187 D20: by each ship's own drive, whatever the chase has her flying at: one beside her flies at her
+        // pace, and one whose arrival waits for a break-in flies slower than hers.
+        dev.voidcraft.domain.warp.SlipstreamSolve.Catch answer = dev.voidcraft.domain.warp.SlipstreamSolve.solve(
+                pacer.natural(host, her.get(), clock),
+                dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(host, hers), hers.way()),
+                pacer.natural(chaser, yours.get(), clock),
+                dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(chaser, mine), mine.way()), clock);
+        Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> was = pursuit.solved();
+        chases.solved(chaser, answer, clock);
+        solvedLine(was, answer).ifPresent(line -> LOGGER.info("WARP-CHASE ship={} on={} {}", chaser,
+                pursuit.chased(), line));
+    }
+
+    /**
+     * What the server log says of a pursuit's solve: only when its answer changes, a refusal in her crew's words.
+     *
+     * @param was the solve before, if any
+     * @param now this one
+     * @return the line, or empty when the answer is the one it was
+     */
+    static Optional<String> solvedLine(Optional<dev.voidcraft.domain.warp.SlipstreamSolve.Catch> was,
+            dev.voidcraft.domain.warp.SlipstreamSolve.Catch now) {
+        if (was.isPresent() && was.get().why() == now.why()) {
+            return Optional.empty();
+        }
+        return Optional.of(now.catchable() ? "solved: catch at " + now.catchTick() + " (" + now.catchPermille()
+                + " permille)" : "solved: " + now.why() + words(now.why()));
+    }
+
+    /** A refusal's words for the server log, as her crew are told them: empty for {@link Refusal#NONE}. */
+    static String words(Refusal refusal) {
+        return refusal == Refusal.NONE ? "" : " (" + refusal.text() + (refusal.fix().isEmpty() ? ""
+                : "; " + refusal.fix()) + ")";
+    }
+
+    /** Her warp ends while her pursuit was outrun: she and her crew are told why, as a failed chase is. */
+    private void tellOutrun(ShipKey chaser) {
+        chases.of(chaser).flatMap(WarpChaseRules::outrunAtEnd).ifPresent(why -> failChase(chaser, why));
+    }
+
+    private void failChase(ShipKey chaser, Refusal why) {
+        chases.failed(chaser, why);
+        // A break-in told is told FAILED to everyone it was told to; a warning she was closing, to the chased crew.
+        tellChaseEndings();
+        LOGGER.info("WARP-CHASE ship={} failed: {}{}", chaser, why, words(why));
+        sources.crewMessage().accept(chaser, "Slipstream chase ended: " + why.text() + ".");
+    }
+
+    /**
+     * A break-in is told: each chaser's move into her place off the host's bubble is journalled, and made on the tear
+     * once that is on disk ({@link #p8}). The bubble is taken as it is now ({@link WarpChaseRules.Room}), and its
+     * chasers are let in one after another in the order they ordered it, each counting against the next: one refused
+     * because either has left the lane, the bubble is full or her pose is unknown is told so.
+     */
+    private void queueJoins(WarpChases.Tear tear) {
+        ShipKey host = tear.host();
+        WarpRecord his = recordOf(host);
+        Optional<ShipHandle> hostHandle = ships.directory().resolve(host).value();
+        WarpJournal hostJournal = journalOf(host);
+        Optional<WarpGroups.Group> group = groups.of(host);
+        List<ShipKey> inBubble = new ArrayList<>(group.map(WarpGroups.Group::members).orElse(List.of(host)));
+        inBubble.addAll(joiningInto(host));
+        List<WarpChaseRules.Load> aboard = new ArrayList<>();
+        for (ShipKey ship : inBubble) {
+            ships.directory().resolve(ship).value().ifPresent(h -> aboard.add(loadOf(h)));
+        }
+        List<dev.voidcraft.domain.warp.BubbleSlots.Placed> guests = new ArrayList<>(group
+                .map(WarpGroups.Group::guests).orElse(List.of()));
+        guests.addAll(joiningPlaces(host));
+        dev.voidcraft.domain.warp.BubbleSlots.Box box = group.map(WarpGroups.Group::box)
+                .orElse(dev.voidcraft.domain.warp.BubbleSlots.Box.of(hostHandle.map(h -> sizeOf(h)[1]).orElse(16.0)));
+        // Every ship counted, though the engine no longer knows one: the cap is on ships, not on hulls found.
+        WarpChaseRules.Room room = new WarpChaseRules.Room(config.chaseMaxShips(), box, padded(aboard,
+                inBubble.size()), guests);
+        boolean hostReady = his.state() == State.TRANSIT && hostHandle.isPresent()
+                && hostJournal.stage() == WarpJournal.Stage.IN_CORRIDOR && hostJournal.slot() >= 0
+                && !recovering.containsKey(host);
+        for (ShipKey chaser : tear.chasers()) {
+            Optional<WarpChases.Pursuit> pursuit = chases.of(chaser);
+            if (pursuit.isEmpty()) {
+                continue;
+            }
+            queueJoin(chaser, pursuit.get().side(), tear.tickOf(chaser), host, his, hostJournal, group, room,
+                    hostReady);
+        }
+    }
+
+    /** @return a value to a tenth, for the server log */
+    private static double r1(double value) {
+        return Math.round(value * 10) / 10.0;
+    }
+
+    private Optional<ShipHandle> hostHandle(ShipKey ship) {
+        return ships.directory().resolve(ship).value();
+    }
+
+    /**
+     * Where a lane hull's anchor stands: at {@code at} when it is given (a guest's box laid at the place she is to be
+     * put, when she has no frame there yet, and {@code where} is null), else her frame's own anchor.
+     */
+    static WorldPoint laneAnchor(Optional<WorldPoint> at, ShipFrame where) {
+        return at.isPresent() ? at.get() : where.worldAnchor();
+    }
+
+    /**
+     * Her box in the bubble's lane frame: where she stands now, or, for one whose move into it is journalled, where
+     * she is going; with {@code at}, her box with her anchor there, lying down the lane.
+     */
+    private Optional<WarpChaseRules.Hull> laneHull(ShipHandle ship, WorldPoint origin, WorldVector forward,
+            Optional<WorldPoint> at) {
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (extent.isEmpty() || frame.isEmpty()) {
+            return Optional.empty();
+        }
+        PendingMove move = pendingMoves.get(ship.ship());
+        ShipFrame where = at.isPresent() ? null : move != null && move.join().isPresent() ? move.target().frame()
+                : frame.get();
+        WorldPoint anchor = laneAnchor(at, where);
+        double rightX = -forward.z();
+        double rightZ = forward.x();
+        double dx = anchor.x() - origin.x();
+        double dz = anchor.z() - origin.z();
+        double[] lane = {dx * rightX + dz * rightZ, anchor.y() - origin.y(), dx * forward.x() + dz * forward.z()};
+        double[][] axes = new double[3][];
+        if (where == null) {
+            axes = WarpChaseRules.LANE_AXES;
+        } else {
+            ModelVector[] model = {new ModelVector(1, 0, 0), new ModelVector(0, 1, 0), new ModelVector(0, 0, 1)};
+            for (int i = 0; i < 3; i++) {
+                WorldVector w = where.rotation().rotate(model[i]);
+                axes[i] = new double[] {w.x() * rightX + w.z() * rightZ, w.y(), w.x() * forward.x()
+                        + w.z() * forward.z()};
+            }
+        }
+        BlockRegion e = extent.get();
+        ModelPoint m = frame.get().modelAnchor();
+        return Optional.of(WarpChaseRules.hullOf(lane, axes, new double[] {e.min().x(), e.min().y(), e.min().z()},
+                new double[] {e.max().x() + 1.0, e.max().y() + 1.0, e.max().z() + 1.0},
+                new double[] {m.x(), m.y(), m.z()}));
+    }
+
+    /** @return every hull in the host's bubble or on her way into it but this chaser, in its lane frame */
+    private List<WarpChaseRules.Hull> hullsIn(ShipKey host, WorldPoint origin, WorldVector forward, ShipKey chaser) {
+        Set<ShipKey> in = new java.util.LinkedHashSet<>(groups.of(host).map(WarpGroups.Group::members)
+                .orElse(List.of(host)));
+        in.add(host);
+        in.addAll(joiningInto(host));
+        in.remove(chaser);
+        List<WarpChaseRules.Hull> hulls = new ArrayList<>();
+        for (ShipKey ship : in) {
+            hostHandle(ship).flatMap(h -> laneHull(h, origin, forward, Optional.empty())).ifPresent(hulls::add);
+        }
+        return hulls;
+    }
+
+    /** @return the loads given, with an empty one for each ship counted whose hull the engine does not know */
+    private static List<WarpChaseRules.Load> padded(List<WarpChaseRules.Load> loads, int ships) {
+        List<WarpChaseRules.Load> all = new ArrayList<>(loads);
+        while (all.size() < ships) {
+            all.add(new WarpChaseRules.Load(0, 0, 0));
+        }
+        return all;
+    }
+
+    /** @return what a hull brings into a bubble: her players, her other things and her blocks this warp */
+    private WarpChaseRules.Load loadOf(ShipHandle ship) {
+        return new WarpChaseRules.Load(bubbleCount(ship, true), bubbleCount(ship, false), blocksOf(ship));
+    }
+
+    private void queueJoin(ShipKey chaser, dev.voidcraft.domain.warp.BubbleSlots.Side side, long tearTick,
+            ShipKey host, WarpRecord his, WarpJournal hostJournal, Optional<WarpGroups.Group> group,
+            WarpChaseRules.Room room, boolean hostReady) {
+        WarpRecord mine = recordOf(chaser);
+        Optional<ShipHandle> handle = ships.directory().resolve(chaser).value();
+        WarpJournal own = journalOf(chaser);
+        boolean ready = hostReady && mine.state() == State.TRANSIT && handle.isPresent()
+                && own.stage() == WarpJournal.Stage.IN_CORRIDOR && !pendingMoves.containsKey(chaser)
+                && !settling.containsKey(chaser) && mine.bubble().isEmpty();
+        Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+        double radius = handle.map(h -> sizeOf(h)[1]).orElse(16.0);
+        WarpChaseRules.Admission admitted = room.admit(new WarpChaseRules.Comer(chaser, side, radius,
+                handle.filter(h -> ready).map(this::loadOf).orElse(new WarpChaseRules.Load(0, 0, 0)), ready,
+                frame.isPresent()));
+        if (admitted.refused().isPresent()) {
+            failChase(chaser, admitted.refused().get());
+            return;
+        }
+        dev.voidcraft.domain.warp.BubbleSlots.Slot slot = admitted.slot().orElseThrow();
+        WarpLeg leg = his.leg().orElseThrow();
+        WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
+        WorldPoint origin = slotPoint(hostJournal.slot());
+        // The Movie's berth beside him, moved out from everybody there (ADR-0187 as the owner ordered it): never
+        // 400 m off. Those of her tear already on their way in are among them, so two never take one place.
+        WarpChases.Seat seat = chases.tearOf(chaser).map(t -> t.seat(chaser))
+                .orElse(new WarpChases.Seat(ChaseBerths.of(side.ordinal(), slot.rank()), 0, 1,
+                        (int) Math.ceil(ChaseBerths.length(dimsOf(handle.get())))));
+        List<WarpChaseRules.Hull> there = hullsIn(host, origin, forward, chaser);
+        WarpChaseRules.Hull hostHull = hostHandle(host).flatMap(h -> laneHull(h, origin, forward, Optional.empty()))
+                .orElse(new WarpChaseRules.Hull(new double[3], new double[] {16, 16, 16}));
+        WarpChaseRules.Hull guestHull = laneHull(handle.get(), origin, forward, Optional.of(origin)).orElseThrow();
+        double[] offset = WarpChaseRules.berthPlace(his.way(), seat.berth(), seat.together(), seat.longest(),
+                hostHull, guestHull, there);
+        WorldPoint place = WarpGroups.at(origin, forward, offset);
+        WarpRecord.Bubble bubble = new WarpRecord.Bubble(host, his.request(), side, slot.rank(), offset[0],
+                offset[1], offset[2]);
+        Rotation heading = headingAlong(host, leg).orElse(frame.get().rotation());
+        Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(), place, heading,
+                frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
+        journals.put(chaser, dev.voidcraft.domain.warp.SlipstreamJoin.intent(own, bubble, place));
+        long generation = saveNow();
+        pendingMoves.put(chaser, new PendingMove(chaser, mine.request(), generation, target, false,
+                Warp.DropCause.NONE, Optional.of(bubble), tearTick));
+        double[] rest = ChaseBerths.rest(his.way(), seat.berth(), hostHull.size(), seat.longest(), seat.together());
+        // Her box's middle where she is put, and his, in the lane frame from the slot point: what a run checks for
+        // two boxes meeting.
+        double[] centre = {offset[0] + guestHull.centre()[0], offset[1] + guestHull.centre()[1],
+            -offset[2] + guestHull.centre()[2]};
+        LOGGER.info("WARP-JOIN ship={} host={} side={} rank={} berth={} order={} together={} longest={} rest=({}, {},"
+                + " {}) box=({}, {}, {}) offset=({}, {}, {}) centre=({}, {}, {}) hostcentre=({}, {}, {})"
+                + " hostbox=({}, {}, {}) place={} generation={} tear={}", chaser, host, side,
+                slot.rank(), seat.berth(), seat.order(), seat.together(), seat.longest(), r1(rest[0]), r1(rest[1]),
+                r1(rest[2]), r1(guestHull.size()[0]), r1(guestHull.size()[1]), r1(guestHull.size()[2]),
+                r1(offset[0]), r1(offset[1]), r1(offset[2]), r1(centre[0]), r1(centre[1]), r1(centre[2]),
+                r1(hostHull.centre()[0]), r1(hostHull.centre()[1]), r1(hostHull.centre()[2]),
+                r1(hostHull.size()[0]), r1(hostHull.size()[1]), r1(hostHull.size()[2]), place, generation, tearTick);
+        tellBreach(chaser, host, side, Warp.BreachStage.BREAKING_IN, (int) (tearTick - clock));
+    }
+
+    /** @return the chasers whose move into this host's bubble is journalled or under way */
+    private List<ShipKey> joiningInto(ShipKey host) {
+        List<ShipKey> joining = new ArrayList<>();
+        pendingMoves.values().stream().filter(m -> m.join().filter(b -> b.host().equals(host)).isPresent())
+                .forEach(m -> joining.add(m.ship()));
+        settling.values().stream().filter(m -> m.join.filter(b -> b.host().equals(host)).isPresent())
+                .forEach(m -> joining.add(m.ship));
+        return joining;
+    }
+
+    /** @return the places those chasers are going to, as the rows see them, so two never take one place */
+    private List<dev.voidcraft.domain.warp.BubbleSlots.Placed> joiningPlaces(ShipKey host) {
+        List<dev.voidcraft.domain.warp.BubbleSlots.Placed> places = new ArrayList<>();
+        for (ShipKey ship : joiningInto(host)) {
+            Optional<WarpRecord.Bubble> bubble = journalOf(ship).joining();
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            if (bubble.isPresent() && handle.isPresent()) {
+                places.add(new dev.voidcraft.domain.warp.BubbleSlots.Placed(bubble.get().side(),
+                        bubble.get().right(), sizeOf(handle.get())[1]));
+            }
+        }
+        return places;
+    }
+
+    /** @return her occupied blocks, counted once a warp; a small hull's extent, which holds no more */
+    private long blocksOf(ShipHandle ship) {
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        long cells = extent.map(e -> (long) (e.max().x() - e.min().x() + 1) * (e.max().y() - e.min().y() + 1)
+                * (e.max().z() - e.min().z() + 1)).orElse(0L);
+        return chaseBlocks.of(ship.ship(), recordOf(ship.ship()).request(), cells,
+                () -> ships.blocks().occupiedBlockCountOf(ship));
+    }
+
+    /** Her join's move has settled: she is in the host's slot, a guest of his group, timed by him. */
+    private void settleJoin(Settling s, WarpJournal journal) {
+        // ADR-0187 C6: a guest is held still in the bubble while the break-in film leads her in; once it is over
+        // (ChaseBerths.LED_TICKS) flyGuests lets her go to fly inside it (the master plan's section 9, step 5).
+        ships.holdStill(s.ship, true);
+        if ("bubble".equals(faultPause)) {
+            // C8's second join point: moved into the bubble, her place in it not yet saved. A kill now is recovered
+            // as JOINED from the JOIN_INTENT on disk; she is held here until then.
+            if (faultPaused.add(s.ship)) {
+                LOGGER.warn("WARP-FAULTPAUSE ship={} request={} move=bubble moved and not yet saved; held", s.ship,
+                        s.request);
+            }
+            return;
+        }
+        WarpRecord.Bubble bubble = s.join.orElseThrow();
+        int hostSlot = journal.target().map(t -> hostSlotOf(t, journalOf(bubble.host()).slot()))
+                .orElse(journalOf(bubble.host()).slot());
+        journals.put(s.ship, dev.voidcraft.domain.warp.SlipstreamJoin.joined(journal, hostSlot));
+        // Her destination's tickets are her corridor tickets now; her own slot's are given back.
+        release(s.ship, "corridor");
+        Map<String, Held> held = prepared.get(s.ship);
+        if (held != null && held.containsKey("join")) {
+            held.put("corridor", held.remove("join"));
+        }
+        tellBreach(s.ship, bubble.host(), bubble.side(), Warp.BreachStage.JOINED, 0);
+        if (board(s.ship, bubble)) {
+            joinedAt.put(s.ship, clock);
+            chases.joined(s.ship);
+            LOGGER.info("WARP-JOINED ship={} host={} side={} rank={} slot={} tick={}", s.ship, bubble.host(),
+                    bubble.side(), bubble.rank(), hostSlot, clock);
+        } else {
+            // His warp moved on while she was moved: she is in his slot with a bubble her record now holds, and his
+            // ending is hers (ADR-0187 C5).
+            records.put(s.ship, dev.voidcraft.domain.warp.SlipstreamJoin.adopted(recordOf(s.ship), bubble));
+            reboarding.add(s.ship);
+        }
+    }
+
+    /**
+     * Takes a guest into her host's group at her place, and times her by him.
+     *
+     * @return whether he is in transit on the warp she joined, so she could be
+     */
+    private boolean board(ShipKey guest, WarpRecord.Bubble bubble) {
+        WarpRecord his = recordOf(bubble.host());
+        WarpRecord mine = recordOf(guest);
+        if (!WarpChaseRules.boardable(his, mine, bubble)) {
+            return false;
+        }
+        double[] hostSize = ships.directory().resolve(bubble.host()).value().map(this::sizeOf)
+                .orElse(new double[] {16, 16});
+        double[] size = ships.directory().resolve(guest).value().map(this::sizeOf).orElse(new double[] {16, 16});
+        WarpLeg leg = his.leg().get();
+        Optional<WarpGroups.Group> before = groups.of(guest);
+        WarpGroups.Group group = groups.boarded(bubble.host(), leg.lane().toString(), his.way(), hostSize[0],
+                hostSize[1], his.transitStartTick(), guest, bubble.side(),
+                new double[] {bubble.right(), bubble.up(), bubble.back()}, size[0], size[1], clock);
+        // A formation leader who broke in here left her formation as any leader who drops out does; her own guests
+        // ride on with the first of it (ADR-0187 D1).
+        before.filter(g -> g != group).ifPresent(g -> rehost(guest, g));
+        long hisEnd = his.transitStartTick() + Math.max(1, his.transitTicks());
+        WarpChaseRules.timeByHost(group, bubble.host(), his, hisEnd);
+        long end = group.endFor(guest).orElse(hisEnd);
+        records.put(guest, dev.voidcraft.domain.warp.SlipstreamJoin.boarded(mine, bubble,
+                WarpMachine.reachedAt(his, clock), end, clock));
+        WorldVector forward = direction(bubble.host(), leg).orElse(new WorldVector(0, 0, 1));
+        WorldPoint out = WarpGroups.at(new WorldPoint(0, 0, 0), forward,
+                group.offsetOf(guest, WarpGroups.ARRIVAL_SPREAD));
+        arrivalPlaces.inGroup(guest, leg.lane().toString(), new WorldVector(out.x(), out.y(), out.z()));
+        dirty = true;
+        return true;
+    }
+
+    /**
+     * ADR-0187 D1: the guests of a ship who left the group she hosted, by breaking into another's, ride with its new
+     * leader from now, at their places; one who leads it now is no guest. Saved, so a restart finds them in his bubble.
+     */
+    private void rehost(ShipKey leaving, WarpGroups.Group left) {
+        Optional<WarpGroups.Group> rest = left.members().isEmpty() ? Optional.empty() : Optional.of(left);
+        WarpChaseRules.rehosted(leaving, rest, ship -> recordOf(ship).bubble(), ship -> recordOf(ship).request())
+                .forEach((guest, bubble) -> {
+                    records.put(guest, bubble.map(b -> dev.voidcraft.domain.warp.SlipstreamJoin.adopted(
+                            recordOf(guest), b)).orElseGet(() -> dev.voidcraft.domain.warp.SlipstreamJoin.unboarded(
+                            recordOf(guest))));
+                    LOGGER.info("WARP-GROUP ship={} host {} left for another bubble; she rides with {}", guest,
+                            leaving, bubble.map(b -> b.host().toString()).orElse("nobody: she leads"));
+                    dirty = true;
+                });
+    }
+
+    /** Guests recovered in their host's slot are taken back into his group once he is known and in transit. */
+    private void reboard() {
+        for (ShipKey guest : List.copyOf(reboarding)) {
+            WarpRecord mine = recordOf(guest);
+            Optional<WarpRecord.Bubble> bubble = mine.bubble();
+            if (bubble.isEmpty() || recovering.containsKey(guest)) {
+                if (bubble.isEmpty()) {
+                    reboarding.remove(guest);
+                }
+                continue;
+            }
+            ShipKey host = bubble.get().host();
+            if (recovering.containsKey(host)) {
+                // His place is still being observed: she waits for it.
+                continue;
+            }
+            WarpRecovery.GuestFate fate = WarpRecovery.guest(bubble.get(), Optional.ofNullable(records.get(host)),
+                    mine.reachedPermille());
+            switch (fate.fate()) {
+                case STAY -> {
+                    if (board(guest, bubble.get())) {
+                        // Taken back after a restart, or after a join his warp outran: led in already.
+                        joinedAt.putIfAbsent(guest, BubbleFlight.restarted(clock));
+                        reboarding.remove(guest);
+                        chases.joined(guest);
+                        LOGGER.info("WARP-REBOARD ship={} host={}: {}", guest, host, fate.reason());
+                    }
+                }
+                case ARRIVE -> {
+                    // He came out while the server was down: her own transit, timed at the join to his end plus her
+                    // beat, carries her out at her place beside him.
+                    reboarding.remove(guest);
+                    mine.leg().ifPresent(leg -> {
+                        WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
+                        WorldPoint out = WarpGroups.at(new WorldPoint(0, 0, 0), forward, WarpGroups.guestOffset(
+                                new double[] {bubble.get().right(), bubble.get().up(), bubble.get().back()},
+                                WarpGroups.ARRIVAL_SPREAD));
+                        arrivalPlaces.inGroup(guest, leg.lane().toString(),
+                                new WorldVector(out.x(), out.y(), out.z()));
+                    });
+                    LOGGER.info("WARP-REBOARD ship={} host={}: {}", guest, host, fate.reason());
+                }
+                case DROP_OUT -> {
+                    reboarding.remove(guest);
+                    endRide(guest, mine);
+                }
+                case WAIT -> { }
+            }
+        }
+    }
+
+    /**
+     * ADR-0187 C5: every guest whose host's bubble is gone drops out of it, on the tick it went, by her own placement
+     * (journalled before she is moved, as every placement is), by the one rule recovery uses too. A guest still being
+     * moved in, waiting to be taken back after a restart, or being observed is left to those.
+     */
+    private void endRides() {
+        for (Map.Entry<ShipKey, WarpRecord> entry : List.copyOf(records.entrySet())) {
+            WarpRecord mine = entry.getValue();
+            ShipKey guest = entry.getKey();
+            if (mine.state() != State.TRANSIT || mine.bubble().isEmpty() || reboarding.contains(guest)
+                    || recovering.containsKey(guest) || pendingMoves.containsKey(guest)
+                    || settling.containsKey(guest) || recovering.containsKey(mine.bubble().get().host())) {
+                continue;
+            }
+            endRide(guest, mine);
+        }
+    }
+
+    /**
+     * The master plan's section 9, step 5: once her break-in is over ({@link ChaseBerths#LED_TICKS}) a guest flies
+     * inside her host's bubble. She is let go, kept out of every other hull in it ({@link BubbleFlight#keepOut}), is
+     * to come out where she is relative to him, and past its edge drops out alone. A ship that is no guest any more
+     * but still in the corridor is held again, as every ship there is. Bounded by the guests in transit.
+     */
+    private void flyGuests() {
+        for (ShipKey ship : List.copyOf(flying)) {
+            WarpRecord record = records.get(ship);
+            if (record == null || record.state() != State.TRANSIT || record.bubble().isEmpty()) {
+                flying.remove(ship);
+                keepOut.remove(ship);
+                keepOutJudged.remove(ship);
+                if (record != null && record.state() == State.TRANSIT) {
+                    ships.holdStill(ship, true);
+                    LOGGER.info("WARP-FLY ship={} is no guest any more: held in the corridor", ship);
+                }
+            }
+        }
+        joinedAt.keySet().removeIf(ship -> {
+            WarpRecord record = records.get(ship);
+            return record == null || record.state() != State.TRANSIT || record.bubble().isEmpty();
+        });
+        for (Map.Entry<ShipKey, Long> entry : List.copyOf(joinedAt.entrySet())) {
+            ShipKey guest = entry.getKey();
+            if (reboarding.contains(guest) || recovering.containsKey(guest) || pendingMoves.containsKey(guest)
+                    || settling.containsKey(guest) || faultPaused.contains(guest)
+                    || BubbleFlight.placeOf(true, entry.getValue(), clock, 2) != BubbleFlight.Place.FREE) {
+                continue;
+            }
+            fly(guest, records.get(guest));
+        }
+    }
+
+    private void fly(ShipKey guest, WarpRecord mine) {
+        ShipKey host = mine.bubble().orElseThrow().host();
+        WarpJournal journal = journalOf(guest);
+        Optional<ShipHandle> handle = ships.directory().resolve(guest).value();
+        Optional<ShipHandle> his = ships.directory().resolve(host).value();
+        if (journal.stage() != WarpJournal.Stage.IN_CORRIDOR || journal.target().isEmpty() || handle.isEmpty()
+                || his.isEmpty() || mine.leg().isEmpty() || recovering.containsKey(host)) {
+            return;
+        }
+        WarpLeg leg = mine.leg().get();
+        WorldVector forward = direction(host, leg).orElse(new WorldVector(0, 0, 1));
+        WorldPoint origin = slotPoint(journalOf(host).slot());
+        Optional<WarpChaseRules.Hull> hers = laneHull(handle.get(), origin, forward, Optional.empty());
+        Optional<WarpChaseRules.Hull> hisHull = laneHull(his.get(), origin, forward, Optional.empty());
+        Optional<ShipKinematics> moving = ships.state().kinematicsOf(handle.get()).value();
+        Optional<ShipKinematics> him = ships.state().kinematicsOf(his.get()).value();
+        if (hers.isEmpty() || hisHull.isEmpty() || moving.isEmpty() || him.isEmpty()) {
+            return;
+        }
+        Map<ShipKey, double[]> middles = Map.of(guest, hers.get().centre(), host, hisHull.get().centre());
+        BubbleFlight.Edge edge = BubbleFlight.edge(mine, records::get, ship -> journalOf(ship).stage(),
+                pendingMoves::containsKey, middles::get);
+        if (edge == BubbleFlight.Edge.RIDES_OUT) {
+            // His drop comes a beat before hers: she rides out at her place beside him, not alone at the edge.
+            return;
+        }
+        if (flying.add(guest)) {
+            ships.holdStill(guest, false);
+            LOGGER.info("WARP-FLY ship={} host={} her break-in is over: the Helm is hers in his bubble", guest, host);
+            tellFree(guest, host, mine.bubble().orElseThrow().side());
+            sources.crewMessage().accept(guest, "Through. The Helm is yours inside the bubble: keep within 1,500 m"
+                    + " of her or you drop out of warp alone.");
+        }
+        double apart = BubbleFlight.distance(hers.get().centre(), hisHull.get().centre());
+        if (edge == BubbleFlight.Edge.PAST) {
+            leaveBubble(guest, mine, handle.get(), apart);
+            return;
+        }
+        judgeKeepOut(guest, host, moving.get(), hers.get(), origin, forward);
+        groups.of(guest).ifPresent(group -> {
+            WorldPoint hisOut = WarpGroups.at(new WorldPoint(0, 0, 0), forward,
+                    group.offsetOf(host, WarpGroups.ARRIVAL_SPREAD));
+            arrivalPlaces.inGroup(guest, leg.lane().toString(), BubbleFlight.liveOffset(new WorldVector(
+                    hisOut.x(), hisOut.y(), hisOut.z()), moving.get().frame().worldAnchor(),
+                    him.get().frame().worldAnchor()));
+        });
+        if (clock % 100 == 0) {
+            WorldVector v = moving.get().linearVelocityMetresPerSecond();
+            LOGGER.info("WARP-FLY ship={} host={} from-host={} m speed={} m/s", guest, host, Math.round(apart),
+                    r1(Math.sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z())));
+        }
+    }
+
+    /** Past the bubble's edge: she drops out alone, at her own point of the lane, and leaves his group. */
+    private void leaveBubble(ShipKey guest, WarpRecord mine, ShipHandle handle, double apart) {
+        ShipKey host = mine.bubble().orElseThrow().host();
+        WarpMachine.Step step = machine.leftBubble(mine, clock);
+        LOGGER.info("WARP-EDGE ship={} host={} {} m from his middle, past the bubble's {} m edge: she drops out"
+                + " alone at {}", guest, host, Math.round(apart), Math.round(BubbleFlight.EDGE_METRES),
+                step.record().reachedPermille());
+        flying.remove(guest);
+        joinedAt.remove(guest);
+        keepOut.remove(guest);
+        keepOutJudged.remove(guest);
+        leaveGroup(guest);
+        arrivalPlaces.alone(guest);
+        apply(handle, step, new TickStamp(clock), false);
+        dirty = true;
+    }
+
+    /** Once a new physics observation: a push out of any other hull of the bubble she is closing on. */
+    private void judgeKeepOut(ShipKey guest, ShipKey host, ShipKinematics moving, WarpChaseRules.Hull hers,
+            WorldPoint origin, WorldVector forward) {
+        Long judged = keepOutJudged.get(guest);
+        if (judged != null && judged == moving.physTickIndex()) {
+            return;
+        }
+        keepOutJudged.put(guest, moving.physTickIndex());
+        Set<ShipKey> others = new java.util.LinkedHashSet<>(groups.of(guest).map(WarpGroups.Group::members)
+                .orElse(List.of()));
+        others.add(host);
+        others.remove(guest);
+        double[] mine = BubbleFlight.lane(moving.linearVelocityMetresPerSecond(), forward);
+        double[] push = new double[3];
+        boolean any = false;
+        for (ShipKey other : others) {
+            Optional<ShipHandle> handle = ships.directory().resolve(other).value();
+            Optional<WarpChaseRules.Hull> hull = handle.flatMap(h -> laneHull(h, origin, forward, Optional.empty()));
+            if (hull.isEmpty()) {
+                continue;
+            }
+            double[] theirs = ships.state().kinematicsOf(handle.get()).value()
+                    .map(k -> BubbleFlight.lane(k.linearVelocityMetresPerSecond(), forward)).orElse(new double[3]);
+            Optional<double[]> impulse = BubbleFlight.keepOut(hers, mine, hull.get(), theirs,
+                    moving.mass().massKg());
+            if (impulse.isPresent()) {
+                any = true;
+                for (int a = 0; a < 3; a++) {
+                    push[a] += impulse.get()[a];
+                }
+                LOGGER.info("WARP-KEEPOUT ship={} near={} push=({}, {}, {}) N s", guest, other,
+                        Math.round(impulse.get()[0]), Math.round(impulse.get()[1]), Math.round(impulse.get()[2]));
+            }
+        }
+        if (any) {
+            keepOut.put(guest, new Push(BubbleFlight.world(push, forward), clock));
+        }
+    }
+
+    /** Her ride's end, when it has one now: her drop-out applied as her own would be. */
+    private void endRide(ShipKey guest, WarpRecord mine) {
+        ShipKey host = mine.bubble().orElseThrow().host();
+        Optional<WarpMachine.Step> ending = dev.voidcraft.domain.warp.SlipstreamJoin.ending(machine, mine,
+                Optional.ofNullable(records.get(host)), clock);
+        Optional<ShipHandle> handle = ships.directory().resolve(guest).value();
+        if (ending.isEmpty() || handle.isEmpty()) {
+            return;
+        }
+        LOGGER.info("WARP-GUEST-OUT ship={} host={} at={} host-state={}", guest, host,
+                ending.get().record().reachedPermille(),
+                Optional.ofNullable(records.get(host)).map(r -> r.state().name()).orElse("gone"));
+        apply(handle.get(), ending.get(), new TickStamp(clock), false);
+        dirty = true;
     }
 
     /** The turbulence each ship in transit meets, warned of before it strikes (the owner's order, 2026-12-29). */
@@ -1436,6 +3289,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             case LEFT_OUT, LOST -> {
             }
         }
+    }
+
+    /**
+     * ADR-0194: {@code voidcraftdev warp <ship> trip <percent>}, her charge and transit shortened for looking only.
+     *
+     * @param ship the ship
+     * @param percent how much of the real length she is flown, 1 to 100
+     * @return what the developer is told
+     * @throws IllegalArgumentException outside 1 to 100
+     */
+    public String shortenTrip(ShipKey ship, int percent) {
+        String answer = trips.set(ship, percent);
+        LOGGER.info("WARP-TRIP ship={} percent={}", ship, trips.percent(ship));
+        return answer;
     }
 
     /**
@@ -1609,6 +3476,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (!now.inWarp()) {
             leaveGroup(key);
         }
+        if (WarpChaseRules.warpOver(Optional.ofNullable(before).map(WarpRecord::state), now)) {
+            // ADR-0187: her pursuit was this warp's; whatever it still owes the crews it told is told now.
+            tellOutrun(key);
+            chases.cancel(key);
+            pacer.forget(key);
+            restoredMidWarp.remove(key);
+            tellChaseEndings();
+            chaseBlocks.forget(key);
+        }
         boolean powered = now == State.VALIDATING || now == State.CHARGING || now == State.READY
                 || now == State.TRANSIT;
         if (!demanded && (fromTick || !powered)) {
@@ -1717,24 +3593,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             release(ship, purpose);
         }
         Map<String, Held> held = prepared.computeIfAbsent(ship, ignored -> new HashMap<>());
-        int reach = prepareRadiusChunks(ships.directory().resolve(ship).value()
-                .flatMap(handle -> ships.blocks().extentOf(handle).value()).map(WarpRuntime::radiusOf).orElse(48f));
-        java.util.LinkedHashSet<ChunkPos> wanted = new java.util.LinkedHashSet<>();
-        for (ChunkPos step : trackChunks(at.x(), at.z(), velocityX, velocityZ)) {
-            for (int dx = -reach; dx <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dx++) {
-                for (int dz = -reach; dz <= reach && wanted.size() < PREPARE_MAX_CHUNKS; dz++) {
-                    wanted.add(new ChunkPos(step.x + dx, step.z + dz));
-                }
-            }
-        }
-        List<ChunkPos> tickets = new ArrayList<>(wanted);
-        for (ChunkPos pos : tickets) {
-            if (ticketCounts.merge(pos, 1, Integer::sum) == 1) {
-                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-            }
-        }
-        held.put(purpose, new Held(centre, tickets));
-        LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {}", ship, purpose, tickets.size(), centre);
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+        double reach = extent.map(e -> WarpFootprint.reach(e, handle.flatMap(h -> ships.state().frameOf(h).value())
+                .map(ShipFrame::modelAnchor).orElseGet(() -> middleOf(e)))).orElse(48.0);
+        List<ChunkPos> wanted = WarpFootprint.chunks(at.x(), at.z(), reach,
+                trackChunks(at.x(), at.z(), velocityX, velocityZ));
+        tickets.hold(wanted);
+        held.put(purpose, new Held(centre, wanted));
+        LOGGER.info("WARP-PREPARE ship={} {} {} chunks round {} reach={}m ({} waiting)", ship, purpose, wanted.size(),
+                centre, Math.round(reach), tickets.waiting());
     }
 
     /**
@@ -1760,6 +3628,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return track;
     }
 
+    private static dev.voidcraft.model.space.ModelPoint middleOf(BlockRegion extent) {
+        return new dev.voidcraft.model.space.ModelPoint((extent.min().x() + extent.max().x() + 1) / 2.0,
+                (extent.min().y() + extent.max().y() + 1) / 2.0, (extent.min().z() + extent.max().z() + 1) / 2.0);
+    }
+
     /** @return the chunk radius ticketed round a destination for a hull of this bounding radius, in metres */
     static int prepareRadiusChunks(float radiusMetres) {
         int hull = (int) Math.ceil(Math.max(0f, radiusMetres) / 16.0);
@@ -1773,7 +3646,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     private boolean prepared(ShipKey ship, String purpose) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         Held held = prepared.getOrDefault(ship, Map.of()).get(purpose);
-        if (level == null || held == null) {
+        if (level == null || held == null || !tickets.placed(held.tickets())) {
             return false;
         }
         for (ChunkPos pos : held.tickets()) {
@@ -1829,7 +3702,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<ShipKinematics> motion = ships.state().kinematicsOf(ship).value();
         Optional<WarpLeg> leg = record.leg();
         if (swing != null && !swing.stuck && motion.isPresent() && leg.isPresent()
-                && !linedUp(key, leg.get(), motion.get())) {
+                && !linedUp(key, leg.get(), motion.get()) && crowding(ship) == 0) {
             direction(key, leg.get()).ifPresent(d -> {
                 double lane = dev.voidcraft.model.warp.WarpHeading.yawDegrees(
                         dev.voidcraft.model.warp.WarpHeading.alongLane(d.x(), d.z()));
@@ -1843,6 +3716,55 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         ships.holdStill(key, true);
         alignForEngage(ship, record);
+    }
+
+    /**
+     * How many other ships stand in the circle her hull sweeps turning in place about her centre
+     * ({@link dev.voidcraft.model.warp.WarpTurnRoom}); 0 when her own pose or box is not known.
+     */
+    private int crowding(ShipHandle ship) {
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        Optional<BlockRegion> extent = ships.blocks().extentOf(ship).value();
+        if (frame.isEmpty() || extent.isEmpty()) {
+            return 0;
+        }
+        AABB box = worldBox(frame.get(), extent.get());
+        double dx = extent.get().max().x() - extent.get().min().x() + 1 + 2 * BUBBLE_MARGIN;
+        double dz = extent.get().max().z() - extent.get().min().z() + 1 + 2 * BUBBLE_MARGIN;
+        dev.voidcraft.model.warp.WarpTurnRoom room = new dev.voidcraft.model.warp.WarpTurnRoom(
+                frame.get().dimension(), new WorldPoint((box.minX + box.maxX) / 2, 0, (box.minZ + box.maxZ) / 2),
+                0.5 * Math.hypot(dx, dz), box.minY, box.maxY);
+        // Asked tile by tile: the locator refuses a box larger than it answers for, and a refusal read as "nobody"
+        // swung the Cosco on the first run with this check in. A tile it does not answer counts as crowded.
+        Map<ShipKey, ShipHandle> near = new LinkedHashMap<>();
+        int crowd = 0;
+        for (WorldAabb tile : room.queries(ships.locator().maxIntersectionEdgeMetres())) {
+            Optional<List<ShipHandle>> found = ships.locator().shipsIntersecting(tile).value();
+            if (found.isEmpty()) {
+                LOGGER.warn("WARP-TURN ship={} the ship locator did not answer for part of her turning circle ({});"
+                        + " counted as crowded", ship.ship(), tile);
+                return 1;
+            }
+            found.get().forEach(other -> near.putIfAbsent(other.ship(), other));
+        }
+        for (ShipHandle other : near.values()) {
+            if (other.ship().equals(ship.ship())) {
+                continue;
+            }
+            Optional<ShipFrame> at = ships.state().frameOf(other).value();
+            Optional<BlockRegion> hull = ships.blocks().extentOf(other).value();
+            // A ship the locator places there whose box cannot be read is counted: better left unturned than run into.
+            if (at.isEmpty() || hull.isEmpty() || room.crowdedBy(aabbOf(at.get().dimension(),
+                    worldBox(at.get(), hull.get())))) {
+                crowd++;
+            }
+        }
+        return crowd;
+    }
+
+    private static WorldAabb aabbOf(dev.voidcraft.model.space.DimensionKey dimension, AABB box) {
+        return new WorldAabb(dimension, new WorldPoint(box.minX, box.minY, box.minZ),
+                new WorldPoint(box.maxX, box.maxY, box.maxZ));
     }
 
     /** A turn in place onto her lane, being carried out by the engine. */
@@ -1866,6 +3788,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Rotation to = dev.voidcraft.model.warp.WarpHeading.alongLane(lane.get().x(), lane.get().z());
         float turn = (float) dev.voidcraft.model.warp.WarpHeading.turnDegrees(yawOf(frame.get()),
                 dev.voidcraft.model.warp.WarpHeading.yawDegrees(to));
+        int crowd = crowding(ship);
+        if (crowd > 0) {
+            // Turned in place, her hull would be put through theirs. The corridor move carries the lane's heading.
+            LOGGER.warn("WARP-ALIGN ship={} request={} turn={} not turned in place: {} other ship(s) in her turning"
+                    + " circle; the corridor move turns her", ship.ship(), record.request(), Math.round(turn), crowd);
+            return;
+        }
         Motion target = new Motion(new ShipFrame(frame.get().dimension(), frame.get().modelAnchor(),
                 frame.get().worldAnchor(), to, frame.get().scale()), WorldVector.ZERO, WorldVector.ZERO);
         for (Rider rider : rosters.getOrDefault(ship.ship(), List.of())) {
@@ -2033,6 +3962,63 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         dirty = true;
     }
 
+    /**
+     * Exacthull finding 4 (b): her join passed its tear's tick still waiting for its ground. The crews told of her
+     * tear are told it is held, so no film rips the wall before she comes or gives her up as late; her real tear is
+     * told from {@link #enter} when she is moved, as every tear is.
+     */
+    private void tellHeld(PendingMove move, int waited) {
+        WarpRecord.Bubble bubble = move.join().orElseThrow();
+        Optional<Warp.Breach> cue = cueOf(move.ship(), bubble.host(), bubble.side(), Warp.BreachStage.HELD, 0);
+        if (cue.isEmpty()) {
+            return;
+        }
+        sendBreach(move.ship(), cue.get(), tearCrews(move.ship(), bubble.host()), server.getPlayerList().getPlayers());
+        LOGGER.info("WARP-BREACH stage=HELD chaser={} host={} her place's ground is not built after {} ticks: the"
+                + " tear waits for it tick={}", move.ship(), bubble.host(), waited, clock);
+    }
+
+    /**
+     * Exacthull finding 3, said by the server: her lead is over and her Helm answers again, told to her own crew the
+     * tick she is let go, and to nobody else ({@link WarpChaseRules#freedCrews}).
+     */
+    private void tellFree(ShipKey guest, ShipKey host, dev.voidcraft.domain.warp.BubbleSlots.Side side) {
+        Optional<Warp.Breach> cue = cueOf(guest, host, side, Warp.BreachStage.FREE, 0);
+        if (cue.isEmpty()) {
+            return;
+        }
+        sendBreach(guest, cue.get(), WarpChaseRules.freedCrews(guest), server.getPlayerList().getPlayers());
+        LOGGER.info("WARP-BREACH stage=FREE chaser={} host={} her lead is over: her Helm answers again tick={}", guest,
+                host, clock);
+    }
+
+    /**
+     * Exacthull finding 4 (e): a ship still where she stood has waited {@link MoveWaits#STAND_DOWN_TICKS} for her
+     * corridor's ground. She stands down where she is: nothing was moved, so her journal goes back to no move and
+     * gives up its slot, her tickets are let go, her field vents, and her crew are told why. Never a move without
+     * ground; a ship already in the corridor is never stood down here.
+     */
+    private void standDownUnmoved(PendingMove move, int waited) {
+        ShipKey ship = move.ship();
+        WarpRecord record = recordOf(ship);
+        WarpJournal journal = journalOf(ship);
+        Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+        LOGGER.warn("WARP-STANDDOWN ship={} request={} her corridor's chunks were not built after {} ticks: she stands"
+                + " down where she is, never moved (slot {} given up)", ship, record.request(), waited, journal.slot());
+        if (handle.isPresent()) {
+            letGo(handle.get(), record, ships.state().frameOf(handle.get()).value().map(ShipFrame::worldAnchor));
+        } else {
+            ships.holdStill(ship, false);
+        }
+        cleanUp(ship);
+        records.put(ship, settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
+        journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
+                journal.moveGeneration()));
+        sources.crewMessage().accept(ship, "Warp stood down: the corridor did not load in 3 minutes, and she never"
+                + " moves without her ground. She has not moved; the field vented.");
+        dirty = true;
+    }
+
     // -------------------------------------------------------------------------------------------------- P8
 
     /**
@@ -2041,9 +4027,42 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      *
      * @param tick the tick
      */
+    /** What a pending move whose journal entry is on disk does on this tick. */
+    enum MoveGate {
+        /** Her destination's chunks are not built: she waits, however long they take (ADR-0171 Amendment 13). */
+        CHUNKS,
+        /** ADR-0187: a join, ready, held for its tear's own tick. */
+        TEAR,
+        /** Made now. */
+        MOVE
+    }
+
+    /**
+     * @param ready whether every chunk she will stand in is built
+     * @param clock the tick
+     * @param notBefore the first tick she may be moved on: a join's tear, 0 otherwise
+     * @return what she does: a join whose chunks are slow waits past its tear for them, as every move does
+     */
+    static MoveGate moveGate(boolean ready, long clock, long notBefore) {
+        if (!ready) {
+            return MoveGate.CHUNKS;
+        }
+        if (clock < notBefore) {
+            return MoveGate.TEAR;
+        }
+        return MoveGate.MOVE;
+    }
+
     public void p8(TickStamp tick) {
         endRetired();
         recover();
+        // ADR-0187 D20: chasers fly to her and hold station beside her; one who comes level is solved at once; the ship
+        // chased waits at the end of her lane for a late break-in, and those beside her follow her new end.
+        ChasePacer.Transits transits = transits(tick);
+        levelled.addAll(pacer.keepChasers(chases, transits, clock));
+        chase();
+        pacer.holdHosts(chases, transits, clock);
+        levelled.addAll(pacer.keepChasers(chases, transits, clock));
         for (Map.Entry<ShipKey, WarpEffect.MoveToLanePoint> retry : List.copyOf(laneRetry.entrySet())) {
             Optional<ShipHandle> handle = ships.directory().resolve(retry.getKey()).value();
             WarpRecord record = recordOf(retry.getKey());
@@ -2068,12 +4087,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             move.ship(), SAVE_RETRY_TICKS, store.lastFailure().map(Throwable::getMessage)
                                     .orElse("no failure reported"));
                     pendingMoves.put(move.ship(), new PendingMove(move.ship(), move.request(), saveNow(),
-                            move.target(), move.corridor(), move.cause()));
+                            move.target(), move.corridor(), move.cause(), move.join(), move.notBefore()));
                 }
                 continue;
             }
             waitingForSave.remove(move.ship());
-            if (!faultPause.isEmpty() && faultPause.equals(move.corridor() ? "corridor" : "arrival")) {
+            if (!faultPause.isEmpty() && faultPause.equals(move.purpose())) {
                 if (faultPaused.add(move.ship())) {
                     LOGGER.warn("WARP-FAULTPAUSE ship={} request={} move={} journalled and acknowledged; held",
                             move.ship(), move.request(), faultPause);
@@ -2081,24 +4100,45 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             // Destination preparation: every chunk she and her riders will stand in is built before the hull is
-            // moved into it, so the engine, the server's collision checks and every client meet her there; past the
-            // wait, she goes anyway and the log says so.
+            // moved into it, so the engine, the server's collision checks and every client meet her there; until
+            // they are, she waits and the log says so.
             WorldPoint at = move.target().frame().worldAnchor();
-            String purpose = move.corridor() ? "corridor" : "arrival";
-            prepare(move.ship(), purpose, at, move.corridor() ? 0 : move.target().linearVelocity().x(),
-                    move.corridor() ? 0 : move.target().linearVelocity().z());
-            int waited = waitingForChunk.merge(move.ship(), 1, Integer::sum);
+            String purpose = move.purpose();
+            boolean still = move.corridor() || move.join().isPresent();
+            prepare(move.ship(), purpose, at, still ? 0 : move.target().linearVelocity().x(),
+                    still ? 0 : move.target().linearVelocity().z());
             boolean ready = prepared(move.ship(), purpose);
-            if (!ready && waited < CHUNK_WAIT_TICKS) {
+            // ADR-0187 C7: a join is saved and its chunks built ahead, and made on the tear's own tick.
+            MoveGate gate = moveGate(ready, clock, move.notBefore());
+            // Still where she stood: her move into the corridor, which alone may give up (exacthull finding 4).
+            boolean departing = move.corridor() && journalOf(move.ship()).stage() == WarpJournal.Stage.CORRIDOR_INTENT
+                    && recordOf(move.ship()).state() == State.ENGAGING;
+            MoveWaits.Step wait = moveWaits.step(move.ship(), gate, clock, move.notBefore(), move.join().isPresent(),
+                    departing);
+            // From the tear on, a join still waiting for its chunks is called off too when there is nothing to join.
+            if (gate != MoveGate.TEAR && clock >= move.notBefore() && move.join().isPresent() && !stillJoinable(move)) {
                 continue;
             }
-            if (!ready) {
-                LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks; moving anyway", move.ship(),
-                        purpose, CHUNK_WAIT_TICKS);
-            } else if (waited > 1) {
-                LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks", move.ship(), waited, purpose);
+            if (wait.holdTear()) {
+                tellHeld(move, wait.waited());
             }
-            waitingForChunk.remove(move.ship());
+            if (wait.warn()) {
+                // She waits before the snap, never after it, however long her chunks take (the Cosco hang).
+                LOGGER.warn("WARP-MOVE ship={} {} chunks not built after {} ticks ({} tickets to put down); she"
+                        + " waits for them", move.ship(), purpose, wait.waited(), tickets.waiting());
+            }
+            if (wait.standDown()) {
+                standDownUnmoved(move, wait.waited());
+                continue;
+            }
+            if (gate != MoveGate.MOVE) {
+                continue;
+            }
+            if (wait.waited() > 0) {
+                LOGGER.info("WARP-MOVE ship={} waited {} ticks for her {} chunks{}", move.ship(), wait.waited(),
+                        purpose, moveWaits.tearHeld(move.ship()) ? " (her tear was told held)" : "");
+            }
+            moveWaits.forget(move.ship());
             pendingMoves.remove(move.ship());
             enter(move);
         }
@@ -2158,7 +4198,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         List<ChunkPos> tickets = List.of();
         Motion target = move.target();
-        if (!move.corridor()) {
+        if (!move.corridor() && move.join().isEmpty()) {
             // She is let go before the placement, so the engine rebuilds her body at the velocity she is given.
             ships.holdStill(move.ship(), false);
             // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
@@ -2176,12 +4216,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
-                    tickets, source, radius, from));
+                    tickets, source, radius, from, move.join()));
             lastMoveClock = clock;
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={} velocity={} riders={}", move.ship(),
-                    move.request(), move.corridor() ? "corridor" : "lane", target.frame().worldAnchor(),
-                    target.linearVelocity(), aboard.size());
-            if (!move.corridor()) {
+                    move.request(), move.join().isPresent() ? "bubble" : move.corridor() ? "corridor" : "lane",
+                    target.frame().worldAnchor(), target.linearVelocity(), aboard.size());
+            move.join().ifPresent(join -> tellBreach(move.ship(), join.host(), join.side(), Warp.BreachStage.TEAR, 0));
+            if (!move.corridor() && move.join().isEmpty()) {
                 // Told as she is sent, not once she has settled: those watching have the net to draw before she comes
                 // through it, and must know not to show her standing there first.
                 WarpRecord record = recordOf(move.ship());
@@ -2192,6 +4233,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.error("WARP-MOVE ship={} was refused by the engine: {}", move.ship(), refused.getMessage());
             releaseTickets(tickets);
             recovering.put(move.ship(), true);
+            move.join().ifPresent(join -> failChase(move.ship(), Refusal.UNAVAILABLE));
         }
     }
 
@@ -2254,7 +4296,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         settledAt.put(s.ship, clock);
         WarpRecord record = recordOf(s.ship);
         WarpJournal journal = journalOf(s.ship);
-        if (s.corridor) {
+        if (s.join.isPresent()) {
+            settleJoin(s, journal);
+        } else if (s.corridor) {
             ships.holdStill(s.ship, true);
             journals.put(s.ship, new WarpJournal(s.ship, s.request, WarpJournal.Stage.IN_CORRIDOR, journal.slot(),
                     journal.target(), journal.moveGeneration()));
@@ -2292,8 +4336,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             release(s.ship, "corridor");
             release(s.ship, "recover");
             arrivalReleaseAt.put(s.ship, clock + ARRIVAL_HOLD_TICKS);
-            LOGGER.info("WARP-{} ship={} request={} reached={} at={}", was == State.ARRIVING ? "ARRIVE" : "DROPOUT",
-                    s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor());
+            LOGGER.info("WARP-{} ship={} request={} reached={} at={} tick={}", was == State.ARRIVING ? "ARRIVE"
+                    : "DROPOUT", s.ship, s.request, record.reachedPermille(), frame.get().worldAnchor(), clock);
         }
         dirty = true;
         releaseTickets(s.tickets);
@@ -2586,7 +4630,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 WarpMachine.reachedAt(record, clock)), false));
         int stranded = 0;
         if (journal.slot() >= 0 && level != null && lane.isPresent()) {
-            WorldPoint slot = slotPoint(journal.slot());
+            // A guest's crew stand round her own place in the bubble, which can be over a kilometre from its slot
+            // point (ADR-0187 C6).
+            WorldPoint slot = record.bubble().isPresent() ? heldAt(journal) : slotPoint(journal.slot());
             Set<UUID> riders = new java.util.HashSet<>();
             for (Rider rider : rosters.getOrDefault(ship, List.of())) {
                 riders.add(rider.id());
@@ -2713,7 +4759,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // The published frame must already be the one in her slot: a rider is never judged against the pose
             // she left (the state port can lag the engine's move by a tick or two).
             WarpJournal held = journalOf(ship);
-            if (held.slot() < 0 || distance(frame.get().worldAnchor(), slotPoint(held.slot())) > AT_TARGET_METRES) {
+            if (held.slot() < 0 || distance(frame.get().worldAnchor(), heldAt(held)) > AT_TARGET_METRES) {
                 continue;
             }
             List<Rider> kept = new ArrayList<>();
@@ -2732,15 +4778,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             entity.isAlive(), entity.level().dimension().location());
                     continue;
                 }
-                if (distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(), entity.getZ()))
-                        > IN_CORRIDOR_METRES) {
+                WorldPoint riderAt = new WorldPoint(entity.getX(), entity.getY(), entity.getZ());
+                if (riderTaken(frame.get().worldAnchor(), riderAt)) {
                     // Taken somewhere else (a teleport, a scenario): not dragged back to her lane two seconds later,
-                    // nor put back aboard by her placement watch.
+                    // nor put back aboard by her placement watch. Measured from her own ship (ADR-0187 C6): a guest
+                    // stands far behind the slot point of the bubble she rides.
                     outsideSince.remove(rider.id());
                     putOff(rider.id(), rider.name(), "taken", () -> { });
-                    LOGGER.info("WARP-LEFT ship={} rider={} was taken {} km from her slot", ship, rider.name(),
-                            Math.round(distance(slotPoint(held.slot()), new WorldPoint(entity.getX(), entity.getY(),
-                                    entity.getZ())) / 1000));
+                    LOGGER.info("WARP-LEFT ship={} rider={} was taken {} km from her ship", ship, rider.name(),
+                            Math.round(distance(frame.get().worldAnchor(), riderAt) / 1000));
                     continue;
                 }
                 boolean outside = entity instanceof ServerPlayer player
@@ -2941,6 +4987,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             LOGGER.info("WARP-RECOVER ship={} state={} stage={} seen={} action={}: {}", ship, record.state(),
                     journal.stage(), seen, decision.action(), decision.reason());
             Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            // ADR-0187: a join in hand is finished from where she is, never by moving her again.
+            Optional<dev.voidcraft.domain.warp.SlipstreamJoin.Recovered> join = dev.voidcraft.domain.warp.SlipstreamJoin
+                    .recover(record, journal, decision.action(), WarpRuntime::slotPoint, journal.target()
+                            .map(target -> hostSlotOf(target, journal.slot())).orElse(journal.slot()));
+            if (join.isPresent()) {
+                handle.ifPresent(h -> ships.holdStill(ship, true));
+                handle.ifPresent(h -> rosters.put(ship, takeRoster(h)));
+                WarpJournal settledJournal = join.get().journal();
+                prepare(ship, "corridor", settledJournal.target().orElse(slotPoint(settledJournal.slot())));
+                journals.put(ship, settledJournal);
+                records.put(ship, join.get().record());
+                // A guest is taken back into her host's group once both are known (ADR-0187 C5).
+                join.get().record().bubble().ifPresent(bubble -> reboarding.add(ship));
+                dirty = true;
+                continue;
+            }
             switch (decision.action()) {
                 case NOTHING -> release(ship, "recover");
                 case RESUME_TRANSIT -> {
@@ -3005,7 +5067,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     cleanUp(ship);
                     records.put(ship, settled(record, State.QUARANTINED, decision.cause()));
                 }
-                case WAIT -> { }
+                case WAIT, JOINED -> { }
+            }
+            if (decision.action() == WarpRecovery.Action.RESUME_TRANSIT && recordOf(ship).bubble().isPresent()) {
+                // A guest saved in her host's slot: taken back into his group once both are known (ADR-0187 C5).
+                reboarding.add(ship);
             }
             dirty = true;
         }
@@ -3018,12 +5084,20 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private void cleanUp(ShipKey ship) {
         leaveGroup(ship);
+        tellOutrun(ship);
+        chases.cancel(ship);
+        restoredMidWarp.remove(ship);
+        // A break-in of hers told and never made, or a warning she was closing, is told it came to nothing.
+        tellChaseEndings();
+        chaseBlocks.forget(ship);
+        reboarding.remove(ship);
         release(ship, "corridor");
         release(ship, "arrival");
         release(ship, "recover");
+        release(ship, "join");
         rosters.remove(ship);
         pendingMoves.remove(ship);
-        waitingForChunk.remove(ship);
+        moveWaits.forget(ship);
         waitingForSave.remove(ship);
         laneRetry.remove(ship);
         departedFrom.remove(ship);
@@ -3063,6 +5137,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     && forgetIdle(record.kind(), ships.savedEngineIdOf(ship), ships.engineIds())) {
                 records.remove(ship);
                 coreLooks.forget(ship);
+                trips.forget(ship);
                 journals.remove(ship);
                 lastSent.remove(ship);
                 lastFacts.remove(ship);
@@ -3118,16 +5193,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WorldPoint at = hull.motion().frame().worldAnchor();
         wanted.add(new ChunkPos(net.minecraft.core.SectionPos.blockToSectionCoord(at.x()),
                 net.minecraft.core.SectionPos.blockToSectionCoord(at.z())));
-        List<ChunkPos> tickets = new ArrayList<>(wanted);
-        for (ChunkPos pos : tickets) {
-            if (ticketCounts.merge(pos, 1, Integer::sum) == 1) {
-                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
-            }
-        }
+        List<ChunkPos> wantedList = new ArrayList<>(wanted);
+        tickets.hold(wantedList);
         release(ship, "recover");
-        prepared.computeIfAbsent(ship, ignored -> new HashMap<>()).put("recover", new Held(tickets.get(0), tickets));
+        prepared.computeIfAbsent(ship, ignored -> new HashMap<>()).put("recover",
+                new Held(wantedList.get(0), wantedList));
         LOGGER.info("WARP-RECOVER ship={} not loaded; ticketed {} chunks for her hull saved at {}", ship,
-                tickets.size(), at);
+                wantedList.size(), at);
         return Optional.of(clock);
     }
 
@@ -3186,15 +5258,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (frame.isEmpty()) {
             return WarpRecovery.Seen.UNKNOWN;
         }
-        WorldPoint at = frame.get().worldAnchor();
-        if (journal.target().isPresent() && distance(at, journal.target().get()) <= AT_TARGET_METRES) {
-            return journal.stage() == WarpJournal.Stage.PLACE_INTENT ? WarpRecovery.Seen.AT_TARGET
-                    : WarpRecovery.Seen.IN_SLOT;
-        }
-        if (journal.slot() >= 0 && distance(at, slotPoint(journal.slot())) <= AT_TARGET_METRES) {
-            return WarpRecovery.Seen.IN_SLOT;
-        }
-        return WarpRecovery.Seen.ELSEWHERE;
+        return WarpRecovery.seen(journal, frame.get().worldAnchor(), WarpRuntime::slotPoint, AT_TARGET_METRES);
     }
 
     // -------------------------------------------------------------------------------------------------- crew
@@ -3208,6 +5272,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     public void onDisconnect(ServerPlayer player) {
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
+        // And their scan picture and chase page: the next scan sends them again however little they changed.
+        forgetScans(scanSent, player.getUUID());
+        forgetScans(chaseSent, player.getUUID());
         audience.disconnected(player.getUUID());
         UUID id = player.getUUID();
         watches.leave(id);
@@ -3290,6 +5357,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void onJoin(ServerPlayer player) {
         joined.add(player.getUUID());
+        // Their client cleared its scan picture and chase page on joining: a relog between two scans is sent them.
+        forgetScans(scanSent, player.getUUID());
+        forgetScans(chaseSent, player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
         // A restart reconstructs the transit roster from online riders. Rejoin that
         // roster even when the player missed no further move after the corridor entry.
@@ -3399,7 +5469,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /**
      * A player who has just joined inside a corridor slot that no ship holds would be left in an empty corridor (her
      * ship was lost, or deleted, while they were away, perhaps across a restart): they are put out on her lane, where
-     * she had got to when it is known, or at the space arrival, and told.
+     * she had got to when it is known, or at the space arrival, and told. They are looked for anywhere in the
+     * corridor's sector ({@link #strandedSlot}).
      */
     private void lookAtJoined(ServerLevel level) {
         if (joined.isEmpty()) {
@@ -3417,13 +5488,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             joined.remove(id);
-            Optional<WorldPoint> lane = Optional.ofNullable(strandedOnJoin.remove(id)).flatMap(at -> at);
+            Optional<Optional<WorldPoint>> told = Optional.ofNullable(strandedOnJoin.remove(id));
+            Optional<WorldPoint> lane = told.flatMap(at -> at);
             if (player.level() != level) {
                 continue;
             }
-            java.util.OptionalInt slot = slotNear(new WorldPoint(player.getX(), player.getY(), player.getZ()),
-                    IN_CORRIDOR_METRES);
-            if (slot.isEmpty() || slotHeld(slot.getAsInt())) {
+            java.util.OptionalInt slot = strandedSlot(new WorldPoint(player.getX(), player.getY(), player.getZ()),
+                    told.isPresent(), ships.shipCarrying(player).isPresent(), this::slotHeld);
+            if (slot.isEmpty()) {
                 continue;
             }
             WorldPoint at = lane.orElse(dev.voidcraft.bootstrap.shipmove.SpaceRelocationPlanner.DEFAULT_ARRIVAL);
@@ -3441,6 +5513,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /**
+     * ADR-0187: whether one who has just joined in the corridor is to be brought out, and from which slot. Anywhere in
+     * the corridor's sector counts, not only within {@link #IN_CORRIDOR_METRES} of a slot point: a capital guest's
+     * crew stand well over a kilometre behind her host's. One whose ship is known to have been lost while they were
+     * away is brought out though her host still holds the slot (they are aboard nobody in his bubble); anyone else only
+     * from a slot no ship holds. Nobody standing aboard a ship is moved.
+     *
+     * @param at where they are, in the space dimension
+     * @param knownLost whether their ship was lost while they were away
+     * @param aboard whether they stand aboard a ship
+     * @param held whether a ship's journal holds a slot
+     * @return the slot they are to be brought out of, or empty to leave them
+     */
+    static java.util.OptionalInt strandedSlot(WorldPoint at, boolean knownLost, boolean aboard,
+            java.util.function.IntPredicate held) {
+        if (aboard || !dev.voidcraft.model.warp.WarpCorridor.inSector(at.x(), at.z())) {
+            return java.util.OptionalInt.empty();
+        }
+        long column = Math.max(0, Math.min(SLOTS_PER_ROW - 1, Math.round((at.x() - CORRIDOR_X) / SLOT_SPACING)));
+        long row = Math.max(0, Math.min(SLOTS_PER_ROW - 1, Math.round((at.z() - CORRIDOR_Z) / SLOT_SPACING)));
+        int slot = (int) (row * SLOTS_PER_ROW + column);
+        return knownLost || !held.test(slot) ? java.util.OptionalInt.of(slot) : java.util.OptionalInt.empty();
+    }
+
     /** @return whether a ship's warp journal holds this corridor slot */
     private boolean slotHeld(int slot) {
         for (WarpJournal journal : journals.values()) {
@@ -3449,6 +5545,37 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         return false;
+    }
+
+    /**
+     * ADR-0187 C6: the slot a place in the corridor is in, however far behind its slot point a guest stands. Slots
+     * are {@link #SLOT_SPACING} apart and every place in a bubble is within a few kilometres of its own, so the nearest
+     * slot point is the one.
+     *
+     * @param place a place in the corridor
+     * @param otherwise the slot to answer when the place is in none
+     * @return the slot
+     */
+    static int hostSlotOf(WorldPoint place, int otherwise) {
+        return slotNear(place, SLOT_SPACING / 2).orElse(otherwise);
+    }
+
+    /**
+     * @param journal a ship's journal
+     * @return where she is held in the corridor: her own place (a guest's in her host's bubble, a formation ship's
+     *     beside her leader), else her slot point
+     */
+    static WorldPoint heldAt(WarpJournal journal) {
+        return journal.target().orElse(slotPoint(journal.slot()));
+    }
+
+    /**
+     * @param shipAnchor where her ship is
+     * @param rider where a rider on her roster is
+     * @return whether he has been taken from her (a teleport, a scenario), measured from her own ship
+     */
+    static boolean riderTaken(WorldPoint shipAnchor, WorldPoint rider) {
+        return distance(shipAnchor, rider) > IN_CORRIDOR_METRES;
     }
 
     /**
@@ -3482,10 +5609,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         // The group first: a crew is told her mates' real beats no later than her own transit.
         tellGroups();
         sendProgress();
+        fieldLoudness = loudness();
+        closeCloakedSpinUps();
+        scan();
         releaseSome();
         chunkDiagnostics();
         tellArrivals();
         coreLooks.endTick();
+        scannerLooks.endTick();
         clock++;
     }
 
@@ -3520,7 +5651,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level != null) {
             LOGGER.info("WARP-CHUNKS +{}t loaded={} pending={} tickets={}", since,
                     level.getChunkSource().getLoadedChunksCount(), level.getChunkSource().getPendingTasksCount(),
-                    ticketCounts.size());
+                    tickets.held());
         }
     }
 
@@ -3586,6 +5717,349 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
+    /**
+     * ADR-0186: once a second, every crew in space is told what her own warp scanner reads: each forming field in its
+     * range, reduced to its class, without a ship her stealth hides from them. A picture is sent only when it
+     * changed; one who is no longer aboard a ship is sent the empty picture once, so their client lets go of it.
+     */
+    private void scan() {
+        if (clock % SCAN_INTERVAL != 0) {
+            return;
+        }
+        ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
+        if (level == null) {
+            return;
+        }
+        Map<ShipKey, List<UUID>> crews = new HashMap<>();
+        for (ServerPlayer player : level.players()) {
+            ships.shipCarrying(player).ifPresent(ship -> crews.computeIfAbsent(ship, ignored -> new ArrayList<>())
+                    .add(player.getUUID()));
+        }
+        // Every ship in space that carries a warp scanner reads, crewed or not: a server seat (Lumen, automation, a
+        // developer's order) may INTERCEPT from her picture too. A crewed ship with none is told she has none.
+        List<WarpScanService.Observer> observers = new ArrayList<>();
+        Map<ShipKey, ShipFrame> scanning = new HashMap<>();
+        for (ShipHandle handle : ships.directory().activeShips()) {
+            ShipKey ship = handle.ship();
+            List<UUID> crew = crews.getOrDefault(ship, List.of());
+            if (crew.isEmpty() && sources.registry().byCapability(ship,
+                    dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY).isEmpty()) {
+                continue;
+            }
+            ships.state().frameOf(handle).value().filter(frame -> frame.dimension().equals(SpaceDimension.KEY))
+                    .ifPresent(frame -> {
+                        observers.add(scannerOf(ship, frame.worldAnchor(), crew));
+                        scanning.put(ship, frame);
+                    });
+        }
+        List<WarpScanService.Target> targets = new ArrayList<>();
+        for (WarpRecord record : records.values()) {
+            fieldOf(record).ifPresent(field -> anchorOf(record.ship())
+                    .ifPresent(at -> targets.add(new WarpScanService.Target(record.ship(), at, field))));
+        }
+        wakes.forget(clock);
+        Map<UUID, dev.voidcraft.contract.warp.WarpScanProjection> pictures =
+                scans.pictures(observers, targets, wakes, hiddenFrom, clock);
+        projectScanners(scanning);
+        Map<UUID, byte[]> encoded = new HashMap<>();
+        pictures.forEach((player, picture) -> encoded.put(player, scanCodec.encode(picture)));
+        // One gone from space is not among this level's players: they are found on the server's list, so a player who
+        // changed dimension is told to let go of the picture too.
+        deliverScans(encoded, scanSent, scanCodec.encode(dev.voidcraft.contract.warp.WarpScanProjection.none()),
+                (id, bytes) -> WarpPackets.sendScan(server.getPlayerList().getPlayer(id), bytes));
+        chasePages(crews);
+    }
+
+    /**
+     * ADR-0187 C9: right after the scan, every crew in space is told their Helm chase page, from the picture just
+     * made and their pursuit; sent only when it changed, and the empty page once to one no longer on such a crew.
+     */
+    private void chasePages(Map<ShipKey, List<UUID>> crews) {
+        Map<UUID, byte[]> encoded = new HashMap<>();
+        if (config.enabled() && config.chase()) {
+            for (Map.Entry<ShipKey, List<UUID>> crew : crews.entrySet()) {
+                dev.voidcraft.contract.warp.WarpChaseProjection page = chasePageOf(crew.getKey());
+                if (page.equals(dev.voidcraft.contract.warp.WarpChaseProjection.NONE)) {
+                    continue;
+                }
+                byte[] bytes = chaseCodec.encode(page);
+                crew.getValue().forEach(player -> encoded.put(player, bytes));
+            }
+        }
+        deliverScans(encoded, chaseSent, chaseCodec.encode(dev.voidcraft.contract.warp.WarpChaseProjection.NONE),
+                (id, bytes) -> WarpPackets.sendChase(server.getPlayerList().getPlayer(id), bytes));
+    }
+
+    /**
+     * ADR-0187 C9: one ship's Helm chase page, from her scanner's latest picture (as a crew member her stealth-hidden
+     * targets are hidden from would see it) and her pursuit, reckoned as the join is.
+     *
+     * @param ship the chasing ship
+     * @return her page
+     */
+    public dev.voidcraft.contract.warp.WarpChaseProjection chasePageOf(ShipKey ship) {
+        WarpRecord mine = recordOf(ship);
+        int yours = dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(flownFactor(ship, mine), mine.way());
+        Optional<WarpChasePage.Pursued> pursued = chases.of(ship).map(p -> {
+            ShipKey host = hostOf(p.chased());
+            WarpRecord hers = recordOf(host);
+            int factor = flownFactor(host, hers);
+            Optional<WarpLeg> leg = hers.leg();
+            int progress = runOf(hers).map(run -> (int) Math.round(run.at(clock))).orElse(0);
+            Long arrival = arrivalTickOf(host);
+            dev.voidcraft.contract.warp.WarpChaseProjection.Row row = WarpChasePage.pursuedRow(p.handle(),
+                    hers.way(), factor,
+                    leg.map(l -> l.fromName().isBlank() ? l.from().path() : l.fromName()).orElse(""),
+                    leg.map(l -> l.toName().isBlank() ? l.to().path() : l.toName()).orElse(""), progress,
+                    arrival == null ? -1 : Math.max(0, arrival - clock), p.solved(), p.join(), p.why(), yours,
+                    dev.voidcraft.domain.warp.SlipstreamSolve.chaseFactor(factor, hers.way()), clock);
+            return new WarpChasePage.Pursued(p.handle(),
+                    dev.voidcraft.contract.warp.WarpChaseProjection.Side.values()[p.side().ordinal()],
+                    p.join(), row);
+        });
+        int mates = pursued.isEmpty() ? 0
+                : groups.of(hostOf(chases.of(ship).orElseThrow().chased())).map(g -> g.members().size()).orElse(1);
+        return WarpChasePage.build(scans.latest(ship), pursued,
+                handle -> scans.resolveWake(ship, handle).map(dev.voidcraft.domain.warp.WarpWakes.Wake::factor)
+                        .orElse(0), yours, mates, config.chaseMaxShips());
+    }
+
+    /**
+     * Sends each picture that changed since it was last sent, and the empty picture once to each player sent one who
+     * is pictured no longer, through the one send.
+     *
+     * @param pictures each pictured player's picture, encoded
+     * @param sent what each player was last sent; kept up to date
+     * @param none the empty picture, encoded
+     * @param send sends bytes to a player, answering whether they could be sent
+     */
+    static void deliverScans(Map<UUID, byte[]> pictures, Map<UUID, byte[]> sent, byte[] none,
+            java.util.function.BiPredicate<UUID, byte[]> send) {
+        for (Map.Entry<UUID, byte[]> picture : pictures.entrySet()) {
+            if (!java.util.Arrays.equals(picture.getValue(), sent.get(picture.getKey()))
+                    && send.test(picture.getKey(), picture.getValue())) {
+                sent.put(picture.getKey(), picture.getValue());
+            }
+        }
+        for (java.util.Iterator<Map.Entry<UUID, byte[]>> it = sent.entrySet().iterator(); it.hasNext();) {
+            Map.Entry<UUID, byte[]> each = it.next();
+            if (!pictures.containsKey(each.getKey())) {
+                send.test(each.getKey(), none);
+                it.remove();
+            }
+        }
+    }
+
+    /**
+     * ADR-0186 B4: how loud a ship's forming field is to another ship's sensors.
+     *
+     * @param ship a candidate
+     * @return how full her field is while it forms, 1000 while she spins up, and 0 when none forms
+     */
+    public int fieldPermille(ShipKey ship) {
+        return fieldLoudness.getOrDefault(ship, 0);
+    }
+
+    private Map<ShipKey, Integer> loudness() {
+        Map<ShipKey, Integer> loud = new HashMap<>();
+        for (WarpRecord record : records.values()) {
+            WarpFacts facts = lastFacts.get(record.ship());
+            if (!dev.voidcraft.domain.warp.WarpScan.forming(record.state()) || facts == null) {
+                continue;
+            }
+            long required = Math.max(1, facts.drive().requiredWattTicks());
+            int charge = record.state() == State.ENGAGING ? 1000
+                    : (int) Math.min(1000, record.chargeWattTicks() * 1000 / required);
+            if (charge > 0) {
+                loud.put(record.ship(), charge);
+            }
+        }
+        return loud.isEmpty() ? Map.of() : Map.copyOf(loud);
+    }
+
+    /**
+     * @param ship a ship
+     * @return where she is now, her frame's world anchor; empty when she is not loaded
+     */
+    public Optional<WorldPoint> whereIs(ShipKey ship) {
+        return anchorOf(ship);
+    }
+
+    private Optional<WorldPoint> anchorOf(ShipKey ship) {
+        return ships.directory().resolve(ship).value().flatMap(handle -> ships.state().frameOf(handle).value())
+                .map(ShipFrame::worldAnchor);
+    }
+
+    /** Her warp scanner as the scan reads it: the one that reads, or why none does. */
+    private WarpScanService.Observer scannerOf(ShipKey ship, WorldPoint at, List<UUID> crew) {
+        java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+        if (fitted.isEmpty()) {
+            return new WarpScanService.Observer(ship, at, dev.voidcraft.contract.warp.WarpScanProjection.Status
+                    .NO_SCANNER, Optional.empty(), crew);
+        }
+        Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
+        boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
+        Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
+                hot);
+        if (reading.isPresent()) {
+            return new WarpScanService.Observer(ship, at, dev.voidcraft.contract.warp.WarpScanProjection.Status
+                    .READING, Optional.of(reading.get().grade()), crew);
+        }
+        ComponentRecord largest = fitted.stream().max(java.util.Comparator.comparingInt(
+                (ComponentRecord each) -> each.grade().sizeRank()).thenComparingLong(each -> -each.key().value()))
+                .orElseThrow();
+        return new WarpScanService.Observer(ship, at, statusOf(dev.voidcraft.domain.sensor.WarpScannerTypes
+                .blindness(largest, powered.test(largest.key()), hot)), Optional.of(largest.grade()), crew);
+    }
+
+    /** Whether the last power solve served a component of hers. */
+    private Predicate<dev.voidcraft.model.component.ComponentKey> servedOn(ShipKey ship) {
+        Optional<dev.voidcraft.model.power.PowerAllocationView> view = sources.allocation().last(ship);
+        return key -> view.map(v -> v.attached().get(key)).map(share -> share.served() > 0).orElse(false);
+    }
+
+    /**
+     * ADR-0186: what each of her intact warp scanners shows, from the scan just made: blind for why it reads nothing,
+     * reading for the one she reads by while her picture holds a forming field, idle otherwise. A ship that left
+     * space, or stopped being active, is forgotten.
+     */
+    private void projectScanners(Map<ShipKey, ShipFrame> scanning) {
+        scannerLooks.retain(scanning.keySet());
+        for (Map.Entry<ShipKey, ShipFrame> each : scanning.entrySet()) {
+            ShipKey ship = each.getKey();
+            List<WarpInspection.Fitted> fitted = scannersOf(ship);
+            if (fitted.isEmpty()) {
+                continue;
+            }
+            boolean holds = scans.latest(ship).map(picture -> !picture.rows().isEmpty()).orElse(false);
+            Map<dev.voidcraft.model.space.BlockCell, dev.voidcraft.adapter.fabric.warp.WarpScannerPhase> phases =
+                    new HashMap<>();
+            for (WarpInspection.Fitted scanner : fitted) {
+                phases.put(scanner.cell(), dev.voidcraft.bootstrap.presentation.WarpScannerProjection.phaseOf(
+                        scanner.blindness(), scanner.readsBy(), holds));
+            }
+            scannerLooks.project(ship, each.getValue(), phases);
+        }
+    }
+
+    /**
+     * ADR-0186: each warp scanner she carries that is not destroyed (its block is gone), why it is blind, and whether
+     * it is the one she reads by, as the scan judges them now.
+     *
+     * @param ship a ship
+     * @return her scanners, in key order
+     */
+    List<WarpInspection.Fitted> scannersOf(ShipKey ship) {
+        java.util.Collection<ComponentRecord> fitted = sources.registry().byCapability(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY);
+        if (fitted.isEmpty()) {
+            return List.of();
+        }
+        Predicate<dev.voidcraft.model.component.ComponentKey> powered = servedOn(ship);
+        boolean hot = recordOf(ship).heatMicro() > WarpRecord.HEAT_LIMIT;
+        Optional<ComponentRecord> reading = dev.voidcraft.domain.sensor.WarpScannerTypes.reading(fitted, powered,
+                hot);
+        List<WarpInspection.Fitted> scanners = new ArrayList<>();
+        fitted.stream().sorted(java.util.Comparator.comparingLong(each -> each.key().value())).forEach(scanner -> {
+            if (scanner.operatingState() == dev.voidcraft.model.component.ComponentOperatingState.DESTROYED) {
+                return;
+            }
+            scanners.add(new WarpInspection.Fitted(scanner.placement().cell(), scanner.grade(),
+                    dev.voidcraft.domain.sensor.WarpScannerTypes.blindness(scanner, powered.test(scanner.key()), hot),
+                    reading.map(r -> r.key().equals(scanner.key())).orElse(false)));
+        });
+        return scanners;
+    }
+
+    static dev.voidcraft.contract.warp.WarpScanProjection.Status statusOf(
+            dev.voidcraft.domain.sensor.WarpScannerTypes.Blindness blindness) {
+        return switch (blindness) {
+            case NONE -> dev.voidcraft.contract.warp.WarpScanProjection.Status.READING;
+            case DESTROYED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.DESTROYED;
+            case DAMAGED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.DAMAGED;
+            case UNPOWERED -> dev.voidcraft.contract.warp.WarpScanProjection.Status.UNPOWERED;
+            case HOT -> dev.voidcraft.contract.warp.WarpScanProjection.Status.HOT;
+        };
+    }
+
+    /**
+     * Her forming field as the server holds it, for the scan to reduce: her charge, drive, lowest working coil class
+     * and coil count, her lane, and the server's best figure for her time to arrival (what is left of the charge at
+     * her last served rate, what is left of her spin-up, then her transit).
+     */
+    private Optional<dev.voidcraft.domain.warp.WarpScan.Field> fieldOf(WarpRecord record) {
+        WarpFacts facts = lastFacts.get(record.ship());
+        if (!dev.voidcraft.domain.warp.WarpScan.forming(record.state()) || record.leg().isEmpty() || facts == null
+                || recovering.containsKey(record.ship())) {
+            return Optional.empty();
+        }
+        List<ComponentRecord> coils = healthyCoils(record.ship());
+        if (coils.isEmpty()) {
+            return Optional.empty();
+        }
+        dev.voidcraft.model.component.ComponentGrade lowest = coils.get(0).grade();
+        for (ComponentRecord coil : coils) {
+            if (WarpFactors.top(coil.grade()) < WarpFactors.top(lowest)) {
+                lowest = coil.grade();
+            }
+        }
+        long required = Math.max(1, facts.drive().requiredWattTicks());
+        int charge = (int) Math.min(1000, record.chargeWattTicks() * 1000 / required);
+        long eta = arrivalTicks(record, facts, machine.tuning().spinUpTicks(record.way()), clock);
+        // The master plan's section 7: how fast her warp can go. The factor she will fly at, and her top.
+        int top = Math.max(WarpFactors.MIN, Math.min(WarpFactors.MAX, facts.topFactor(record.way())));
+        int set = Math.min(top, flownFactor(record.ship(), record));
+        return Optional.of(new dev.voidcraft.domain.warp.WarpScan.Field(record.state(), charge, record.way(), lowest,
+                facts.drive().coils(), record.leg().get(), eta, set, top));
+    }
+
+    /**
+     * @param record a drive record whose field is forming
+     * @param facts her facts of the last step
+     * @param spinUpTicks how long her spin-up holds her
+     * @param now the warp clock
+     * @return the server's best figure for how long until she arrives at the end of her lane, ticks
+     */
+    static long arrivalTicks(WarpRecord record, WarpFacts facts, int spinUpTicks, long now) {
+        long charge = 0;
+        if (record.state() == State.CHARGING) {
+            long left = Math.max(0, facts.drive().requiredWattTicks() - record.chargeWattTicks());
+            long rate = Math.max(1, facts.drive().servedWatts());
+            charge = (left + rate - 1) / rate;
+        }
+        long spin = record.state() == State.ENGAGING ? Math.max(0, spinUpTicks - (now - record.sinceTick()))
+                : spinUpTicks;
+        return charge + spin + Math.max(1, facts.drive().transitTicks());
+    }
+
+    /**
+     * ADR-0186: what a reading ship's warp scanner named by a handle in its latest pass, for INTERCEPT.
+     *
+     * @param observer the reading ship
+     * @param handle the handle her crew were told
+     * @return what it named, when it was read in the latest pass
+     */
+    Optional<WarpScanService.Read> scanned(ShipKey observer, int handle) {
+        return scans.resolve(observer, handle);
+    }
+
+    /**
+     * ADR-0186: what a ship's warp scanner read in its latest pass, as a crew member her stealth-hidden targets are
+     * hidden from would see it; for {@code inspect} and the developer's scan line.
+     *
+     * @param ship the reading ship
+     * @return her latest picture, empty when she has not been read
+     */
+    public Optional<dev.voidcraft.contract.warp.WarpScanProjection> scanOf(ShipKey ship) {
+        return scans.latest(ship);
+    }
+
+    /** @return how many wakes are kept, for {@code inspect warp} */
+    public int wakeCount() {
+        return wakes.size();
+    }
+
     private void tell(ServerPlayer player, ShipKey ship, Warp.Progress progress) {
         ships.engineIdFor(ship).ifPresent(id -> WarpPackets.send(player, id, progress));
     }
@@ -3619,6 +6093,32 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return crew;
     }
 
+    /** Nobody aboard any ship: whom a ship's stealth hides her from exactly when it is on (ADR-0148 D5). */
+    private static final UUID NOBODY_ABOARD = new UUID(0L, 0L);
+
+    /**
+     * ADR-0186 B3 with D4: the wake a departure or an arrival leaves. A ship her stealth hides as she goes or comes
+     * leaves none, so no scanner can tell afterwards, once she has dropped it, that a hidden ship went or came there.
+     *
+     * @param ship the ship
+     * @param kind the warp event
+     * @param at where it happened
+     * @param leg her lane
+     * @param tick the warp clock
+     * @param way her drive
+     * @param factor her factor
+     * @param hidden whether her stealth hides her now
+     * @return the wake, if one is left
+     */
+    static Optional<WarpWakes.Wake> wakeOf(ShipKey ship, Warp.EventKind kind, WorldPoint at, Optional<WarpLeg> leg,
+            long tick, Warp.Kind way, int factor, boolean hidden) {
+        if (hidden || leg.isEmpty() || (kind != Warp.EventKind.DEPART && kind != Warp.EventKind.ARRIVE)) {
+            return Optional.empty();
+        }
+        return Optional.of(new WarpWakes.Wake(ship, kind == Warp.EventKind.DEPART ? WarpWakes.End.DEPARTED
+                : WarpWakes.End.ARRIVED, at, leg.get(), tick, way, factor));
+    }
+
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
         WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
@@ -3627,6 +6127,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record,
             WorldVector heading) {
+        wakeOf(ship, kind, at, record.leg(), clock, record.way(), record.factor(),
+                hiddenFrom.test(ship, NOBODY_ABOARD)).ifPresent(wakes::left);
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
@@ -3691,6 +6193,63 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /**
+     * Those told of a ship's spin-up whom her stealth now hides her from: a watcher 2 to 10 km off holds no Valkyrien
+     * Skies ship for her, so nothing on their client can hide the bubble it was shown. They are told the spin-up is
+     * over and let go of, which tells them less than her identity on the wire would (they are then never told where and
+     * when she left).
+     *
+     * @param told who was told of her spin-up
+     * @param riders who rides in her bubble (they have the tunnel, not the view from outside)
+     * @param hidden whether her stealth hides her from a player now
+     * @return those to tell it is over
+     */
+    static Set<UUID> closedByStealth(Set<UUID> told, Set<UUID> riders, Predicate<UUID> hidden) {
+        Set<UUID> closed = new java.util.HashSet<>();
+        for (UUID id : told) {
+            if (!riders.contains(id) && hidden.test(id)) {
+                closed.add(id);
+            }
+        }
+        return closed;
+    }
+
+    /** Tells each watcher a spinning-up ship has since cloaked from that her spin-up is over (see above). */
+    private void closeCloakedSpinUps() {
+        if (spinningUp.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<ShipKey, Warp.Event> spin : spinningUp.entrySet()) {
+            ShipKey ship = spin.getKey();
+            Set<UUID> told = spinUpTold.getOrDefault(ship, Set.of());
+            if (told.isEmpty()) {
+                continue;
+            }
+            Set<UUID> riders = new java.util.HashSet<>();
+            for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+                riders.add(rider.id());
+            }
+            Set<UUID> closed = closedByStealth(told, riders, id -> hiddenFrom.test(ship, id));
+            if (closed.isEmpty()) {
+                continue;
+            }
+            Warp.Event was = spin.getValue();
+            Warp.Event over = new Warp.Event(Warp.EventKind.CANCEL, was.x(), was.y(), was.z(), was.radius(),
+                    was.headingX(), was.headingZ(), was.way(), was.seed());
+            for (UUID id : closed) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (player != null) {
+                    WarpPackets.send(player, over);
+                }
+            }
+            Set<UUID> still = new java.util.HashSet<>(told);
+            still.removeAll(closed);
+            spinUpTold.put(ship, Set.copyOf(still));
+            LOGGER.info("WARP-EVENT ship={} kind=CANCEL told={} (her stealth hides her from them since her spin-up)",
+                    ship, closed.size());
+        }
+    }
+
+    /**
      * Sets who a ship's stealth field hides her from, so her warp events are withheld from them.
      *
      * @param hidden whether a ship is hidden from a player (stealthed and they are not aboard)
@@ -3740,12 +6299,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Optional<NavigationService> nav = sources.navigation().get();
         WarpFacts.RouteFact route = nav.map(n -> routeFact(n, key)).orElse(WarpFacts.RouteFact.none());
         Optional<WarpLeg> leg = record.leg().or(route::warpLeg);
-        WarpFacts.DriveCoreFacts cores = driveCoresOf(key, record);
-        WarpDriveModel coils = driveOf(key, mass);
-        // A group goes at its slowest ship's factor: she is flown no faster than the others, and her top is theirs.
-        java.util.OptionalInt besides = groupSpeed(key, WarpFactors.clamp(record.factor(),
-                coils.topFactor(record.way(), cores.grade(record.way()))));
-        WarpDriveModel drive = flown(coils, record, cores, besides);
+        Drive flying = drive(key, record, mass);
+        WarpFacts.DriveCoreFacts cores = flying.cores();
+        WarpDriveModel coils = flying.coils();
+        java.util.OptionalInt besides = flying.besides();
+        WarpDriveModel drive = flying.flown();
         WarpFacts.CoreFacts core = coreOf(key);
         long served = 0;
         for (ComponentRecord coil : sources.registry().byCapability(key, WarpCoilTypes.COIL_CAPABILITY)) {
@@ -3755,16 +6313,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double remaining = leg.map(WarpLeg::remainingMetres).orElse(0.0);
         boolean inSystem = leg.map(WarpLeg::inSystem).orElse(false);
         // ADR-0185: her factor, and her drive's speed read from the whole lane's length (Transwarp's perk).
-        long transit = leg.isPresent() ? drive.transitTicks(remaining, leg.get().distanceMetres()) : 0;
+        long transit = leg.isPresent() ? trips.transit(key, drive.transitTicks(remaining,
+                leg.get().distanceMetres())) : 0;
         if (inSystem) {
             // However short the jump, the tunnel lasts long enough to be seen and the arrival to be prepared.
             transit = Math.max(transit, SYSTEM_TRANSIT_TICKS);
         }
         WarpFacts.DriveFacts driveFacts = new WarpFacts.DriveFacts(drive.coils(), drive.damaged(),
                 drive.chargeWatts(), drive.sustainWatts(), served, drive.coolingMicroPerTick(core.coolingFailed()),
-                drive.heatMicroAtRated(!record.state().inWarp()), leg.isPresent() ? drive.requiredWattTicks(remaining)
-                        : 0, transit, Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()),
-                                besides.orElse(WarpFactors.MAX)));
+                drive.heatMicroAtRated(!record.state().inWarp()),
+                leg.isPresent() ? trips.charge(key, drive.requiredWattTicks(remaining)) : 0, transit,
+                Math.min(coils.topFactor(Warp.Kind.NORMAL, Optional.empty()), besides.orElse(WarpFactors.MAX)));
         // A gravity well holds an interstellar departure; an in-system jump is how a ship leaves one body for another,
         // so it may start inside a body's approach (the owner's 2026-11-23 request).
         boolean inWell = !inSystem && nav.flatMap(n -> n.originOf(key)).map(origin -> origin
@@ -3783,9 +6342,41 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 // ADR-0171 Amendment 5: an ordinary warp is refused out of the fight either way; an emergency warp
                 // tells the two apart, and only ADR-0121's terminal DESTROYED holds it.
                 combat == ShipCombatStatus.MISSION_KILLED,
-                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores);
+                leg.isEmpty() || kinematics.isEmpty() || linedUp(key, leg.get(), kinematics.get()), cores,
+                // ADR-0194: the drive each lane needs, read from the charts as they are now (nothing is saved).
+                nav.<WarpFacts.LaneRules>map(n -> lane -> n.catalog().lane(lane)
+                        .flatMap(dev.voidcraft.model.navigation.Lane::requiredDrive))
+                        .orElse(WarpFacts.LaneRules.NONE));
         lastFacts.put(key, facts);
         return facts;
+    }
+
+    /**
+     * Her drive as she would fly it now.
+     *
+     * @param cores her drive cores
+     * @param coils her coils at her mass
+     * @param besides the factor a group holds her to, when she is in one
+     * @param flown the drive she goes by, at the factor she flies
+     */
+    private record Drive(WarpFacts.DriveCoreFacts cores, WarpDriveModel coils, java.util.OptionalInt besides,
+            WarpDriveModel flown) {
+    }
+
+    private Drive drive(ShipKey key, WarpRecord record, double mass) {
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(key, record);
+        WarpDriveModel coils = driveOf(key, mass);
+        // A group goes at its slowest ship's factor: she is flown no faster than the others, and her top is theirs.
+        java.util.OptionalInt besides = groupSpeed(key, WarpFactors.clamp(record.factor(),
+                coils.topFactor(record.way(), cores.grade(record.way()))));
+        return new Drive(cores, coils, besides, flown(coils, record, cores, besides));
+    }
+
+    /** Her drive as she would fly it now, at her mass: what INTERCEPT times her later warps with. */
+    private WarpDriveModel flownDrive(ShipHandle ship, WarpRecord record) {
+        double mass = ships.state().kinematicsOf(ship).value().map(k -> k.mass().massKg())
+                .orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
+        return drive(ship.ship(), record, mass).flown();
     }
 
     private WarpFacts.RouteFact routeFact(NavigationService nav, ShipKey ship) {
@@ -3846,7 +6437,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * A ship's own route costs (ADR-0169 D5's hook): her drive, at her mass, when she has warp coils.
      *
      * @param ship a ship
-     * @return her drive model, or null for a ship with no coils (the standard model then)
+     * @return her drive model and working cores, or null for a ship with no coils (the standard model then)
      */
     public dev.voidcraft.domain.navigation.RouteCostModel costsOf(ShipKey ship) {
         if (sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY).isEmpty()) {
@@ -3856,13 +6447,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 .flatMap(handle -> ships.state().kinematicsOf(handle).value())
                 .map(k -> k.mass().massKg()).orElse(WarpDriveModel.REFERENCE_MASS_KILOGRAMS);
         WarpRecord record = recordOf(ship);
-        WarpDriveModel drive = flown(driveOf(ship, mass), record, driveCoresOf(ship, record));
-        return drive.chargeWatts() == 0 ? null : drive;
+        WarpFacts.DriveCoreFacts cores = driveCoresOf(ship, record);
+        WarpDriveModel drive = flown(driveOf(ship, mass), record, cores);
+        if (drive.chargeWatts() == 0) {
+            return null;
+        }
+        // ADR-0194: the drives she has a working core for decide which lanes the planner gives her.
+        java.util.EnumSet<Warp.Kind> drives = java.util.EnumSet.of(Warp.Kind.NORMAL);
+        for (Warp.Kind kind : Warp.Kind.values()) {
+            if (cores.available(kind)) {
+                drives.add(kind);
+            }
+        }
+        return new dev.voidcraft.domain.warp.WarpRouteCosts(drive, drives);
     }
 
     private WarpDriveModel driveOf(ShipKey ship, double mass) {
         return WarpDriveModel.of(sources.registry().byCapability(ship, WarpCoilTypes.COIL_CAPABILITY), mass,
-                config.secondsPerLightYear());
+                paceOf(ship));
     }
 
     /**
@@ -4270,33 +6872,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (level == null) {
             return;
         }
-        releasing.addAll(tickets);
+        this.tickets.release(tickets);
         if (!tickets.isEmpty()) {
-            LOGGER.info("WARP-RELEASE {} chunk tickets queued ({} waiting)", tickets.size(), releasing.size());
+            LOGGER.info("WARP-RELEASE {} chunk tickets queued ({} waiting)", tickets.size(), this.tickets.releasing());
         }
     }
 
-    /** Gives back at most {@link #RELEASES_PER_TICK} queued tickets. Called once a tick. */
+    /**
+     * Gives back at most {@link #RELEASES_PER_TICK} queued tickets and puts down at most {@link #PLACES_PER_TICK}.
+     * Called once a tick.
+     */
     private void releaseSome() {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
-            releasing.clear();
-            ticketCounts.clear();
+            tickets.clear();
             return;
         }
-        for (int i = 0; i < RELEASES_PER_TICK && !releasing.isEmpty(); i++) {
-            ChunkPos pos = releasing.poll();
-            Integer holders = ticketCounts.get(pos);
-            if (holders == null) {
-                continue;
+        tickets.pump(new ChunkTicketMeter.Tickets() {
+            @Override
+            public void add(ChunkPos pos) {
+                level.getChunkSource().addRegionTicket(TICKET, pos, 1, pos);
             }
-            if (holders > 1) {
-                ticketCounts.put(pos, holders - 1);
-            } else {
-                ticketCounts.remove(pos);
+
+            @Override
+            public void remove(ChunkPos pos) {
                 level.getChunkSource().removeRegionTicket(TICKET, pos, 1, pos);
             }
-        }
+        }, PLACES_PER_TICK, RELEASES_PER_TICK);
     }
 
     /** @return a one-line summary of every ship with a drive record, for the operator */

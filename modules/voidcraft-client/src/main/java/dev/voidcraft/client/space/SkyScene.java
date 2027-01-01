@@ -97,8 +97,8 @@ public final class SkyScene {
         boolean twinkles = !settings.motionReduced() && !settings.flashReduced();
 
         List<SkyDraw> draws = new ArrayList<>();
-        List<SkyDraw.Point> stars =
-                Starfield.generate(rich ? FANCY_STARS : FAST_STARS, settings.colorSafePalette());
+        List<SkyDraw.Point> stars = Starfield.generate(rich ? FANCY_STARS : FAST_STARS, settings.colorSafePalette(),
+                GalaxyBackdrop.Sky.of(sky));
         for (SkyDraw.Point star : stars) {
             draws.add(adjusted(star, minRadius, twinkles));
         }

@@ -31,6 +31,12 @@ import java.util.Set;
 public final class SensorArrayRuntime {
 
     private final Map<ShipKey, Map<ComponentKey, SensorArrayState>> states = new LinkedHashMap<>();
+    private final SurveyArrayLoans loans = new SurveyArrayLoans();
+
+    /** The sweep's transient survey reservations, lost on restart like heat and cadence. */
+    public SurveyArrayLoans surveyLoans() {
+        return loans;
+    }
 
     /**
      * The live state of one array, seeded cool and ready in its commanded mode when first seen.
@@ -44,6 +50,9 @@ public final class SensorArrayRuntime {
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(array, "array");
         Objects.requireNonNull(commanded, "commanded");
+        if (loans.borrowed(array)) {
+            commanded = SensorMode.FOCUSED;
+        }
         Map<ComponentKey, SensorArrayState> hull =
                 states.computeIfAbsent(ship, key -> new LinkedHashMap<>());
         SensorArrayState held = hull.get(array);
@@ -58,6 +67,20 @@ public final class SensorArrayRuntime {
         SensorArrayState remoded = held.inMode(commanded);
         hull.put(array, remoded);
         return remoded;
+    }
+
+    /**
+     * One array's live state as the sweep last left it, without seeding one: for a reader such as
+     * {@code inspect sensors}, which must not change what the next sweep sees.
+     *
+     * @param ship the hull the array is installed on
+     * @param array the array
+     * @return its state, or empty when no sweep has resolved it yet
+     */
+    public java.util.Optional<SensorArrayState> peek(ShipKey ship, ComponentKey array) {
+        Map<ComponentKey, SensorArrayState> hull = states.get(Objects.requireNonNull(ship, "ship"));
+        return hull == null ? java.util.Optional.empty()
+                : java.util.Optional.ofNullable(hull.get(Objects.requireNonNull(array, "array")));
     }
 
     /**
@@ -104,6 +127,7 @@ public final class SensorArrayRuntime {
      */
     public int forgetShip(ShipKey ship) {
         Objects.requireNonNull(ship, "ship");
+        loans.forgetShip(ship);
         Map<ComponentKey, SensorArrayState> hull = states.remove(ship);
         return hull == null ? 0 : hull.size();
     }

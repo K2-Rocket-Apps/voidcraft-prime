@@ -238,12 +238,45 @@ public final class SkyProjector {
             return Optional.of(SkyProjection.omitted());
         }
         InterestSet set = projected.orElseThrow();
-        SkyProjection sky = new SkyProjection(true, registry.revision(), set.bodies(), set.truncated());
+        SkyProjection sky = new SkyProjection(true, registry.revision(), set.bodies(), set.truncated(),
+                galaxyOf(at, tick));
         int bytes = SkyProjectionCodec.encodedBytes(sky);
         lastSent.put(observer, current);
         forgottenVisibility.remove(observer);
         buckets.put(observer, new Bucket(tick, tokens - bytes, bytes));
         return Optional.of(sky);
+    }
+
+    /** ADR-0194: which galaxy a point is in, for the sky to name; set by the server once navigation runs. */
+    @FunctionalInterface
+    public interface GalaxyLookup {
+        /** Names none: the sky as it was before ADR-0194. */
+        GalaxyLookup NONE = (at, tick) -> Optional.empty();
+
+        /**
+         * @param at a point in space
+         * @param tick the server tick
+         * @return the galaxy it is in, if one is known
+         */
+        Optional<dev.voidcraft.model.celestial.CelestialKey> galaxyAt(WorldPoint at, long tick);
+    }
+
+    private volatile GalaxyLookup galaxies = GalaxyLookup.NONE;
+
+    /**
+     * @param lookup which galaxy a point is in
+     */
+    public void useGalaxyAt(GalaxyLookup lookup) {
+        galaxies = Objects.requireNonNull(lookup, "lookup");
+    }
+
+    /** The galaxy a sky names; a lookup that fails names none, and the sky is sent all the same. */
+    private Optional<dev.voidcraft.model.celestial.CelestialKey> galaxyOf(WorldPoint at, long tick) {
+        try {
+            return Objects.requireNonNull(galaxies.galaxyAt(at, tick), "galaxy");
+        } catch (RuntimeException failure) {
+            return Optional.empty();
+        }
     }
 
     /**

@@ -22,6 +22,7 @@ public final class FabricFarHullTints {
     public static final int INVISIBLE = -1;
     private static final int GLASS = 0x8fb8d8;
     private static final Map<String, Integer> CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> SEE_THROUGH = new ConcurrentHashMap<>();
 
     private FabricFarHullTints() {
     }
@@ -33,6 +34,31 @@ public final class FabricFarHullTints {
      */
     public static int tint(String namespace, String path) {
         return CACHE.computeIfAbsent(namespace + ":" + path, ignored -> compute(namespace, path));
+    }
+
+    /**
+     * ADR-0182 Amendment 2: whether a kind of block shows what is behind it, so that a hull's blocks are sent one
+     * deeper there: glass, panes, slabs, doors, consoles, anything whose default state does not fill its cube for
+     * the renderer. An id the registry does not know is drawn as plain hull ({@link #tint}), so shows nothing.
+     * Safe off the server thread: the registry is frozen, and the answer kept.
+     *
+     * @param namespace the block's namespace
+     * @param path its path
+     * @return whether it is see-through
+     */
+    public static boolean seeThrough(String namespace, String path) {
+        return SEE_THROUGH.computeIfAbsent(namespace + ":" + path, ignored -> {
+            ResourceLocation id = ResourceLocation.tryBuild(namespace, path);
+            if (id == null) {
+                return false;
+            }
+            Block block = BuiltInRegistries.BLOCK.get(id);
+            if (block == Blocks.AIR && !"air".equals(path)) {
+                return false;
+            }
+            var state = block.defaultBlockState();
+            return state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE || !state.canOcclude();
+        });
     }
 
     private static int compute(String namespace, String path) {

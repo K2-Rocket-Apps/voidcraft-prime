@@ -258,4 +258,18 @@ class WarpArrivalsTest {
     private static WorldPoint minus(WorldPoint a, WorldPoint b) {
         return new WorldPoint(a.x() - b.x(), a.y() - b.y(), a.z() - b.z());
     }
+
+    /** A guest who flew out of the bubble's edge comes out alone at her own point, by nobody's place. */
+    @Test
+    void oneWhoLeftHerGroupAloneComesOutAtHerLanePoint() {
+        WarpArrivals arrivals = new WarpArrivals();
+        ShipKey first = new ShipKey(1);
+        ShipKey her = new ShipKey(2);
+        arrivals.departed(first, LANE, new WorldPoint(0, 128, 0));
+        arrivals.departed(her, LANE, new WorldPoint(100, 128, 0));
+        arrivals.inGroup(her, LANE, new WorldVector(40, 0, -30));
+        arrivals.alone(her);
+        assertEquals(END, arrivals.formationPoint(her, LANE, END), "not her place, not where she left beside him");
+        assertEquals(END, arrivals.formationPoint(first, LANE, END), "the others' places are their own");
+    }
 }

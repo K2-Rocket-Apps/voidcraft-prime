@@ -73,6 +73,26 @@ class SkyProjectionCodecTest {
     }
 
     @Test
+    @DisplayName("ADR-0194: the galaxy the viewer stands in round-trips, and a sky with none costs one byte more")
+    void galaxyRoundTrips() {
+        List<CelestialProjection> bodies = List.of(body("ilith", 0, 0, 1, 1.0e-3));
+        CelestialKey andromeda = new CelestialKey("voidcraft", "andromeda");
+        SkyProjection there = new SkyProjection(true, 9L, bodies, 0, Optional.of(andromeda));
+        assertEquals(Optional.of(andromeda), codec.decode(codec.encode(there)).galaxy());
+        SkyProjection none = new SkyProjection(true, 9L, bodies, 0);
+        assertEquals(Optional.empty(), none.galaxy());
+        assertEquals(Optional.empty(), codec.decode(codec.encode(none)).galaxy());
+        assertEquals(SkyProjectionCodec.encodedBytes(none) + 2 + 9 + 2 + 9, SkyProjectionCodec.encodedBytes(there));
+        assertEquals(codec.encode(there).length, SkyProjectionCodec.encodedBytes(there));
+        assertEquals(Optional.empty(), SkyProjection.omitted().galaxy());
+        assertThrows(IllegalArgumentException.class, () -> new SkyProjection(false, 0L, List.of(), 0,
+                Optional.of(andromeda)), "an omitted sky names no galaxy");
+        byte[] bad = codec.encode(none);
+        bad[SkyProjectionCodec.HEADER_BYTES - 1] = 2;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(bad), "the flag is 0 or 1");
+    }
+
+    @Test
     @DisplayName("an omitted sky round-trips as omitted and costs a handful of bytes")
     void omitted() {
         byte[] bytes = codec.encode(SkyProjection.omitted());
@@ -140,14 +160,15 @@ class SkyProjectionCodecTest {
         assertThrows(MalformedSkyProjectionException.class,
                 () -> codec.decode(Arrays.copyOf(good, good.length + 1)));
 
-        // version(1) available(1) revision(8) truncated(4) count(2): the count is bytes 14-15.
+        // version(1) available(1) revision(8) truncated(4) count(2) galaxy flag(1): the count is bytes 14-15, and
+        // the bodies start at HEADER_BYTES.
         byte[] hugeCount = good.clone();
         hugeCount[14] = (byte) 0x7f;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(hugeCount));
 
         // The kind ordinal follows the two key strings; corrupt it to one no enum has.
         byte[] badKind = good.clone();
-        int kindOffset = 16 + 2 + "voidcraft".length() + 2 + "sol/earth".length();
+        int kindOffset = SkyProjectionCodec.HEADER_BYTES + 2 + "voidcraft".length() + 2 + "sol/earth".length();
         badKind[kindOffset] = (byte) 99;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(badKind));
 
@@ -170,7 +191,7 @@ class SkyProjectionCodecTest {
     void nonAsciiKeyByteIsRefused() {
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
         byte[] high = good.clone();
-        high[16 + 2] = (byte) 0xc3; // first byte of the namespace
+        high[SkyProjectionCodec.HEADER_BYTES + 2] = (byte) 0xc3; // first byte of the namespace
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(high));
     }
 
@@ -178,7 +199,8 @@ class SkyProjectionCodecTest {
     @DisplayName("an angle that is NaN or not positive is refused on decode")
     void badAngleIsRefused() {
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        int angleOffset = 16 + 2 + "voidcraft".length() + 2 + "sol/earth".length() + 1 + 12;
+        int angleOffset = SkyProjectionCodec.HEADER_BYTES + 2 + "voidcraft".length() + 2 + "sol/earth".length()
+                + 1 + 12;
         byte[] nan = good.clone();
         nan[angleOffset] = (byte) 0x7f;
         nan[angleOffset + 1] = (byte) 0xc0;
@@ -269,15 +291,15 @@ class SkyProjectionCodecTest {
     }
 
     @Test
-    @DisplayName("the codec is version 6, and a version 1, 2, 3, 4 or 5 sky is refused as a version, not misread")
+    @DisplayName("the codec is version 7, and a version 1 to 6 sky is refused as a version, not misread")
     void olderVersionsAreRefused() throws IOException {
-        assertEquals(6, SkyProjectionCodec.VERSION);
+        assertEquals(7, SkyProjectionCodec.VERSION);
         byte[] v1 = versionOnePayload();
         MalformedSkyProjectionException refusal =
                 assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v1));
         assertTrue(refusal.getMessage().contains("version"), refusal.getMessage());
         byte[] good = codec.encode(new SkyProjection(true, 2L, List.of(body("sol/earth", 0, 1, 0, 1.0e-4)), 0));
-        assertEquals(6, good[0]);
+        assertEquals(7, good[0]);
         byte[] v2 = good.clone();
         v2[0] = 2;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v2))
@@ -294,9 +316,13 @@ class SkyProjectionCodecTest {
         v5[0] = 5;
         assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v5))
                 .getMessage().contains("version"), "a version 5 sky is refused for its version (Issue #40)");
-        byte[] v7 = good.clone();
-        v7[0] = 7;
-        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v7));
+        byte[] v6 = good.clone();
+        v6[0] = 6;
+        assertTrue(assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v6))
+                .getMessage().contains("version"), "a version 6 sky is refused for its version (ADR-0194)");
+        byte[] v8 = good.clone();
+        v8[0] = 8;
+        assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v8));
         byte[] v0 = good.clone();
         v0[0] = 0;
         assertThrows(MalformedSkyProjectionException.class, () -> codec.decode(v0));
@@ -376,10 +402,13 @@ class SkyProjectionCodecTest {
                     SkyAppearance.DUST_GREY,
                     i < BodyPresentation.MAX_PER_SKY ? Optional.of(presentation()) : Optional.empty()));
         }
-        byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE));
-        assertEquals(SkyProjectionCodec.HEADER_BYTES + 64 * SkyProjectionCodec.MAX_BODY_BYTES
-                + SkyProjectionCodec.MAX_PRESENTATIONS_BYTES, bytes.length);
-        assertEquals(16 + 64 * 151 + 7 * 21, bytes.length);
+        CelestialKey galaxy = new CelestialKey("n".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS),
+                "g".repeat(SkyProjectionCodec.MAX_KEY_PART_CHARS));
+        byte[] bytes = codec.encode(new SkyProjection(true, Long.MAX_VALUE, bodies, Integer.MAX_VALUE,
+                Optional.of(galaxy)));
+        assertEquals(SkyProjectionCodec.HEADER_BYTES + SkyProjectionCodec.MAX_GALAXY_BYTES
+                + 64 * SkyProjectionCodec.MAX_BODY_BYTES + SkyProjectionCodec.MAX_PRESENTATIONS_BYTES, bytes.length);
+        assertEquals(17 + 132 + 64 * 151 + 7 * 21, bytes.length);
         assertTrue(bytes.length <= 16 * 1024, bytes.length + " bytes is over the 16 KiB per-tick ceiling");
         assertEquals(SkyProjectionCodec.MAX_BODY_BYTES, SkyProjectionCodec.bodyBytes(bodies.get(63)));
     }

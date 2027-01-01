@@ -331,7 +331,7 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 Optional<WorldPoint> believed = believedGuidancePoint(working, view);
                 if (believed.isPresent()) {
                     guidancePoint = believed;
-                } else if (targetKinematics.isPresent()) {
+                } else if (working.guidanceAim().isEmpty() && targetKinematics.isPresent()) {
                     ShipKinematics kinematics = targetKinematics.orElseThrow();
                     guidancePoint = Optional.of(leadPredictedPoint(working,
                             kinematics.linearVelocityMetresPerSecond(),
@@ -1006,9 +1006,9 @@ public final class ProjectileSystem implements ShipLifecycleListener {
      * The point a round steers at when its firing ship's lock has a belief to offer.
      *
      * <p>Empty when the provider models no knowledge — the scripted double the guided-weapon tests
-     * use is deliberately one of those — in which case the caller falls back to the target's own
-     * kinematics, which is what Issue #26 did for every round. Production always supplies a belief
-     * while quality is non-zero, so the fallback is a test-double path rather than a live one.
+     * use is deliberately one of those. Only a legacy centre shot may use its kinematics fallback.
+     * Chosen points stay on the moving belief, with the attitude held at the shot's solution until
+     * an observer can supply an earned orientation (ADR-0134 D6). A live frame can never update it.
      */
     private static Optional<WorldPoint> believedGuidancePoint(
             ProjectileState state, LockQualityView view) {
@@ -1016,8 +1016,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
             return Optional.empty();
         }
         WorldVector believedVelocity = view.believedVelocity().orElse(WorldVector.ZERO);
-        return Optional.of(leadPredictedPoint(
-                state, believedVelocity, view.believedPosition().orElseThrow()));
+        WorldPoint centre = view.believedPosition().orElseThrow();
+        WorldPoint point = state.guidanceAim()
+                .map(aim -> centre.plus(view.believedRotation().orElse(aim.orientation()).rotate(aim.offset())))
+                .orElse(centre);
+        return Optional.of(leadPredictedPoint(state, believedVelocity, point));
     }
 
     private Optional<ShipKinematics> resolveTargetKinematics(TargetRef target) {

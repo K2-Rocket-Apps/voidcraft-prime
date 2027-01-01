@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.tractor.TractorIds;
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.domain.component.ComponentDiscoveryCatalog;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.tractor.TractorDiscoveryRules;
@@ -18,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -56,8 +58,10 @@ class TractorBlockRegistrationTest {
                 + "TractorIds.TRACTOR_EMITTER_LIGHT, TRACTOR_EMITTER_LIGHT_BLOCK)"), "no light emitter to place");
         assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, "
                 + "TractorIds.TRACTOR_EMITTER_CAPITAL, TRACTOR_EMITTER_CAPITAL_BLOCK)"), "no capital emitter to place");
-        assertTrue(registrations.contains("ComponentClassStats.tractorEmitter(grade)"),
-                "each class's item quotes its own class's tuning");
+        for (String grade : List.of("LIGHT", "STANDARD", "CAPITAL", "SUPERCAPITAL", "STRATEGIC")) {
+            assertTrue(registrations.contains("ComponentClassStats.tractorEmitter(ComponentGrade." + grade + ")"),
+                    "each class's item quotes its own class's tuning: " + grade);
+        }
     }
 
     @Test
@@ -92,9 +96,14 @@ class TractorBlockRegistrationTest {
                 "dev", "voidcraft", "bootstrap", "VoidcraftBootstrap.java");
         assertTrue(source.contains("TractorRegistrations.registerAll()"),
                 "without this no player can place an emitter");
-        assertTrue(source.contains("TractorDiscoveryRules.registerInto(discoveryCatalog)"),
-                "without this a placed emitter is a decorative cube the domain never sees");
-        assertTrue(source.contains("TractorTypes.registerInto(componentTypes)"),
+        // c93293e5d: the rules and type are in the one list the composition root composes from.
+        ProductionWiring.assertTheRootComposesFromTheOneList(source);
+        for (var block : java.util.List.of(TractorTypes.EMITTER_BLOCK, TractorTypes.EMITTER_LIGHT_BLOCK,
+                TractorTypes.EMITTER_CAPITAL_BLOCK)) {
+            ProductionWiring.assertDiscovered(block, TractorTypes.EMITTER,
+                    "without this a placed " + block + " is a decorative cube the domain never sees");
+        }
+        ProductionWiring.assertRegistered(TractorTypes.EMITTER,
                 "without this the registry refuses the component the rule authors");
     }
 
@@ -106,6 +115,8 @@ class TractorBlockRegistrationTest {
         assertTrue(registrations.contains("Registry.register(BuiltInRegistries.BLOCK, "
                         + "TractorIds.TRACTOR_EMITTER, TRACTOR_EMITTER_BLOCK)"),
                 "no player could place an emitter");
+        assertTrue(registrations.contains(".noOcclusion()"),
+                "its block is a thin plate, so without this the hull beside it would not be drawn");
         String block = sourceOf("modules", "voidcraft-adapter-fabric", "src", "main", "java",
                 "dev", "voidcraft", "adapter", "fabric", "tractor", "TractorEmitterBlock.java");
         assertTrue(block.contains("BlockStateProperties.FACING"),

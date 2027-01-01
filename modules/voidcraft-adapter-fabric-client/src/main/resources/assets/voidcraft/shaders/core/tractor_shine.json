@@ -1,0 +1,34 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "1"
+  },
+  "vertex": "voidcraft:tractor_shine",
+  "fragment": "voidcraft:tractor_shine",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "Depth"
+    }
+  ],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    {"name": "Hull", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    {"name": "Screen", "type": "float", "count": 2, "values": [1.0, 1.0]},
+    {"name": "Day", "type": "float", "count": 1, "values": [0.0]},
+    {"name": "Time", "type": "float", "count": 1, "values": [0.0]},
+    {"name": "Look", "type": "float", "count": 3, "values": [0.0, 0.0, -1.0]},
+    {"name": "From", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "To", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "Room", "type": "float", "count": 1, "values": [1.0]},
+    {"name": "Lamp", "type": "float", "count": 4, "values": [0.32, 0.58, 1.0, 0.0]},
+    {"name": "Shape", "type": "float", "count": 4, "values": [1.0, 0.0, 0.0, 0.0]},
+    {"name": "Low", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "High", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "Calm", "type": "float", "count": 1, "values": [0.0]}
+  ]
+}

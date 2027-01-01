@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.shipmove;
 
+import dev.voidcraft.adapter.fabric.gravity.PlacementSettle;
 import dev.voidcraft.bootstrap.engine.CrewCarry;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
@@ -125,6 +126,7 @@ public final class ShipCrewCarrier {
         player.setDeltaMovement(0, 0, 0);
         carry.forgetCarrier(player);
         settling.put(player.getUUID(), SETTLE_TICKS);
+        PlacementSettle.server().placed(player.getUUID(), at.x(), at.y(), at.z());
     }
 
     /**
@@ -162,6 +164,8 @@ public final class ShipCrewCarrier {
 
     /** Once a tick: a placed player's drag state is forgotten until the hull's teleport is behind her. */
     public void settle(MinecraftServer server) {
+        // A report far from a placement is refused for a while after its tick (PlacementSettle).
+        PlacementSettle.server().tick(System.nanoTime());
         if (settling.isEmpty()) { return; }
         var entries = settling.entrySet().iterator();
         while (entries.hasNext()) {

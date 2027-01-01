@@ -122,6 +122,65 @@ public final class ScenarioHulls {
         return ship;
     }
 
+    /**
+     * The ambush's patrol ship: {@link #warship()} with two manoeuvring thrusters that push her astern, one on each
+     * trunk on Deck 2. Every nozzle the warship has pushes her forward, so she yaws only by pushing one side harder,
+     * and a turn is stopped only by pushing the other side: when the raiders' torpedoes take her starboard engines
+     * while she turns onto Raider B (review finding 1), nothing is left that stops a turn to starboard, and she
+     * swings 45 degrees past the line. An astern nozzle on the port side, behind the trunk the starboard breach
+     * cannot reach, stops it; with one on each side she also has a pure couple either way.
+     */
+    public static final List<BlockCell> PATROL_ASTERN_THRUSTERS =
+            List.of(new BlockCell(2, 3, 3), new BlockCell(10, 3, 3));
+
+    /**
+     * Six manoeuvring thrusters on her port trunk ({@code x = 10}, the side away from the raiders), each beside one of
+     * its conduits, that let ALL STOP hold her in space. Every other nozzle she has pushes along her own z, so nothing
+     * pushed her across her x or y or made a couple about her z: live on 2026-12-31 she came out of her turn onto
+     * Raider B drifting 0.096 m/s along her +x and rolling at 0.0012 rad/s, ALL STOP asked for 206 kN against the
+     * drift and a growing roll torque, and the allocator answered INFEASIBLE with nothing delivered for 30 s. Her
+     * spinal mount looks along her -x, so that drift is a drift in range, and the believed point her torpedoes steer
+     * at moved a cell between salvos. A pair pushes along x a little below her centre of mass and another a little
+     * above it, so between them they give her pure x force or a pure couple about z; a third pair pushes up and down.
+     * The yaw and pitch they leave her main engines and astern thrusters take out. Each is exhausting the way it
+     * names and pushes the other way (ADR-0046).
+     */
+    public static final Map<BlockCell, BlockFacing> PATROL_STATION_THRUSTERS = Map.of(
+            new BlockCell(10, 5, 1), BlockFacing.EAST,
+            new BlockCell(10, 5, 3), BlockFacing.WEST,
+            new BlockCell(10, 9, 1), BlockFacing.EAST,
+            new BlockCell(10, 9, 3), BlockFacing.WEST,
+            new BlockCell(10, 7, 1), BlockFacing.DOWN,
+            new BlockCell(10, 7, 3), BlockFacing.UP);
+
+    /**
+     * Two more layers of armour outboard of her starboard skin, from her keel to Deck 6 and along her engine room. The
+     * raiders lie to starboard, and a guided round steers at her centre of mass, which her main engines are level
+     * with: through a skin two blocks thick their torpedoes reached all four engines inside one turn onto Raider B
+     * when the masses are the engine's own (review finding 1, ENGINE_MASSES). The belt stops short of the weapons
+     * pod above it.
+     */
+    static final BlockCell PATROL_BELT_LOW = new BlockCell(-2, 1, -1);
+    static final BlockCell PATROL_BELT_HIGH = new BlockCell(-1, 12, 9);
+
+    /**
+     * @return the patrol ship's blueprint, relative to the hull origin
+     * @see #PATROL_ASTERN_THRUSTERS
+     * @see #PATROL_STATION_THRUSTERS
+     * @see #PATROL_BELT_LOW
+     */
+    public static Blueprint patrolWarship() {
+        Blueprint ship = warship();
+        ship.fill(PATROL_BELT_LOW, PATROL_BELT_HIGH, ARMOUR);
+        for (BlockCell thruster : PATROL_ASTERN_THRUSTERS) {
+            // Exhausting toward the bow, it pushes her astern (ADR-0046).
+            ship.set(thruster, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.SOUTH);
+        }
+        PATROL_STATION_THRUSTERS.forEach((cell, exhaust) ->
+                ship.set(cell, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, exhaust));
+        return ship;
+    }
+
     // ------------------------------------------------------------------ the raider
 
     static final int WALL_FRONT = 0;

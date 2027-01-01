@@ -268,6 +268,9 @@ public final class WarpMachine {
         if (!facts.driveCores().available(record.kind())) {
             return refuse(record, Refusal.NO_DRIVE_CORE);
         }
+        if (!facts.laneFlownBy(facts.route().warpLeg().orElseThrow(), record.kind())) {
+            return refuse(record, Refusal.NEEDS_TRANSWARP);
+        }
         return begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
     }
 
@@ -286,6 +289,10 @@ public final class WarpMachine {
         }
         WarpLeg dropped = record.interrupted().orElseThrow();
         WarpLeg leg = back ? dropped.returnedFrom(dropped.startPermille()) : dropped;
+        if (!facts.laneFlownBy(leg, record.kind())) {
+            // ADR-0194: out on a lane only Transwarp flies, she goes on or back by Transwarp alone.
+            return refuse(record, Refusal.NEEDS_TRANSWARP);
+        }
         return begin(record, leg, facts, tick);
     }
 
@@ -328,6 +335,10 @@ public final class WarpMachine {
                 if (block != Refusal.NONE) {
                     return refuse(record, block);
                 }
+                if (!facts.laneFlownBy(facts.route().warpLeg().orElseThrow(), record.kind())) {
+                    // ADR-0194: an emergency warp that would go by Warp for want of a core cannot take this lane.
+                    return refuse(record, Refusal.NEEDS_TRANSWARP);
+                }
                 Step armed = begin(record, facts.route().warpLeg().orElseThrow(), facts, tick);
                 WarpRecord.Builder b = armed.record().edit();
                 b.emergency = true;
@@ -344,6 +355,10 @@ public final class WarpMachine {
                 Refusal block = physicalBlock(record, facts);
                 if (block != Refusal.NONE) {
                     return refuse(record, block);
+                }
+                if (record.leg().isPresent() && !facts.laneFlownBy(record.leg().get(), record.kind())) {
+                    // ADR-0194: her core is gone and the fallback, Warp, does not fly this lane.
+                    return refuse(record, Refusal.NEEDS_TRANSWARP);
                 }
                 WarpRecord.Builder b = record.edit();
                 b.emergency = true;
@@ -687,7 +702,9 @@ public final class WarpMachine {
         } else if (b.lowPower >= tuning.lowPowerDropTicks()) {
             cause = DropCause.POWER_LOST;
         }
-        if (cause != DropCause.NONE && b.reached < 1000) {
+        // ADR-0187 C5: a guest rides her host's field, not her own: what fails of her drive is nothing to her
+        // transit, which ends when his does (hostDropped).
+        if (cause != DropCause.NONE && b.reached < 1000 && record.bubble().isEmpty()) {
             return dropOut(b.build(), cause, tick);
         }
         if (b.reached >= 1000) {
@@ -734,6 +751,44 @@ public final class WarpMachine {
     }
 
     /**
+     * ADR-0187 C5: the bubble she rode as a guest is gone, and she drops out of it, alone, at {@code atPermille}: where
+     * her host dropped, or where she is when how his warp ended is not known. One drop, as every drop is: once she is
+     * out of transit nothing changes.
+     *
+     * @param record the guest's drive
+     * @param atPermille where along the lane she comes out; held short of the lane's end, as every drop is
+     * @param tick the server tick
+     * @return the drop-out, or no change when she is not in transit
+     */
+    public Step hostDropped(WarpRecord record, int atPermille, long tick) {
+        if (record.state() != State.TRANSIT) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.reached = Math.max(0, Math.min(999, atPermille));
+        return dropOut(b.build(), DropCause.HOST_DROPPED, tick);
+    }
+
+    /**
+     * The master plan's section 9, step 5: a guest flying inside her host's bubble went past its edge, and drops out
+     * of it alone, where she is on the lane. She is nobody's guest from then on, so his ending is not hers. One drop,
+     * as every drop is.
+     *
+     * @param record the guest's drive
+     * @param tick the server tick
+     * @return the drop-out, or no change when she is not in transit
+     */
+    public Step leftBubble(WarpRecord record, long tick) {
+        if (record.state() != State.TRANSIT) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpRecord.Builder b = record.edit();
+        b.reached = reachedAt(record, tick);
+        b.bubble = Optional.empty();
+        return dropOut(b.build(), DropCause.LEFT_BUBBLE, tick);
+    }
+
+    /**
      * Turbulence (Issue #43, ADR-0171 D7): the field shakes and her coils take heat at once, up to the record's
      * ceiling. Past the coils' limit, her next tick drops her out as an overheat would.
      *
@@ -767,7 +822,9 @@ public final class WarpMachine {
         }
         WarpLeg leg = record.leg().orElseThrow();
         int reached = reachedAt(record, tick);
-        if (reached >= 999) {
+        // At 999 she still has her last permille to fly: a ship chased whose arrival waits for a break-in is held
+        // there (ADR-0187 D20). At 1000 she is out.
+        if (reached >= 1000) {
             return new Step(record, Refusal.NONE, List.of());
         }
         WarpRecord.Builder b = record.edit();
@@ -776,6 +833,36 @@ public final class WarpMachine {
         b.transitStart = tick;
         b.transitTicks = endTick - tick;
         b.reached = reached;
+        return new Step(b.build(), Refusal.NONE, List.of());
+    }
+
+    /**
+     * ADR-0187 D20: a chaser holding station beside the ship she chases: her leg is rebased at {@code permille} (never
+     * behind where she is) on this tick, and the rest of her transit ends on {@code endTick}, her quarry's own end.
+     *
+     * @param record the chaser's drive
+     * @param permille where she is put
+     * @param endTick the tick her transit is to end on
+     * @param tick the server tick
+     * @return the record kept so; unchanged when she is not in transit, already is so, or the tick has gone
+     */
+    public Step keep(WarpRecord record, int permille, long endTick, long tick) {
+        if (record.state() != State.TRANSIT || endTick <= tick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        int reached = reachedAt(record, tick);
+        int at = Math.max(reached, Math.min(999, permille));
+        if (reached >= 1000 || record.transitStartTick() == tick && record.leg().orElseThrow().startPermille() == at
+                && record.transitTicks() == endTick - tick) {
+            return new Step(record, Refusal.NONE, List.of());
+        }
+        WarpLeg leg = record.leg().orElseThrow();
+        WarpRecord.Builder b = record.edit();
+        b.leg = Optional.of(new WarpLeg(leg.lane(), leg.from(), leg.to(), leg.routeDigest(), leg.distanceMetres(),
+                at, leg.fromName(), leg.toName()));
+        b.transitStart = tick;
+        b.transitTicks = endTick - tick;
+        b.reached = at;
         return new Step(b.build(), Refusal.NONE, List.of());
     }
 
@@ -897,6 +984,7 @@ public final class WarpMachine {
             Refusal route = routeRefusal(facts);
             checks.add(new Check(Refusal.NO_ROUTE, route == Refusal.NONE));
         }
+        laneCheck(record, facts, checks);
         checks.add(new Check(Refusal.NO_DRIVE, facts.drive().coils() > 0 && facts.drive().damaged() == 0));
         if (record.way() != Kind.NORMAL) {
             checks.add(coreCheck(record, facts));
@@ -921,6 +1009,18 @@ public final class WarpMachine {
         return checks;
     }
 
+    /**
+     * ADR-0194: on a lane that needs a drive, a line saying whether she flies it: the leg in hand, else the route's.
+     * An ordinary lane has no such line.
+     */
+    private static void laneCheck(WarpRecord record, WarpFacts facts, List<Check> checks) {
+        Optional<WarpLeg> leg = record.leg().isPresent() && record.state().busy() ? record.leg()
+                : facts.route().warpLeg();
+        leg.filter(l -> facts.laneRules().requiredDrive(l.lane()).isPresent()).ifPresent(l -> checks.add(
+                new Check(Refusal.NEEDS_TRANSWARP, facts.laneFlownBy(l, record.state().busy() ? record.way()
+                        : record.kind()))));
+    }
+
     /** ADR-0185: the check her chosen drive's core passes when it works and is served. */
     private Check coreCheck(WarpRecord record, WarpFacts facts) {
         return new Check(Refusal.NO_DRIVE_CORE, facts.driveCores().available(record.way())
@@ -943,6 +1043,7 @@ public final class WarpMachine {
         if (!midLane) {
             checks.add(new Check(Refusal.NO_ROUTE, routeRefusal(facts) == Refusal.NONE));
         }
+        laneCheck(record, facts, checks);
         checks.add(new Check(Refusal.NO_FUNCTIONAL_COIL, facts.drive().functional() > 0
                 && facts.drive().chargeWatts() > 0));
         if (record.way() != Kind.NORMAL) {
@@ -1073,6 +1174,9 @@ public final class WarpMachine {
             return Refusal.NO_DRIVE_CORE;
         }
         WarpLeg leg = record.leg().orElseThrow();
+        if (!facts.laneFlownBy(leg, record.way())) {
+            return Refusal.NEEDS_TRANSWARP;
+        }
         if (leg.routeDigest() == 0) {
             return Refusal.NONE;
         }
@@ -1107,6 +1211,10 @@ public final class WarpMachine {
         }
         if (facts.drive().coils() == 0) {
             return Refusal.NO_DRIVE;
+        }
+        if (record.leg().isPresent() && record.state().busy()
+                && !facts.laneFlownBy(record.leg().get(), record.way())) {
+            return Refusal.NEEDS_TRANSWARP;
         }
         if (record.leg().isEmpty() || !record.state().busy() || record.leg().get().routeDigest() == 0) {
             return Refusal.NONE;
@@ -1385,6 +1493,8 @@ public final class WarpMachine {
             case RECOVERY -> "the drive was restarted";
             case DESTINATION_LOST -> "the destination could not take us";
             case DRIVE_CORE_LOST -> "the drive core was lost";
+            case HOST_DROPPED -> "the bubble we rode collapsed";
+            case LEFT_BUBBLE -> "we flew out of the bubble we rode";
         };
     }
 }

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.model.sensor.ScanFocusReadout;
+import dev.voidcraft.model.targeting.HullArea;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -126,6 +128,9 @@ class ConsoleScreenLiteralsTest {
     void noHardcodedLiteralRemains() throws IOException {
         for (String relative : MIGRATED_SCREENS) {
             String source = withoutNullCheckMessages(Files.readString(repoRoot().resolve(relative)));
+            if (relative.endsWith("/ScienceConsoleScreen.java")) {
+                source = checkFocusKeys(source, lang());
+            }
             List<String> violations = new ArrayList<>();
             Matcher matcher = STRING_LITERAL.matcher(source);
             while (matcher.find()) {
@@ -139,6 +144,32 @@ class ConsoleScreenLiteralsTest {
             }
             assertTrue(violations.isEmpty(), relative + " still carries hardcoded literal(s): " + violations);
         }
+    }
+
+    // Only consume the actual key fragments in the focus expressions. A bare copy in a
+    // player-visible string elsewhere must still fail the ordinary literal scan.
+    private static String checkFocusKeys(String source, JsonObject lang) {
+        String prefix = "voidcraft.science.focus.";
+        Matcher regions = Pattern.compile("String\\[\\] REGIONS\\s*=\\s*\\{([^}]*)}").matcher(source);
+        assertTrue(regions.find(), "missing focus regions");
+        String[] names = regions.group(1).split(",");
+        assertTrue(names.length == HullArea.values().length + 1, "one focus key per region and AUTO");
+        for (String name : names) {
+            Matcher fragment = STRING_LITERAL.matcher(name.strip());
+            assertTrue(fragment.matches(), name);
+            String key = prefix + fragment.group(1);
+            assertTrue(lang.has(key), key);
+            assertTrue(lang.has(key + ".tooltip"), key + ".tooltip");
+        }
+        for (ScanFocusReadout.Phase phase : ScanFocusReadout.Phase.values()) {
+            String key = prefix + phase.name().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(lang.has(key), key);
+        }
+        return regions.replaceFirst("")
+                .replace("\"voidcraft.science.focus.\" + REGIONS[index]", "")
+                .replace("Component.translatable(key + \".tooltip\")", "")
+                .replace("Component.translatable(\"voidcraft.science.focus.\" + phase,", "")
+                .replace("Component.translatable(\"voidcraft.science.focus.\" + region)", "");
     }
 
     @Test

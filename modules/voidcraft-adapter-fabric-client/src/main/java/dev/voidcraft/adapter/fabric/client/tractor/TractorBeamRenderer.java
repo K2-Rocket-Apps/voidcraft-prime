@@ -8,7 +8,14 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.tractor.look.EmitterTold;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorBeats;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLive;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorLook;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders;
+import dev.voidcraft.adapter.fabric.tractor.TractorRegistrations;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.tractor.TractorBeamEffects;
 import dev.voidcraft.client.tractor.TractorBeamGeometry;
@@ -16,6 +23,7 @@ import dev.voidcraft.model.tractor.TractorBeamStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.renderer.GameRenderer;
@@ -46,17 +54,56 @@ public final class TractorBeamRenderer {
 
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
+        TractorShaders.register();
+        TractorLive.registerAll();
+        // The Graviton model of every emitter, moved by what the server says of it (cold when it said nothing).
+        BlockEntityRendererRegistry.register(TractorRegistrations.EMITTER_BLOCK_ENTITY,
+                context -> TractorLook.renderer(EmitterTold.watch()));
+        // The movie and the console's live picture cut on what the server says has happened.
+        TractorBeats.registerAll();
+        WorldRenderEvents.START.register(context -> TractorLook.begin(context.world(),
+                TractorBeamClientState.seconds(clampUnit(context.tickDelta())), beams(context)));
+        // The first thing after the pass over block entities, whatever the player looks at.
+        WorldRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, looked) -> {
+            if (TractorShaders.loaded() && context.world() != null && context.matrixStack() != null) {
+                TractorLook.emitters(context, TractorBeamClientState.seconds(clampUnit(context.tickDelta())),
+                        AccessibilityHolder.get().flashReduced());
+            }
+            return true;
+        });
+        LightLayer.drawsLast(TractorBeamRenderer::film);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(TractorBeamRenderer::render);
     }
 
-    private static void render(WorldRenderContext context) {
-        if (context.world() == null || context.matrixStack() == null || context.camera() == null) {
+    /** The beam as the approved film has it, with the shields' and the engines' light, after all else in the world. */
+    private static void film(WorldRenderContext context) {
+        if (!TractorShaders.loaded() || context.world() == null || context.matrixStack() == null
+                || context.camera() == null) {
             return;
         }
         double partialTick = clampUnit(context.tickDelta());
-        List<TractorBeamEffects.Beam> beams =
-                TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
-                        TractorBeamClientState.partialTick(partialTick));
+        AccessibilityConfig accessibility = AccessibilityHolder.get();
+        try {
+            TractorLook.draw(context, TractorBeamClientState.seconds(partialTick), accessibility.motionReduced(),
+                    accessibility.flashReduced());
+        } catch (RuntimeException | LinkageError failure) {
+            TractorShaders.failed(failure);
+        }
+    }
+
+    private static List<TractorBeamEffects.Beam> beams(WorldRenderContext context) {
+        return TractorBeamClientState.effects().beams(TractorBeamClientState.tick(),
+                TractorBeamClientState.partialTick(clampUnit(context.tickDelta())));
+    }
+
+    /** The plain ribbons, for when the film's shaders cannot be had. */
+    private static void render(WorldRenderContext context) {
+        if (TractorShaders.loaded() || context.world() == null || context.matrixStack() == null
+                || context.camera() == null) {
+            return;
+        }
+        double partialTick = clampUnit(context.tickDelta());
+        List<TractorBeamEffects.Beam> beams = beams(context);
         if (beams.isEmpty()) {
             return;
         }

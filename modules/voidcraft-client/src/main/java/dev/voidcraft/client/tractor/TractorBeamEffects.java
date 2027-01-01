@@ -1,5 +1,6 @@
 package dev.voidcraft.client.tractor;
 
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamCadence;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
@@ -29,7 +30,7 @@ import java.util.Objects;
  *
  * <p><b>Over the cap, the dimmest beams go.</b> At most {@link TractorBeamStyle#MAX_BEAMS_DRAWN} are
  * drawn across every ship, and a ship's packet is trusted for at most
- * {@link TractorBeamStyle#MAX_BEAMS_PER_SHIP}.
+ * {@link TractorWire#MAX_BEAMS_PER_SHIP}.
  *
  * <p>Single-threaded by contract: the client thread owns an instance.
  */
@@ -89,8 +90,8 @@ public final class TractorBeamEffects {
      */
     public List<Heard> accept(long sourceId, List<TractorBeamSample> beams, long nowTick) {
         Objects.requireNonNull(beams, "beams");
-        List<TractorBeamSample> trusted = beams.size() > TractorBeamStyle.MAX_BEAMS_PER_SHIP
-                ? beams.subList(0, TractorBeamStyle.MAX_BEAMS_PER_SHIP)
+        List<TractorBeamSample> trusted = beams.size() > TractorWire.MAX_BEAMS_PER_SHIP
+                ? beams.subList(0, TractorWire.MAX_BEAMS_PER_SHIP)
                 : beams;
         ShipState previous = ships.remove(sourceId);
         List<TractorBeamSample> held = new ArrayList<>();

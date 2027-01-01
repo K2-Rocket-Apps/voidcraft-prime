@@ -1,8 +1,11 @@
 package dev.voidcraft.domain.sensor;
 
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.sensor.PowerNetworkReading;
 import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +59,36 @@ public final class DiscoveredSubsystems {
         }
     }
 
-    private final Map<ObserverId, LinkedHashMap<ShipKey, Discovery>> byObserver =
+    private static boolean sameOrder(List<SubsystemIdentity> a, List<SubsystemIdentity> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).component().equals(b.get(i).component()) || !a.get(i).cell().equals(b.get(i).cell())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int nextMapVersion;
+
+    private record Analysis(Discovery current, Map<HullArea, Discovery> regions, PowerNetworkSurvey networks,
+            SurveyDetail detail, int nextOffset) {
+    }
+
+    // An unaccepted sweep must not advance the observer past a page they never earned.
+    SurveyDetail nextPass(ObserverId observer, ShipKey target, TickStamp now) {
+        var targets = byObserver.get(observer);
+        var held = targets == null ? null : targets.get(target);
+        if (held == null || held.nextOffset() == 0 || held.detail().cells().isEmpty()
+                || SurveyDetail.expired(held.detail().cells().get(0).observed(), now.tick())) {
+            return SurveyDetail.EMPTY;
+        }
+        return new SurveyDetail(List.of(), 0, held.nextOffset(), held.detail().generation());
+    }
+
+    private final Map<ObserverId, LinkedHashMap<ShipKey, Analysis>> byObserver =
             new LinkedHashMap<>();
     private final int maximumTargetsPerObserver;
 
@@ -81,17 +113,107 @@ public final class DiscoveredSubsystems {
      */
     public void record(
             ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now) {
+        record(observer, target, subsystems, now, Optional.empty(), PowerNetworkSurvey.NONE);
+    }
+
+    /** A new region replaces just that region. The unqualified index always refers to the latest report. */
+    void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
+            Optional<HullArea> area, PowerNetworkSurvey networks) {
+        record(observer, target, subsystems, now, area, networks, SurveyDetail.EMPTY);
+    }
+
+    void record(ObserverId observer, ShipKey target, List<SubsystemIdentity> subsystems, TickStamp now,
+            Optional<HullArea> area, PowerNetworkSurvey networks, SurveyDetail detail) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(subsystems, "subsystems");
         Objects.requireNonNull(now, "now");
-        LinkedHashMap<ShipKey, Discovery> targets =
+        LinkedHashMap<ShipKey, Analysis> targets =
                 byObserver.computeIfAbsent(observer, key -> new LinkedHashMap<>());
-        targets.remove(target);
+        Analysis previous = targets.remove(target);
         while (targets.size() >= maximumTargetsPerObserver) {
             targets.remove(targets.keySet().iterator().next());
         }
-        targets.put(target, new Discovery(subsystems, now));
+        Discovery current = new Discovery(subsystems, now);
+        Map<HullArea, Discovery> regions = new EnumMap<>(HullArea.class);
+        if (area.isPresent()) {
+            if (previous != null) {
+                regions.putAll(previous.regions());
+            }
+            regions.put(area.get(), current);
+        }
+        var prior = previous != null && sameOrder(previous.current().subsystems(), subsystems)
+                ? previous.detail() : SurveyDetail.EMPTY;
+        int end = detail.offset() + detail.cells().size();
+        boolean full = detail.generation() != 0
+                && detail.cells().size() == ComponentTruthContributor.DEFAULT_SCAN_LIMIT - 16;
+        detail = detail.appendTo(prior, now.tick());
+        int next = full && end < SurveyDetail.MAX_EXTRA && end <= detail.cells().size() ? end : 0;
+        if (!detail.cells().isEmpty()) {
+            int version;
+            if (previous != null && previous.detail().version() != 0 && detail.sameMapping(previous.detail())
+                    && sameOrder(previous.current().subsystems(), subsystems)) {
+                version = previous.detail().version();
+            } else {
+                nextMapVersion = nextMapVersion % 1023 + 1;
+                version = nextMapVersion;
+            }
+            detail = new SurveyDetail(detail.cells(), version, 0, detail.generation());
+        }
+        targets.put(target, new Analysis(current, Map.copyOf(regions), networks, detail, next));
+    }
+
+    /** The map must belong to exactly this observer's current accepted analysis. */
+    public SurveyDetail detailOf(ObserverId observer, ShipKey target, TickStamp observed) {
+        var targets = byObserver.get(observer);
+        var held = targets == null ? null : targets.get(target);
+        return held == null || !held.current().discoveredAt().equals(observed) ? SurveyDetail.EMPTY : held.detail();
+    }
+
+    boolean observedAt(ObserverId observer, ShipKey target, TickStamp stamp) {
+        var entries = byObserver.get(observer);
+        var held = entries == null ? null : entries.get(target);
+        return held != null && held.current().discoveredAt().equals(stamp);
+    }
+
+    SurveyDetail preview(ObserverId observer, ShipKey target, List<SubsystemIdentity> base, SurveyDetail sample,
+            TickStamp now) {
+        var entries = byObserver.get(observer);
+        var prior = entries == null ? null : entries.get(target);
+        return sample.appendTo(prior != null && sameOrder(prior.current().subsystems(), base)
+                ? prior.detail() : SurveyDetail.EMPTY, now.tick());
+    }
+
+    /** The label is meaningless outside the matching observer, observation and topology revision. */
+    public int networkOf(ObserverId observer, ShipKey target, TickStamp observed, SurveyDetail.Cell cell) {
+        var entries = byObserver.get(observer);
+        var held = entries == null ? null : entries.get(target);
+        if (held == null || !held.current().discoveredAt().equals(observed) || !held.networks().current()) {
+            return 0;
+        }
+        int slot = cell.identity().index() - 16;
+        if (slot < 0 || slot >= held.detail().cells().size() || !held.detail().cells().get(slot).equals(cell)) {
+            return 0;
+        }
+        return held.networks().additional().getOrDefault(cell.identity().component(), 0);
+    }
+
+    PowerNetworkSurvey networksOf(ObserverId observer, ShipKey target) {
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        Analysis held = targets == null ? null : targets.get(target);
+        return held == null ? PowerNetworkSurvey.NONE : held.networks();
+    }
+
+    /** Only labels belonging to this observer's own most recent analysis can resolve a network order. */
+    public List<PowerNetworkReading> networkReadings(ObserverId observer, ShipKey target) {
+        return networksOf(observer, target).readings();
+    }
+
+    /** Server-side regional observations, each with its own age. Empty for a whole-hull analysis. */
+    public Map<HullArea, Discovery> regionsOf(ObserverId observer, ShipKey target) {
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        Analysis held = targets == null ? null : targets.get(target);
+        return held == null ? Map.of() : held.regions();
     }
 
     /**
@@ -121,8 +243,8 @@ public final class DiscoveredSubsystems {
     public Optional<Discovery> discoveryOf(ObserverId observer, ShipKey target) {
         Objects.requireNonNull(observer, "observer");
         Objects.requireNonNull(target, "target");
-        Map<ShipKey, Discovery> targets = byObserver.get(observer);
-        return targets == null ? Optional.empty() : Optional.ofNullable(targets.get(target));
+        Map<ShipKey, Analysis> targets = byObserver.get(observer);
+        return targets == null ? Optional.empty() : Optional.ofNullable(targets.get(target)).map(Analysis::current);
     }
 
     /**
@@ -133,14 +255,19 @@ public final class DiscoveredSubsystems {
      */
     public int forgetObserver(ObserverId observer) {
         Objects.requireNonNull(observer, "observer");
-        Map<ShipKey, Discovery> targets = byObserver.remove(observer);
+        Map<ShipKey, Analysis> targets = byObserver.remove(observer);
         return targets == null ? 0 : targets.size();
+    }
+
+    /** Keep the lifetime of the per-seat cache tied to its ledger even if the last seat just closed. */
+    void retainObservers(KnowledgeLedger ledger) {
+        byObserver.keySet().removeIf(id -> ledger.knowledgeOf(id).isEmpty());
     }
 
     /** @return how many observer-target mappings are held in total */
     public int size() {
         int size = 0;
-        for (Map<ShipKey, Discovery> targets : byObserver.values()) {
+        for (Map<ShipKey, Analysis> targets : byObserver.values()) {
             size += targets.size();
         }
         return size;

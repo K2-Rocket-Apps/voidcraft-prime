@@ -1,5 +1,7 @@
 package dev.voidcraft.bootstrap.warp;
 
+import dev.voidcraft.contract.warp.WarpScanProjection;
+import dev.voidcraft.domain.sensor.WarpScannerTypes;
 import dev.voidcraft.domain.warp.WarpFacts;
 import dev.voidcraft.domain.warp.WarpJournal;
 import dev.voidcraft.domain.warp.WarpRecord;
@@ -74,6 +76,135 @@ public final class WarpInspection {
                     Locale.ROOT) + (check.passes() ? "" : ": " + check.check().text()
                     + (check.check().fix().isEmpty() ? "" : " (" + check.check().fix() + ")")));
         }
+        lines.add(runtime.chaseLine(ship));
+        lines.addAll(scanLines(runtime, ship));
         return lines;
+    }
+
+    /**
+     * ADR-0187: one line of what a chase holds of her: her pursuit as it stands and what her crew's target was told,
+     * the break-in kept for the far hulls, the bubble she rides, a move into one journalled or under way, and who
+     * pursues her. Read only.
+     *
+     * @param pursuit her pursuit, while she has one
+     * @param closingTold whether the crew she chases were told CLOSING in it
+     * @param breakIn the stage last told of her break-in while it is kept
+     * @param bubble the bubble she rides, if she is a guest
+     * @param joining whether a move into a bubble is journalled or under way for her
+     * @param chasedBy every ship whose pursuit names her
+     * @return the line
+     */
+    static String chaseLine(Optional<WarpChases.Pursuit> pursuit, boolean closingTold,
+            Optional<Warp.BreachStage> breakIn, Optional<dev.voidcraft.domain.warp.WarpRecord.Bubble> bubble,
+            boolean joining, List<ShipKey> chasedBy) {
+        String chase = pursuit.map(p -> String.format(Locale.ROOT, "%s on %s (handle %d, %s), closing %s, tear at"
+                        + " %d, why %s", p.join(), p.chased(), p.handle(), p.side().name().toLowerCase(Locale.ROOT),
+                closingTold ? "told" : "not told", p.tearTick(), p.why()) + (p.why() == Warp.Refusal.NONE ? ""
+                        : " (" + p.why().text() + ")")).orElse("none");
+        return "chase: " + chase + "; break-in " + breakIn.map(Enum::name).orElse("none") + " kept; bubble "
+                + bubble.map(b -> b.host() + " " + b.side().name().toLowerCase(Locale.ROOT) + " rank " + b.rank())
+                        .orElse("none")
+                + "; join move " + (joining ? "held" : "none") + "; chased by " + (chasedBy.isEmpty() ? "nobody"
+                        : String.join(", ", chasedBy.stream().map(String::valueOf).toList()));
+    }
+
+    /**
+     * ADR-0186: what her warp scanner read in its latest pass, as nobody aboard would be shown it: a stealth-hidden
+     * ship is left out, as it is from a crew she is hidden from.
+     *
+     * @param runtime the warp runtime
+     * @param ship the reading ship
+     * @return the lines
+     */
+    public static List<String> scanLines(WarpRuntime runtime, ShipKey ship) {
+        return scanLines(runtime.scanOf(ship), runtime.wakeCount(), runtime.scannersOf(ship));
+    }
+
+    /**
+     * One warp scanner she carries, as {@code inspect} names it.
+     *
+     * @param cell its ship-local cell
+     * @param grade its class
+     * @param blindness why it reads nothing, or {@link WarpScannerTypes.Blindness#NONE}
+     * @param readsBy whether it is the one she reads by
+     */
+    public record Fitted(dev.voidcraft.model.space.BlockCell cell, dev.voidcraft.model.component.ComponentGrade grade,
+            WarpScannerTypes.Blindness blindness, boolean readsBy) {
+    }
+
+    /**
+     * @param scan her latest picture, or empty when she was not read
+     * @param wakeCount how many wakes the server keeps
+     * @param fitted each warp scanner she carries that is not destroyed
+     * @return the lines
+     */
+    static List<String> scanLines(Optional<WarpScanProjection> scan, int wakeCount, List<Fitted> fitted) {
+        List<String> lines = new ArrayList<>();
+        if (scan.isEmpty()) {
+            lines.add("scanner: not read (no warp scanner, or not in space)");
+            fittedLines(lines, fitted, false);
+            return lines;
+        }
+        WarpScanProjection picture = scan.get();
+        lines.add(String.format(Locale.ROOT, "scanner: %s %s, %d fields, %d wakes (server keeps %d)",
+                picture.grade().map(g -> g.name().toLowerCase(Locale.ROOT)).orElse("none"),
+                picture.status().name().toLowerCase(Locale.ROOT), picture.rows().size(), picture.wakes().size(),
+                wakeCount));
+        fittedLines(lines, fitted, !picture.rows().isEmpty());
+        for (WarpScanProjection.Row row : picture.rows()) {
+            lines.add(String.format(Locale.ROOT, "  field %d: bearing %d elevation %d range %d m; band %s charge %s"
+                            + " spinning %s; coils %s x%d factor %s; lane %s -> %s; drive %s; eta %s",
+                    row.handle(), row.bearingDegrees(), row.elevationDegrees(), row.rangeMetres(),
+                    row.band().map(Enum::name).orElse("-"), known(row.chargePermille()), row.spinningUp(),
+                    row.coilClass().map(Enum::name).orElse("-"), row.coils(),
+                    row.setFactor() == 0 ? "-" : row.setFactor() + "/" + row.topFactor(), blank(row.fromName()),
+                    blank(row.toName()), row.kind().map(Enum::name).orElse("-"), known(row.etaTicks())));
+        }
+        for (WarpScanProjection.WakeRow wake : picture.wakes()) {
+            lines.add(String.format(Locale.ROOT, "  wake %d: %s %s, bearing %d range %d m, %d ticks old, drive %s",
+                    wake.handle(), wake.end(), wake.otherName(), wake.bearingDegrees(), wake.rangeMetres(),
+                    wake.ageTicks(), wake.kind()));
+        }
+        picture.intercept().ifPresent(answer -> lines.add(String.format(Locale.ROOT,
+                "  intercept %d: %s%s; to %s, you %d ticks%s, her %d ticks (%s), margin %d s", answer.handle(),
+                answer.refusal().name(), answer.refusal() == Warp.Refusal.NONE ? ""
+                        : " (" + answer.refusal().text() + "; " + answer.refusal().fix() + ")",
+                blank(answer.toName()), answer.yourArrivalTicks(),
+                soonest(answer), answer.herArrivalTicks(),
+                answer.exact() ? "exact" : "earliest", Math.floorDiv(answer.marginTicks(), 20))));
+        return lines;
+    }
+
+    /** Each scanner block: its cell, class, and the phase it shows, and why when it is blind. */
+    private static void fittedLines(List<String> lines, List<Fitted> fitted, boolean holdsField) {
+        for (Fitted scanner : fitted) {
+            var phase = dev.voidcraft.bootstrap.presentation.WarpScannerProjection.phaseOf(scanner.blindness(),
+                    scanner.readsBy(), holdsField);
+            String shows = phase.getSerializedName();
+            if (scanner.blindness() != WarpScannerTypes.Blindness.NONE) {
+                shows += " (" + scanner.blindness().name().toLowerCase(Locale.ROOT) + ")";
+            } else if (scanner.readsBy()) {
+                shows += ", she reads by it";
+            }
+            lines.add(String.format(Locale.ROOT, "  fitted (%d, %d, %d) %s: %s", scanner.cell().x(),
+                    scanner.cell().y(), scanner.cell().z(), scanner.grade().name().toLowerCase(Locale.ROOT), shows));
+        }
+    }
+
+    private static String known(long value) {
+        return value == dev.voidcraft.model.warp.WarpFieldReading.UNKNOWN ? "?" : String.valueOf(value);
+    }
+
+    /** What makes a course's time only the soonest: stops on the way, or a ship to slow before she goes. */
+    private static String soonest(dev.voidcraft.contract.warp.WarpScanProjection.Intercept answer) {
+        if (answer.stops() == 0 && !answer.slowFirst()) {
+            return "";
+        }
+        return " at the soonest" + (answer.stops() == 0 ? "" : ", " + answer.stops() + " stops")
+                + (answer.slowFirst() ? ", slowed first" : "");
+    }
+
+    private static String blank(String name) {
+        return name.isEmpty() ? "?" : name;
     }
 }

@@ -18,6 +18,8 @@ import dev.voidcraft.model.automation.AutomationRule;
 import dev.voidcraft.model.automation.AutomationRuleSet;
 import dev.voidcraft.model.automation.AutomationSwitch;
 import dev.voidcraft.model.automation.EngagementPhase;
+import dev.voidcraft.model.automation.EngagementRules;
+import dev.voidcraft.model.automation.WarpFollowReport;
 import dev.voidcraft.model.computer.ComputerStatus;
 import dev.voidcraft.model.helm.AutopilotMode;
 import dev.voidcraft.model.helm.AutopilotView;
@@ -153,6 +155,14 @@ public final class AutomationConsoleProjector {
                         + engage.targetsEngaged() + " engaged, " + engage.hostilesHeld() + " held"
                         : engage.lastEnd().map(end -> "last: " + end.name().toLowerCase(Locale.ROOT)
                                 .replace('_', ' ')).orElse("press ENGAGE ALL at Tactical, or use a rule")));
+        // ADR-0187 D18: following a target through warp, one card per switch; the running follow's words go on the
+        // card of the order it serves.
+        WarpFollowReport follow = sources.engageAll().followReport(ship);
+        boolean pursuing = engage.rules() == EngagementRules.PURSUIT;
+        cards.add(warpFollowCard("PURSUE WARP FOLLOW", set.switches().on(AutomationSwitch.WARP_FOLLOW_PURSUIT), match,
+                pursuing ? follow : WarpFollowReport.NONE));
+        cards.add(warpFollowCard("ENGAGE ALL WARP FOLLOW", set.switches().on(AutomationSwitch.WARP_FOLLOW_ENGAGE),
+                match, pursuing ? WarpFollowReport.NONE : follow));
         boolean returnOn = set.switches().on(AutomationSwitch.RETURN_FIRE);
         String returnDetail = sources.returnFire().describe(ship).orElse("answers whoever shoots at her");
         cards.add(match
@@ -219,5 +229,30 @@ public final class AutomationConsoleProjector {
                 match ? "suspended" : !rulesOn ? "switched off" : enabled + " of " + set.rules().size() + " on",
                 sources.rules().describe(ship)));
         return cards;
+    }
+
+    /**
+     * One follow-through-warp card (ADR-0187 D18).
+     *
+     * @param name the card's name
+     * @param on whether her crew left that switch on
+     * @param match whether a Fleet Battle holds her
+     * @param report the follow's last report for this order, {@link WarpFollowReport#NONE} without one
+     * @return the card
+     */
+    static AutomationConsoleView.SystemRow warpFollowCard(String name, boolean on, boolean match,
+            WarpFollowReport report) {
+        if (match) {
+            return new AutomationConsoleView.SystemRow(name, Lamp.BLOCKED, "held in Fleet Battle",
+                    "no ship of a match goes to warp");
+        }
+        if (!on) {
+            return new AutomationConsoleView.SystemRow(name, Lamp.OFF, "switched off",
+                    "her target is let go when she goes to warp");
+        }
+        boolean following = report.stage().holds();
+        return new AutomationConsoleView.SystemRow(name, following ? Lamp.ACTIVE : Lamp.STANDBY,
+                following ? "following" : "ready",
+                report.said() ? report.words() : "follows her target through warp by her own warp scanner");
     }
 }

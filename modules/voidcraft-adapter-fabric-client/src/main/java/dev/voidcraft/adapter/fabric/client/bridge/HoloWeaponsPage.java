@@ -88,7 +88,7 @@ final class HoloWeaponsPage {
                 right.x() - cards.right() - 2 * HoloLayout.GAP, body.h());
         cards(f, cards);
         plan(screen, f, plan);
-        int keysHeight = 150;
+        int keysHeight = 170;
         wholeShip(screen, f, new HoloLayout.Box(right.x(), right.y(), right.w(), keysHeight));
         mounts(f, new HoloLayout.Box(right.x(), right.y() + keysHeight + HoloLayout.GAP, right.w(),
                 right.h() - keysHeight - HoloLayout.GAP));
@@ -600,6 +600,10 @@ final class HoloWeaponsPage {
                 BridgeStationBlockEntity.BUTTON_TACTICAL_POINT_DEFENSE_MANUAL,
                 Component.translatable("voidcraft.tactical.holo.key.pd_manual.tooltip"));
         y += 19;
+        // ADR-0192: the fire-control arrays' mode is Tactical's. Each key sets every one of them; the mode they share
+        // is lit, and arrays in different modes light none, as point defense's keys do.
+        fireControlKeys(screen, f, x0, y, box.w() - 12);
+        y += 19;
         boolean auto = screen.nullstarAuto();
         String autoKey = auto ? "voidcraft.tactical.holo.key.nullstar_auto.on"
                 : "voidcraft.tactical.holo.key.nullstar_auto.off";
@@ -617,6 +621,30 @@ final class HoloWeaponsPage {
         // The server's answer to this seat's newest press, counted by reason for a bank fire (ADR-0071).
         pen.fitted(TacticalHoloScreen.upper(f.words(banks.salvo())), x0, y, box.w() - 12, f.rgbOf(banks.salvo()),
                 HoloPen.LEFT);
+    }
+
+    /** Tactical's three fire-control mode keys, behind their caption, lit from the mode every array shares. */
+    private static void fireControlKeys(TacticalHoloScreen screen, TacticalHoloFrame f, int x, int y, int width) {
+        HoloPen pen = f.pen;
+        dev.voidcraft.adapter.fabric.bridge.FireControlStatusWord arrays = screen.fireControl();
+        Component caption = Component.translatable("voidcraft.tactical.holo.fc");
+        pen.caption(caption, x, y + 4, HoloPen.DIM, HoloPen.LEFT);
+        int labelWidth = pen.captionWidth(caption) + 6;
+        int third = (width - labelWidth - 6) / 3;
+        boolean fitted = arrays.count() > 0;
+        Component tooltip = fitted
+                ? Component.translatable("voidcraft.tactical.holo.key.fc.tooltip", arrays.count())
+                : Component.translatable("voidcraft.tactical.holo.key.fc.none");
+        dev.voidcraft.model.sensor.SensorMode[] modes = dev.voidcraft.model.sensor.SensorMode.values();
+        int[] colours = {HoloPen.DIM, HoloPen.AMBER, HoloPen.RED};
+        for (int index = 0; index < modes.length; index++) {
+            dev.voidcraft.model.sensor.SensorMode mode = modes[index];
+            f.command(new HoloLayout.Box(x + labelWidth + index * (third + 3), y, third, 16),
+                    Component.translatable("voidcraft.tactical.holo.key.fc." + mode.name().toLowerCase(
+                            java.util.Locale.ROOT)), colours[index], fitted,
+                    arrays.mode().filter(mode::equals).isPresent(),
+                    dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons.keyOf(mode), tooltip);
+        }
     }
 
     /** @return a mount's state in its own words: its row's status when the report carries one */

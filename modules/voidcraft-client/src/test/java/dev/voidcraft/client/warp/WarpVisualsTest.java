@@ -24,6 +24,42 @@ class WarpVisualsTest {
     }
 
     @Test
+    void theStripCallsHerDriveByItsName() {
+        assertEquals("TRANSWARP  Sol → Alpha Centauri", headline(Warp.Kind.TRANSWARP, State.TRANSIT));
+        assertEquals("RIPTIDE FIELD READY  Sol → Alpha Centauri", headline(Warp.Kind.RIPTIDE, State.READY));
+        assertEquals("DROPPING OUT OF RIPTIDE", headline(Warp.Kind.RIPTIDE, State.ARRIVING));
+        assertEquals("CHARGING TRANSWARP FIELD  Sol → Alpha Centauri", headline(Warp.Kind.TRANSWARP, State.CHARGING));
+        assertEquals("WARP FIELD READY  Sol → Alpha Centauri", headline(Warp.Kind.NORMAL, State.READY));
+        assertEquals("WARP COILS VENTING", headline(Warp.Kind.TRANSWARP, State.COOLDOWN), "the coils are warp coils");
+    }
+
+    @Test
+    void aPlaceKeepsItsOwnName() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, State.ENGAGING, Refusal.NONE, DropCause.NONE, "WARP GATE", "Vega", 1000, 300, 0,
+                200, true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, Warp.Kind.TRANSWARP, 0, 0,
+                1), 0);
+        assertEquals("ENGAGING  WARP GATE → Vega", v.headline());
+    }
+
+    @Test
+    void aMoveThatWaitsForItsGroundSaysSoInPlaceOfItsTimes() {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, State.ARRIVING, Refusal.NONE, DropCause.NONE, "Sol", "Vega", 1000, 300, 1000,
+                200, true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, Warp.Kind.NORMAL, 0, 0,
+                1, Warp.Waiting.DESTINATION_LOADING), 0);
+        assertEquals("waiting for the destination to load", v.detail());
+        assertEquals("DROPPING OUT OF WARP", v.headline(), "what she is doing is still said");
+    }
+
+    private static String headline(Warp.Kind kind, State state) {
+        WarpVisuals v = new WarpVisuals();
+        v.accept(new Warp.Progress(1, state, Refusal.NONE, DropCause.NONE, "Sol", "Alpha Centauri", 1000, 300, 0, 200,
+                true, 0.6f, -0.8f, List.of(), false, 4, 4, Refusal.NONE, List.of(), 0, kind, 0, 0, 1), 0);
+        return v.headline();
+    }
+
+    @Test
     void spinUpStretchesTheStarsThenTheBubbleFlashesAndTheTunnelOpens() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.ENGAGING, 0, DropCause.NONE), 0);

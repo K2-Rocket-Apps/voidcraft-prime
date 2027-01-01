@@ -2205,6 +2205,13 @@ public final class HullFieldSystem
         return state == null ? 0 : state.concealment;
     }
 
+    /** Direct sensor input. Avoid building a presentation or traversing cells for this one switch. */
+    public Optional<Boolean> polarizationSetting(ShipKey ship) {
+        Ship state = ships.get(ship);
+        return state == null || state.emitters.isEmpty() || hidingMode(ship) != StealthMode.OFF
+                ? Optional.empty() : Optional.of(state.polarize);
+    }
+
     @Override
     public int polarizationPermille(ShipKey ship) {
         Ship state = ships.get(ship);

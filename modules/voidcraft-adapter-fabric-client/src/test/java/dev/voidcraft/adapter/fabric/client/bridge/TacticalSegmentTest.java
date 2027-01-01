@@ -1,0 +1,288 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
+import org.junit.jupiter.api.Test;
+
+class TacticalSegmentTest {
+    @Test
+    void gunDeckLightsAllEightFamiliesWhenNoLayerOverridesThem() {
+        var examples = java.util.List.of("phaser_array_light", "shield_emitter", "main_engine",
+                "reactor_core_capital", "hull_camera", "lift_engine", "decoy_launcher", "computer_core");
+        for (int i = 0; i < examples.size(); i++) {
+            assertEquals(i + 1, TacticalOwnBlocks.slot("voidcraft", examples.get(i)));
+            assertEquals(0, TacticalOwnBlocks.slot("other", examples.get(i)));
+            assertEquals(.9, TacticalSurface.ownEmission(i, 0), 1e-9);
+            assertEquals(i == 1 ? 1 : 0, TacticalSurface.ownEmission(i, 1), 1e-9);
+            assertEquals(i == 1 ? .36 : 0, TacticalSurface.ownEmission(i, .36), 1e-9);
+        }
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "hull_slope"));
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "power_conduit"));
+        assertEquals(0, TacticalOwnBlocks.slot("voidcraft", "launcher_magazine"));
+    }
+
+    @Test
+    void ownHullUsesTheBridgeMaterialPaletteAndWeightedLight() {
+        assertEquals(0x636a73, TacticalPigment.rgb("voidcraft", "hull_slope"));
+        assertEquals(0x1c2026, TacticalPigment.rgb("voidcraft", "hull_marking"));
+        assertEquals(0xfff1cf, TacticalPigment.rgb("voidcraft", "light_strip"));
+        assertEquals(0x080a0f, TacticalPigment.rgb("minecraft", "black_concrete"));
+        assertEquals(0x8a8a8a, TacticalPigment.rgb("other", "light_strip"));
+        assertEquals(.8, TacticalPigment.light(0), 1e-9);
+        assertEquals(1.2, TacticalPigment.light(0xffffff), 1e-9);
+        assertEquals(1.02, TacticalPigment.light(0x00ff00), 1e-9);
+    }
+
+    @Test
+    void passiveDefencesAndFlakBelongToThePinkLayerOnly() {
+        for (var path : java.util.List.of("decoy_launcher", "flak_cannon_light", "jammer_array",
+                "pointdefense_mount", "hull_field_emitter", "transporter_inhibitor_strategic")) {
+            assertTrue(TacticalOwnBlocks.defense("voidcraft", path));
+            assertFalse(TacticalOwnBlocks.shield("voidcraft", path));
+            assertFalse(TacticalOwnBlocks.defense("other", path));
+        }
+        assertTrue(TacticalOwnBlocks.shield("voidcraft", "shield_emitter_light"));
+        assertFalse(TacticalOwnBlocks.shield("other", "shield_emitter"));
+        assertFalse(TacticalOwnBlocks.shield("voidcraft", "cloaking_device"));
+        assertFalse(TacticalOwnBlocks.defense("voidcraft", "beam_mount"));
+    }
+
+    @Test
+    void outlineStrengthFollowsGlassOnlyOnTargetsAndFadesWhenDisabled() {
+        assertEquals(.7, TacticalFolds.opacity(true, .72, 0), 1e-9);
+        assertEquals(.7, TacticalFolds.opacity(false, 0, 0), 1e-9);
+        assertEquals(.49, TacticalFolds.opacity(false, 1, 0), 1e-9);
+        assertEquals(.49 * .685, TacticalFolds.opacity(false, 1, .45), 1e-9);
+    }
+
+    @Test
+    void tableShowsOnlyTheDisclosedTargetHullBand() {
+        assertEquals(-1f, BridgeTable.integrity(false, 16, 16));
+        assertEquals(-1f, BridgeTable.integrity(true, 0, 0));
+        assertEquals(-1f, BridgeTable.integrity(true, 0, 16));
+        assertEquals(-1f, BridgeTable.integrity(true, 17, 16));
+        assertEquals(.625f, BridgeTable.integrity(true, 10, 16));
+        assertEquals(1f, BridgeTable.integrity(true, 16, 16));
+    }
+
+    @Test
+    void tableLightsFollowTheirOwnRiseRatesRegardlessOfFrameCount() {
+        for (int i = 0; i < 26; i++) {
+            double first = BridgeTable.moteHeight(i, 0);
+            double speed = .03 + .05 * BridgeTable.rnd(i * 5 + 4);
+            assertEquals(BridgeTable.rnd(i * 5 + 1), first, 1e-9);
+            assertEquals((first + speed * 1.75) % 1, BridgeTable.moteHeight(i, 1.75), 1e-9);
+            assertEquals(first, BridgeTable.moteHeight(i, 1 / speed), 1e-9);
+        }
+    }
+
+    @Test
+    void orbitStopsOnInputEvenWhenTheMouseIsReleasedBeforeTheNextFrame() {
+        var orbit = new BridgeTable.Orbit();
+        orbit.reset(1000, false);
+        assertTrue(orbit.entering(2999));
+        assertFalse(orbit.idle(3000));
+        assertTrue(orbit.idle(3001));
+        orbit.touch(3050);
+        assertFalse(orbit.entering(3051));
+        assertFalse(orbit.idle(8050));
+        assertTrue(orbit.idle(8051));
+        orbit.reset(9000, false);
+        assertTrue(orbit.entering(9000));
+        assertFalse(orbit.entering(11100));
+        orbit.reset(12000, true);
+        assertTrue(orbit.idle(12001));
+        assertFalse(orbit.entering(12001));
+    }
+
+    @Test
+    void orbitPanUsesTheSameGlideAsRotationAndClearsOnAnotherShip() {
+        var orbit = new BridgeTable.Orbit();
+        orbit.pan(90, -60, .25);
+        assertEquals(22.5, orbit.x);
+        assertEquals(-15, orbit.y);
+        orbit.pan(90, -60, 1);
+        assertEquals(90, orbit.x);
+        orbit.reset(3000, false);
+        assertEquals(0, orbit.x);
+        assertEquals(0, orbit.y);
+    }
+
+    @Test
+    void observerMarkUsesTheDisclosedHorizontalFaceInTheShipCamera() {
+        var cam = dev.voidcraft.client.tactical.holo.HoloCam.orbit(0, 0, 400, 300, 0, .35, 4, 0, 0, 0, 1.3);
+        var box = new Box(0, 0, 400, 300);
+        double[] point = new double[4];
+        double[] expected = new double[4];
+        for (var side : dev.voidcraft.model.shield.ShieldRegion.values()) {
+            boolean shown = BridgeTable.observerSpot(cam, box, side.ordinal(), .8, -.06, 1, point);
+            var normal = side.outwardAxis();
+            assertEquals(normal.y() == 0, shown);
+            if (shown) {
+                assertTrue(cam.project(1.55 * normal.x(), -.70, 1.55 * normal.z(), expected));
+                assertEquals(expected[0], point[0], 1e-6);
+                assertEquals(expected[1], point[1], 1e-6);
+            }
+        }
+        assertFalse(BridgeTable.observerSpot(cam, box, -1, 1, 0, 1, point));
+        assertFalse(BridgeTable.observerSpot(cam, box, 6, 1, 0, 1, point));
+        assertFalse(BridgeTable.observerSpot(cam, new Box(0, 0, 100, 100), 1, 1, 0, 1, point));
+    }
+
+    @Test
+    void onlyCompletedOrdersHoldTheShotInsetOpenForFourSeconds() {
+        assertEquals(Math.exp(-.9), BridgeTactical.insetStep(1, .1, false, false, -1), 1e-9);
+        assertEquals(0, BridgeTactical.insetStep(1, .1, true, false, -1));
+        assertEquals(1, BridgeTactical.insetStep(0, .1, true, true, -1));
+        assertEquals(1, BridgeTactical.insetStep(1, .1, false, false, 3999));
+        assertEquals(Math.exp(-.9), BridgeTactical.insetStep(1, .1, false, false, 4000), 1e-9);
+    }
+
+    @Test
+    void anUnresolvedSlotCanBridgeOnlyAShortGapOnTheSameDisclosedCell() {
+        var cell = new dev.voidcraft.model.sensor.DisclosedValue.Vector(2, 3, 4, 1);
+        var parts = java.util.List.of(new TargetDesk.Part(0,
+                dev.voidcraft.model.sensor.SubsystemClass.POWER_PLANT, 0, cell));
+        assertTrue(TacticalMarks.canBridge(cell, parts, 200, true));
+        assertFalse(TacticalMarks.canBridge(cell, parts, 350, true));
+        assertFalse(TacticalMarks.canBridge(cell, parts, 200, false));
+        assertFalse(TacticalMarks.canBridge(cell, java.util.List.of(), 200, true));
+    }
+
+    @Test
+    void keepTheLastConfirmedAnchorWhileTheServerMovesOffADeadCell() {
+        assertTrue(TacticalMarks.keepPin(0, 21, 21, true));
+        assertFalse(TacticalMarks.keepPin(0, 21, 20, true));
+        assertFalse(TacticalMarks.keepPin(0, 21, 21, false));
+        assertFalse(TacticalMarks.keepPin(0, 21, -1, true));
+        assertTrue(TacticalMarks.keepPin(100, 20, 21, true));
+    }
+
+    @Test
+    void firingContractsFromTheSelectionAndHoldingReturnsToIt() {
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(100, 120, 70, 40, .02, false);
+        assertEquals(100, frame.x());
+        frame.follow(200, 20, 10, 10, .02, false);
+        assertEquals(107.0564, frame.x(), 1e-6);
+        assertEquals(112.9436, frame.y(), 1e-6);
+        assertEquals(66.03136, frame.width(), 1e-6);
+        assertEquals(38.01568, frame.height(), 1e-6);
+        for (int i = 0; i < 50; i++) {
+            frame.follow(100, 120, 70, 40, .02, false);
+        }
+        assertEquals(100, frame.x(), .001);
+        assertEquals(70, frame.width(), .001);
+    }
+
+    @Test
+    void reducedMotionAndLostDisclosureNeverCarryOverTheOldFrame() {
+        var frame = new TacticalMarks.LockFrame();
+        frame.follow(100, 120, 70, 40, .02, false);
+        frame.follow(200, 20, 10, 10, .02, true);
+        assertEquals(200, frame.x());
+        assertEquals(10, frame.width());
+        frame.clear();
+        frame.follow(300, 150, 60, 25, .02, false);
+        assertEquals(300, frame.x());
+        assertEquals(25, frame.height());
+    }
+
+    @Test
+    void controlGroupsUseTheDeskDelayAndCubicEase() {
+        assertEquals(0, BridgeGlass.rowProgress(.03, 0), 1e-9);
+        assertEquals(.875, BridgeGlass.rowProgress(.18, 0), 1e-9);
+        assertEquals(.875, BridgeGlass.rowProgress(.225, 1), 1e-9);
+        assertEquals(0, BridgeGlass.rowProgress(.15, 3), 1e-9);
+        assertEquals(1, BridgeGlass.rowProgress(.465, 3), 1e-9);
+        assertEquals(1, BridgeGlass.rowProgress(1, 3));
+    }
+
+    @Test
+    void pageSweepOnlyRunsInsideTheTransitionAndRespectsBothAccessibilityOptions() {
+        assertEquals(-1, BridgeGlass.sweepProgress(-.01, false, false));
+        assertEquals(0, BridgeGlass.sweepProgress(0, false, false));
+        assertEquals(.5, BridgeGlass.sweepProgress(.19, false, false), 1e-9);
+        assertEquals(-1, BridgeGlass.sweepProgress(.38, false, false));
+        assertEquals(-1, BridgeGlass.sweepProgress(.19, true, false));
+        assertEquals(-1, BridgeGlass.sweepProgress(.19, false, true));
+    }
+
+    @Test
+    void buffersFollowTheExactDisclosedFaceColoursIncludingRemovedMarks() {
+        var snapshot = new TacticalSurface.Upload();
+        int[] material = {0, 1, 0};
+        int[] palette = {0x10001234, 0x48111222};
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        assertFalse(snapshot.changed(material, palette));
+        palette[1] += 1 << 24;
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        material[1] = 0;
+        assertTrue(snapshot.changed(material, palette));
+        snapshot.remember(material, palette);
+        assertFalse(snapshot.changed(material.clone(), palette.clone()));
+    }
+
+    @Test
+    void bridgeFontCoalescesTheFullHeightOfStraightStemsWithoutFillingCounters() {
+        assertEquals(0, BridgeGlass.strokes(' ').length);
+        assertEquals(3, BridgeGlass.strokes('I').length);
+        int[] rows = new int[8];
+        for (var rect : BridgeGlass.strokes('O')) {
+            int bits = ((1 << rect.width()) - 1) << (5 - rect.x() - rect.width());
+            for (int row = rect.y(); row < rect.y() + rect.height(); row++) {
+                assertEquals(0, rows[row] & bits);
+                rows[row] |= bits;
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[] {14, 17, 17, 17, 17, 17, 14, 0}, rows);
+    }
+
+    @Test
+    void readoutRowsFollowTheContactHeaderAtThirtyFiveMillisecondIntervals() {
+        assertEquals(0, BridgeGlass.readoutRow(.18, 0, false), 1e-9);
+        assertEquals(.875, BridgeGlass.readoutRow(.305, 0, false), 1e-9);
+        assertEquals(0, BridgeGlass.readoutRow(.32, 4, false), 1e-9);
+        assertEquals(1, BridgeGlass.readoutRow(.57, 4, false), 1e-9);
+        assertEquals(1, BridgeGlass.readoutRow(0, 7, true));
+    }
+
+    @Test
+    void gunSelectorTravelsTheFullDistanceAndResetsWhenModesAreMixed() {
+        var keys = new BridgeGlass.KeyMotion();
+        var guns = new Box(0, 0, 240, 20);
+        keys.begin(100);
+        assertEquals(0, keys.slide(guns, 0, false));
+        keys.begin(120);
+        assertEquals(.1626, keys.slide(guns, 2, false), 1e-9);
+        keys.begin(140);
+        assertEquals(-1, keys.slide(guns, -1, false));
+        keys.begin(160);
+        assertEquals(1, keys.slide(guns, 1, false));
+        keys.begin(180);
+        assertEquals(2, keys.slide(guns, 2, true));
+    }
+
+    @Test
+    void segmentsKeepIndependentSpringStateAndSnapUnderReducedMotion() {
+        var keys = new BridgeGlass.KeyMotion();
+        var policy = new Box(0, 0, 120, 21);
+        var spread = new Box(126, 0, 120, 21);
+        keys.begin(100);
+        assertEquals(0, keys.slide(policy, false, false));
+        assertEquals(1, keys.slide(spread, true, false));
+        keys.begin(120);
+        assertEquals(.0813, keys.slide(policy, true, false), 1e-9);
+        assertEquals(1, keys.slide(spread, true, false));
+        keys.begin(140);
+        assertEquals(0, keys.slide(policy, false, true));
+        keys.begin(160);
+        assertEquals(0, keys.slide(policy, false, false));
+        assertEquals(0, keys.slide(spread, false, false));
+    }
+}

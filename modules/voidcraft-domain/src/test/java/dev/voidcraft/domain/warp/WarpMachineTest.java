@@ -798,6 +798,63 @@ class WarpMachineTest {
         }
     }
 
+    private static final WarpRecord.Bubble BUBBLE = new WarpRecord.Bubble(new ShipKey(9), 3,
+            BubbleSlots.Side.BEHIND, 0, 0, 0, 455);
+
+    @Test
+    void aGuestIsHeldInHerHostsFieldWhateverHerOwnDriveDoes() {
+        // ADR-0187 C5: inside his bubble she rides his field. Her own coils, core and power going is nothing to her
+        // transit; it ends when his does.
+        record Case(String what, UnaryOperator<Builder> edit, int ticks) { }
+        List<Case> cases = List.of(
+                new Case("coils lost", f -> { f.coils = 0; return f; }, 1),
+                new Case("core scrammed", f -> { f.scrammed = true; return f; }, 1),
+                new Case("core not producing", f -> { f.producing = false; return f; }, 1),
+                new Case("power lost", f -> { f.served = 0; return f; }, 60),
+                new Case("coils overheated", f -> { f.heatAtRated = 2_000_000; return f; }, 1),
+                new Case("drive core lost", f -> { f.transwarp = Optional.empty(); return f; }, 1));
+        for (Case c : cases) {
+            At transit = inTransit();
+            WarpRecord r = SlipstreamJoin.adopted(transit.record(), BUBBLE);
+            long tick = transit.tick();
+            for (int i = 0; i < 100; i++) {
+                r = machine.tick(r, good(), ++tick).record();
+            }
+            for (int i = 0; i < c.ticks(); i++) {
+                Step step = machine.tick(r, facts(c.edit()), ++tick);
+                r = step.record();
+                assertTrue(step.effects().stream().noneMatch(WarpEffect.MoveToLanePoint.class::isInstance), c.what());
+            }
+            assertEquals(State.TRANSIT, r.state(), c.what());
+            assertEquals(Optional.of(BUBBLE), r.bubble(), c.what());
+        }
+    }
+
+    @Test
+    void aGuestDropsOutWithHerHostWhereHeDropped() {
+        At transit = inTransit();
+        WarpRecord r = SlipstreamJoin.adopted(transit.record(), BUBBLE);
+        Step step = machine.hostDropped(r, 470, transit.tick() + 5);
+        assertEquals(State.DROPPING_OUT, step.record().state());
+        assertEquals(DropCause.HOST_DROPPED, step.record().dropCause());
+        assertEquals(470, step.record().reachedPermille(), "at his place, not hers");
+        assertTrue(step.effects().contains(new WarpEffect.MoveToLanePoint(r.request(), 470, false,
+                DropCause.HOST_DROPPED)), step.effects().toString());
+        assertEquals(999, machine.hostDropped(r, 1000, transit.tick() + 5).record().reachedPermille(),
+                "a drop is never an arrival");
+        assertEquals(step.record(), machine.hostDropped(step.record(), 300, transit.tick() + 6).record(),
+                "once only: out of transit, nothing changes");
+        assertFalse(WarpMachine.describe(DropCause.HOST_DROPPED).isBlank());
+    }
+
+    @Test
+    void aShipWithNoBubbleStillDropsForHerOwnDrive() {
+        At transit = inTransit();
+        WarpRecord r = machine.tick(transit.record(), facts(f -> { f.coils = 0; return f; }), transit.tick() + 1)
+                .record();
+        assertEquals(State.DROPPING_OUT, r.state(), "the hold is a guest's only");
+    }
+
     @Test
     void shortPowerForFewerThanItsTicksDoesNotDropHerOut() {
         At transit = inTransit();

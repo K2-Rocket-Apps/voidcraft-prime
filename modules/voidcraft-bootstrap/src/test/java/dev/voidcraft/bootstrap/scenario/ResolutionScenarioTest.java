@@ -30,7 +30,7 @@ class ResolutionScenarioTest {
         assertTrue(Arrays.stream(ShipSpawnService.Kind.values()).anyMatch(kind -> kind.id.equals(id)));
         assertTrue(new SandboxScenario().ships().contains(cast.option()));
         var blueprint = cast.blueprint();
-        assertEquals(3_808, blueprint.size(), "the planned scanner cell stays empty");
+        assertEquals(3_809, blueprint.size(), "her warp scanner fills its planned cell");
         assertTrue(blueprint.size() <= PlanetTransfer.MAX_HULL_BLOCKS);
         assertEquals(10, blueprint.rooms().size());
         var bounds = blueprint.asSource().bounds();

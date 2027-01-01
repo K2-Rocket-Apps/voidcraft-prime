@@ -261,6 +261,11 @@ public final class ProductionMaterialCatalog {
                 catalog.register(new BlockTypeId("voidcraft", core + suffix), system);
             }
         }
+        // ADR-0186: a warp scanner is ship equipment in all five classes, priced like every other sensor; a hit that
+        // takes it out leaves her blind to forming warp fields.
+        for (String suffix : List.of("_light", "", "_capital", "_supercapital", "_strategic")) {
+            catalog.register(new BlockTypeId("voidcraft", "warp_scanner" + suffix), system);
+        }
         // ADR-0076: a hangar console is a bridge fitting like any other console.
         catalog.register(new BlockTypeId("voidcraft", "hangar_console"), system);
         // ADR-0136: a computer core carries a 100-point health record, like the hull camera, so a hit can leave it
@@ -288,7 +293,16 @@ public final class ProductionMaterialCatalog {
                 "transporter_core", "transporter_core_light", "transporter_core_capital",
                 "transporter_pad", "transporter_emitter", "pattern_buffer", "pattern_buffer_capital",
                 "transporter_inhibitor", "transporter_inhibitor_light", "transporter_inhibitor_capital",
-                "holo_projector", "holo_projector_capital")) {
+                "holo_projector", "holo_projector_capital",
+                // ADR-0184: the long-range array and the survey instruments, priced as every array is.
+                "long_range_array", "long_range_array_light", "long_range_array_capital",
+                "planet_scanner", "planet_scanner_light", "planet_scanner_capital",
+                "deep_planet_scanner", "deep_planet_scanner_light", "deep_planet_scanner_capital",
+                "stellar_scanner", "stellar_scanner_light", "stellar_scanner_capital",
+                "space_sensor", "space_sensor_light", "space_sensor_capital",
+                // ADR-0192: the fire-control array is a sensor dish like the search and survey arrays.
+                "fire_control_array", "fire_control_array_light", "fire_control_array_capital",
+                "structural_scanner", "structural_scanner_light", "structural_scanner_capital")) {
             catalog.register(new BlockTypeId("voidcraft", path), system);
         }
         // ADR-0174: the supercapital and strategic variants of every family priced above, and the heavy power trunk,
@@ -299,7 +313,9 @@ public final class ProductionMaterialCatalog {
                 "thruster", "main_engine", "lift_engine", "beam_mount", "spinal_mount", "launcher_mount",
                 "launcher_magazine", "pointdefense_mount", "phaser_array", "nullstar_launcher", "flak_cannon",
                 "tractor_emitter", "gravity_generator", "warp_coil", "hull_field_emitter", "cloaking_device",
-                "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector")) {
+                "transporter_core", "pattern_buffer", "transporter_inhibitor", "holo_projector", "long_range_array",
+                "planet_scanner", "deep_planet_scanner", "stellar_scanner", "space_sensor",
+                "fire_control_array", "structural_scanner")) {
             catalog.register(new BlockTypeId("voidcraft", family + "_supercapital"), system);
             catalog.register(new BlockTypeId("voidcraft", family + "_strategic"), system);
         }

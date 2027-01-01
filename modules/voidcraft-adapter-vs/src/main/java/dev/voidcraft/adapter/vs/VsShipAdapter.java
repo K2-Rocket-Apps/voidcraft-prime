@@ -135,6 +135,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.primitives.AABBd;
 import org.joml.primitives.AABBdc;
+import org.joml.primitives.AABBi;
 import org.joml.primitives.AABBic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -200,26 +201,28 @@ public final class VsShipAdapter {
     private static final String DIAGNOSTIC_PROPERTY = "voidcraft.force.diagnostic";
 
     /**
-     * Extra chunks of padding kept force-loaded around a ship's own block-region bound.
+     * Extra chunks kept resident around a ship's own block-region bound (ADR-0030 D2, as its fifth amendment has it).
      *
-     * <p>A bound-exact radius is not enough, and this was measured rather than assumed: a first
-     * attempt at this fix used vanilla {@code TicketType.FORCED}'s own {@code /forceload} radius of 2
-     * and still resolved a live fire to {@code REGION_NOT_RESIDENT}, at a cell a live-logged {@link
-     * #keepBlockRegionResident} trace showed was four chunks from that attempt's ticket centre against
-     * a radius of three. The cell a hit or an occupancy scan needs resident is not bounded by the
-     * ship's own solid blocks — {@code DamagePipeline.resolveOccupied} walks up to a mount's
-     * configured range (128 ship-local cells for a beam, {@code WeaponTuning.beamDefaults()}) beyond
-     * whatever it first strikes, straight through shipyard space nothing has necessarily built in, the
-     * same way {@link ShipLocatorPort#maxIntersectionEdgeMetres} already commits this port to
-     * answering a query up to {@value #MAX_INTERSECTION_EDGE_METRES} m across. Nine chunks (144 m) is
-     * comfortably past a beam's 128 m reach with room for a mount that is not centred on the ship's
-     * own bound; this adapter has no business importing a weapon-tuning constant to compute it exactly.
+     * <p>Two, because the engine ticks entities only from two chunks in from a ticket's edge, and a crew seat is an
+     * entity in the shipyard: with fewer her outermost chunks would stand still. Reads a block or two beside her hull
+     * (repairs, breach fields, landing sites) are inside them too.
      *
-     * <p>Since Issue #473 a new ship reaches this margin over a few ticks rather than in one
-     * ({@link ShipBlockResidency}). Until then a read out in it answers {@code REGION_NOT_RESIDENT}, and
-     * the walks named above take that as open space beyond the ship's own extent.
+     * <p>It was nine (144 m), sized for a beam's 128-cell walk past the hull after a margin of two answered a live fire
+     * with {@code REGION_NOT_RESIDENT} (Issue #95). Since ADR-0057 D4 every walk that leaves the hull takes a cell
+     * beyond the ship's own extent as empty when its chunk is not resident ({@code LiveDamageHull}, {@code
+     * WeaponRaycast}), and it is empty: nothing but her own blocks is ever in her shipyard. So the seven chunks more
+     * answered nothing differently, and cost a capital hull some 2,900 chunks held and 1,600 random-ticked every tick.
      */
-    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 9;
+    static final int BLOCK_RESIDENCY_TICKET_RADIUS_MARGIN = 2;
+
+    /** How long a {@link BlockAccess#holdResident} lasts after the last call: two seconds. */
+    static final int RESIDENCY_HOLD_TICKS = 40;
+
+    /**
+     * How far beyond her blocks a hold may reach. ADR-0111 lets a template reach 64 cells from its plate; this is twice
+     * that, so that no caller can have a shipyard's worth of chunks held for one ship.
+     */
+    static final int RESIDENCY_HOLD_REACH = 128;
 
     /**
      * How long a force-loaded chunk survives after this adapter's last renewal, in ticks.
@@ -1534,7 +1537,7 @@ public final class VsShipAdapter {
             VsShipRecord record = recordFor(ship);
             record.markSeen();
             record.observeDimension(dimensionKeyOf(ship.getChunkClaimDimension()), tick).ifPresent(this::publish);
-            keepBlockRegionResident(ship, record.dimension());
+            keepBlockRegionResident(ship, record);
             keepPhysicsResident(ship, record);
             qualifyCapitalWorkload(ship, record.capitalDrag());
             disableCapitalAerodynamics(ship, record, physicsFirings::get);
@@ -1572,14 +1575,12 @@ public final class VsShipAdapter {
         if (flightRecorder != null) {
             flightRecorder.drain(lines -> lines.forEach(FLIGHT_TRACE_LOGGER::info));
         }
-        for (VsActuatorFrameExpiry.Episode episode : frameExpiry.drainEnded()) {
-            VsShipRecord stalled = byEngineId.get(episode.engineId());
-            LOGGER.warn("Issue #599: actuator frame v{} for {} (engine ship {}) was not replaced for {} ms: the server"
-                            + " stalled while the physics thread kept stepping her. After {} physics steps it held"
-                            + " her weight and braked her spin, for {} more steps; the maneuver it carried was not"
-                            + " applied.",
-                    episode.frameVersion(), stalled == null ? "an unknown ship" : stalled.key(), episode.engineId(),
-                    episode.heldMillis(), frameExpiry.limitSteps(), episode.expiredSteps());
+        List<VsActuatorFrameExpiry.Episode> stalls = frameExpiry.drainEnded();
+        if (!stalls.isEmpty()) {
+            LOGGER.warn(VsActuatorFrameExpiry.summary(stalls, engineId -> {
+                VsShipRecord stalled = byEngineId.get(engineId);
+                return stalled == null ? "an unknown ship" : String.valueOf(stalled.key());
+            }, frameExpiry.limitSteps()));
         }
     }
 
@@ -1713,19 +1714,16 @@ public final class VsShipAdapter {
      * {@link ShipBlockPort} read against a just-seen-loaded ship does not race the engine's own,
      * player-proximity-driven chunk loading — see {@link #BLOCK_RESIDENCY_TICKET}.
      *
-     * <p>The centre-and-radius shape (rather than one ticket per chunk the ship touches) is one
-     * {@link net.minecraft.server.level.ServerChunkCache#addRegionTicket} call per ship per tick
-     * regardless of how many chunks that spans — proportional to the ship the same way {@link
-     * BlockAccess#extentOf} already reasons {@code getShipAABB()} is, not to every ship the server
-     * has loaded. A non-square footprint force-loads a little more than its own bound; that is the
-     * safe direction to be wrong in, unlike {@link BlockAccess#extentOf}'s treatment of the bound
-     * itself.
+     * <p>A few square tickets a ship, as wide as her narrow side and in a row along her long one ({@link
+     * #chunkTicketTilesFor}): one {@link net.minecraft.server.level.ServerChunkCache#addRegionTicket} call each per
+     * tick, however many chunks that spans. One square as wide as her long side held, for a capital hull twice as long
+     * as she is wide, half again as many chunks as she has beside her, every one of them ticking.
      *
-     * <p>Her own chunks are ticketed before this returns. The rest of the margin follows in steps, which
-     * {@link ShipBlockResidency#settle} takes once every ship has been asked for.
+     * <p>Her chunks and the margin are ticketed before this returns. What she no longer needs is let go of in steps,
+     * which {@link ShipBlockResidency#settle} takes once every ship has been asked for.
      */
-    private void keepBlockRegionResident(LoadedServerShip ship, DimensionKey dimension) {
-        ServerLevel level = levelOf(dimension);
+    private void keepBlockRegionResident(LoadedServerShip ship, VsShipRecord record) {
+        ServerLevel level = levelOf(record.dimension());
         if (level == null) {
             return;
         }
@@ -1736,8 +1734,10 @@ public final class VsShipAdapter {
             // REGION_NOT_RESIDENT.
             return;
         }
-        ChunkTicketFootprint own = chunkTicketFootprintFor(voxels, 0);
-        blockResidency.keep(level, own.centre(), own.radius());
+        AABBic bound = record.heldRegion(tick.tick()).map(held -> heldBound(voxels, held)).orElse(voxels);
+        for (ChunkTicketFootprint tile : chunkTicketTilesFor(bound)) {
+            blockResidency.keep(level, tile.centre(), tile.radius());
+        }
     }
 
     /**
@@ -1875,6 +1875,58 @@ public final class VsShipAdapter {
                         Math.max(centreZ - minChunkZ, maxChunkZ - centreZ))
                 + radiusMargin;
         return new ChunkTicketFootprint(new ChunkPos(centreX, centreZ), radius);
+    }
+
+    /**
+     * The square tickets, before their margin, that hold every chunk a ship's voxel bound touches: each as wide as her
+     * narrow side (one chunk wider when that is even), as few as cover her long side, the last pulled back to her end.
+     * Their union is her chunks exactly when her narrow side is odd, and one row more when it is even.
+     *
+     * @param voxels her bound, maxima exclusive
+     * @return the tiles, centre and radius each
+     */
+    static List<ChunkTicketFootprint> chunkTicketTilesFor(AABBic voxels) {
+        int minChunkX = voxels.minX() >> 4;
+        int maxChunkX = (voxels.maxX() - 1) >> 4;
+        int minChunkZ = voxels.minZ() >> 4;
+        int maxChunkZ = (voxels.maxZ() - 1) >> 4;
+        boolean alongX = maxChunkX - minChunkX >= maxChunkZ - minChunkZ;
+        int longMin = alongX ? minChunkX : minChunkZ;
+        int longMax = alongX ? maxChunkX : maxChunkZ;
+        int shortMin = alongX ? minChunkZ : minChunkX;
+        int shortMax = alongX ? maxChunkZ : maxChunkX;
+        int radius = (shortMax - shortMin + 1) / 2;
+        int side = 2 * radius + 1;
+        int across = (shortMin + shortMax) / 2;
+        int count = (longMax - longMin + side) / side;
+        List<ChunkTicketFootprint> tiles = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int along = Math.min(longMin + radius + i * side, longMax - radius);
+            tiles.add(new ChunkTicketFootprint(alongX ? new ChunkPos(along, across) : new ChunkPos(across, along),
+                    radius));
+        }
+        return tiles;
+    }
+
+    /**
+     * Her voxel bound grown to take in a region held resident for her ({@link BlockAccess#holdResident}).
+     *
+     * @param voxels her bound, maxima exclusive
+     * @param held ship-local cells, inclusive
+     * @return the least bound holding both, maxima exclusive
+     */
+    static AABBic heldBound(AABBic voxels, BlockRegion held) {
+        return new AABBi(Math.min(voxels.minX(), held.min().x()), Math.min(voxels.minY(), held.min().y()),
+                Math.min(voxels.minZ(), held.min().z()), Math.max(voxels.maxX(), held.max().x() + 1),
+                Math.max(voxels.maxY(), held.max().y() + 1), Math.max(voxels.maxZ(), held.max().z() + 1));
+    }
+
+    /** @return whether every cell of {@code held} is within {@link #RESIDENCY_HOLD_REACH} across of her bound */
+    static boolean withinHoldReach(AABBic voxels, BlockRegion held) {
+        return held.min().x() >= voxels.minX() - RESIDENCY_HOLD_REACH
+                && held.max().x() < voxels.maxX() + RESIDENCY_HOLD_REACH
+                && held.min().z() >= voxels.minZ() - RESIDENCY_HOLD_REACH
+                && held.max().z() < voxels.maxZ() + RESIDENCY_HOLD_REACH;
     }
 
     /** @param centre chunk coordinates; {@code radius} chunks in every direction, inclusive */
@@ -3249,6 +3301,19 @@ public final class VsShipAdapter {
         }
 
         @Override
+        public boolean holdResident(ShipHandle handle, BlockRegion region) {
+            Objects.requireNonNull(region, "region");
+            if (blockReadRefusalFor(handle).isPresent()) { return false; }
+            VsShipRecord record = byKey.get(handle.ship());
+            LoadedServerShip ship = engineShipOf(record);
+            AABBic voxels = ship == null ? null : ship.getShipAABB();
+            if (voxels == null || !withinHoldReach(voxels, region)) { return false; }
+            // Ticketed from the next reconciliation, at the start of a tick, with her own region.
+            record.holdResident(region, tick.tick() + RESIDENCY_HOLD_TICKS);
+            return true;
+        }
+
+        @Override
         public java.util.OptionalInt occupiedBlockCountOf(ShipHandle handle) {
             if (blockReadRefusalFor(handle).isPresent()) { return java.util.OptionalInt.empty(); }
             VsShipRecord record = byKey.get(handle.ship());
@@ -3553,7 +3618,6 @@ public final class VsShipAdapter {
                 record.collisionMotionGeneration().incrementAndGet();
                 record.capitalDrag().workload().changed();
                 if (notifyStructure) {
-                    blockResidency.blocksChanged();
                     ShipStructureChange change = new ShipStructureChange(
                             record.handle(), plan.affectedRegion(), kindOf(added, removed, replaced),
                             tick, Optional.of(plan.plan()));

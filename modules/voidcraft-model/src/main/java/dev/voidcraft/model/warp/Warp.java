@@ -177,7 +177,54 @@ public final class Warp {
          */
         NO_DRIVE_CORE("she has no working core for that drive", "fit and power its core, or choose Warp"),
         /** ADR-0185: the factor asked for is past what her coils, or her drive's core, can reach. Appended. */
-        FACTOR_TOO_HIGH("her coils or core cannot reach that factor", "choose a lower factor");
+        FACTOR_TOO_HIGH("her coils or core cannot reach that factor", "choose a lower factor"),
+        /**
+         * ADR-0186: INTERCEPT named a field her warp scanner no longer reads (it went, left range, or was never
+         * there). Appended, so no refusal's wire number moves.
+         */
+        NO_WARP_READING("that warp field is no longer read", "intercept a field your warp scanner reads now"),
+        /** ADR-0186: her crew's warp scanner reads the field forming but not where its lane goes. */
+        LANE_NOT_READ("your warp scanner does not read her lane", "fit a capital warp scanner or better"),
+        /** ADR-0186: the lane she is lined up on ends in the system you are in. */
+        ALREADY_THERE("her lane ends in the system you are in", "hold here and wait for her"),
+        /** ADR-0186: no route from your own charts reaches the end of her lane. */
+        NO_INTERCEPT_ROUTE("no route you have charted reaches the end of her lane", "chart it on the star map"),
+        /**
+         * ADR-0187: SLIPSTREAM catches only a ship whose chase factor is lower than yours (Warp counts one higher in a
+         * chase). Appended, as every refusal after it, so no refusal's wire number moves.
+         */
+        NOT_FASTER("her warp is as high as yours", "raise your warp factor"),
+        /**
+         * ADR-0187 D20: she is at the end of her lane before you could reach her. A catch any time before that is a
+         * catch: her arrival waits for the break-in.
+         */
+        CATCH_TOO_LATE("she reaches the end of her lane before you could reach her",
+                "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: your chase factor is the higher, but on this lane her drive is the faster (Transwarp). */
+        SHE_IS_FASTER("her drive is faster than yours on this lane", "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: you are already further down her lane than she is, so you never come up behind her. */
+        AHEAD_OF_HER("you are ahead of her on her lane", "INTERCEPT her at her arrival instead"),
+        /**
+         * The master plan's section 7: her field is forming and her factor is read, lower than yours, but she has not
+         * gone; when and where you would catch her is reckoned once she is in her lane. Appended.
+         */
+        NOT_GONE_YET("she has not gone to warp yet: the catch is reckoned when she goes",
+                "SLIPSTREAM her now and you follow her when she goes"),
+        /**
+         * ADR-0187: at her tear the ship whose bubble she caught had already left warp (her place's ground was still
+         * loading), so there was nothing to join. Appended, as every refusal after it.
+         */
+        HOST_LEFT_WARP("the ship you caught has left warp", "INTERCEPT her at her arrival instead"),
+        /** ADR-0187: at her tear the ship she caught was being recovered by the server, so she could not be joined. */
+        HOST_RECOVERING("the ship you caught is being recovered by the server", "wait, then SLIPSTREAM her again"),
+        /** ADR-0187: at her tear her own warp had ended or moved on (an abort, a drop-out, a new warp). */
+        OWN_WARP_ENDED("your own warp ended before the break-in", "go to warp and SLIPSTREAM her again"),
+        /**
+         * ADR-0194: the lane is one only Transwarp flies (the lane to Andromeda), and she is not set to Transwarp or
+         * has no working Transwarp core. Physical: no emergency warp overrides it. Appended.
+         */
+        NEEDS_TRANSWARP("this lane is flown only by Transwarp, with a working Transwarp core",
+                "repair or fit a Transwarp core, and choose Transwarp");
 
         /**
          * ADR-0171 Amendment 5's classification of every restriction: whether an emergency warp overrides it. An
@@ -199,7 +246,9 @@ public final class Warp {
                         NAVIGATION_LOST, DESTROYED, DESTINATION_UNAVAILABLE, BLOCKED, POLICY, TOO_FAST,
                         IN_GRAVITY_WELL, NOT_IN_SPACE, NOT_CHARGED, BUBBLE_FULL, BUSY, NOTHING_TO_ABORT,
                         NOTHING_TO_RESUME, TOO_LATE, NOT_AUTHORISED, NOTHING_ARMED, NO_FUNCTIONAL_COIL,
-                        NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH -> false;
+                        NOT_LINED_UP, NO_DRIVE_CORE, FACTOR_TOO_HIGH, NO_WARP_READING, LANE_NOT_READ, ALREADY_THERE,
+                        NO_INTERCEPT_ROUTE, NOT_FASTER, CATCH_TOO_LATE, SHE_IS_FASTER, AHEAD_OF_HER,
+                        NOT_GONE_YET, HOST_LEFT_WARP, HOST_RECOVERING, OWN_WARP_ENDED, NEEDS_TRANSWARP -> false;
             };
         }
 
@@ -243,7 +292,33 @@ public final class Warp {
         /** The destination could not take her when she arrived (it left the registry, or nowhere was clear). */
         DESTINATION_LOST,
         /** ADR-0185: the Transwarp or Riptide core carrying her was destroyed or damaged. Appended. */
-        DRIVE_CORE_LOST
+        DRIVE_CORE_LOST,
+        /** ADR-0187: she rode another ship's bubble as his guest, and it is gone. Appended. */
+        HOST_DROPPED,
+        /** The master plan's section 9: she flew past the edge of the bubble she rode, and came out alone. Appended. */
+        LEFT_BUBBLE
+    }
+
+    /**
+     * What a move of hers is waiting for, said to her crew once it has waited long enough to notice (ADR-0171
+     * Amendment 13's wait for her ground). Ordinals are wire order (append only).
+     */
+    public enum Waiting {
+        /** Nothing worth saying. */
+        NONE(""),
+        /** Her next place's ground is not built yet, and she is never moved without it. */
+        DESTINATION_LOADING("waiting for the destination to load");
+
+        private final String text;
+
+        Waiting(String text) {
+            this.text = text;
+        }
+
+        /** @return the words for the Helm's strip; empty for {@link #NONE} */
+        public String text() {
+            return text;
+        }
     }
 
     /** One line of the guards checklist the crew sees: a check and whether it passes. */
@@ -291,7 +366,7 @@ public final class Warp {
             String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
             boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
             int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind,
-            int factor, int topFactor, int drives) {
+            int factor, int topFactor, int drives, Waiting waiting) {
 
         /** The longest system name sent. */
         public static final int MAX_NAME = 40;
@@ -312,6 +387,7 @@ public final class Warp {
             Objects.requireNonNull(toName, "toName");
             Objects.requireNonNull(emergencyBlock, "emergencyBlock");
             Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(waiting, "waiting");
             checks = List.copyOf(Objects.requireNonNull(checks, "checks"));
             overridden = List.copyOf(Objects.requireNonNull(overridden, "overridden"));
             if (request < 0 || fromName.length() > MAX_NAME || toName.length() > MAX_NAME
@@ -328,6 +404,29 @@ public final class Warp {
                     || (topFactor > 0 && factor > topFactor) || drives < 0 || drives >= 1 << Kind.values().length) {
                 throw new IllegalArgumentException("invalid warp progress");
             }
+        }
+
+        /** The record before her wait was said (wire version 5): waiting for nothing worth saying. */
+        public Progress(long request, State state, Refusal refusal, DropCause dropCause, String fromName,
+                String toName, int chargePermille, int coilHeatPermille, int progressPermille, long etaTicks,
+                boolean confirmed, float headingX, float headingZ, List<Check> checks, boolean emergency, int coils,
+                int functionalCoils, Refusal emergencyBlock, List<Refusal> overridden, double legMetres, Kind kind,
+                int factor, int topFactor, int drives) {
+            this(request, state, refusal, dropCause, fromName, toName, chargePermille, coilHeatPermille,
+                    progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency, coils,
+                    functionalCoils, emergencyBlock, overridden, legMetres, kind, factor, topFactor, drives,
+                    Waiting.NONE);
+        }
+
+        /**
+         * @param now what her move is waiting for
+         * @return this record saying so
+         */
+        public Progress waitingFor(Waiting now) {
+            return new Progress(request, state, refusal, dropCause, fromName, toName, chargePermille,
+                    coilHeatPermille, progressPermille, etaTicks, confirmed, headingX, headingZ, checks, emergency,
+                    coils, functionalCoils, emergencyBlock, overridden, legMetres, kind, factor, topFactor, drives,
+                    now);
         }
 
         /** The record before ADR-0185 (wire version 4): no factor said, and Warp the only drive offered. */
@@ -435,18 +534,175 @@ public final class Warp {
      * @param ship the ship, by the engine id the client knows her by
      * @param place her place in the group, 0 the leader, to 6
      * @param beatSeconds how long after the leader she snaps into the lane, seconds, to a float's precision
+     * @param side ADR-0187: the side a guest broke into the bubble on (0 behind, 1 above, 2 below, as
+     *     {@code BubbleSlots.Side}), or {@link #FORMATION} for a ship that went to warp with the group
      */
-    public record Mate(long ship, int place, double beatSeconds) {
+    public record Mate(long ship, int place, double beatSeconds, int side) {
         /** The most places a group has. */
         public static final int PLACES = 7;
+        /** The side of a ship that went to warp with her group rather than breaking into it. */
+        public static final int FORMATION = 255;
+
+        /** A ship that went to warp with her group. */
+        public Mate(long ship, int place, double beatSeconds) {
+            this(ship, place, beatSeconds, FORMATION);
+        }
 
         public Mate {
             if (place < 0 || place >= PLACES || !Double.isFinite(beatSeconds) || beatSeconds < 0
-                    || beatSeconds > 60) {
+                    || beatSeconds > 60 || (side != FORMATION && (side < 0 || side > 2))) {
                 throw new IllegalArgumentException("invalid warp group mate");
             }
             // Told as a float: held as one, so what is sent is what is read.
             beatSeconds = (float) beatSeconds;
+        }
+
+        /** @return whether she broke into the bubble as a guest */
+        public boolean guest() {
+            return side != FORMATION;
+        }
+    }
+
+    /** ADR-0187: how a break-in stands, in a crew's cue. Ordinals are wire order; new stages go last. */
+    public enum BreachStage {
+        /** A chaser's catch is solved: the crew of the ship she chases, if their scanner reads, are told she comes. */
+        CLOSING,
+        /** The tear is locked and told ahead: {@link Breach#tearInTicks()} until the wall rips. */
+        BREAKING_IN,
+        /** The wall rips now: the film's q = 0, sent when the chaser's move is really made. */
+        TEAR,
+        /** She is in the bubble, at her place. */
+        JOINED,
+        /** The break-in will not happen: what was told of it is let go. */
+        FAILED,
+        /**
+         * The Movie's lost: a chase told (closing, or its tear locked and not yet made) ended because the ship chased
+         * outran it while both were still in warp. Told once, to the crews it was told to, in place of FAILED.
+         */
+        GOT_AWAY,
+        /**
+         * Her tear is held: its tick came and the ground of her place in the bubble is not built, and she is never
+         * moved without it. Told once, to the crews told of the tear, when the join passes its tick still waiting; a
+         * film waits at the wall instead of ripping it early or giving her up as late. The real tear comes as
+         * {@link #TEAR} when she is moved. Appended: a version 3 cue ({@code WarpCodec}).
+         */
+        HELD,
+        /**
+         * Her lead is over (ADR-0187 D13): her Helm answers again inside the bubble. Told once, the tick the server
+         * lets her fly, to her own crew only, and only for a ship that did join. Appended: a version 3 cue.
+         */
+        FREE
+    }
+
+    /** ADR-0187: where a chaser's pursuit stands, as her Helm shows it. Sent by ordinal: appended only. */
+    public enum ChaseJoin {
+        /** No pursuit. */
+        NONE,
+        /** Pursuing: solved and waiting to catch her. */
+        PURSUING,
+        /** The tear is told: the wall gives on its tick. */
+        BREAKING_IN,
+        /** In her bubble, a guest. */
+        IN_BUBBLE,
+        /** It came to nothing, and says why. */
+        FAILED
+    }
+
+    /** ADR-0187: whose crew a cue is for. Ordinals are wire order. */
+    public enum BreachRole {
+        /** The chaser's own: they break in. */
+        CHASER,
+        /** The bubble's: a ship breaks into theirs. */
+        HOST,
+        /**
+         * Another ship already in that bubble, a formation mate or an earlier guest: they feel it too, at
+         * {@link Breach#MATE_SHARE_PERMILLE} of the shake.
+         */
+        MATE
+    }
+
+    /**
+     * ADR-0187 C7: one cue of a break-in, told to one crew. The shake is a strength and a length only: nothing here
+     * names a place or an offset, so nobody is moved by it, and a client with reduced motion can drop it whole.
+     *
+     * @param stage how it stands
+     * @param role whose crew this is
+     * @param host the bubble's ship, by the engine id the client knows her by
+     * @param guest the chaser, likewise
+     * @param side the side she comes in on: 0 behind, 1 above, 2 below
+     * @param tearInTicks for {@link BreachStage#BREAKING_IN}, ticks until the tear; for {@link BreachStage#CLOSING},
+     *     ticks until she is on them; 0 otherwise
+     * @param shakePermille how hard the shake is, 0 to 1000
+     * @param shakeTicks how long it lasts from this cue, ticks
+     * @param berth the Movie's berth she comes in at and flies in, 0 to 4 ({@link ChaseBerths#of})
+     * @param order her turn among those who tear in together, from 0
+     * @param together how many tear in together, 1 to {@link ChaseBerths#MOST}
+     * @param longest the longest of them as the Movie measures a ship ({@link ChaseBerths#length}), metres rounded up
+     */
+    public record Breach(BreachStage stage, BreachRole role, long host, long guest, int side, int tearInTicks,
+            int shakePermille, int shakeTicks, int berth, int order, int together, int longest) {
+        /** The strain that builds against the wall before the tear: the film's 0.45. */
+        public static final int STRAIN_PERMILLE = 450;
+        /** The tear's one hard knock. */
+        public static final int TEAR_PERMILLE = 1_000;
+        /** How long the knock is felt: the film runs 4.4 s past the tear. */
+        public static final int TEAR_SHAKE_TICKS = 88;
+        /** The longest shake a cue may carry. */
+        public static final int MAX_SHAKE_TICKS = 400;
+        /** How hard a mate feels a shake, permille of the chaser's and the host's: farther from the wall. */
+        public static final int MATE_SHARE_PERMILLE = 400;
+
+        public Breach {
+            Objects.requireNonNull(stage, "stage");
+            Objects.requireNonNull(role, "role");
+            if (side < 0 || side > 2 || tearInTicks < 0 || tearInTicks > 0xFFFF || shakePermille < 0
+                    || shakePermille > 1_000 || shakeTicks < 0 || shakeTicks > MAX_SHAKE_TICKS) {
+                throw new IllegalArgumentException("invalid warp breach cue");
+            }
+            if (berth < 0 || berth >= ChaseBerths.MOST || together < 1 || together > ChaseBerths.MOST || order < 0
+                    || order >= together || longest < 0 || longest > 0xFFFF) {
+                throw new IllegalArgumentException("invalid warp breach staging");
+            }
+        }
+
+        /**
+         * A cue with no staging of its own: the first and only one to come in, at her side's first berth.
+         */
+        public Breach(BreachStage stage, BreachRole role, long host, long guest, int side, int tearInTicks,
+                int shakePermille, int shakeTicks) {
+            this(stage, role, host, guest, side, tearInTicks, shakePermille, shakeTicks, ChaseBerths.of(side, 0), 0,
+                    1, 0);
+        }
+
+        /**
+         * @param berthIn her berth
+         * @param orderIn her turn
+         * @param togetherIn how many come together
+         * @param longestIn the longest of them, metres
+         * @return this cue with that staging
+         */
+        public Breach staged(int berthIn, int orderIn, int togetherIn, int longestIn) {
+            return new Breach(stage, role, host, guest, side, tearInTicks, shakePermille, shakeTicks, berthIn,
+                    orderIn, togetherIn, longestIn);
+        }
+
+        /**
+         * @return the cue of the tear itself: q = 0, and its one hard knock
+         */
+        public static Breach tear(BreachRole role, long host, long guest, int side) {
+            return new Breach(BreachStage.TEAR, role, host, guest, side, 0, TEAR_PERMILLE, TEAR_SHAKE_TICKS);
+        }
+
+        /**
+         * @param to who is told
+         * @return this cue as told to a crew of that role: a mate's shake at {@link #MATE_SHARE_PERMILLE}, as long;
+         *     the chaser's and the host's whole
+         */
+        public Breach toldTo(BreachRole to) {
+            Objects.requireNonNull(to, "to");
+            int shake = to == BreachRole.MATE ? shakePermille * MATE_SHARE_PERMILLE / 1000 : shakePermille;
+            return new Breach(stage, to, host, guest, side, tearInTicks, shake, shakeTicks, berth, order, together,
+                    longest);
         }
     }
 

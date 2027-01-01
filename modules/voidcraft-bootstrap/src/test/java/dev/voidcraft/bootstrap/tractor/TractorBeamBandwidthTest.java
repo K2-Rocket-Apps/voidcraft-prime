@@ -7,10 +7,10 @@ import dev.voidcraft.adapter.fabric.tractor.TractorBeamPacket;
 import dev.voidcraft.model.component.ComponentKey;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorBeamCadence;
 import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.replication.tractor.TractorBeamCoordinator;
 import dev.voidcraft.replication.tractor.TractorBeamVisual;
@@ -49,23 +49,39 @@ class TractorBeamBandwidthTest {
     @Test
     @DisplayName("a whole tier of ships each holding four flickering beams stays inside what the exhaust left")
     void hostileTierFits() {
-        Measurement measured = measure(L_CAPITAL_SHIPS, TractorBeamStyle.MAX_BEAMS_PER_SHIP, true);
+        // Tractor v2 lifts the wire's cap to twelve for one ship's groups; a whole tier of hostile ships still
+        // flickers four each, the case ADR-0073 D2 sized the share for.
+        Measurement measured = measure(L_CAPITAL_SHIPS, TIER_BEAMS_PER_SHIP, true);
 
         double allowed = L_CAPITAL_MEAN_KIB_S * HIGH_RATE_PRESENTATION_SHARE * LEFT_BY_EXHAUST;
         assertTrue(measured.meanKibPerSecond() <= allowed,
                 "measured " + measured.meanKibPerSecond() + " KiB/s against " + allowed);
-        assertEquals(TractorBeamPacket.wireBytes(TractorBeamStyle.MAX_BEAMS_PER_SHIP), measured.peakPacketBytes());
+        assertEquals(TractorBeamPacket.wireBytes(TIER_BEAMS_PER_SHIP), measured.peakPacketBytes());
         assertEquals(245 + TractorBeamPacket.WIRE_OVERHEAD_BYTES, measured.peakPacketBytes());
+    }
+
+    /** How many flickering beams each ship of the hostile tier holds. */
+    private static final int TIER_BEAMS_PER_SHIP = 4;
+
+    @Test
+    @DisplayName("one ship holding twelve flickering beams (two groups of six) stays inside one ship's share")
+    void oneShipOfTwelveFits() {
+        Measurement measured = measure(1, TractorWire.MAX_BEAMS_PER_SHIP, true);
+
+        double allowed = L_CAPITAL_MEAN_KIB_S * HIGH_RATE_PRESENTATION_SHARE * LEFT_BY_EXHAUST;
+        assertTrue(measured.meanKibPerSecond() <= allowed,
+                "measured " + measured.meanKibPerSecond() + " KiB/s against " + allowed);
+        assertEquals(717 + TractorBeamPacket.WIRE_OVERHEAD_BYTES, measured.peakPacketBytes());
     }
 
     @Test
     @DisplayName("the arithmetic worst case is the one the hostile fixture reproduces")
     void worstCaseIsWhatWasMeasured() {
         double publicationsPerSecond = TICKS_PER_SECOND / (double) TractorBeamCadence.MIN_BAND_INTERVAL_TICKS;
-        double worst = L_CAPITAL_SHIPS * TractorBeamPacket.wireBytes(TractorBeamStyle.MAX_BEAMS_PER_SHIP)
+        double worst = L_CAPITAL_SHIPS * TractorBeamPacket.wireBytes(TractorWire.MAX_BEAMS_PER_SHIP)
                 * publicationsPerSecond / 1024.0;
 
-        Measurement measured = measure(L_CAPITAL_SHIPS, TractorBeamStyle.MAX_BEAMS_PER_SHIP, true);
+        Measurement measured = measure(L_CAPITAL_SHIPS, TractorWire.MAX_BEAMS_PER_SHIP, true);
 
         assertTrue(measured.meanKibPerSecond() <= worst + 1e-6, "exceeded the arithmetic worst case");
         assertTrue(measured.meanKibPerSecond() >= worst * 0.9,

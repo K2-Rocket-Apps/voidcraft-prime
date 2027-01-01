@@ -10,6 +10,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
+import dev.voidcraft.client.space.GalaxyBackdrop;
 import dev.voidcraft.client.space.SkyDraw;
 import dev.voidcraft.client.space.SkyScene;
 import dev.voidcraft.client.space.SkySceneCache;
@@ -135,7 +136,8 @@ public final class SpaceSkyRenderer {
 
             // ADR-0126 D3: the galaxy's light behind everything, added to the black.
             if (SpaceVisualSettings.backdrop()) {
-                SpaceTextures.backdrop(settings.colorSafePalette())
+                SpaceTextures.backdrop(GalaxyBackdrop.Sky.of(SkyProjectionClientState.current()),
+                                settings.colorSafePalette())
                         .ifPresent(id -> backdrop(buffer, tesselator, pose, id));
             }
 

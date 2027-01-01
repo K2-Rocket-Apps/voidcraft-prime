@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "voidcraft:block/planet_scanner_capital"
+    },
+    "facing=east": {
+      "model": "voidcraft:block/planet_scanner_capital",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "voidcraft:block/planet_scanner_capital",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "voidcraft:block/planet_scanner_capital",
+      "y": 270
+    },
+    "facing=up": {
+      "model": "voidcraft:block/planet_scanner_capital",
+      "x": 270
+    },
+    "facing=down": {
+      "model": "voidcraft:block/planet_scanner_capital",
+      "x": 90
+    }
+  }
+}

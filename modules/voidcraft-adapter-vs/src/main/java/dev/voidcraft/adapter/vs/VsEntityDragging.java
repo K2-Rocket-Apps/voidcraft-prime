@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.domain.gravity.CrewFooting;
+import dev.voidcraft.model.physics.TeleportTurn;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,6 +9,7 @@ import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import org.joml.Quaterniondc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.valkyrienskies.core.api.ships.Ship;
@@ -37,6 +39,9 @@ public final class VsEntityDragging {
      * ({@code VsClientDragGuard.TELEPORT_METRES}): the fastest a ship flies is a few metres a tick.
      */
     public static final double TELEPORT_METRES = 2_000;
+
+    /** {@link TeleportTurn#DEGREES}. */
+    public static final double TELEPORT_DEGREES = TeleportTurn.DEGREES;
 
     private VsEntityDragging() { }
 
@@ -100,6 +105,31 @@ public final class VsEntityDragging {
     }
 
     /**
+     * Whether two poses of a ship are further apart than she flies or turns in a tick.
+     *
+     * @param a one position, world metres
+     * @param ra her rotation there, ship to world
+     * @param b the other position
+     * @param rb her rotation there
+     * @return true when one cannot have been reached from the other but by a teleport
+     */
+    public static boolean teleported(Vector3dc a, Quaterniondc ra, Vector3dc b, Quaterniondc rb) {
+        return teleported(a, b) || turnDegrees(ra, rb) > TELEPORT_DEGREES;
+    }
+
+    /**
+     * The angle of the turn from one rotation to another, the short way round, whatever the sign of either
+     * quaternion.
+     *
+     * @param a one rotation, unit
+     * @param b the other
+     * @return degrees, 0 to 180
+     */
+    public static double turnDegrees(Quaterniondc a, Quaterniondc b) {
+        return TeleportTurn.degrees(a.x(), a.y(), a.z(), a.w(), b.x(), b.y(), b.z(), b.w());
+    }
+
+    /**
      * Forgets an entity's drag state when the ship that would drag it this tick has just teleported, so the dragger
      * does not carry it by the jump. The dragger's own call, on the server and on a client, after her transforms are
      * updated (her {@code prevTickTransform} is where she was, her transform where she is now).
@@ -122,8 +152,9 @@ public final class VsEntityDragging {
         }
         Vector3dc now = ship.getTransform().getPositionInWorld();
         Vector3dc before = ship.getPrevTickTransform().getPositionInWorld();
-        return forgetIfTeleported(information, now, before) ? OptionalDouble.of(now.distance(before))
-                : OptionalDouble.empty();
+        return forgetIfTeleported(information, now, ship.getTransform().getShipToWorldRotation(), before,
+                ship.getPrevTickTransform().getShipToWorldRotation())
+                ? OptionalDouble.of(now.distance(before)) : OptionalDouble.empty();
     }
 
     /**
@@ -136,9 +167,27 @@ public final class VsEntityDragging {
      */
     static boolean forgetIfTeleported(EntityDraggingInformation information, Vector3dc now,
             Vector3dc before) {
+        return forgetIfTeleported(information, now, IDENTITY, before, IDENTITY);
+    }
+
+    private static final Quaterniondc IDENTITY = new org.joml.Quaterniond();
+
+    /**
+     * As {@link #forgetIfTeleported(EntityDraggingInformation, Vector3dc, Vector3dc)}, a turn by a teleport
+     * counted as well.
+     *
+     * @param information an entity's drag record
+     * @param now where its ship is this tick
+     * @param turnedNow her rotation this tick
+     * @param before where she was last tick
+     * @param turnedBefore her rotation last tick
+     * @return whether the record was forgotten
+     */
+    static boolean forgetIfTeleported(EntityDraggingInformation information, Vector3dc now, Quaterniondc turnedNow,
+            Vector3dc before, Quaterniondc turnedBefore) {
         Objects.requireNonNull(information, "information");
         if (information.getLastShipStoodOn() == null || !information.isEntityBeingDraggedByAShip()
-                || !teleported(now, before)) {
+                || !teleported(now, turnedNow, before, turnedBefore)) {
             return false;
         }
         forget(information);
