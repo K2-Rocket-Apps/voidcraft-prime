@@ -539,6 +539,9 @@ final class Patches {
     double when(Patch patch, double[] holder, double[] owner, double rest) {
         double push = solve.push[patch.number];
         double most = solve.most[patch.number];
+        if (most == 0.0) {
+            return rest;
+        }
         // Keep the same lever arm as pressure approaches zero. Switching back to the
         // midpoint at exactly zero can alternate a loaded patch with a sliding, unloaded one.
         double full = push == 0.0 || most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
