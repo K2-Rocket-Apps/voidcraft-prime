@@ -123,8 +123,12 @@ final class Hooks {
 
         /** Records the work and returns the mean speed out of the bite, including sideways slip. */
         double work(PushSolve solve) {
-            double[] before = solve.apart(number, driver.before, taker.before);
-            double[] after = solve.apart(number, driver.after, taker.after);
+            return work(solve, new double[3], new double[3]);
+        }
+
+        double work(PushSolve solve, double[] before, double[] after) {
+            solve.apart(number, driver.before, taker.before, before);
+            solve.apart(number, driver.after, taker.after, after);
             double parting = 0.0;
             double sliding = 0.0;
             joules = 0.0;
@@ -452,8 +456,10 @@ final class Hooks {
         for (Compression load : compression) {
             load.reserve();
         }
+        double[] before = new double[3];
+        double[] after = new double[3];
         for (Pull pull : pulls) {
-            double speed = pull.work(solve);
+            double speed = pull.work(solve, before, after);
             pull.traction(solve);
             pull.request = pull.active ? pull.wanted * speed : 0;
             pull.tooth.asked += pull.request;
