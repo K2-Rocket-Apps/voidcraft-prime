@@ -1,5 +1,6 @@
 package dev.voidcraft.persistence.planet;
 
+import dev.voidcraft.model.hull.ShipNumberBlock;
 import dev.voidcraft.model.planet.PlanetTransfer.Bytes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +21,7 @@ import java.util.Optional;
 public final class EngineWorld {
 
     private static final int MAX_MARKER = 4096;
-    private static final int BLOCK_LIMIT = 1 << 14;
+    private static final int BLOCK_LIMIT = ShipNumberBlock.COUNT;
     private static final int FORMAT = 1;
 
     public enum Engine {

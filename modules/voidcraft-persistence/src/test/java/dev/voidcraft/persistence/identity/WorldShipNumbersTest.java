@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.model.drone.DroneId;
 import dev.voidcraft.model.hull.ShipNumberBlock;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
@@ -72,6 +73,17 @@ final class WorldShipNumbersTest {
     }
 
     @Test
+    void anExhaustedCounterCannotAllocateAVisitorAtTheNextPrefix() {
+        var local = new ShipNumberBlock(5);
+        var visitor = ship(local.limit(), local.limit() + 2);
+        var saved = new ShipIdentitySnapshot.ForWorld(local, List.of(visitor), local.first(), local.limit(), 0);
+        var registry = ShipIdentityRegistry.forWorld(saved);
+        assertThrows(IllegalStateException.class, () -> registry.allocate(WORLD));
+        assertEquals(visitor.key(), registry.resolve(visitor.engineId()));
+        assertEquals(saved, registry.snapshot(List.of(visitor), 0));
+    }
+
+    @Test
     void theLastNumberCannotCarryIntoAnotherWorldOrOverflowADroneId() {
         var block = new ShipNumberBlock(16383);
         var last = (1L << 54) - 1;
@@ -80,6 +92,7 @@ final class WorldShipNumbersTest {
         var hull = registry.allocate(WORLD);
         assertEquals(ship(last, last), hull);
         assertTrue(Math.multiplyExact(hull.key().value(), 16) + 15 < 400_000_000_000_000_000L);
+        assertEquals(hull.key(), DroneId.of(hull.key(), DroneId.SLOTS - 1).ship());
         var saved = registry.snapshot(List.of(hull), 0);
         var exhausted = ShipIdentityRegistry.forWorld(saved);
         assertThrows(IllegalStateException.class, () -> exhausted.allocate(WORLD));

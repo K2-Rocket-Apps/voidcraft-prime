@@ -10,7 +10,7 @@ public record HullView(ShipId ship, long number, int incarnation, int hullVersio
     public HullView {
         Objects.requireNonNull(ship);
         Objects.requireNonNull(shapeChanged);
-        if (number <= 0 || number >= (1L << 54) || incarnation < 0 || hullVersion < 0 || shapeVersion < 0) {
+        if (number <= 0 || number >= ShipNumberBlock.LIMIT || incarnation < 0 || hullVersion < 0 || shapeVersion < 0) {
             throw new IllegalArgumentException("invalid ship identity or version");
         }
         sections = Map.copyOf(sections);
