@@ -884,6 +884,56 @@ class HookMemoryTest {
         assertEquals(400, left, 1);
     }
 
+    private Hook onlyTooth() {
+        var caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 0.01;
+        hook.depth = 0.05;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        hook.span = new Hook.Span(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
+        caught.hooks.add(hook);
+        solver = solver();
+        solver.book.keep(caught);
+        return hook;
+    }
+
+    private boolean reportedAt(double z) {
+        var first = box(ONE, new WorldPoint(0, 0, z), Rotation.IDENTITY, WorldVector.ZERO);
+        var second = box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO);
+        return solver.hooked().contains(contact.id);
+    }
+
+    @Test
+    void aToothClearAtTheEndOfTheLastPartIsNotAHeldPair() {
+        Hook tooth = onlyTooth();
+        assertTrue(reportedAt(-5.049));
+        assertFalse(reportedAt(-5.051));
+        assertEquals(0, tooth.clear, "reading the result may not mutate contact memory");
+    }
+
+    @Test
+    void aSmallToothCanRunOutOfWorkBeforeThePlateFails() {
+        Hook tooth = onlyTooth();
+        tooth.taken = 15999;
+        assertTrue(reportedAt(-5));
+        tooth.taken = 16000;
+        assertFalse(reportedAt(-5));
+    }
+
+    @Test
+    void teethStillBehindTheirGapDoNotHoldTwoBodiesTogether() {
+        Hook tooth = onlyTooth();
+        tooth.uniform(0.001);
+        assertFalse(reportedAt(-4.999));
+        assertTrue(reportedAt(-5.01));
+        assertEquals(0.001, tooth.slack);
+    }
+
     @Test
     void oneRemainingPointCanUseTheRemainingWorkOfTheHook() {
         EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
