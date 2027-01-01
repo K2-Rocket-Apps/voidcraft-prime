@@ -6,6 +6,7 @@ import dev.voidcraft.engine.body.CellSection;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.ground.GroundState;
 import dev.voidcraft.model.space.BlockCell;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -19,10 +20,34 @@ final class GroundCells implements CellGrid {
     /**
      * What crashes did to one ground cell. The source may still show it as whole.
      *
+     * @param others the columns of other bodies that worked on this same cell, without a second loss
      * @param by     the number of the body that did it last
      * @param packed how many cells right above it the same crash had broken or packed when it did this
      */
-    record Damage(boolean gone, double wear, CellDepth depth, long by, int packed) {
+    record Damage(boolean gone, double wear, CellDepth depth, long by, int packed, Map<Long, Integer> others) {
+        Damage {
+            others = Map.copyOf(others);
+        }
+
+        Damage(boolean gone, double wear, CellDepth depth, long by, int packed) {
+            this(gone, wear, depth, by, packed, Map.of());
+        }
+
+        boolean supports(Set<Long> bodies) {
+            return bodies.contains(by) || !others.isEmpty() && !Collections.disjoint(bodies, others.keySet());
+        }
+
+        int column(Set<Long> bodies) {
+            int height = bodies.contains(by) ? packed + 1 : 0;
+            if (!others.isEmpty()) {
+                for (var entry : others.entrySet()) {
+                    if (bodies.contains(entry.getKey())) {
+                        height = Math.max(height, entry.getValue() + 1);
+                    }
+                }
+            }
+            return height;
+        }
     }
 
     private final GroundSource source;
@@ -175,7 +200,7 @@ final class GroundCells implements CellGrid {
     /** How many cells right above a cell this group broke or packed. */
     int packed(int x, int y, int z) {
         Damage above = damage(new BlockCell(x, y + 1, z));
-        return above != null && group.contains(above.by()) ? above.packed() + 1 : 0;
+        return above == null ? 0 : above.column(group);
     }
 
     /**
@@ -215,7 +240,7 @@ final class GroundCells implements CellGrid {
             return true;
         }
         Damage damage = damage(new BlockCell(x, y, z));
-        return damage != null && group.contains(damage.by());
+        return damage != null && damage.supports(group);
     }
 
     void damage(int x, int y, int z, double wear, int depth, long by) {
@@ -231,13 +256,26 @@ final class GroundCells implements CellGrid {
                 && dent.equals(prior == null ? CellDepth.NONE : prior.depth())) {
             changed.remove(cell);
         } else {
-            changed.put(cell, new Damage(false, cells.wear(index), dent, by, packed(x, y, z)));
+            record(cell, false, cells.wear(index), dent, by);
         }
     }
 
     void remove(int x, int y, int z, long by) {
         part(x >> 4, y >> 4, z >> 4).cells.set(CellSection.index(x, y, z), 0, false);
-        changed.put(new BlockCell(x, y, z), new Damage(true, 1.0, CellDepth.NONE, by, packed(x, y, z)));
+        record(new BlockCell(x, y, z), true, 1.0, CellDepth.NONE, by);
+    }
+
+    /** Only the final writer reports the cell. Earlier contributors still bear on their own packed column. */
+    private void record(BlockCell cell, boolean gone, double wear, CellDepth depth, long by) {
+        Damage prior = damage(cell);
+        int height = packed(cell.x(), cell.y(), cell.z());
+        Map<Long, Integer> others = prior == null ? Map.of() : prior.others();
+        if (prior != null && prior.by() != by) {
+            others = new HashMap<>(others);
+            others.put(prior.by(), prior.packed());
+            others.remove(by);
+        }
+        changed.put(cell, new Damage(gone, wear, depth, by, height, others));
     }
 
     /** What this step did to the ground. */
