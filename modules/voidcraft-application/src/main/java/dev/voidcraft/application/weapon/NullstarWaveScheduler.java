@@ -298,7 +298,10 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             }
         }
         splashShips(w);
-        if (w.age % NullstarTuning.BODY_SWEEP_INTERVAL_TICKS == 0) {
+        // An isolated impact can exhaust the short air frontier in a single tick.
+        // Give exposed crew one final sweep before the remaining pool dissipates.
+        boolean scheduled = w.age % NullstarTuning.BODY_SWEEP_INTERVAL_TICKS == 0;
+        if (scheduled || endReason(w, s).isPresent()) {
             sweepCrew(w, dim, prov);
         }
         if (w.age % PROGRESS_INTERVAL_TICKS == 0) {

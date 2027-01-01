@@ -259,6 +259,17 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
     @Override
     public void explode(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
             Optional<DamageProvenance> provenance) {
+        detonate(dimension, hit, blastRadiusCells, energy, provenance, false);
+    }
+
+    @Override
+    public void explodeTerrainShare(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+            Optional<DamageProvenance> provenance) {
+        detonate(dimension, hit, blastRadiusCells, energy, provenance, true);
+    }
+
+    private void detonate(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+            Optional<DamageProvenance> provenance, boolean hullsAllocated) {
         Objects.requireNonNull(hit, "hit");
         Objects.requireNonNull(provenance, "provenance");
         ServerLevel level = level(dimension);
@@ -292,7 +303,7 @@ public final class FabricWorldBlockImpact implements WorldBlockImpactPort {
             }
         };
         VanillaExplosionIngressBridge.explodeWorldWarhead(
-                level, hit.point(), Math.min(16.0f, blastRadiusCells), energy, provenance, calculator);
+                level, hit.point(), Math.min(16.0f, blastRadiusCells), energy, provenance, calculator, hullsAllocated);
     }
 
     private NullstarLevel liveLevel(ServerLevel level, Optional<DamageProvenance> provenance) {

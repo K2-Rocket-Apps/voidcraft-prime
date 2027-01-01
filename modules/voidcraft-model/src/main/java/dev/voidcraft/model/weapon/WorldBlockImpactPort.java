@@ -80,6 +80,12 @@ public interface WorldBlockImpactPort {
     void explode(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
             Optional<DamageProvenance> provenance);
 
+    /** Terrain and exposed entities only. The caller already allocated every eligible hull share. */
+    default void explodeTerrainShare(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+            Optional<DamageProvenance> provenance) {
+        explode(dimension, hit, blastRadiusCells, energy, provenance);
+    }
+
     /** For pure-domain callers without a Minecraft world. */
     static WorldBlockImpactPort none() {
         return NoWorldBlocks.INSTANCE;

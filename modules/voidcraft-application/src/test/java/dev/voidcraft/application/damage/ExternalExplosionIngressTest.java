@@ -362,6 +362,20 @@ class ExternalExplosionIngressTest {
     }
 
     @Test
+    void terrainShareStillProtectsShipCellsWithoutAnotherHullOrCrewSubmission() {
+        Fixture fixture = fixture(Hull.STONE_PLATE, Face.full());
+        var affected = new ArrayList<>(List.of(TARGET, ORDINARY_WORLD_BLOCK));
+        var share = new ExternalExplosionIngress.BlastOverride(40, Optional.empty(), 0, true).spend(13);
+        var result = fixture.ingress().intercept(FakeShipWorld.OVERWORLD, fixture.targetWorldPoint(), 4.0F,
+                affected, ExternalExplosionIngress.SourceKind.WORLD_WARHEAD, Optional.empty(), Optional.of(share));
+        assertEquals(List.of(ORDINARY_WORLD_BLOCK), affected);
+        assertEquals(1, result.protectedBlockCount());
+        assertEquals(0, result.submittedShipCount());
+        assertEquals(27, result.blastEnergy());
+        assertTrue(fixture.submitted().isEmpty());
+    }
+
+    @Test
     void terrainWarheadRetainsItsEnergyAndAttackerWhenVanillaOmitsResistantHull() {
         Fixture fixture = fixture(Hull.CAPITAL_ARMOUR_SLAB, Face.fallen());
         DamageProvenance attacker = DamageProvenance.automation(new ActorKey(17L), fixture.ship());

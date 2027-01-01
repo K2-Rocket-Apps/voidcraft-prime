@@ -319,6 +319,7 @@ class FlakProjectileTest {
         assertEquals(FlakFuseTrigger.CONTACT_WORLD, bursts.get(0).trigger());
         assertEquals(1, terrain.energies.size());
         assertEquals(150, terrain.energies.get(0));
+        assertEquals(1, terrain.preallocated);
         assertTrue(bursts.get(0).hits().get(0).terrain());
         assertTrue(impacts.get(0).worldBlock());
     }
@@ -450,6 +451,15 @@ class FlakProjectileTest {
         @Override
         public boolean breakBlock(DimensionKey dimension, Hit hit, Optional<DamageProvenance> provenance) {
             throw new AssertionError("a flak shell must not use an energy weapon's breakBlock");
+        }
+
+        private int preallocated;
+
+        @Override
+        public void explodeTerrainShare(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+                Optional<DamageProvenance> provenance) {
+            preallocated++;
+            explode(dimension, hit, blastRadiusCells, energy, provenance);
         }
 
         @Override

@@ -57,6 +57,18 @@ final class Aegis {
     String readout = "", direction = "";
     Phase phase = Phase.OFF;
     java.util.UUID nonce;
+    private dev.voidcraft.adapter.fabric.personal.ProjectorFrame contactFrame;
+
+    // Only finish the already disclosed flash on a dying actor. Never track the
+    // dropped stack, a hidden player or the position of a respawned player.
+    boolean finishingCollapse() {
+        return contactFrame != null && stage.equals("collapse") && tick - start < 20
+                && actor.isDeadOrDying();
+    }
+
+    dev.voidcraft.adapter.fabric.personal.ProjectorFrame fieldFrame(float delta) {
+        return finishingCollapse() ? contactFrame : AegisField.frame(actor, delta);
+    }
     org.joml.Matrix4d aboard;
     static volatile PhaserMesh[] rig;
     static RenderType atlas;
@@ -93,8 +105,12 @@ final class Aegis {
                 client.execute(() -> {
                     var old = views.get(id);
                     if (old != null && old.actor.getUUID().equals(uuid)) {
-                        old.dispose();
-                        views.remove(id);
+                        old.nonce = null;
+                        old.readout = "";
+                        if (!old.finishingCollapse()) {
+                            old.dispose();
+                            views.remove(id);
+                        }
                     }
                 });
                 return;
@@ -221,7 +237,9 @@ final class Aegis {
     void hit(int eu, boolean heavy, float x, float y, float z) {
         if (hits.size() == 5) hits.removeFirst();
         hits.addLast(new Hit(tick,heavy));
-        var shell = AegisField.frame(actor,1).shape();
+        var contact = AegisField.frame(actor,1);
+        contactFrame = stage.equals("collapse") ? contact : null;
+        var shell = contact.shape();
         impacts.strike(shell,shell.surface(x,y,z),heavy ? ShieldHitSource.BEAM : ShieldHitSource.PHASER,
                 tick,AccessibilityHolder.get(),eu,integrity);
         bearingAt = tick;
@@ -265,7 +283,7 @@ final class Aegis {
             var p = v.actor;
             if (p.isRemoved() || p.level() != mc.level || (p != mc.player && p.isInvisibleTo(mc.player))
                     || tick - v.seen > 36
-                    || !(matches(p,p.getMainHandItem()) || matches(p,p.getOffhandItem()))) {
+                    || !v.finishingCollapse() && !(matches(p,p.getMainHandItem()) || matches(p,p.getOffhandItem()))) {
                 v.dispose();
                 return true;
             }

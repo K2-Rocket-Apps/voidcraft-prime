@@ -113,9 +113,10 @@ public final class ExternalExplosionIngress {
     }
 
     /** Native energy and attacker of an armed round that detonated at a world block. */
-    public record BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid) {
+    public record BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid,
+            boolean hullsAllocated) {
         public BlastOverride(int energy, Optional<DamageProvenance> provenance) {
-            this(energy, provenance, 0);
+            this(energy, provenance, 0, false);
         }
 
         public int remaining() {
@@ -124,7 +125,7 @@ public final class ExternalExplosionIngress {
 
         public BlastOverride spend(int amount) {
             if (amount < 0 || amount > remaining()) throw new IllegalArgumentException("Unfunded blast");
-            return new BlastOverride(energy, provenance, paid + amount);
+            return new BlastOverride(energy, provenance, paid + amount, hullsAllocated);
         }
 
         public int offered(double fraction) {
@@ -287,12 +288,15 @@ public final class ExternalExplosionIngress {
         // Every ship-owned entry leaves the list, empty cells included: the engine would also put
         // fire into them, and none of it may reach a hull except through the damage pipeline.
         Map<ShipKey, ShipTargets> targets = new java.util.TreeMap<>(SHIP_ORDER);
+        // A pre-split terrain share must still remove ship cells from the vanilla destruction list.
+        boolean hullsAllocated = blastOverride.filter(BlastOverride::hullsAllocated).isPresent();
         int listed = affectedStoredBlocks.size();
         affectedStoredBlocks.removeIf(placement -> {
             Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(dimension, placement);
             if (owned.isEmpty()) {
                 return false;
             }
+            if (hullsAllocated) return true;
             ShipBlockSite site = owned.get();
             ShipTargets target = targets.computeIfAbsent(
                     site.ship().ship(), ignored -> new ShipTargets(site.ship(), origin, state));
@@ -304,6 +308,9 @@ public final class ExternalExplosionIngress {
             return true;
         });
         int protectedBlocks = listed - affectedStoredBlocks.size();
+        if (hullsAllocated) {
+            return new IngressResult(protectedBlocks, 0, 0, 0, blastOverride.orElseThrow().remaining());
+        }
 
         if (source != SourceKind.OTHER) {
             sampleNearbyDirectBlastHull(dimension, origin, radius, targets);

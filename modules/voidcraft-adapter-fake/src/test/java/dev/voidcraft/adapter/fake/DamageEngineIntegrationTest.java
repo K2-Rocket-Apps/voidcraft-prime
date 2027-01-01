@@ -1025,7 +1025,35 @@ class DamageEngineIntegrationTest {
         assertEquals(0, port.spent);
     }
 
+    @Test
+    void lateBodyRefusalReturnsOnlyItsShareAndNeverReplaysTheCommittedField() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.bodyRefuses = true;
+        f.engine().useEntities(port);
+        var seen = new java.util.ArrayList<dev.voidcraft.model.damage.EnergyAccount>();
+        f.engine().addCommitObserver((plan, tick) -> seen.add(plan.energy()));
+        var base = f.request(100, DamageKind.RAY, 0, 1L);
+        var heading = f.world().frameOf(f.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence());
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(6, port.offered);
+        assertEquals(1, f.engine().personnelFailures());
+        assertEquals(1, seen.size());
+        assertEquals(16, seen.get(0).personnelAbsorbed());
+        assertTrue(seen.get(0).leftoverExit() >= 6);
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        private boolean bodyRefuses;
+        private int offered;
         private WorldPoint start;
         private boolean refuse;
 
@@ -1048,12 +1076,14 @@ class DamageEngineIntegrationTest {
             queries++;
             start = from;
             var contact = new BodyInterception.Contact(new UUID(1, 2), to);
-            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to));
+            var field = new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to);
+            return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .30, 6), to))
+                    : List.of(field);
         }
 
         @Override
         public boolean valid(DimensionKey dimension, BodyInterception.Share share) {
-            return share.body().field().isPresent() && spent == 0;
+            return (share.body().field().isPresent() || bodyRefuses) && spent == 0;
         }
 
         @Override
@@ -1075,7 +1105,9 @@ class DamageEngineIntegrationTest {
         @Override
         public boolean strike(DimensionKey dimension, long id, int energy, PersonnelEffect effect,
                 WorldPoint from, Optional<DamageProvenance> provenance, boolean shipBeam) {
-            throw new AssertionError("Unexpected body strike");
+            if (!bodyRefuses) throw new AssertionError("Unexpected body strike");
+            offered += energy;
+            return false;
         }
     }
 

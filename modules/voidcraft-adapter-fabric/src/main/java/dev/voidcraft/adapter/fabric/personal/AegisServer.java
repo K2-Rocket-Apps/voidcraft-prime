@@ -140,10 +140,21 @@ public final class AegisServer {
     /** Sweep ordinary arrows before the vanilla hitbox test, including slow shots and grazes. */
     public static int intercept(net.minecraft.world.entity.projectile.AbstractArrow arrow, int paidBefore,
             java.util.function.IntUnaryOperator critical) {
+        if (!(arrow instanceof net.minecraft.world.entity.projectile.Arrow
+                || arrow instanceof net.minecraft.world.entity.projectile.SpectralArrow)) return paidBefore;
+        return sweep(arrow, paidBefore, critical, null, point -> arrow.discard());
+    }
+
+    /** A fully intercepted trident remains recoverable. Its holder still owns the item. */
+    public static int interceptTrident(net.minecraft.world.entity.projectile.ThrownTrident shot, ItemStack stack,
+            int paidBefore, java.util.function.Consumer<Vec3> stop) {
+        return sweep(shot, paidBefore, bound -> 0, stack, stop);
+    }
+
+    private static int sweep(net.minecraft.world.entity.projectile.AbstractArrow arrow, int paidBefore,
+            java.util.function.IntUnaryOperator critical, ItemStack trident, java.util.function.Consumer<Vec3> halt) {
         if (held.isEmpty() || arrow.isRemoved() || arrow.isNoPhysics()
-                || !(arrow.level() instanceof net.minecraft.server.level.ServerLevel level)
-                || !(arrow instanceof net.minecraft.world.entity.projectile.Arrow
-                        || arrow instanceof net.minecraft.world.entity.projectile.SpectralArrow)) return paidBefore;
+                || !(arrow.level() instanceof net.minecraft.server.level.ServerLevel level)) return paidBefore;
         Vec3 motion = arrow.getDeltaMovement();
         double speed = motion.length();
         if (speed < .001 || speed > 32 || !Double.isFinite(speed)) return paidBefore;
@@ -171,13 +182,19 @@ public final class AegisServer {
         if (candidates.isEmpty()) return paidBefore;
         double cutoff = first;
         if (candidates.stream().noneMatch(hit -> hit.body().entry() < cutoff)) return paidBefore;
-        int base = (int) Math.ceil((float) speed * arrow.getBaseDamage());
-        if (base <= 0) return paidBefore;
-        int bonus = arrow.isCritArrow() ? critical.applyAsInt(base / 2 + 2) : 0;
-        long damage = Math.min(Integer.MAX_VALUE, (long) base + bonus);
+        double damage;
+        if (trident != null) {
+            damage = 8.0F + net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageBonus(
+                    trident, net.minecraft.world.entity.MobType.UNDEFINED);
+        } else {
+            int base = (int) Math.ceil((float) speed * arrow.getBaseDamage());
+            if (base <= 0) return paidBefore;
+            int bonus = arrow.isCritArrow() ? critical.applyAsInt(base / 2 + 2) : 0;
+            damage = Math.min(Integer.MAX_VALUE, (long) base + bonus);
+        }
         int offered = PersonnelCombatTuning.remainingProjectileEnergy(damage, paidBefore);
         if (offered == 0) {
-            arrow.discard();
+            halt.accept(from);
             return paidBefore;
         }
         var result = BodyInterception.distribute(offered,
@@ -185,7 +202,7 @@ public final class AegisServer {
                 share -> level.getEntity((int) share.body().id()) instanceof ServerPlayer p
                         && apply(p, share, true, false));
         int paid = offered - result.remaining();
-        if (result.remaining() == 0) arrow.discard();
+        if (result.stopped()) halt.accept(from.lerp(stop, result.stoppedAt()));
         return (int) Math.min(Integer.MAX_VALUE, (long) paidBefore + paid);
     }
 
@@ -202,7 +219,8 @@ public final class AegisServer {
                     context.centre().z())).orElseGet(source::getSourcePosition);
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof Projectile shot) {
             if (shot instanceof net.minecraft.world.entity.projectile.Arrow
-                    || shot instanceof net.minecraft.world.entity.projectile.SpectralArrow) return amount;
+                    || shot instanceof net.minecraft.world.entity.projectile.SpectralArrow
+                    || shot instanceof net.minecraft.world.entity.projectile.ThrownTrident) return amount;
             from = new Vec3(shot.xo, shot.yo, shot.zo);
         } else if ((source.is(DamageTypes.PLAYER_ATTACK) || source.is(DamageTypes.MOB_ATTACK)
                 || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)) && source.getDirectEntity() != null) {

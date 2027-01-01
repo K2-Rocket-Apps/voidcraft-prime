@@ -236,12 +236,14 @@ public final class CrewLifeSupportHook {
         // A network close can race the end-of-tick sweep. Keep the tank and map on
         // the server thread, and never settle a new session for the same UUID.
         var server = player.serverLevel().getServer();
-        if (!server.isSameThread()) {
-            server.execute(() -> disconnect(player));
-            return;
+        if (server != null) {
+            if (!server.isSameThread()) {
+                server.execute(() -> disconnect(player));
+                return;
+            }
+            var online = server.getPlayerList().getPlayer(player.getUUID());
+            if (online != null && online != player) return;
         }
-        var online = server.getPlayerList().getPlayer(player.getUUID());
-        if (online != null && online != player) return;
         Breath breath = breaths.remove(player.getUUID());
         if (breath != null) {
             settle(breath);

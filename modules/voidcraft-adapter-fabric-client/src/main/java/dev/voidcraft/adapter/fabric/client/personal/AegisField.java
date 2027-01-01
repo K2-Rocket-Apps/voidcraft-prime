@@ -70,7 +70,7 @@ final class AegisField {
             var pose = view.sample(ctx.tickDelta());
             if (pose.fall() > .35f || pose.field() < .5f) view.impacts.clear();
             else {
-                var frame = frame(view.actor, ctx.tickDelta());
+                var frame = view.fieldFrame(ctx.tickDelta());
                 batch.add(view.impacts, frame.shape(), frame.place());
             }
         }
@@ -114,7 +114,7 @@ final class AegisField {
     private static void render(WorldRenderContext ctx, Aegis view, Matrix4f clip) {
         float delta = ctx.tickDelta();
         var pose = view.sample(delta);
-        var frame = frame(view.actor, delta);
+        var frame = view.fieldFrame(delta);
         var local = frame.local(ctx.camera().getPosition());
         var camera = new Vector3d(local.x(),local.y(),local.z());
         var rotation = frame.place().getNormalizedRotation(new Quaterniond()).invert();

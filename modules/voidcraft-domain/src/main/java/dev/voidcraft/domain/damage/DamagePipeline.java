@@ -682,6 +682,24 @@ public final class DamagePipeline {
         return DamageResult.of(committed);
     }
 
+    /**
+     * A living body may still reject the hit after successful preflight, for example in a hurt callback.
+     * Return that unspent share to the exit budget seen by outcome observers. Never retry the hull mutation.
+     */
+    DamageCommit settlePersonnel(DamageCommit committed, int refused) {
+        if (refused == 0) return committed;
+        DamagePlan p = committed.plan();
+        EnergyAccount e = p.energy();
+        EnergyAccount settled = e.withHull(e.armorSpent(), e.toughnessSpent(),
+                Math.addExact(e.leftoverExit(), refused), e.stopped(), e.personnelAbsorbed() - refused);
+        DamagePlan plan = new DamagePlan(p.schemaVersion(), p.ship(), p.hitId(), p.sequence(), p.kind(),
+                p.causeRef(), p.mutations(), p.componentStrikes(), p.integrityChanges(), p.affectedMaterials(),
+                settled, p.split(), p.dirtyCells(), p.secondaryProposals(), p.truncated());
+        DamageCommit result = new DamageCommit(plan, committed.tick(), committed.topics(), committed.split());
+        if (lastCommit.orElse(null) == committed) lastCommit = Optional.of(result);
+        return result;
+    }
+
     /** Prevents a dependent P7 plan from touching shield state after an earlier P8 refusal. */
     boolean invalidated(DamagePlan plan) {
         return invalidatedHitIds.contains(Objects.requireNonNull(plan, "plan").hitId());

@@ -49,6 +49,24 @@ rolls its bonus at the first encountered field and carries the same roll through
 to Minecraft's body hit. A pistol may fire from the off hand only when paired
 with a projector in the main hand. Both server and client select this same stack.
 
+A ground flak burst gives each eligible ship its own share. The separate terrain
+allocation retains ordinary exposure and removes ship cells from vanilla destruction
+without redistributing any of it to a hull. A Nullstar wave checks exposed crew on its
+final step as well as every fourth tick. The short air frontier can end before tick four.
+A crew member already struck stays in the wave's deduplication set.
+
+A thrown trident uses the same incoming sweep as an arrow. Its base damage and
+enchantment bonus are converted at the projectile boundary. The retained projectile
+owns the paid share until vanilla resolves the hit. A full interception allows pickup
+or Loyalty return. Impact audio and the dying actor's last disclosed collapse can finish
+at the contact frame for up to twenty client ticks without an active projector lease.
+
+The ship transaction preflights personnel, reserves field shares and issues living
+entity effects only after the hull commit succeeds. If a body then explicitly refuses,
+the final account returns that share to unspent exit energy. Already committed cells
+are never walked again. A throwing third-party hurt callback can have side effects
+before it fails. The engine counts that failure and cannot safely retry the share.
+
 ## Qualification limits
 
 The two-client range and the scale fixtures run outside the shipped mod. Validate mixed

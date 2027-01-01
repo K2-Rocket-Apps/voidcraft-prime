@@ -891,25 +891,26 @@ public final class DamageEngine implements ShipLifecycleListener {
                 if (fieldTransaction != null) {
                     hullFields.orElseThrow().publishImpactTransaction(fieldTransaction);
                 }
-                strikePersonnel(value);
+                int refused = strikePersonnel(value);
+                DamageCommit settled = pipeline.settlePersonnel(committed.orElseThrow(), refused);
                 long pipelineFailuresAfter = pipeline.publicationFailures();
                 if (pipelineFailuresAfter > pipelineFailuresBefore) {
                     damagePublicationFailures = saturatingAdd(
                             damagePublicationFailures,
                             pipelineFailuresAfter - pipelineFailuresBefore);
                 }
-                boolean feedbackDegraded = pipelineFailuresAfter > pipelineFailuresBefore
+                boolean feedbackDegraded = refused > 0 || pipelineFailuresAfter > pipelineFailuresBefore
                         || shieldFeedbackFailureCount() > shieldFailuresBefore;
                 BoundedInvalidationQueue.OfferResult invalidation = pipeline
-                        .invalidationFor(committed.orElseThrow())
+                        .invalidationFor(settled)
                         .map(invalidations::offerRegion)
                         .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
                 state.committed(ship, value.queued().id());
                 int queuedSecondaries = enqueueSecondaries(
-                        value.bound(), value.queued().request().provenance(), committed.orElseThrow());
+                        value.bound(), value.queued().request().provenance(), settled);
                 traceCommit(
                         value,
-                        committed.orElseThrow(),
+                        settled,
                         invalidation,
                         queuedSecondaries,
                         feedbackDegraded);
@@ -920,9 +921,9 @@ public final class DamageEngine implements ShipLifecycleListener {
                 // commit trace with it. Found by independent review.
                 // The shooter's answer, after the commit observers: it is told only what committed.
                 notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
-                        value.queued(), Optional.of(value.plan()),
+                        value.queued(), Optional.of(settled.plan()),
                         value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
-                notifyCommitObservers(value.plan(), null);
+                notifyCommitObservers(settled.plan(), null);
             } finally {
                 probe.leave();
             }
@@ -1295,24 +1296,26 @@ public final class DamageEngine implements ShipLifecycleListener {
     }
 
     /** Strikes the bodies a committed plan's walk stopped energy in, after the commit itself held (ADR-0149). */
-    private void strikePersonnel(Resolved value) {
-        if (value.personnel().isEmpty()) {
-            return;
-        }
+    private int strikePersonnel(Resolved value) {
+        if (value.personnel().isEmpty()) return 0;
+        int refused = 0;
         DamageRequest request = value.queued().request();
         PersonnelEffect effect = PersonnelCauses.effectOf(request.causeRef());
         boolean shipBeam = !PersonnelCauses.isPersonal(request.causeRef());
         for (BodyInterception.Share share : value.personnel()) {
             if (share.body().field().isPresent()) continue;
             try {
-                if (!entities.commit(value.bound().frame().dimension(), share, effect,
-                        request.origin(), request.provenance(), shipBeam, false)) {
-                    personnelFailures = saturatingAdd(personnelFailures, 1L);
-                }
+                if (entities.commit(value.bound().frame().dimension(), share, effect,
+                        request.origin(), request.provenance(), shipBeam, false)) continue;
             } catch (RuntimeException failed) {
+                // The callback may already have applied damage. Reissuing its share risks a double hit.
                 personnelFailures = saturatingAdd(personnelFailures, 1L);
+                continue;
             }
+            personnelFailures = saturatingAdd(personnelFailures, 1L);
+            refused = Math.addExact(refused, share.absorbed());
         }
+        return refused;
     }
 
     private int enqueueSecondaries(BoundFrame bound, Optional<DamageProvenance> provenance, DamageCommit committed) {

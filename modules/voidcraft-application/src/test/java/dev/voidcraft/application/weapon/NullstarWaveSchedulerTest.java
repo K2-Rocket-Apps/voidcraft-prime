@@ -208,6 +208,19 @@ class NullstarWaveSchedulerTest {
         assertTrue(ledger.balanced());
     }
 
+    @Test void shortVacuumWaveSweepsBeforeDissipationEvenWhenItEndsBeforeTickFour() {
+        world.override = c -> Optional.of(new TerrainProbe.Cell(TerrainProbe.Kind.AIR, BlockTypeId.AIR,
+                Optional.empty()));
+        entities.add(body(20.0));
+        sched.accept(wave(CAPITAL, 250_000));
+        tick(1);
+        assertEquals(0, sched.activeWaves());
+        assertEquals(1, entities.strikes());
+        assertEquals(34, ledger.get(Bucket.PERSONNEL_RADIAL));
+        assertEquals(250_000 - 34, ledger.get(Bucket.DISSIPATED_VACUUM));
+        assertTrue(ledger.balanced());
+    }
+
     @Test void crewSweepEveryFourTicksSpendsCapacityFromPool() {
         entities.add(body(20.0));
         sched.accept(wave(CAPITAL, 250_000));

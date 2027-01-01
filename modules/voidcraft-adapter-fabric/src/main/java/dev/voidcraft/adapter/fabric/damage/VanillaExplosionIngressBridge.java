@@ -144,14 +144,14 @@ public final class VanillaExplosionIngressBridge {
      */
     public static void explodeWorldWarhead(
             ServerLevel level, WorldPoint point, float radius, int energy,
-            Optional<DamageProvenance> provenance, ExplosionDamageCalculator calculator) {
+            Optional<DamageProvenance> provenance, ExplosionDamageCalculator calculator, boolean hullsAllocated) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(point, "point");
         Objects.requireNonNull(provenance, "provenance");
         Objects.requireNonNull(calculator, "calculator");
         WorldWarhead previous = WORLD_WARHEAD.get();
         WORLD_WARHEAD.set(new WorldWarhead(level, point, radius,
-                new ExternalExplosionIngress.BlastOverride(energy, provenance)));
+                new ExternalExplosionIngress.BlastOverride(energy, provenance, 0, hullsAllocated)));
         try {
             level.explode(null, null, calculator, point.x(), point.y(), point.z(), radius,
                     false, Level.ExplosionInteraction.TNT);
