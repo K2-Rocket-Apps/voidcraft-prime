@@ -33,6 +33,16 @@ class GroundCellsTest {
     private static final MaterialTable TABLE = LabTables.named(LabTables.TODAY);
     private static final GroundSource SOIL = LabGround.soil(TABLE);
 
+    @Test
+    void roundingBackToTheSameWearCannotTakeTheFirstWritersCredit() {
+        var cell = new BlockCell(0, -1, 0);
+        var prior = new GroundCells.Damage(false, 0.125, CellDepth.NONE, 2L, 0);
+        var soil = new GroundCells(SOIL, new Materials(TABLE), Map.of(cell, prior), Set.of(SHE));
+        assertTrue(soil.there(cell));
+        soil.damage(0, -1, 0, 0.125 + 1e-10, 0, SHE);
+        assertTrue(soil.changed().isEmpty());
+    }
+
     /** Soil with a shaft dug down to a height by one body. */
     private static Map<BlockCell, GroundCells.Damage> shaft(int bottom, long by) {
         Map<BlockCell, GroundCells.Damage> kept = new HashMap<>();
