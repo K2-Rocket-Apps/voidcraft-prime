@@ -838,9 +838,9 @@ final class Hooks {
                     // Follow the same point in the caught plate. Starting from its current world
                     // position instead would forgive all the sideways travel since the first bite.
                     if (advance > 0) {
-                        if (centre + spread > 0 && withdrawingEdge(hook, driver, pair.against(driver))) {
-                            // Keep the old four points until the retreating edge clears. A fresh
-                            // centroid would assign the advancing corner's slack to both edges.
+                        if (withdrawingEdge(hook, driver, pair.against(driver))) {
+                            // Even if all four points retreat, a new corner outside the old patch can
+                            // advance. Its gap cannot release the points still buried in the plate.
                             hook.area = Math.min(patch.face, volume / hook.depth);
                             unpaid(hook, centre, inward, wear.joules / (pressure * hook.area));
                             return;
