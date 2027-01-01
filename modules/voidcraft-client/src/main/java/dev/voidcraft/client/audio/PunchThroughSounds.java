@@ -1,10 +1,12 @@
 package dev.voidcraft.client.audio;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * When a punch-through's explosion is heard (ADR-0108 Amendment 2): as the jet reaches her hull, the moment
@@ -15,7 +17,14 @@ import java.util.function.Consumer;
  * budget admits one a tick ({@link CombatCueProfile}); played together, the second would be refused. The wait
  * follows {@code PunchThroughs.travel()}: the distance at 900 m/s, held to 0.05 to 0.22 s, and never less than a
  * tick. Points are in the struck ship's own space, so the sound is placed through her transform when it plays.
- * At most {@link #MOST} wait; the oldest gives way. One thread only.
+ *
+ * <p>The hull impact the server sends for the same hit gives way to it, but only to an explosion that really plays.
+ * A knock beside one still waiting is held on it ({@link #knock}); when its moment comes and the explosion is
+ * refused (its budget is three voices of 48 ticks, so a salvo fills it), out of earshot, silenced or has no ship to
+ * sound from, the held knock plays instead, so a carried hit is never silent at her hull. Once one has played
+ * ({@link ImpactSoundGate}), a knock beside it that comes a moment later is not played over it.
+ *
+ * <p>At most {@link #MOST} wait; the oldest gives way, and its knocks play. One thread only.
  */
 public final class PunchThroughSounds {
 
@@ -38,10 +47,15 @@ public final class PunchThroughSounds {
     public record Due(long ship, double x, double y, double z, double share) {
     }
 
-    private record Waiting(Due due, long at) {
+    private record Waiting(Due due, long at, List<Runnable> knocks) {
+
+        void knock() {
+            knocks.forEach(Runnable::run);
+        }
     }
 
     private final Deque<Waiting> waiting = new ArrayDeque<>();
+    private final ImpactSoundGate heard = new ImpactSoundGate();
 
     /**
      * How many client ticks after it is told a punch-through's explosion is heard.
@@ -69,31 +83,68 @@ public final class PunchThroughSounds {
      * @param delayTicks from {@link #delayTicks(double)}
      */
     public void queue(long ship, double x, double y, double z, double share, long tick, int delayTicks) {
-        waiting.addLast(new Waiting(new Due(ship, x, y, z, share), tick + Math.max(1, delayTicks)));
+        waiting.addLast(new Waiting(new Due(ship, x, y, z, share), tick + Math.max(1, delayTicks),
+                new ArrayList<>(1)));
         while (waiting.size() > MOST) {
-            waiting.removeFirst();
+            // Its explosion will never play now, so what it held must.
+            waiting.removeFirst().knock();
         }
     }
 
     /**
-     * Hands over, once each, every one whose moment has come.
+     * Hands over, once each, every one whose moment has come. One that plays is remembered, and the knocks held on
+     * it are given up; one that does not play has its knocks played.
      *
      * @param tick the client tick
-     * @param play what plays it
+     * @param play plays it, and says whether it really played
      */
-    public void due(long tick, Consumer<Due> play) {
+    public void due(long tick, Predicate<Due> play) {
         Objects.requireNonNull(play, "play");
+        List<Waiting> now = new ArrayList<>();
         for (Iterator<Waiting> it = waiting.iterator(); it.hasNext(); ) {
             Waiting one = it.next();
             if (one.at() <= tick) {
                 it.remove();
-                play.accept(one.due());
+                now.add(one);
+            }
+        }
+        for (Waiting one : now) {
+            Due due = one.due();
+            if (play.test(due)) {
+                heard.punched(due.ship(), due.x(), due.y(), due.z(), tick);
+            } else {
+                one.knock();
             }
         }
     }
 
-    /** Forgets every one waiting: a new connection. */
+    /**
+     * The hull impact of a hit asks whether its knock gives way to a punch-through's explosion here.
+     *
+     * @param ship the struck ship's id
+     * @param x the struck point, her own space
+     * @param y the point's y
+     * @param z the point's z
+     * @param tick the client tick
+     * @param knock what plays the knock, if it must play later
+     * @return true when this took it over: it is held on an explosion still waiting, to be played if that one does
+     *     not play, or it is given up for one that has just played; false when the caller plays it now
+     */
+    public boolean knock(long ship, double x, double y, double z, long tick, Runnable knock) {
+        Objects.requireNonNull(knock, "knock");
+        for (Waiting one : waiting) {
+            Due due = one.due();
+            if (due.ship() == ship && ImpactSoundGate.near(due.x() - x, due.y() - y, due.z() - z)) {
+                one.knocks().add(knock);
+                return true;
+            }
+        }
+        return heard.heardNear(ship, x, y, z, tick);
+    }
+
+    /** Forgets every one waiting and every one heard: a new connection. */
     public void clear() {
         waiting.clear();
+        heard.clear();
     }
 }

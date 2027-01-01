@@ -169,8 +169,12 @@ conditions:
 Nothing is sent when nothing carried, when the commit was refused or rolled back, or for another source. The client
 decides nothing. `PunchThroughClientNetworking` drops non-finite points, shares outside 0 to 1 and other sources. It
 hands the rest to `PunchThroughRenderer` and plays the round's own `EXPLOSION` at the hull point, 0.35 to 1.0 of its
-weight by the share, once, when the jet reaches the hull (one to four ticks). It does not play the hull impact's own
-at-impact sound beside it. The round's explosion and shield flash on the bubble are unchanged.
+weight by the share, once, when the jet reaches the hull (one to four ticks). The hull impact's own at-impact sound
+beside it gives way to it only if that explosion really plays: it is held on the waiting explosion and played in its
+place when the cue's budget (one a tick, three voices of 48 ticks) refuses it, or it is out of earshot, silenced or
+has no ship to sound from, so a carried hit is never silent at her hull (`PunchThroughSounds`; a six-torpedo salvo as
+the ambush fires it, in `PunchThroughSoundsTest`). The round's explosion and shield flash on the bubble are
+unchanged.
 `PunchThroughChainTest` fires the cascade torpedo through the real engine and reads back exactly one packet (share
 0.952, strike and hull points in her space); a face that holds yields none, and a carry with no hull behind the skin
 yields an empty `carriedTo` (`DamageEngineIntegrationTest`) and so no packet (`PunchThroughPresentationTest`).

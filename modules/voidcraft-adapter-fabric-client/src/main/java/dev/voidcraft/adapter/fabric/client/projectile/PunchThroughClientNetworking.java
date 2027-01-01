@@ -6,7 +6,6 @@ import dev.voidcraft.adapter.fabric.client.damage.HullImpactClientState;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.damage.PunchThroughPacket;
 import dev.voidcraft.client.audio.CombatAudio;
-import dev.voidcraft.client.audio.ImpactSoundGate;
 import dev.voidcraft.client.audio.PunchThroughSounds;
 import dev.voidcraft.model.shield.ShieldHitSource;
 import java.util.Optional;
@@ -27,12 +26,12 @@ import org.joml.Vector3d;
  * <p>The sound is the round's own explosion ({@link CombatAudio#punchThrough}), once, at the hull point through the
  * struck ship's transform, quieter the less was left. It is held ({@link PunchThroughSounds}) until the jet reaches
  * the hull, one to four ticks, so it follows the round's own explosion on the bubble rather than being refused that
- * cue's one-a-tick budget. It is remembered in {@link #sounds()} as it is told, so the hull impact the server sends
- * just after, for the same hit, does not sound again at the same place.
+ * cue's one-a-tick budget. The hull impact the server sends just after, for the same hit, hands its knock to
+ * {@link #knock}: it gives way only to an explosion that really plays, and plays when that one is refused, so a
+ * carried hit is never silent at her hull.
  */
 public final class PunchThroughClientNetworking {
 
-    private static final ImpactSoundGate SOUNDS = new ImpactSoundGate();
     private static final PunchThroughSounds WAITING = new PunchThroughSounds();
 
     private PunchThroughClientNetworking() {
@@ -58,14 +57,24 @@ public final class PunchThroughClientNetworking {
                 (handler, client) -> client.execute(PunchThroughClientNetworking::reset));
     }
 
-    /** @return where punch-through sounds went off lately, which the hull impact's own sound gives way to */
-    public static ImpactSoundGate sounds() {
-        return SOUNDS;
+    /**
+     * A hull impact's knock, which gives way to a punch-through's explosion at the same place if that one plays.
+     *
+     * @param ship the struck ship's id
+     * @param x the struck point, her own space
+     * @param y the point's y
+     * @param z the point's z
+     * @param tick the client tick
+     * @param knock plays the knock
+     */
+    public static void knock(long ship, double x, double y, double z, long tick, Runnable knock) {
+        if (!WAITING.knock(ship, x, y, z, tick, knock)) {
+            knock.run();
+        }
     }
 
     static void reset() {
         PunchThroughRenderer.live().clear();
-        SOUNDS.clear();
         WAITING.clear();
     }
 
@@ -77,9 +86,10 @@ public final class PunchThroughClientNetworking {
                 // A ship this client is not drawing has no place to sound from, so it is silent, as her hull
                 // impacts are.
                 .renderShipToWorld(client.level, due.ship())
-                .ifPresent(transform -> CombatAudioClient.play(client.level,
+                .map(transform -> CombatAudioClient.play(client.level,
                         CombatAudio.punchThrough(due.share(), AccessibilityHolder.get()),
-                        transform.transformPosition(new Vector3d(due.x(), due.y(), due.z())))));
+                        transform.transformPosition(new Vector3d(due.x(), due.y(), due.z()))))
+                .orElse(false));
     }
 
     /**
@@ -113,7 +123,6 @@ public final class PunchThroughClientNetworking {
         PunchThroughRenderer.live().accept(payload.shipId(), strike, hull, payload.share(), source.get(),
                 payload.hitId(), PunchThroughRenderer.seconds(1.0f));
         long tick = HullImpactClientState.tick();
-        SOUNDS.punched(payload.shipId(), hull.x, hull.y, hull.z, tick);
         WAITING.queue(payload.shipId(), hull.x, hull.y, hull.z, payload.share(), tick,
                 PunchThroughSounds.delayTicks(strike.distance(hull)));
     }

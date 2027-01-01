@@ -4,8 +4,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 
 /**
- * Where a punch-through's explosion has just been heard (ADR-0108 Amendment 2), so the hull impact the server sends
- * for the same hit, a moment later and a few blocks off, is not sounded again over it.
+ * Where a punch-through's explosion has just really played (ADR-0108 Amendment 2), so the hull impact the server
+ * sends for the same hit, a moment later and a few blocks off, is not sounded again over it. An explosion that was
+ * refused is never written here ({@link PunchThroughSounds}).
  *
  * <p>Points are in the struck ship's own space, as both packets carry them, so a ship that moves between the two is
  * still matched. Only the last {@link #REMEMBERED} are kept. One thread only.
@@ -25,7 +26,7 @@ public final class ImpactSoundGate {
     private final Deque<Heard> heard = new ArrayDeque<>();
 
     /**
-     * A punch-through's explosion was played.
+     * A punch-through's explosion played: its budget admitted it.
      *
      * @param ship the struck ship's id
      * @param x the hull point, her own space
@@ -52,15 +53,24 @@ public final class ImpactSoundGate {
      */
     public boolean heardNear(long ship, double x, double y, double z, long tick) {
         for (Heard one : heard) {
-            double dx = one.x() - x;
-            double dy = one.y() - y;
-            double dz = one.z() - z;
             if (one.ship() == ship && Math.abs(tick - one.tick()) <= WINDOW_TICKS
-                    && dx * dx + dy * dy + dz * dz <= NEAR_BLOCKS * NEAR_BLOCKS) {
+                    && near(one.x() - x, one.y() - y, one.z() - z)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether two points this far apart, in blocks of her own space, count as the same place.
+     *
+     * @param dx the difference in x
+     * @param dy the difference in y
+     * @param dz the difference in z
+     * @return true within {@link #NEAR_BLOCKS}
+     */
+    static boolean near(double dx, double dy, double dz) {
+        return dx * dx + dy * dy + dz * dz <= NEAR_BLOCKS * NEAR_BLOCKS;
     }
 
     /** Forgets everything: a new connection. */

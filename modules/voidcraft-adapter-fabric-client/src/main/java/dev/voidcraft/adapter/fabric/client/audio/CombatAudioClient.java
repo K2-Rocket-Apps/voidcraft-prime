@@ -154,9 +154,10 @@ public final class CombatAudioClient {
      * @param level the client's level
      * @param plan the cue {@link CombatAudio} chose, or empty when there is nothing to play
      * @param at the authoritative world position the outcome happened at
+     * @return whether it really played: false with no plan, out of earshot or refused by its budget
      */
-    public static void play(ClientLevel level, Optional<CuePlay> plan, Vector3d at) {
-        plan.ifPresent(play -> play(level, play, at.x, at.y, at.z));
+    public static boolean play(ClientLevel level, Optional<CuePlay> plan, Vector3d at) {
+        return plan.isPresent() && play(level, plan.get(), at.x, at.y, at.z);
     }
 
     /**
@@ -167,10 +168,11 @@ public final class CombatAudioClient {
      * @param x the world-space x the outcome happened at
      * @param y the world-space y the outcome happened at
      * @param z the world-space z the outcome happened at
+     * @return whether it really played: false out of earshot or refused by its budget
      */
-    public static void play(ClientLevel level, CuePlay play, double x, double y, double z) {
+    public static boolean play(ClientLevel level, CuePlay play, double x, double y, double z) {
         if (!admit(play, x, y, z)) {
-            return;
+            return false;
         }
         level.playLocalSound(
                 x, y, z,
@@ -179,6 +181,7 @@ public final class CombatAudioClient {
                 presentationVolume(play),
                 play.pitch(),
                 false);
+        return true;
     }
 
     private static float presentationVolume(CuePlay play) {
