@@ -7,6 +7,7 @@ gradle.projectsEvaluated {
     def compile = p.tasks.register('compileLevelTrial', JavaCompile) {
         dependsOn p.tasks.named('testClasses')
         source p.fileTree(fixture) { include '*.java' }
+        source p.fileTree(new File(fixture.parentFile, 'plate')) { include '*.java' }
         classpath = p.sourceSets.test.runtimeClasspath
         options.encoding = 'UTF-8'
         options.compilerArgs += ['-proc:none']

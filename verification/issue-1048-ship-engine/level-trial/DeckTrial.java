@@ -67,6 +67,7 @@ final class DeckTrial {
             follow(deck, 0.125);
             duct(deck);
             edge(deck);
+            furnished(deck);
         }
         int after = host.getChunkSource().getLoadedChunksCount();
         if (after != loaded) throw new AssertionError("Host chunk count " + loaded + " -> " + after);
@@ -106,6 +107,9 @@ final class DeckTrial {
         var move = vertical ? new WorldVector(0, -4, 0) : new WorldVector(0, 0, 4);
         var body = vertical ? standing(0.5, 2, 0.5) : standing(0.5, 0, -1);
         var answer = BodySlide.resolve(body, move, FRAME, cells);
+        if (name.equals("ladder") && Math.abs(answer.travelled().z() - 1.5125) > 1e-10) {
+            throw new AssertionError("expected thin north ladder " + answer);
+        }
         boolean clear = answer.contacts().isEmpty() && answer.travelled().equals(move);
         System.out.println("LEVEL_TRIAL " + name + " open=" + open + " clear=" + clear
                 + " travelled=" + answer.travelled().length() + " boxes=" + cells.size());
@@ -130,11 +134,24 @@ final class DeckTrial {
     }
 
     private static ShipFrame platePose(int tick) {
-        var turn = Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(tick));
-        var roll = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(Math.min(tick, 60)));
-        var orientation = Rotation.normalized(turn.y() * roll.z(), turn.y() * roll.w(),
-                turn.w() * roll.z(), turn.w() * roll.w());
-        return new ShipFrame(WORLD, ShipBand.PIVOT, new WorldPoint(tick, 72, 0), orientation, 1);
+        return ScriptedPlate.frame(tick);
+    }
+
+    private static void furnished(ShipLevel deck) {
+        var cells = ScriptedPlate.build();
+        cells.forEach((position, state) -> put(deck, position, state));
+        cells.replaceAll((position, state) -> deck.getBlockState(position));
+        ScriptedPlate.report(cells);
+        for (int tick : new int[] {0, 30, 60}) {
+            var local = ShipBand.PIVOT.plus(new ModelVector(16, 0, 16));
+            var drawn = ScriptedPlate.pose(tick).toWorld(local);
+            var actual = platePose(tick).toWorld(local);
+            if (drawn.minus(actual).length() > 1e-8) throw new AssertionError("plate corner " + tick);
+            System.out.println("LEVEL_TRIAL " + ScriptedPlate.marker(tick));
+        }
+        follow(deck, 0);
+        follow(deck, 0.125);
+        System.out.println("LEVEL_TRIAL FURNISHED complete");
     }
 
     private static void follow(ShipLevel deck, double stride) {

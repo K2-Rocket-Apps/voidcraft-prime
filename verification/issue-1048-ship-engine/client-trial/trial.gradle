@@ -6,6 +6,7 @@ gradle.projectsEvaluated {
     def compile = p.tasks.register('compilePlateTrial', JavaCompile) {
         dependsOn p.tasks.named('clientClasses')
         source p.fileTree(fixture) { include '*.java' }
+        source p.fileTree(new File(fixture.parentFile, 'plate')) { include '*.java' }
         classpath = p.sourceSets.client.runtimeClasspath
         options.encoding = 'UTF-8'
         options.compilerArgs += ['-proc:none']
