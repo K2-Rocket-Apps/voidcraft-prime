@@ -64,6 +64,7 @@ final class HandMadeRun {
     private WorldVector away = WorldVector.ZERO;
     /** Whether the two push or pull on each other in this step. */
     private boolean joined;
+    private boolean otherPush;
     private long step;
 
     /** Half a block apart, "a" at this speed. */
@@ -253,6 +254,9 @@ final class HandMadeRun {
             }
             List<ContactSpeedChange> pushes = !joined ? List.of() : List.of(new ContactSpeedChange(
                     Optional.of(A.equals(body.id()) ? B : A), WorldVector.ZERO, WorldVector.ZERO));
+            if (otherPush && step == 2 && body.id().equals(A)) {
+                pushes = List.of(new ContactSpeedChange(Optional.empty(), AHEAD.scaled(-2.5), WorldVector.ZERO));
+            }
             views.put(body.id(), body.view(pushes, outside.getOrDefault(body.id(), List.of()),
                     waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
         }
@@ -276,10 +280,20 @@ final class HandMadeRun {
 
     /** As {@link #fair(double)}, and the two may push on each other all the time. */
     static HandMadeRun fair(double apart, boolean joined) {
+        return fair(apart, joined, false);
+    }
+
+    /** One other contact on the step they begin to part, none when they coast away. */
+    static HandMadeRun withOtherPush(double apart) {
+        return fair(apart, false, true);
+    }
+
+    private static HandMadeRun fair(double apart, boolean joined, boolean otherPush) {
         double speed = Math.sqrt(6400 + 0.8 * apart * apart);
         double both = speed / 2;
         HandMadeRun run = new HandMadeRun(speed);
         run.joined = joined;
+        run.otherPush = otherPush;
         return run
                 .move(A, -5, speed).step()
                 .breakLayer(A, 4).breakLayer(B, 0).spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, both)
