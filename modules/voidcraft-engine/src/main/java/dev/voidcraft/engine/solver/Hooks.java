@@ -774,6 +774,7 @@ final class Hooks {
         Touching pair = patch.pair;
         // A block that takes all its crush work is one block shorter.
         double depth = wear.joules / (materials.push[patch.giver.row] * patch.face);
+        double gap = 0;
         if (hook.place != null) {
             Mover driver = driver(pair, hook);
             WorldVector further = now(driver, hook.place).minus(now(pair.against(driver), hook.deepest));
@@ -784,8 +785,8 @@ final class Hooks {
                 ModelVector inward = pair.against(driver).body.motion().rotation().unrotate(normal);
                 double spread = Math.abs(hook.span.caughtU().dot(inward))
                         + Math.abs(hook.span.caughtV().dot(inward));
-                if (advance > spread) {
-                    // Every point is still going in. Move the buried face only along its normal.
+                if (advance > 0) {
+                    // The middle is going in. A retreating edge still has to keep its own gap.
                     // Moving its centroid to the new pressure patch would erase sideways withdrawal.
                     // Spread this press's work over the retained area, up to the actual advance.
                     // Returning to full contact cannot make the previous gap free to embed.
@@ -803,6 +804,12 @@ final class Hooks {
                 ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
                         wear.place[2] - hook.place[2]);
                 advance += corner(hook.span, delta, inward);
+                // The middle is coming out, but the new patch can be pushing a corner in.
+                // Keep the paid depth and the distance back to it in the new patch's frame.
+                if (advance > depth) {
+                    gap = advance - depth;
+                    advance = depth;
+                }
             }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
             // cannot erase the embedded face or undo its sideways slip.
@@ -812,13 +819,18 @@ final class Hooks {
             depth = Math.max(depth, hook.depth + advance);
         }
         hook.depth = depth;
-        hook.uniform(0);
+        hook.uniform(gap);
         hook.area = patch.face;
         hook.firstDrives = patch.holder == pair.first();
         hook.place = wear.place;
         hook.way = wear.way;
         BodyMotion taker = patch.giver.owner.body.motion();
         ModelVector deepest = taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
+        if (gap > 0) {
+            var normal = patch.holder.body.motion().rotation().rotate(
+                    new ModelVector(wear.way[0], wear.way[1], wear.way[2]));
+            deepest = deepest.minus(taker.rotation().unrotate(normal).scaled(gap));
+        }
         hook.deepest = new double[] {deepest.x(), deepest.y(), deepest.z()};
         anchor(hook, patch.holder.body, patch.giver.owner.body, patch.uu, patch.uv, patch.vv);
     }
@@ -847,6 +859,12 @@ final class Hooks {
         if (driver == owner || front.firstDrives != back.firstDrives || back.depth == 0) {
             return;
         }
+        // HookList keeps the deeper geometry. If the front wins it still owes the work already
+        // spent on the backing plate. The same four samples cannot become attached again.
+        front.taken += back.taken * Math.min(1, front.area / back.area);
+        if (back.clear != 0 && sameSamples(front, back)) {
+            front.clear |= back.clear;
+        }
         // Only fill unpaid travel, and only with the depth actually paid for on the continuing face.
         WorldVector normal = driver.body.motion().rotation().rotate(
                 new ModelVector(front.way[0], front.way[1], front.way[2]));
@@ -864,6 +882,15 @@ final class Hooks {
             front.deepest = new double[] {front.deepest[0] + paid * inward.x(),
                     front.deepest[1] + paid * inward.y(), front.deepest[2] + paid * inward.z()};
         }
+    }
+
+    private static boolean sameSamples(Hook front, Hook back) {
+        if (front.span == null || back.span == null) {
+            return false;
+        }
+        return point(front.place).minus(point(back.place)).length() <= LOOSE
+                && front.span.u().minus(back.span.u()).length() <= LOOSE
+                && front.span.v().minus(back.span.v()).length() <= LOOSE;
     }
 
     /** A change of driver reverses the normal and changes the frame in which it is stored. */
