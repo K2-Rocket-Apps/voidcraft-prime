@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import net.minecraft.SharedConstants;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
@@ -179,6 +180,27 @@ class VsCrewAboardTest {
         assertEquals(List.of(standing, sitting, passenger), adapter.mobsAboard(CAPITAL_KEY),
                 "not the dead one, nor the one in the air, nor either of the shuttle's");
         assertEquals(List.of(), adapter.mobsAboard(new ShipKey(99L)), "a ship nobody knows");
+    }
+
+    @Test
+    void aNativeDragDoesNotEraseTheAcceptedFeetAtLogout() {
+        Crew walker = player(new Vec3(-10, 10, -10));
+        walker.dragging = standsOn(CAPITAL);
+        ModelPoint accepted = new ModelPoint(9.25, 10, -9.5);
+        VsHeldCrew.heldBy(one -> Optional.of(new CrewFooting(CAPITAL, Optional.of(accepted))), one -> { },
+                (one, ship, at) -> { });
+        CompoundTag saved = new CompoundTag();
+        saved.putLong("LastShipId", CAPITAL);
+        saved.putDouble("RelativeShipX", 10);
+        try {
+            VsHeldCrew.save(walker, saved);
+        } finally {
+            VsHeldCrew.clear();
+        }
+        assertEquals(true, saved.getBoolean("voidcraft:on_deck"));
+        assertEquals(CAPITAL, saved.getLong("LastShipId"));
+        assertEquals(accepted, new ModelPoint(saved.getDouble("RelativeShipX"), saved.getDouble("RelativeShipY"),
+                saved.getDouble("RelativeShipZ")));
     }
 
     @Test
