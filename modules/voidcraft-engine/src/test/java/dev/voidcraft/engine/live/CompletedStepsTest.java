@@ -18,6 +18,7 @@ import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.ContactId;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.PatchSum;
 import dev.voidcraft.engine.contact.StepLedger;
@@ -68,6 +69,21 @@ class CompletedStepsTest {
             map.put(pose.id(), pose);
         }
         return new RegionView(step, map);
+    }
+
+    @Test
+    void aPublishedHookUsesOnlyTheCurrentVisibleOwners() {
+        var ab = new ContactId(A, Optional.of(B), 1);
+        var ac = new ContactId(A, Optional.of(C), 1);
+        var known = new RegionView(1, region.view().bodies(), List.of(ab, ac));
+        var done = slice(region.view(), known, Set.of(), List.of());
+        assertEquals(List.of(ab, ac), done.view().hooked());
+        var pending = slice(known, known, Set.of(C), List.of());
+        assertEquals(List.of(ab), pending.view().hooked());
+        assertEquals(List.of(ab), buffer.visible(known).hooked());
+        assertEquals(List.of(ab), buffer.reconcile(known, pending.view()).hooked());
+        var finished = slice(pending.view(), known, Set.of(), List.of());
+        assertEquals(List.of(ab, ac), finished.view().hooked());
     }
 
     private static ContactGroup group(GroundWork ground, BodyId... ids) {
