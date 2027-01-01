@@ -25,6 +25,7 @@ public final class LiveRegion {
     private final Thread owner = Thread.currentThread();
     private final EngineRegion region;
     private final Executor executor;
+    private final CompletedSteps completed;
     private record Submission(FutureTask<TickResult> task, EngineClock before, Runnable committed) {
     }
 
@@ -45,6 +46,7 @@ public final class LiveRegion {
             throw new IllegalArgumentException("the live clock requires three steps per server tick");
         }
         this.executor = Objects.requireNonNull(executor, "executor");
+        this.completed = new CompletedSteps(region.config().patchesPerGroup());
         this.published = EngineClock.begin(region.view(), saved);
     }
 
@@ -76,7 +78,7 @@ public final class LiveRegion {
             region.deferForces(input.forces());
             return;
         }
-        RegionView current = region.view();
+        RegionView current = completed.visible(region.view());
         EngineClock before = published;
         if (current != published.view() || !restored.isEmpty()) {
             Map<BodyId, ShipTime> clocks = new HashMap<>(published.times());
@@ -84,7 +86,8 @@ public final class LiveRegion {
             clocks.keySet().retainAll(current.bodies().keySet());
             before = EngineClock.begin(current, clocks);
         }
-        FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(input));
+        StepInput reserved = completed.reserve(input);
+        FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(reserved));
         executor.execute(job);
         pending = new Submission(job, before, committed);
     }
@@ -116,12 +119,15 @@ public final class LiveRegion {
         FutureTask<TickResult> job = submitted.task();
         job.run();
         try {
-            TickResult result = job.get();
+            TickResult raw = job.get();
             pending = null;
             applying = true;
             // A failed application leaves the region closed. Continuing would publish
             // the next step on top of partially written blocks.
-            EngineClock next = submitted.before().next(region.view(), result);
+            TickResult result = completed.collect(submitted.before().view(), raw);
+            RegionView last = result == raw || result.steps().isEmpty() ? completed.visible(region.view())
+                    : result.steps().get(result.steps().size() - 1).view();
+            EngineClock next = submitted.before().next(last, result);
             apply.accept(result);
             submitted.committed().run();
             restored.clear();

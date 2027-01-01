@@ -1,0 +1,160 @@
+package dev.voidcraft.engine.live;
+
+import dev.voidcraft.engine.RegionView;
+import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.ContactSpeedChange;
+import dev.voidcraft.engine.body.HeldReason;
+import dev.voidcraft.engine.body.OutsideTotal;
+import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.FaceSpent;
+import dev.voidcraft.engine.event.Change;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * Owner-thread boundary between the solver's work slices and the game's finished steps.
+ * A body may spend several ticks on one step. Its last pose, cells and clock stay together.
+ * Only the unfinished groups retain events. An unrelated flyer still publishes on every step.
+ */
+final class CompletedSteps {
+
+    private final Map<BodyId, BodyView> frozen = new HashMap<>();
+    private final Map<BodyId, Movement> motion = new HashMap<>();
+    private final List<Change> changes = new ArrayList<>();
+    private final List<ContactGroup> groups = new ArrayList<>();
+    private final List<FaceSpent> spent = new ArrayList<>();
+    private final int patches;
+
+    CompletedSteps(int patches) {
+        this.patches = patches;
+    }
+
+    /** Pending shield debits are invisible to the caller, but cannot be spent again. */
+    StepInput reserve(StepInput input) {
+        if (spent.isEmpty() || input.faces().isEmpty()) {
+            return input;
+        }
+        var remaining = input.faces().stream().map(pool -> pool.after(spent)).toList();
+        return new StepInput(input.forces(), input.rules(), remaining, input.nobodyNear(), input.keepAwake(),
+                input.joints(), input.links());
+    }
+
+    /** Also covers a zero-step tick and the next seal, when the solver still has private poses. */
+    RegionView visible(RegionView raw) {
+        if (frozen.isEmpty()) {
+            return raw;
+        }
+        var bodies = new TreeMap<>(raw.bodies());
+        frozen.forEach((id, pose) -> {
+            if (pose == null) {
+                bodies.remove(id); // A child that has not yet been published.
+            } else {
+                bodies.put(id, pose);
+            }
+        });
+        return new RegionView(raw.step(), bodies);
+    }
+
+    TickResult collect(RegionView before, TickResult tick) {
+        if (frozen.isEmpty() && tick.steps().stream().allMatch(step -> step.unfinished().isEmpty())) {
+            return tick;
+        }
+        List<StepResult> steps = new ArrayList<>();
+        for (StepResult raw : tick.steps()) {
+            StepResult step = collect(before, raw);
+            steps.add(step);
+            before = step.view();
+        }
+        return new TickResult(steps, tick.work());
+    }
+
+    private StepResult collect(RegionView before, StepResult raw) {
+        if (frozen.isEmpty() && raw.unfinished().isEmpty()) {
+            return raw;
+        }
+        groups.addAll(raw.groups());
+        changes.addAll(raw.changes());
+        spent.addAll(raw.faces());
+        Set<BodyId> waiting = new HashSet<>(raw.unfinished());
+        for (BodyId id : frozen.keySet()) {
+            BodyView now = raw.view().bodies().get(id);
+            if (now != null && now.held() != HeldReason.NONE) {
+                waiting.add(id);
+            }
+        }
+        // A consumed parent has no solver pose. Keep its old pose until the loss and any
+        // children's first poses can be published with the rest of the crash.
+        for (ContactGroup group : groups) {
+            if (group.bodies().stream().anyMatch(waiting::contains)) {
+                group.bodies().stream().filter(id -> !raw.view().bodies().containsKey(id)).forEach(waiting::add);
+            }
+        }
+        frozen.keySet().retainAll(waiting);
+        for (BodyId id : waiting) {
+            if (!frozen.containsKey(id)) {
+                BodyView old = before.bodies().get(id);
+                frozen.put(id, old == null ? null : copy(old, List.of(), List.of(), HeldReason.WORK_LIMIT));
+            }
+            BodyView now = raw.view().bodies().get(id);
+            if (now != null && (!now.fromContacts().isEmpty() || !now.outside().isEmpty())) {
+                motion.computeIfAbsent(id, ignored -> new Movement()).add(now);
+            }
+        }
+
+        var bodies = new TreeMap<>(visible(raw.view()).bodies());
+        motion.entrySet().removeIf(entry -> {
+            if (waiting.contains(entry.getKey())) {
+                return false;
+            }
+            bodies.computeIfPresent(entry.getKey(), (id, body) -> entry.getValue().finish(body));
+            return true;
+        });
+        RegionView view = new RegionView(raw.step(), bodies);
+        var writes = new ArrayList<Change>();
+        changes.removeIf(change -> !waiting.contains(change.body()) && writes.add(change.atStep(raw.step())));
+        var faces = new ArrayList<FaceSpent>();
+        spent.removeIf(face -> !waiting.contains(face.body()) && faces.add(face));
+        var ready = new ArrayList<ContactGroup>();
+        groups.removeIf(group -> group.bodies().stream().noneMatch(waiting::contains) && ready.add(group));
+        return new StepResult(view, writes, ContactSeries.finish(ready, before, view, patches), faces);
+    }
+
+    private static BodyView copy(BodyView body, List<ContactSpeedChange> contacts, List<OutsideTotal> outside,
+            HeldReason held) {
+        return new BodyView(body.id(), body.kind(), body.motion(), body.mass(), body.cells(), body.activity(),
+                body.finishedSteps(), body.given(), contacts, outside, held);
+    }
+
+    /** The crew and propulsion consumers need the entire velocity change, exactly once. */
+    private static final class Movement {
+        private final Map<Optional<BodyId>, ContactSpeedChange> contacts = new LinkedHashMap<>();
+        private final Map<String, OutsideTotal> outside = new LinkedHashMap<>();
+
+        void add(BodyView pose) {
+            for (var part : pose.fromContacts()) {
+                contacts.merge(part.other(), part, (a, b) -> new ContactSpeedChange(a.other(),
+                        a.velocity().plus(b.velocity()), a.spin().plus(b.spin())));
+            }
+            for (var part : pose.outside()) {
+                outside.merge(part.force(), part, (a, b) -> new OutsideTotal(a.force(), a.impulse().plus(b.impulse()),
+                        a.turning().plus(b.turning()), a.joules() + b.joules()));
+            }
+        }
+
+        BodyView finish(BodyView last) {
+            add(last);
+            return copy(last, List.copyOf(contacts.values()), List.copyOf(outside.values()), last.held());
+        }
+    }
+}

@@ -17,6 +17,8 @@ import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.live.LiveRegion;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +32,62 @@ class PartialStepTest {
         Small.add(region, TWO, BodyKind.FIXED, box(ARMOR, 24, 24, 2), at(-2, -2, 0, 0));
         Small.add(region, THREE, BodyKind.HULL, box(PLATE, 1, 1, 1), at(150, 0, 0, 10));
         return region;
+    }
+
+    @Test
+    void publishingOneImpactPreservesTheWorkOfItsSlicesAcrossASkippedTick() {
+        EngineRegion solver = scene();
+        LiveRegion live = new LiveRegion(scene(), Runnable::run);
+        var pending = new ArrayList<Change>();
+        var energy = new EnumMap<EnergyLine, Double>(EnergyLine.class);
+        int patches = 0;
+        int lost = 0;
+        int slices = 0;
+        boolean combined = false;
+        for (int tick = 0; tick < 10 && !combined; tick++) {
+            var expected = solver.tick(StepInput.NONE);
+            live.seal(StepInput.NONE, true);
+            var result = live.open().orElseThrow();
+            assertEquals(expected.work(), result.work());
+            assertEquals(expected.steps().size(), result.steps().size());
+            for (int i = 0; i < result.steps().size(); i++) {
+                var source = expected.steps().get(i);
+                var step = result.steps().get(i);
+                slices++;
+                pending.addAll(source.changes());
+                for (var group : source.groups()) {
+                    group.ledger().spent().forEach((kind, value) -> energy.merge(kind, value, Double::sum));
+                    patches += group.patches().size() + group.rest().patches();
+                    lost += group.rest().cellsLost() + group.patches().stream().mapToInt(p -> p.cellsLost()).sum();
+                }
+                if (source.unfinished().contains(ONE)) {
+                    assertTrue(step.view().body(ONE).fromContacts().isEmpty());
+                    continue;
+                }
+                assertEquals(source.view().body(ONE).motion(), step.view().body(ONE).motion());
+                assertEquals(pending.stream().map(change -> change.atStep(step.step())).toList(), step.changes());
+                if (slices > 1) {
+                    assertEquals(1, step.groups().size());
+                    var report = step.groups().get(0);
+                    assertEquals(energy, report.ledger().spent());
+                    assertTrue(report.patches().size() <= solver.config().patchesPerGroup());
+                    assertEquals(patches, report.patches().size() + report.rest().patches());
+                    assertEquals(lost, report.rest().cellsLost()
+                            + report.patches().stream().mapToInt(p -> p.cellsLost()).sum());
+                    combined = true;
+                }
+                pending.clear();
+                energy.clear();
+                patches = 0;
+                lost = 0;
+                slices = 0;
+            }
+            var clock = live.clock();
+            live.seal(StepInput.NONE, false);
+            assertTrue(live.open().isEmpty());
+            assertEquals(clock, live.clock());
+        }
+        assertTrue(combined);
     }
 
     @Test

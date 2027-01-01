@@ -508,7 +508,15 @@ public final class EngineRegion {
         List<Change> changes = List.copyOf(between);
         between.clear();
         publish(outcome);
-        return new StepResult(view, changes, outcome.groups(), outcome.faces());
+        Set<BodyId> unfinished = new HashSet<>();
+        // A slice may use its entire cell budget before any time passes.
+        // In that case a full step is still due, just like a new step on the next tick.
+        outcome.left().forEach((id, left) -> {
+            if (left > 0.0 && bodies.containsKey(id)) {
+                unfinished.add(id);
+            }
+        });
+        return new StepResult(view, changes, outcome.groups(), outcome.faces(), unfinished);
     }
 
     /** Writes down what pushes on the bodies that went to rest now, and forgets it for those that woke. */

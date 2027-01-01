@@ -23,6 +23,62 @@ public sealed interface Change permits Change.Added, Change.CellPlaced, Change.C
     /** The step it happened in. */
     long step();
 
+    /** The body responsible for this event, including ground edits and new pieces. */
+    BodyId body();
+
+    /** Publish a buffered event with the step in which the body finished. */
+    default Change atStep(long number) {
+        if (step() == number) {
+            return this;
+        }
+        if (this instanceof Added value) {
+            return new Added(number, value.body());
+        }
+        if (this instanceof CellPlaced value) {
+            return new CellPlaced(number, value.body(), value.cell(), value.block());
+        }
+        if (this instanceof CellDamaged value) {
+            return new CellDamaged(number, value.body(), value.cell(), value.wear(), value.depth());
+        }
+        if (this instanceof CellLost value) {
+            return new CellLost(number, value.body(), value.cell(), value.block(), value.cause(), value.contact(),
+                    value.answer());
+        }
+        if (this instanceof GroundDamaged value) {
+            return new GroundDamaged(number, value.by(), value.cell(), value.wear(), value.depth());
+        }
+        if (this instanceof GroundLost value) {
+            return new GroundLost(number, value.by(), value.cell(), value.block(), value.cause(), value.answer());
+        }
+        if (this instanceof Removed value) {
+            return new Removed(number, value.body());
+        }
+        if (this instanceof Split value) {
+            return new Split(number, value.parent(), value.child(), value.brokenBy(), value.cells(), value.rooms(),
+                    value.velocity(), value.spin());
+        }
+        if (this instanceof Joined value) {
+            return new Joined(number, value.kept(), value.gone());
+        }
+        if (this instanceof Woke value) {
+            return new Woke(number, value.body(), value.cause());
+        }
+        if (this instanceof CameToRest value) {
+            return new CameToRest(number, value.body());
+        }
+        if (this instanceof OnGround value) {
+            return new OnGround(number, value.body(), value.cell());
+        }
+        if (this instanceof OffGround value) {
+            return new OffGround(number, value.body(), value.cell());
+        }
+        if (this instanceof Debris value) {
+            return new Debris(number, value.parent(), value.brokenBy(), value.cells(), value.velocity(),
+                    value.spin());
+        }
+        throw new IllegalStateException("unknown change " + this);
+    }
+
     /** A body was added to the region. */
     record Added(long step, BodyId body) implements Change {
     }
@@ -47,11 +103,19 @@ public sealed interface Change permits Change.Added, Change.CellPlaced, Change.C
 
     /** A cell of the ground is still there but worn or pushed in, by this body. */
     record GroundDamaged(long step, BodyId by, BlockCell cell, double wear, CellDepth depth) implements Change {
+        @Override
+        public BodyId body() {
+            return by;
+        }
     }
 
     /** A cell of the ground is gone. */
     record GroundLost(long step, BodyId by, BlockCell cell, BlockTypeId block, LossCause cause,
             Optional<ContactAnswer> answer) implements Change {
+        @Override
+        public BodyId body() {
+            return by;
+        }
     }
 
     /** A body was taken out of the region, by the caller or because its last block is gone. */
@@ -68,10 +132,18 @@ public sealed interface Change permits Change.Added, Change.CellPlaced, Change.C
      */
     record Split(long step, BodyId parent, BodyId child, Optional<BodyId> brokenBy, CellMask cells, CellMask rooms,
             WorldVector velocity, WorldVector spin) implements Change {
+        @Override
+        public BodyId body() {
+            return parent;
+        }
     }
 
     /** Two bodies were joined into one, for a dock or a repair. */
     record Joined(long step, BodyId kept, BodyId gone) implements Change {
+        @Override
+        public BodyId body() {
+            return kept;
+        }
     }
 
     /** A body woke. */
@@ -100,5 +172,9 @@ public sealed interface Change permits Change.Added, Change.CellPlaced, Change.C
      */
     record Debris(long step, BodyId parent, Optional<BodyId> brokenBy, CellMask cells, WorldVector velocity,
             WorldVector spin) implements Change {
+        @Override
+        public BodyId body() {
+            return parent;
+        }
     }
 }
