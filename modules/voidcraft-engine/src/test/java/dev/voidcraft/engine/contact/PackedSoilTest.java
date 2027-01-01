@@ -208,6 +208,38 @@ class PackedSoilTest {
         }
     }
 
+    @Test
+    void everyColumnOfAWideFootMustReturnTheRejectedPartOfTheFall() {
+        auditFootprint(2, 60, 1);
+        auditFootprint(3, 60, 1);
+        auditFootprint(2, 60, 2);
+    }
+
+    @Test
+    void aBlockAlreadyRemovedCannotKeepThePriceOfTheCancelledFall() {
+        auditFootprint(5, 45, 1);
+    }
+
+    private static void auditFootprint(int width, int height, int length) {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, width, height, length), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(width * height * length, body.cells());
+            double energy = (start.y() - centre(region).y()) * 10 * body.mass().kilograms();
+            for (var group : step.groups()) {
+                var ledger = group.ledger();
+                var when = "step " + step.step() + " for " + width + " by " + length;
+                assertEquals(energy, ledger.outsideWork(), 1e-5, when);
+                assertEquals(0, ledger.unpaidDamage(), 1e-5, when);
+                assertEquals(0, ledger.energyResidual(), 1e-5, when);
+                assertTrue(ledger.spent().values().stream().allMatch(value -> value >= -1e-6), when);
+            }
+        }
+    }
+
     /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */
     @Test
     void aLightBodyHardlyDigsIn() {
