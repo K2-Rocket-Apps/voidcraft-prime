@@ -168,16 +168,12 @@ void main() {
         discard;
     }
     if (Bare < 0.5 && (deep >= 1.0 || gap > slack)) {
-        // A stair, a slab, a rail: less than a whole block. What is painted is what is there, not the air round it.
-        // Or what is in the cell straight behind, which has no face of its own towards this one.
-        vec3 far = (cell + step(0.0, ray) - at) / (abs(ray) + 1.0e-5) * sign(ray + 1.0e-9);
-        vec3 next = far.x < far.y && far.x < far.z ? vec3(sign(ray.x), 0, 0)
-                : far.y < far.z ? vec3(0, sign(ray.y), 0) : vec3(0, 0, sign(ray.z));
-        vec3 here = there - cell;
-        vec3 beyond = here - next;
-        bool mine = all(greaterThan(here, vec3(-0.03))) && all(lessThan(here, vec3(1.03)));
-        bool nexts = all(greaterThan(beyond, vec3(-0.03))) && all(lessThan(beyond, vec3(1.03)));
-        if (deep >= 1.0 || !mine && !nexts) {
+        // A stair, a slab, a rail: less than a whole block. What is painted is what is there, not the air round it, as
+        // far as it is in the same layer of blocks: seen along a row of slabs, what shows is a block or two further on.
+        vec3 inside = there - cell - 0.5;
+        float under = 0.5 - dot(inside, normal);
+        vec3 aside = abs(inside) * (1.0 - abs(normal));
+        if (deep >= 1.0 || under < -0.03 || under > 1.03 || max(aside.x, max(aside.y, aside.z)) > 2.5) {
             discard;
         }
         p = there;
@@ -211,7 +207,6 @@ void main() {
     vec3 light = vec3(0.0);
     float hurt = 0.0;
     float burnt = 0.0;
-    float shock = 0.0;
     vec3 shocked = vec3(0.0);
     for (int r = 0; r < RippleCount; r++) {
         if ((marks >> r & 1) == 0) {
@@ -228,6 +223,19 @@ void main() {
         float size = RippleC[r].w;
         float reach = 1.4 + 5.5 * size;
         vec2 rel = vec2(dot(from, ahead), dot(from, over));
+        float ring = bell((d - RippleC[r].y) / (0.5 + 0.5 * size)) * RippleC[r].z * strong;
+        shocked += RippleB[r].rgb * ring;
+        // How far out of its reach, torn at the edge.
+        float worn = d / reach + (soft(rel * 2.3 + 5.0) - 0.5) * 0.5;
+        if (worn > 1.0) {
+            continue;
+        }
+        float last = 1.0 - smoothstep(20.0, 30.0, age);
+        hurt = max(hurt, (1.0 - smoothstep(0.25, 1.0, worn)) * last * strong);
+        burnt = max(burnt, (1.0 - smoothstep(0.1, 0.9, worn)) * last * strong);
+        if (Layer < 0.5) {
+            continue;
+        }
         // The plating is broken in pieces, smaller towards the middle, and the cracks run out from it.
         float turn = atan(rel.y, rel.x + 1.0e-5);
         float spokes = 6.0 + floor(5.0 * size);
@@ -235,23 +243,14 @@ void main() {
         float spoke = abs(fract(turn / 6.28318 * spokes + bend * min(d, 1.5) + 0.37 * float(r)) - 0.5) / spokes
                 * 6.28318 * max(d, 0.08);
         vec2 broken = pieces(rel * (1.7 - 1.0 * size) + 17.0 * float(r) + bend * 0.3);
-        float worn = d / reach + (soft(rel * 2.3 + 5.0) - 0.5) * 0.5;
         float crack = max(1.0 - smoothstep(0.0, 0.035 + 0.05 * size * (1.0 - worn) + dot_, spoke),
                 (1.0 - smoothstep(0.0, 0.07 + dot_, broken.x)) * 0.75) * (1.0 - smoothstep(0.55, 1.0, worn));
         float cool = exp(-age / (3.5 + 7.0 * size));
-        float last = 1.0 - smoothstep(20.0, 30.0, age);
-        float heat = (1.35 - 0.9 * worn) * cool;
-        light += glowing(heat * 1.25) * crack * strong * last * 1.5;
+        light += glowing((1.35 - 0.9 * worn) * cool * 1.25) * crack * strong * last * 1.5;
         // The pieces nearest the middle glow through, each cooling in its own time.
         light += glowing((0.95 - 1.5 * worn) * cool * (0.5 + 0.8 * broken.y)) * 0.35 * strong * last;
         float burst = exp(-d * d / (0.10 + 0.9 * size * size)) * exp(-age / 1.6);
         light += HOT * burst * (Calm > 0.5 ? 1.2 : 9.0) * strong;
-        float hit = (1.0 - smoothstep(0.25, 1.0, worn)) * last;
-        hurt = max(hurt, hit * strong);
-        burnt = max(burnt, (1.0 - smoothstep(0.1, 0.9, worn)) * last * strong);
-        float ring = bell((d - RippleC[r].y) / (0.5 + 0.5 * size)) * RippleC[r].z * strong;
-        shock = max(shock, ring);
-        shocked += RippleB[r].rgb * ring;
     }
 
     float on = 0.0;
@@ -264,8 +263,8 @@ void main() {
         float weak = 1.0 - smoothstep(0.30, 0.95, full);
         // Low because she still fills up is cold; worn down by hits it runs hot.
         float sore = clamp(max(weak * Worn[face], failing), 0.0, 1.0);
-        // The grain: domains of the metal a third of a block across, each lying its own way until it is lined up.
-        vec2 domain = pieces(q * vec2(2.0, 3.1));
+        // The grain: needles of the metal, longer than they are wide, each lying its own way until it is lined up.
+        vec2 domain = pieces(q * vec2(1.7, 6.2) + vec2(q.y * 1.1, 0.0));
         float unrest = soft(vec2(own * 91.0, Time * 2.3)) * 0.5 + soft(vec2(Time * 5.1, own * 47.0)) * 0.5;
         unrest = mix(unrest, 0.5, Calm);
         float line = smoothstep(0.9, 5.5, since - 2.6 * domain.y) * (1.0 - 0.9 * hurt)
@@ -276,7 +275,7 @@ void main() {
         float going = drain * (1.0 - drain) * 4.0 * step(Fade, 0.999);
         on = hold * drain * smoothstep(0.87, 2.2, since) * mix(1.0, 0.55, failing);
 
-        float mosaic = mix(1.0, 0.35 + 1.3 * domain.y, 1.0 - line);
+        float mosaic = mix(1.0, 0.62 + 0.76 * domain.y, 1.0 - line);
         brushed = 0.5 + 0.34 * (soft(vec2(q.x * 0.5, q.y * 11.0)) - 0.5) * (1.0 - smoothstep(0.03, 0.09, dot_))
                 + 0.55 * (soft(vec2(q.x * 1.1, q.y * 42.0)) - 0.5) * (1.0 - smoothstep(0.008, 0.024, dot_))
                 + 0.40 * (soft(vec2(q.x * 3.7, q.y * 97.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.010, dot_));
@@ -295,38 +294,45 @@ void main() {
         film = mix(film, EMBER * 0.8, 0.75 * sore);
         light += film * on * (0.018 + 0.17 * sheen + 0.10 * inner) * Near * (1.0 - 0.8 * Day);
 
-        // Current in the seams: short runs with a tail, two to a seam, one each way.
-        float pick = hash(vec2(plate.seam, 3.0));
-        float one = fract((q.x - Time * (6.0 + 6.0 * pick)) / 31.0 + pick * 7.0);
-        float two = fract((-q.x - Time * (9.0 - 4.0 * pick)) / 43.0 + pick * 13.0);
-        float pulse = pow(one, 12.0) + 0.7 * pow(two, 16.0);
-        // The beat that goes out from the emitters along the plates.
-        float beat = bell((mod(since, 90.0) - 4.0) / 2.2) * smoothstep(8.0, 20.0, since)
-                * (1.0 - Still);
-        float spit = sore * weak * step(0.80, soft(vec2(q.x * 1.9, Time * 9.0 + pick * 40.0))) * (1.0 - Calm);
-        vec3 flow = mix(CURRENT, EMBER, sore);
-        vec3 quick = mix(HOT, vec3(1.0, 0.72, 0.38), sore);
-        float holds = smoothstep(0.87, 1.6, since) * mix(0.25, 1.0, hold) * smoothstep(0.0, 0.25, Fade) * Near;
-        light += holds * (flow * (seam * 0.40 + halo * 0.05) + quick * (pulse * 2.4 + beat * 1.2 + spit * 2.2)
-                * (seam + 0.12 * halo));
-        light += holds * quick * joint * (0.35 + 1.8 * beat + 1.2 * pulse);
-        light += going * (flow * 0.5 + HOT * (seam * 3.0 + halo * 0.6)) * Near * mix(1.0, 0.3, Calm);
+        if (Layer > 0.5) {
+            // Current in the seams: short runs with a tail, two to a seam, one each way.
+            float pick = hash(vec2(plate.seam, 3.0));
+            float one = fract((q.x - Time * (6.0 + 6.0 * pick)) / 31.0 + pick * 7.0);
+            float two = fract((-q.x - Time * (9.0 - 4.0 * pick)) / 43.0 + pick * 13.0);
+            float pulse = pow(one, 12.0) + 0.7 * pow(two, 16.0);
+            // The beat that goes out from the emitters along the plates.
+            float beat = bell((mod(since, 90.0) - 4.0) / 2.2) * smoothstep(8.0, 20.0, since)
+                    * (1.0 - Still);
+            float spit = sore * weak * step(0.80, soft(vec2(q.x * 1.9, Time * 9.0 + pick * 40.0))) * (1.0 - Calm);
+            vec3 flow = mix(CURRENT, EMBER, sore);
+            vec3 quick = mix(HOT, vec3(1.0, 0.72, 0.38), sore);
+            float holds = smoothstep(0.87, 1.6, since) * mix(0.25, 1.0, hold) * smoothstep(0.0, 0.25, Fade) * Near;
+            light += holds * (flow * (seam * 0.40 + halo * 0.05) + quick * (pulse * 2.4 + beat * 1.2 + spit * 2.2)
+                    * (seam + 0.12 * halo));
+            light += holds * quick * joint * (0.35 + 1.8 * beat + 1.2 * pulse);
+            light += going * (flow * 0.5 + HOT * (seam * 3.0 + halo * 0.6)) * Near * mix(1.0, 0.3, Calm);
 
-        // The front: a white line, and behind it the domains flash over as they are lined up, with sparks left crawling.
-        float line_ = crest - 0.9;
-        float lead = bell(line_ / (0.16 + dot_)) + 0.16 * exp(-max(line_, 0.0) * 1.3) * step(0.0, line_);
-        float ahead_ = exp(-max(-line_, 0.0) * 3.0) * step(line_, 0.0) * 0.25;
-        float settling = exp(-max(line_, 0.0) * 0.26) * step(0.0, line_);
-        float flip = pow(max(0.0, 1.0 - abs(line_ - 1.0 - 5.0 * domain.y) / 1.1), 2.0);
-        float path = abs(soft(q * 1.3 + vec2(0.0, Time * 1.7)) + 0.5 * soft(q * 2.9 - vec2(Time * 2.3, 0.0))
-                + 0.25 * soft(q * 6.1) - 0.875);
-        float arc = (1.0 - smoothstep(0.012, 0.045 + dot_ * 0.5, path)) * settling * smoothstep(0.6, 1.8, line_)
-                * step(0.35, soft(vec2(q.x * 0.35, Time * 7.0)));
-        light += Near * Fade * (mix(HOT, vec3(1.0, 0.84, 0.58), 0.75) * lead * (0.5 + 1.8 * domain.y + 2.5 * seam)
-                * mix(3.0, 1.0, Calm) + CURRENT * ahead_ + temper(0.15 + 0.8 * domain.y) * flip * 1.1
-                + HOT * arc * mix(3.2, 0.6, Calm));
-        // Where the emitters' reach ends the plates fray.
-        light += Near * flow * holds * exp(-max(margin, 0.0) * 1.5) * 0.35;
+            // The front: a white line; behind it the domains flash over as they are lined up, and arcs still crawl.
+            // A later front running on over plates that already hold dies out in a few blocks, or the many emitters of
+            // a big ship would scribble over her.
+            float fresh = 1.0 - 0.97 * smoothstep(1.0, 9.0, since - crest);
+            float line_ = crest - 0.9;
+            float lead = bell(line_ / (0.16 + dot_)) + 0.16 * exp(-max(line_, 0.0) * 1.3) * step(0.0, line_);
+            float ahead_ = exp(-max(-line_, 0.0) * 3.0) * step(line_, 0.0) * 0.25;
+            float arc = 0.0;
+            if (line_ > 0.6 && line_ < 18.0) {
+                float path = abs(soft(q * 1.3 + vec2(0.0, Time * 1.7)) + 0.5 * soft(q * 2.9 - vec2(Time * 2.3, 0.0))
+                        + 0.25 * soft(q * 6.1) - 0.875);
+                arc = (1.0 - smoothstep(0.012, 0.045 + dot_ * 0.5, path)) * (exp(-line_ * 0.26) - 0.009)
+                        * smoothstep(0.6, 1.8, line_) * step(0.35, soft(vec2(q.x * 0.35, Time * 7.0)));
+            }
+            float flip = pow(max(0.0, 1.0 - abs(line_ - 1.0 - 5.0 * domain.y) / 1.1), 2.0);
+            light += Near * Fade * fresh * (mix(HOT, vec3(1.0, 0.84, 0.58), 0.75) * lead
+                    * (0.5 + 1.8 * domain.y + 2.5 * seam) * mix(3.0, 1.0, Calm)
+                    + CURRENT * ahead_ + temper(0.15 + 0.8 * domain.y) * flip * 1.1 + HOT * arc * mix(3.2, 0.6, Calm));
+            // Where the emitters' reach ends the plates fray.
+            light += Near * flow * holds * exp(-max(margin, 0.0) * 1.5) * 0.35;
+        }
     }
     light += shocked * (0.10 + 2.4 * seam + 0.5 * halo) * mix(2.2, 1.0, Calm);
 
@@ -341,8 +347,10 @@ void main() {
         float lip = (1.0 - smoothstep(0.06, 0.15 + dot_, plate.edge)) * seen;
         float worked = 1.0 + lip * 0.55 * dot(plate.outward, vec2(-0.5, 0.85)) + (own - 0.5) * 0.24 + (brushed - 0.5)
                 * 0.34 - 0.20 * inner;
-        vec3 steel = mix(was, vec3(bright), 0.85) * worked * (mix(vec3(0.30, 0.35, 0.43), film, 0.30)
-                + (0.30 + 1.15 * film) * sheen * 1.25);
+        // A white hull by day would come out as white metal: the lighter it is, the more the steel holds back.
+        float held = 1.0 - 0.45 * Day * smoothstep(0.35, 0.95, bright);
+        vec3 steel = mix(was, vec3(bright), 0.85) * held * worked * (mix(vec3(0.30, 0.35, 0.43), film,
+                0.30 + 0.25 * Day) + (0.30 * (1.0 - 0.75 * Day) + 1.15 * film) * sheen * 1.25);
         steel *= 1.0 - 0.8 * (1.0 - smoothstep(wide * 0.5, wide + 0.05, plate.edge)) * seen;
         steel = mix(steel, was * 0.18, burnt);
         fragColor = vec4(steel * cover, cover);

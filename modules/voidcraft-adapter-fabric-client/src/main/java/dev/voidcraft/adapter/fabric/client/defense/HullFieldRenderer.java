@@ -291,6 +291,8 @@ public final class HullFieldRenderer {
         List<Quad> glow = new ArrayList<>();
         List<HullArmour.Job> gpu = new ArrayList<>();
         List<HullArmour.Sparks> sparks = new ArrayList<>();
+        // What stands in for the armour's own flash and sparks when it cannot be drawn.
+        List<Quad> spare = new ArrayList<>();
         boolean loaded = HullSkinShader.loaded();
         boolean gpuPath = loaded && !FORCE_CPU && !SpaceVisualSettings.shaderPackActive();
         int budget = FACE_BUDGET;
@@ -395,7 +397,7 @@ public final class HullFieldRenderer {
             List<HullSkinLook.Ripple> ripples = new ArrayList<>();
             boolean armour = gpuPath && entry.mesh != null;
             for (HullFieldClientStore.Effect effect : moments) {
-                moment(draw, effect, mode, ripples, armour ? sparks : null, glow);
+                moment(draw, effect, mode, ripples, armour ? sparks : null, armour ? spare : glow, glow);
             }
             if (polarization == null && ripples.isEmpty()) {
                 continue;
@@ -445,6 +447,7 @@ public final class HullFieldRenderer {
                             cpuPolarized += cpu(new Draw(job.toWorld(), eye, now), job.skin(), job.polarization(),
                                     job.ripples(), skin);
                         }
+                        glow.addAll(spare);
                     } else {
                         gpuFaces = drawn.faces();
                         draws += drawn.draws();
@@ -911,9 +914,13 @@ public final class HullFieldRenderer {
         return drawn;
     }
 
-    /** One moment: its flare, the ripple it leaves on the skin, and the sparks of a hit where sparks are drawn. */
+    /**
+     * One moment: the ripple it leaves on the skin, its sparks where sparks are drawn, and its flare; a hit on the
+     * polarized plating's own goes to {@code hitOut}.
+     */
     private static void moment(Draw draw, HullFieldClientStore.Effect effect, CloakVisibility.Mode mode,
-            List<HullSkinLook.Ripple> ripples, List<HullArmour.Sparks> sparks, List<Quad> glowOut) {
+            List<HullSkinLook.Ripple> ripples, List<HullArmour.Sparks> sparks, List<Quad> hitOut,
+            List<Quad> glowOut) {
         HullFieldEventProjection event = effect.event();
         double age = draw.now - effect.startTick();
         if (mode == CloakVisibility.Mode.HIDDEN && event.kind() != HullFieldEventProjection.Kind.CLOAKED_HIT) {
@@ -928,6 +935,9 @@ public final class HullFieldRenderer {
         if (ripple.isEmpty()) {
             return;
         }
+        if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT) {
+            hitOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
+        }
         if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT && sparks != null) {
             ModelVector axis = event.section().map(ShieldRegion::outwardAxis).orElse(new ModelVector(0, 1, 0));
             Vector3d out = draw.toWorld.transformDirection(new Vector3d(axis.x(), axis.y(), axis.z())).normalize();
@@ -936,8 +946,6 @@ public final class HullFieldRenderer {
             double seed = Math.floorMod(effect.startTick() * 31 + Math.round((px + 3 * py + 7 * pz) * 16), 1_024)
                     / 1_024.0;
             sparks.add(new HullArmour.Sparks(at, out, age, size, seed));
-        } else if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT) {
-            glowOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
         } else if (event.kind() == HullFieldEventProjection.Kind.EMITTER_FAILURE) {
             glowOut.add(draw.flare(px, py, pz, 0.8, HullSkinLook.AMBER, 0.8 * (1.0 - age / 30.0)));
         }

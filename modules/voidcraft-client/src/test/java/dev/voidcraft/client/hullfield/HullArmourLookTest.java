@@ -74,15 +74,17 @@ class HullArmourLookTest {
     }
 
     @Test
-    @DisplayName("a hit looks as big as what it took, and bigger on a section with little left, between a tap and 1")
+    @DisplayName("a hit looks as big as what it took; one that emptied the section never tells how much was left")
     void bite() {
         assertEquals(0.15, HullArmourLook.bite(0, HullFieldBand.STRONG));
         assertEquals(0.15, HullArmourLook.bite(10, HullFieldBand.STRONG));
         assertEquals(1.0, HullArmourLook.bite(Integer.MAX_VALUE, HullFieldBand.STRONG));
         assertEquals(0.6, HullArmourLook.bite(1_000, HullFieldBand.FAIR), 1e-9);
         assertTrue(HullArmourLook.bite(5_000, HullFieldBand.STRONG) > HullArmourLook.bite(500, HullFieldBand.STRONG));
-        assertTrue(HullArmourLook.bite(500, HullFieldBand.LOW) > HullArmourLook.bite(500, HullFieldBand.STRONG));
-        assertTrue(HullArmourLook.bite(500, HullFieldBand.DEPLETED) > HullArmourLook.bite(500, HullFieldBand.LOW));
+        for (int left : new int[] {1, 40, 900, 30_000}) {
+            assertEquals(HullArmourLook.BROKE_THROUGH, HullArmourLook.bite(left, HullFieldBand.DEPLETED),
+                    "what an emptied section had left: " + left);
+        }
     }
 
     @Test
@@ -98,14 +100,22 @@ class HullArmourLookTest {
     @Test
     @DisplayName("the plates stay where they are on her when the skin's origin moves")
     void anchored() {
-        assertEquals(0, HullArmourLook.PATTERN % 12);
-        for (int origin : new int[] {-28_672_013, -5, 0, 7, 28_672_000}) {
-            int cell = origin + 40;
-            int shown = HullArmourLook.anchor(origin) + (cell - origin);
-            int moved = HullArmourLook.anchor(origin - 3) + (cell - origin + 3);
-            assertEquals(0, Math.floorMod(shown - moved, HullArmourLook.PATTERN), "origin " + origin);
-            assertTrue(HullArmourLook.anchor(origin) >= 0 && HullArmourLook.anchor(origin) < HullArmourLook.PATTERN);
+        assertEquals(0, HullArmourLook.PATTERN % 12, "past a whole pattern the seams still meet");
+        int crossed = 0;
+        for (int origin = -28_672_013; origin < -28_672_013 + 2 * HullArmourLook.PATTERN; origin++) {
+            int here = HullArmourLook.anchor(origin);
+            assertTrue(here >= 0 && here < HullArmourLook.PATTERN);
+            // Where a block of hers 40 from the origin is shown, and where once the skin begins 3 blocks further out.
+            int shown = here + 40;
+            int moved = HullArmourLook.anchor(origin - 3) + 43;
+            if (here >= 3) {
+                assertEquals(shown, moved, "origin " + origin);
+            } else {
+                assertEquals(shown + HullArmourLook.PATTERN, moved, "origin " + origin);
+                crossed++;
+            }
         }
+        assertEquals(6, crossed);
     }
 
     @Test

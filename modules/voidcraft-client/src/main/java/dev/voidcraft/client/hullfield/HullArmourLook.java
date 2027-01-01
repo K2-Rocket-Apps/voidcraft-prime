@@ -21,6 +21,9 @@ public final class HullArmourLook {
     /** The idle look fades over the last of its distance, in metres. */
     static final double NEAR_FADE_METRES = 12.0;
 
+    /** How big a hit looks that left its section empty. */
+    static final double BROKE_THROUGH = 0.8;
+
     private HullArmourLook() {
     }
 
@@ -63,20 +66,20 @@ public final class HullArmourLook {
     }
 
     /**
-     * How big a hit looks, by the energy the plating took and how much the section had left to take it with.
+     * How big a hit looks, by the energy the plating took. One that emptied the section took all it had left, and how
+     * much that was is the crew's to know and nobody else's (ADR-0148 D9): every such hit looks the same, a big one
+     * that broke through.
      *
      * @param amount the energy
      * @param band the section's band after it
      * @return 0.15, a tap, to 1
      */
     public static double bite(int amount, HullFieldBand band) {
+        if (band == HullFieldBand.DEPLETED) {
+            return BROKE_THROUGH;
+        }
         double size = (Math.log10(Math.max(1, amount)) - 1.5) / 2.5;
-        double through = switch (band) {
-            case STRONG, FAIR -> 1.0;
-            case LOW -> 1.12;
-            case DEPLETED -> 1.25;
-        };
-        return Math.max(0.15, Math.min(1.0, size * through));
+        return Math.max(0.15, Math.min(1.0, size));
     }
 
     /**
@@ -92,7 +95,8 @@ public final class HullArmourLook {
 
     /**
      * Keeps a number that says where a pattern lies within what a float holds to a hundredth of a block, without the
-     * pattern moving when the skin's origin does.
+     * pattern moving when the skin's origin does. Only where the origin passes a multiple of {@link #PATTERN} are the
+     * plates, still in their places, given other shades.
      *
      * @param origin the skin's origin along one axis
      * @return it within {@link #PATTERN} blocks

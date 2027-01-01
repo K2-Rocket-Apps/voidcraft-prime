@@ -15,12 +15,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -162,6 +164,21 @@ class HullArmourShaderTest {
             }
         }
         assertTrue(seenLit > 1_000 && seenDark > 1_000, seenLit + " lit, " + seenDark + " dark");
+    }
+
+    @Test
+    @DisplayName("with more hits than sparks are drawn for, the newest throw them, whichever ship they struck")
+    void newestSparks() {
+        List<HullArmour.Sparks> hits = new ArrayList<>();
+        for (int i = 0; i < 32; i++) {
+            hits.add(new HullArmour.Sparks(new Vector3d(), new Vector3d(0, 1, 0), (i * 7) % 32, 0.5, 0.0));
+        }
+        List<HullArmour.Sparks> drawn = HullArmour.newest(hits);
+        assertEquals(HullArmour.MOST_SPARKS, drawn.size());
+        for (int i = 0; i < drawn.size(); i++) {
+            assertEquals(i, drawn.get(i).age());
+        }
+        assertEquals(2, HullArmour.newest(hits.subList(0, 2)).size());
     }
 
     // ---- the definitions ----

@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.client.hullfield.HullArmourLook;
 import dev.voidcraft.client.hullfield.HullSkin;
 import dev.voidcraft.client.hullfield.HullSkinLook;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4d;
@@ -73,7 +74,7 @@ final class HullArmour {
      * @param eye where the camera is
      * @param now the client time, in ticks
      * @param jobs the ships
-     * @param sparks the hits that throw sparks, the newest last
+     * @param sparks the hits that throw sparks
      * @return what was drawn, null when the world's depth could not be had: nothing is drawn then
      */
     static Drawn draw(Matrix4f pose, Vector3d eye, double now, List<Job> jobs, List<Sparks> sparks) {
@@ -104,8 +105,8 @@ final class HullArmour {
                 draws += drawn;
             }
             if (!AccessibilityHolder.get().motionReduced()) {
-                for (int i = Math.max(0, sparks.size() - MOST_SPARKS); i < sparks.size(); i++) {
-                    sparks(layer, pose, eye, sparks.get(i));
+                for (Sparks hit : newest(sparks)) {
+                    sparks(layer, pose, eye, hit);
                     draws++;
                 }
             }
@@ -120,6 +121,11 @@ final class HullArmour {
             RenderSystem.enableDepthTest();
         }
         return new Drawn(faces, draws);
+    }
+
+    /** The {@value #MOST_SPARKS} newest of these, or all. */
+    static List<Sparks> newest(List<Sparks> sparks) {
+        return sparks.stream().sorted(Comparator.comparingDouble(Sparks::age)).limit(MOST_SPARKS).toList();
     }
 
     /** One of a ship's two passes; returns its draw calls. */
