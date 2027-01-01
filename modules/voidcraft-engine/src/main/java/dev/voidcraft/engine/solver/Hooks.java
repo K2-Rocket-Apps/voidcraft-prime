@@ -55,6 +55,7 @@ final class Hooks {
         final Budget budget;
         double wanted;
         boolean active;
+        private Crossing crossing;
         private double lower;
         private double upper = Double.POSITIVE_INFINITY;
         private double out;
@@ -162,10 +163,56 @@ final class Hooks {
             // A partially paid press can carry this point past its buried anchor.
             // Only the time after the point reaches the anchor contributes traction.
             if (slack > LOOSE) {
-                double free = parting > 0.0 ? force * slack / parting : maximum;
-                wanted = Math.min(wanted, Math.max(0, maximum - free));
+                if (crossing == null) {
+                    crossing = new Crossing();
+                }
+                double available = parting > 0 ? Math.max(0, maximum - force * slack / parting) : 0;
+                double delivered = solve.push[number] * solve.push[number];
+                for (int axis = 0; axis < 3; axis++) {
+                    double side = solve.slide[3 * number + axis];
+                    delivered += side * side;
+                }
+                double tried = solve.most[number];
+                double bound = Math.min(tried, Math.sqrt(delivered));
+                wanted = Math.min(wanted, crossing.limit(available, tried, bound, parting, maximum, force * slack));
             }
             return speed;
+        }
+    }
+
+    /**
+     * A hook that would stop the ships before reaching its anchor cannot have held for the full step.
+     * Interpolate the zero of (full impulse - applied impulse) * mean speed - force * free travel.
+     * Keep the signed distance even if the last solve did not cross the gap at all.
+     */
+    private static final class Crossing {
+        private double low;
+        private double high = Double.POSITIVE_INFINITY;
+        private double over;
+        private double under;
+
+        double limit(double available, double tried, double delivered, double speed, double full, double free) {
+            if (Math.abs(available - tried) <= Faces.CLOSE * tried) {
+                return available;
+            }
+            if (available < tried) {
+                // A soft stop uses only part of the cap. No larger trial can move the anchor closer.
+                high = Math.max(available, delivered);
+                under = free - (full - high) * speed;
+                if (high <= low || under <= 0) {
+                    over = 0;
+                }
+            } else {
+                low = tried;
+                over = (full - low) * speed - free;
+                if (low >= high) {
+                    under = 0;
+                }
+            }
+            if (over <= 0 || under <= 0) {
+                return available;
+            }
+            return low + (high - low) * (over / (over + under));
         }
     }
 
