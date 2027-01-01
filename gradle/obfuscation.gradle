@@ -363,7 +363,9 @@ tasks.register("runProductionClient",
     if (project.findProperty("voidcraft.productionOmitGeckoLib") != "true") {
         wanted << "geckolib-fabric-1.20.1-${project.geckolib_version}.jar".toString()
     }
-    task.mods.from(configurations.modCompileClasspath.filter { file -> file.name in wanted })
+    // Loom adds the current remapJar and productionRuntimeMods by default. Either can shadow the
+    // selected artifact. Install exactly the pinned dependencies, the named build and explicit extras.
+    task.mods.setFrom(configurations.modCompileClasspath.filter { file -> file.name in wanted })
     if (jar != null) {
         task.mods.from(file(jar))
     }
@@ -383,6 +385,15 @@ tasks.register("runProductionClient",
     doFirst {
         if (jar == null) {
             throw new GradleException("runProductionClient needs -Pvoidcraft.productionJar=<the jar to test>")
+        }
+        def expected = new LinkedHashSet(wanted)
+        expected.add(file(jar).name)
+        if (extra != null) {
+            expected.addAll(fileTree(file(extra)) { include "*.jar" }.files*.name)
+        }
+        def actual = task.mods.files
+        if (!actual.contains(file(jar)) || actual.size() != expected.size() || actual*.name.toSet() != expected) {
+            throw new GradleException("Wrong production mod set. Expected " + expected + ", found " + actual*.name)
         }
     }
 }
