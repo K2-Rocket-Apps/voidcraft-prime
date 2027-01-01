@@ -2534,10 +2534,17 @@ public final class TractorSystem
      * they did before they shared it. A beam that joins a group already holding takes the group's hold and the load
      * it has taken up ({@link #alignJoiners}). A beam that goes in this pass (strained out, tripped, not a number)
      * publishes nothing, and the others are solved again without it, so the tick it goes is not short.
+     *
+     * <p>The beams of a group carry one strain, so they reach the limit in the same pass. Only one of them goes
+     * ({@link #givesFirst}), and the others are given plan 3.3 step 7's grace in that pass: for
+     * {@link TractorTuning#ANTI_CASCADE_TICKS} their strain grows at half the rate and stays under the limit.
      */
     private void solveGroup(List<Prepared> members, TickStamp tick) {
         alignJoiners(members);
         List<Prepared> left = new ArrayList<>(members);
+        Link first = members.get(0).link;
+        Group group = groups.get(new GroupKey(first.source.ship(), first.target.ship()));
+        boolean grace = group != null && tick.tick() < group.antiCascadeUntil;
         while (!left.isEmpty()) {
             double ramped = 0.0;
             double full = 0.0;
@@ -2550,12 +2557,34 @@ public final class TractorSystem
             List<Trial> trials = new ArrayList<>(left.size());
             for (Prepared prepared : left) {
                 double share = ramped > 0.0 ? prepared.effectiveCap() / ramped : 1.0 / left.size();
-                trials.add(trial(prepared, share, ramped, full, acceleration, tick));
+                trials.add(trial(prepared, share, ramped, full, acceleration, grace));
             }
             List<Trial> gone = new ArrayList<>();
+            List<Trial> holding = new ArrayList<>();
+            double overstrained = Double.NEGATIVE_INFINITY;
             for (Trial trial : trials) {
-                if (trial.fault() != null) {
+                if (trial.fault() == TractorFaultCode.OVERSTRAINED) {
+                    overstrained = Math.max(overstrained, trial.strain());
+                    holding.add(trial);
+                } else if (trial.fault() != null) {
                     gone.add(trial);
+                } else {
+                    holding.add(trial);
+                }
+            }
+            if (overstrained > Double.NEGATIVE_INFINITY) {
+                // The group is past its limit: one of its beams goes, chosen from all of them by a fixed order (each
+                // beam solves its own spring, so which crosses first is a matter of its cell), at the group's strain.
+                // From this pass the others are in the grace, and are solved again without it.
+                Trial chosen = givesFirst(holding);
+                gone.add(new Trial(chosen.prepared(), chosen.share(), chosen.result(), chosen.dockRest(),
+                        chosen.dock(), Math.max(chosen.strain(), overstrained), chosen.strainBefore(), chosen.ask(),
+                        chosen.heat(), chosen.tripped(), chosen.damaging(), TractorFaultCode.OVERSTRAINED));
+                if (left.size() > 1) {
+                    grace = true;
+                    if (group != null) {
+                        group.antiCascadeUntil = tick.tick() + TractorTuning.ANTI_CASCADE_TICKS;
+                    }
                 }
             }
             if (gone.isEmpty()) {
@@ -2569,6 +2598,30 @@ public final class TractorSystem
                 left.remove(trial.prepared());
             }
         }
+    }
+
+    /**
+     * Of the beams of a group past its limit, the one that goes (the others are given the grace): the weakest, its
+     * cap with the ramp done, caps within 1 % of the least counted equal; between equals the one that latched last,
+     * and then the newest link. The strongest beams and the one holding longest stay on her.
+     */
+    private static Trial givesFirst(List<Trial> holding) {
+        double least = Double.POSITIVE_INFINITY;
+        for (Trial trial : holding) {
+            least = Math.min(least, trial.prepared.fullCap);
+        }
+        Trial chosen = null;
+        for (Trial trial : holding) {
+            if (trial.prepared.fullCap > least * 1.01) {
+                continue;
+            }
+            Link link = trial.prepared.link;
+            if (chosen == null || link.committedAt > chosen.prepared.link.committedAt
+                    || link.committedAt == chosen.prepared.link.committedAt && link.id > chosen.prepared.link.id) {
+                chosen = trial;
+            }
+        }
+        return chosen;
     }
 
     /**
@@ -2630,7 +2683,7 @@ public final class TractorSystem
     }
 
     private Trial trial(Prepared prepared, double share, double groupCap, double groupFullCap,
-            double groupAccelerationCap, TickStamp tick) {
+            double groupAccelerationCap, boolean grace) {
         Link link = prepared.link;
         TractorBehaviour behaviour = prepared.behaviour;
         TractorSpringMath.Body source = prepared.source;
@@ -2670,10 +2723,11 @@ public final class TractorSystem
         // film's warm re-latch, live on 31 December) would tear it off in the ramp's first ticks. It is the whole ask
         // past the beams' caps together (plan 3.2): the same on every beam of the group.
         double strain = TractorSpringMath.strainStep(strainBefore, result.overload(groupFullCap), behaviour);
-        Group group = groups.get(new GroupKey(link.source.ship(), link.target.ship()));
-        if (group != null && tick.tick() < group.antiCascadeUntil) {
-            // Plan 3.3 step 7: just after one of the group's beams snapped, the others do not follow it off.
-            strain = TractorGroupPlanner.damped(strainBefore, strain, TractorTuning.ANTI_CASCADE_STRAIN_FACTOR);
+        if (grace) {
+            // Plan 3.3 step 7: just after one of the group's beams snapped, the others do not follow it off: their
+            // strain grows at half the rate and stays under the limit until the grace is over.
+            double damped = TractorGroupPlanner.damped(strainBefore, strain, TractorTuning.ANTI_CASCADE_STRAIN_FACTOR);
+            strain = Math.min(damped, Math.nextDown(behaviour.strainLimit()));
         }
         double ask = result.unclampedForce().length() * share;
         if (strain >= behaviour.strainLimit()) {
