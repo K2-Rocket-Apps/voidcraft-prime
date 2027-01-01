@@ -43,6 +43,20 @@ class GroundCellsTest {
         assertTrue(soil.changed().isEmpty());
     }
 
+    @Test
+    void twoShipsPackingOneCellKeepTheirOwnColumnsButNobodyElseGetsSupport() {
+        var cell = new BlockCell(0, -1, 0);
+        var hit = new GroundCells.Damage(false, 0.25, CellDepth.NONE, SHE, 2);
+        var other = new GroundCells(SOIL, new Materials(TABLE), Map.of(), Set.of(2L), Map.of(cell, hit));
+        assertTrue(other.there(cell));
+        other.damage(0, -1, 0, 0.75, 0, 2L);
+        other.remove(0, -1, 0, 2L);
+        assertEquals(2L, other.changed().get(cell).by());
+        assertEquals(3, new GroundCells(SOIL, new Materials(TABLE), other.changed(), Set.of(SHE)).packed(0, -2, 0));
+        assertEquals(1, new GroundCells(SOIL, new Materials(TABLE), other.changed(), Set.of(2L)).packed(0, -2, 0));
+        assertEquals(0, new GroundCells(SOIL, new Materials(TABLE), other.changed(), Set.of(3L)).packed(0, -2, 0));
+    }
+
     /** Soil with a shaft dug down to a height by one body. */
     private static Map<BlockCell, GroundCells.Damage> shaft(int bottom, long by) {
         Map<BlockCell, GroundCells.Damage> kept = new HashMap<>();

@@ -267,16 +267,22 @@ final class CrashMemory {
         SortedMap<BlockCell, GroundCells.Damage> damaged = new TreeMap<>(GroupStep.BY_CELL);
         List<Reach> around = bodies.stream().map(body -> Reach.of(body, Outside.NONE, 0.0, false)).toList();
         ground.forEach((cell, damage) -> {
-            if (group.contains(damage.by()) || around.stream().anyMatch(reach -> reach.holds(cell, NEAR))) {
+            if (damage.supports(group) || around.stream().anyMatch(reach -> reach.holds(cell, NEAR))) {
                 damaged.put(cell, damage);
             }
         });
-        damaged.forEach((cell, damage) -> out.about(new BodyId(damage.by())).ground("ground cell", cell)
-                .flag("broken ground", damage.gone()).plain("ground wear", damage.wear())
-                .plain("packed ground above it", damage.packed())
-                .plain("ground pushed in by quarters", damage.depth().quarters())
-                .direction("ground pushed in from", damage.depth().face().map(face -> new WorldVector(face.stepX(),
-                        face.stepY(), face.stepZ())).orElse(WorldVector.ZERO)));
+        damaged.forEach((cell, damage) -> {
+            out.about(new BodyId(damage.by())).ground("ground cell", cell)
+                    .flag("broken ground", damage.gone()).plain("ground wear", damage.wear())
+                    .plain("packed ground above it", damage.packed())
+                    .plain("ground pushed in by quarters", damage.depth().quarters())
+                    .direction("ground pushed in from", damage.depth().face().map(face -> new WorldVector(
+                            face.stepX(), face.stepY(), face.stepZ())).orElse(WorldVector.ZERO));
+            if (!damage.others().isEmpty()) {
+                new TreeMap<>(damage.others()).forEach((id, height) ->
+                        out.about(new BodyId(id)).plain("also packed ground", height));
+            }
+        });
     }
 
     void read(MemoryReader in, Map<BodyId, EngineBody> here, long step, List<Runnable> deeds) {
@@ -340,8 +346,19 @@ final class CrashMemory {
             int packed = in.small("packed ground above it");
             int quarters = in.small("ground pushed in by quarters");
             CellDepth depth = CellDepth.of(facing(in.direction("ground pushed in from")), quarters);
-            deeds.add(() -> ground.merge(cell, new GroundCells.Damage(gone, wear, depth, by, packed),
-                    CrashMemory::worse));
+            Map<Long, Integer> others = Map.of();
+            if (in.comes("also packed ground")) {
+                others = new TreeMap<>();
+                while (in.comes("also packed ground")) {
+                    int height = in.small("also packed ground");
+                    long id = in.body().value();
+                    if (height < 0 || by == id || others.put(id, height) != null) {
+                        throw new IllegalArgumentException("invalid shared ground column");
+                    }
+                }
+            }
+            var damage = new GroundCells.Damage(gone, wear, depth, by, packed, others);
+            deeds.add(() -> ground.merge(cell, damage, CrashMemory::worse));
         }
     }
 

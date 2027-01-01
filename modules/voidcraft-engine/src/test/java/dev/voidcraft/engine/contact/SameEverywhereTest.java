@@ -114,6 +114,30 @@ class SameEverywhereTest {
         }
     }
 
+    @Test
+    void neighbouringLandingsKeepTheirSharedPackingOnReload() {
+        var ground = LabGround.soil(TABLE);
+        var original = Small.region(ground);
+        var copy = Small.region(ground);
+        for (int i = 0; i < 4; i++) {
+            Small.add(original, new BodyId(i + 1), BodyKind.HULL, box(ARMOR, 3, 3, 3),
+                    at(0.3 + 3.1 * i, 0.1, 0.4, 0).moving(new WorldVector(0, -30, 0)));
+        }
+        for (int i = 0; i < 3; i++) {
+            original.step(StepInput.NONE);
+        }
+        var ships = original.view().bodies().keySet();
+        ships.forEach(id -> copy.add(original.start(id)));
+        ships.forEach(id -> copy.recall(original.remember(id)));
+        for (int i = 0; i < 12; i++) {
+            var expected = original.step(StepInput.NONE);
+            var actual = copy.step(StepInput.NONE);
+            for (BodyId id : ships) {
+                assertEquals(expected.view().body(id).motion(), actual.view().body(id).motion());
+            }
+        }
+    }
+
     /** Two boxes dig into the same soil a hand apart. The ground is one, and still they are two crashes. */
     @Test
     void groundNeverJoinsTwoBodies() {

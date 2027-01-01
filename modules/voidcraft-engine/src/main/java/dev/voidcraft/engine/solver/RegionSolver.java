@@ -157,13 +157,17 @@ public final class RegionSolver {
         }
     }
 
-    public record Soil(BlockCell cell, boolean gone, double wear, CellDepth depth, long by, int packed) {
+    public record Soil(BlockCell cell, boolean gone, double wear, CellDepth depth, long by, int packed,
+            Map<Long, Integer> others) {
+        public Soil {
+            others = Map.copyOf(others);
+        }
     }
 
     public Terrain terrain() {
         var cells = new ArrayList<Soil>(ground.size());
         ground.forEach((cell, hit) -> cells.add(new Soil(cell, hit.gone(), hit.wear(), hit.depth(), hit.by(),
-                hit.packed())));
+                hit.packed(), hit.others())));
         cells.sort(Comparator.comparing(Soil::cell, GroupStep.BY_CELL));
         return new Terrain(cells, shares.leftBehind());
     }
@@ -172,7 +176,7 @@ public final class RegionSolver {
         ground.clear();
         for (var hit : saved.cells()) {
             ground.put(hit.cell(), new GroundCells.Damage(hit.gone(), hit.wear(), hit.depth(), hit.by(),
-                    hit.packed()));
+                    hit.packed(), hit.others()));
         }
         shares.restoreLeftBehind(saved.leftBehind());
     }
