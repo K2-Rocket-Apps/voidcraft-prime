@@ -1399,6 +1399,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         private int crewFactor;
         private boolean crewArmed;
         private boolean slipstreamed;
+        /** Whether he has been told the Movie key: once, when his drive starts charging. */
+        private boolean movieTold;
         private long myTransitAt = -1;
         private long myOutAt = -1;
         /** The last reason his chase was outrun or came to nothing, for the end's words. */
@@ -1650,6 +1652,11 @@ public final class ChaseScenario implements ScenarioDefinition {
                     note.accept("CHASE-COACH half way at " + now + ": reminded of " + missing);
                     beat.accept("One step is missing. " + stepWords(missing, least(hers, mine)));
                 }
+            }
+            if (!movieTold && mine.state() == Warp.State.CHARGING) {
+                // From here there is his warp to watch.
+                movieTold = true;
+                beat.accept(ChaseStaging.WATCH_YOUR_WARP);
             }
             if (crewTook && !handsOff) {
                 return;

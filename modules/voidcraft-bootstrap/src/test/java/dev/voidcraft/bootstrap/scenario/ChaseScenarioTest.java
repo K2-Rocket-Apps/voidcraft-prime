@@ -890,6 +890,7 @@ class ChaseScenarioTest {
         for (String ship : five) {
             lines.add(ChaseStaging.aboardHelm(ship, 9));
         }
+        lines.add(ChaseStaging.WATCH_YOUR_WARP);
         for (Warp.Refusal why : Warp.Refusal.values()) {
             lines.add(five.get(4) + "'s chase came to nothing: " + why.text() + ".");
             lines.add("Your chase came to nothing: " + why.text() + ". Order SLIPSTREAM on her again.");
@@ -971,6 +972,8 @@ class ChaseScenarioTest {
         assertTrue(aboard.startsWith("You are at the Endeavour's Helm. The Kestrel is already in warp, at factor 1."),
                 aboard);
         assertTrue(beats.isEmpty(), () -> "nothing told before he is aboard but the setup: " + beats);
+        // The owner, 1 January 2027: = was promised here, with his drive idle and nothing to watch yet.
+        assertFalse(aboard.contains("Press " + ChaseStaging.MOVIE_KEY), aboard);
     }
 
     /**

@@ -33,6 +33,11 @@ final class ChaseStaging {
     static final int END_HOLD_TICKS = 240;
     /** The key that shows the warp the way the Movie does. */
     static final String MOVIE_KEY = "=";
+    /**
+     * What {@code chase-fly} tells him when his drive starts charging: from then there is his warp to watch, and not
+     * before (the owner, 1 January 2027, was told it at the Helm with his drive idle).
+     */
+    static final String WATCH_YOUR_WARP = "Press " + MOVIE_KEY + " to watch your warp like the Movie.";
 
     private ChaseStaging() {
     }
@@ -113,7 +118,7 @@ final class ChaseStaging {
     static String aboardHelm(String ship, int factor) {
         return "You are at the " + ship + "'s Helm. The " + ChaseScenario.QUARRY + " is already in warp, at factor "
                 + factor + ". Your scanner reads her wake: on the Helm's chase page set your factor, order"
-                + " SLIPSTREAM on her and pick a side. Press " + MOVIE_KEY + " to watch it like the Movie.";
+                + " SLIPSTREAM on her and pick a side.";
     }
 
     /** @return the drive's way, as he is told it */
