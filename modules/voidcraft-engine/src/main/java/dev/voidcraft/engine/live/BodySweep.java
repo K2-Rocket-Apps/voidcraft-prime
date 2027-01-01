@@ -8,16 +8,128 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
+/**
+ * Continuous collision of an entity's world box with the boxes of one ship at a given pose.
+ * Use the motion relative to the ship for this interval. Take a new sweep when the pose changes.
+ * The caller selects nearby cells and supplies their actual collision shapes, including empty ones.
+ */
 public final class BodySweep {
+    /** First contact in [0, 1]. The unit normal points out of the hull. Positive depth means initial overlap. */
     public record Hit(double fraction, WorldVector normal, double penetration) {
     }
 
-    public BodySweep(WorldAabb box, WorldVector relativeMotion, ShipFrame ship) {
+    private static final WorldVector X = new WorldVector(1, 0, 0);
+    private static final WorldVector Y = new WorldVector(0, 1, 0);
+    private static final WorldVector Z = new WorldVector(0, 0, 1);
+
+    private record Axis(WorldVector direction, ModelVector local, double radius, double speed) {
     }
 
+    private final ShipFrame ship;
+    private final WorldVector centre;
+    private final List<Axis> axes = new ArrayList<>(15);
+    private final double rounding;
+
+    public BodySweep(WorldAabb box, WorldVector relativeMotion, ShipFrame ship) {
+        this.ship = ship;
+        WorldVector half = box.max().minus(box.min()).scaled(0.5);
+        centre = box.min().minus(ship.worldAnchor()).plus(half);
+        double magnitude = Math.max(largest(box.min()), largest(box.max()));
+        rounding = 4 * Math.ulp(Math.max(1.0, magnitude));
+        if (!ship.dimension().equals(box.dimension())) {
+            return;
+        }
+        // Face normals of both boxes and the cross products of their edges.
+        add(X, half, relativeMotion);
+        add(Y, half, relativeMotion);
+        add(Z, half, relativeMotion);
+        edge(ship.toWorld(new ModelVector(1, 0, 0)), half, relativeMotion);
+        edge(ship.toWorld(new ModelVector(0, 1, 0)), half, relativeMotion);
+        edge(ship.toWorld(new ModelVector(0, 0, 1)), half, relativeMotion);
+    }
+
+    private static double largest(WorldPoint point) {
+        return Math.max(Math.abs(point.x()), Math.max(Math.abs(point.y()), Math.abs(point.z())));
+    }
+
+    private void edge(WorldVector direction, WorldVector half, WorldVector motion) {
+        add(direction, half, motion);
+        add(X.cross(direction), half, motion);
+        add(Y.cross(direction), half, motion);
+        add(Z.cross(direction), half, motion);
+    }
+
+    private void add(WorldVector direction, WorldVector half, WorldVector motion) {
+        double length = direction.length();
+        if (length <= 8 * Math.ulp(1.0)) {
+            return;
+        }
+        WorldVector axis = direction.scaled(1 / length);
+        double radius = Math.abs(axis.x()) * half.x() + Math.abs(axis.y()) * half.y()
+                + Math.abs(axis.z()) * half.z();
+        axes.add(new Axis(axis, ship.toModel(axis), radius, axis.dot(motion)));
+    }
+
+    /** Sweep against one box of a cell. Motion along a surface or away from it is free. */
     public Optional<Hit> hit(BlockCell cell, BlockCollisionBox shape) {
-        return Optional.empty();
+        if (axes.isEmpty()) {
+            return Optional.empty();
+        }
+        // Subtract the ship anchor before adding fractional block coordinates in the private band.
+        ModelPoint origin = ship.modelAnchor();
+        var offset = new ModelVector(cell.x() - origin.x() + (shape.minX() + shape.maxX()) * 0.5,
+                cell.y() - origin.y() + (shape.minY() + shape.maxY()) * 0.5,
+                cell.z() - origin.z() + (shape.minZ() + shape.maxZ()) * 0.5);
+        WorldVector delta = centre.minus(ship.toWorld(offset).scaled(ship.scale()));
+        double x = (shape.maxX() - shape.minX()) * 0.5 * ship.scale();
+        double y = (shape.maxY() - shape.minY()) * 0.5 * ship.scale();
+        double z = (shape.maxZ() - shape.minZ()) * 0.5 * ship.scale();
+        double enter = Double.NEGATIVE_INFINITY;
+        double leave = Double.POSITIVE_INFINITY;
+        double depth = Double.POSITIVE_INFINITY;
+        WorldVector separating = null;
+        WorldVector entry = null;
+        for (Axis axis : axes) {
+            ModelVector n = axis.local();
+            double radius = axis.radius() + Math.abs(n.x()) * x + Math.abs(n.y()) * y + Math.abs(n.z()) * z;
+            double distance = delta.dot(axis.direction());
+            if (Math.abs(Math.abs(distance) - radius) <= rounding) {
+                distance = Math.copySign(radius, distance);
+            }
+            double overlap = radius - Math.abs(distance);
+            if (overlap < depth) {
+                depth = overlap;
+                separating = axis.direction().scaled(distance < 0 ? -1 : 1);
+            }
+            double speed = axis.speed();
+            if (speed == 0) {
+                if (overlap <= 0) {
+                    return Optional.empty();
+                }
+                continue;
+            }
+            double near = (-Math.copySign(radius, speed) - distance) / speed;
+            double far = (Math.copySign(radius, speed) - distance) / speed;
+            if (near > enter) {
+                enter = near;
+                entry = axis.direction().scaled(speed < 0 ? 1 : -1);
+            }
+            leave = Math.min(leave, far);
+            if (leave <= 0 || enter > 1 || enter >= leave) {
+                return Optional.empty();
+            }
+        }
+        if (depth > 0) {
+            return Optional.of(new Hit(0, separating, depth));
+        }
+        // Two edges meeting at just one instant exchange no volume.
+        if (entry == null || leave - enter <= 4 * Math.ulp(1.0)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Hit(Math.max(0, enter), entry, 0));
     }
 }
