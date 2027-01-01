@@ -57,6 +57,8 @@ final class WorkShares {
     // For the length of one tick
     private long blocksLeft;
     private long share;
+    /** When whole units run short, these are the bodies whose crashes got one this tick. */
+    private Set<Long> served;
     private final SortedMap<BodyId, GroupTick> used = new TreeMap<>();
 
     /** All bodies of one crash, or one body that flies alone, in one step. */
@@ -65,6 +67,7 @@ final class WorkShares {
         final List<BodyId> bodies = new ArrayList<>();
         /** How many of them touch nothing and still move. */
         int flying;
+        long completed = Long.MAX_VALUE;
         boolean solved;
         boolean held;
 
@@ -80,13 +83,14 @@ final class WorkShares {
 
     /** What a step may change before it is known whether it succeeds. */
     record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, long share,
-            Map<BodyId, GroupTick> used) {
+            Set<Long> served, Map<BodyId, GroupTick> used) {
     }
 
     Books books() {
         Map<Long, Long> toWrite = new TreeMap<>();
         accounts.forEach((body, account) -> toWrite.put(body, account.toWrite));
-        return new Books(toWrite, leftBehind, blocksLeft, share, new TreeMap<>(used));
+        return new Books(toWrite, leftBehind, blocksLeft, share, served == null ? null : new HashSet<>(served),
+                new TreeMap<>(used));
     }
 
     /** Goes back to what the books said before a step that failed. */
@@ -96,6 +100,7 @@ final class WorkShares {
         leftBehind = before.leftBehind;
         blocksLeft = before.blocksLeft;
         share = before.share;
+        served = before.served;
         used.clear();
         used.putAll(before.used);
     }
@@ -116,14 +121,17 @@ final class WorkShares {
     void open() {
         blocksLeft = config.worldBlocksPerTick() * PARTS;
         share = config.workPerGroupTick();
+        served = null;
         used.clear();
     }
 
     /** Ends a tick and tells what each crash used in it. */
     List<GroupTick> close() {
-        for (Account account : accounts.values()) {
-            account.owed = Math.max(0, account.owed - share);
-        }
+        accounts.forEach((body, account) -> {
+            if (served == null || served.contains(body)) {
+                account.owed = Math.max(0, account.owed - share);
+            }
+        });
         accounts.entrySet().removeIf(entry -> over(entry.getValue())
                 && together.stream().noneMatch(two -> two.has(entry.getKey())));
         return List.copyOf(used.values());
@@ -140,15 +148,24 @@ final class WorkShares {
                 flying += crash.flying;
             }
         }
+        working.sort(Comparator.comparing(Crash::first));
+        // Blocks left by removed hulls still get written in ticks with no active crash.
+        write(working);
         if (working.isEmpty()) {
             return;
         }
-        working.sort(Comparator.comparing(Crash::first));
-        write(working);
-        long all = (config.workPerTick() - flying * config.stepsPerTick()) / working.size();
-        share = Math.min(config.workPerGroupTick(), Math.max(1, all));
+        long available = Math.max(1, config.workPerTick() - flying * config.stepsPerTick());
+        if (served == null && available < working.size()) {
+            // Do not round every fractional share up to one. Serve the least advanced groups
+            // first, with ties in body order. Keep those grants through every part of this tick.
+            served = new HashSet<>();
+            working.stream().sorted(Comparator.comparingLong(crash -> crash.completed)).limit(available)
+                    .forEach(crash -> crash.bodies.forEach(body -> served.add(body.value())));
+        }
+        share = served == null ? Math.min(config.workPerGroupTick(), available / working.size()) : 1;
         for (Crash crash : working) {
-            crash.held = owed(crash) >= share || toWrite(crash) > 0;
+            boolean waiting = served != null && crash.bodies.stream().noneMatch(id -> served.contains(id.value()));
+            crash.held = waiting || owed(crash) >= share || toWrite(crash) > 0;
             if (crash.held) {
                 int changed = crash.bodies.stream().mapToInt(id -> account(id).changed).sum();
                 used.merge(crash.first(), new GroupTick(crash.first(), 0, 0, changed, 0.0), (now, more) -> now);
@@ -217,6 +234,9 @@ final class WorkShares {
             account.changed = 0;
         });
         if (limited && !after.isEmpty()) {
+            if (served != null && before.solved) {
+                after.forEach(id -> served.add(id.value()));
+            }
             Account first = account(after.stream().min(Comparator.naturalOrder()).orElseThrow());
             first.toWrite += blocks * PARTS;
             first.changed = blocks;

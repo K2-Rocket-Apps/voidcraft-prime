@@ -492,6 +492,7 @@ public final class RegionSolver {
             WorkShares.Crash crash = crashes.computeIfAbsent(start.crash, missing -> new WorkShares.Crash());
             crash.bodies.add(start.body.id());
             crash.solved |= start.solved;
+            crash.completed = Math.min(crash.completed, start.body.finishedSteps());
             crash.flying += start.solved || start.idle ? 0 : 1;
         }
         if (limited) {
