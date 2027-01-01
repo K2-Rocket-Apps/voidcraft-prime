@@ -101,7 +101,29 @@ public enum TractorFaultCode {
     NO_DOCK_POINT(true, false, true),
 
     /** DOCK was asked for a hull that does not fit the dock point's bay (ADR-0081 D3). */
-    DOCK_UNFIT(true, false, true);
+    DOCK_UNFIT(true, false, true),
+
+    /**
+     * Tractor v2's "Can't hold her": the hull strained a beam of this ship off a second time within
+     * {@link TractorTuning#CANT_HOLD_TICKS}. Automatic re-latch does not answer it. Appended, so every earlier
+     * ordinal holds.
+     */
+    CANT_HOLD(false, true, true),
+
+    /**
+     * Tractor v2's heat rotation: a beam past {@link TractorTuning#ROTATE_HEAT} handed its share to a fresh emitter of
+     * its group, both held for {@link TractorTuning#ROTATE_OVERLAP_TICKS}, and it let go. Not a fault. Appended.
+     */
+    HANDOVER(false, true, false),
+
+    /**
+     * Tractor v2's auto catch: the listed ship is not her own crew's (owner's question 5), so she is never caught by
+     * herself. A crew can still press a key to take her.
+     */
+    CATCH_CONSENT(true, false, true),
+
+    /** Tractor v2: the auto catch list already names {@code TractorShipSettings.MAXIMUM_CATCHES} ships. */
+    CATCH_LIST_FULL(true, false, true);
 
     private final boolean refusesEngage;
     private final boolean breaksLink;

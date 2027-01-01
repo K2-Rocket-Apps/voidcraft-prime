@@ -1030,7 +1030,7 @@ public final class SandboxScenario implements ScenarioDefinition {
         return endeavour(endeavour, prefix, dx, 0, dz, bow, pad, blueprint, fitted, preset);
     }
 
-    private static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
+    static List<ScenarioStep> endeavour(CrewedShip endeavour, String prefix, int dx, int dy, int dz,
             BlockFacing bow, boolean pad, Blueprint blueprint, ScenarioBuild.Fitted fitted, PresetDroneBays preset) {
         String name = endeavour.name();
         List<ScenarioStep> steps = new ArrayList<>();

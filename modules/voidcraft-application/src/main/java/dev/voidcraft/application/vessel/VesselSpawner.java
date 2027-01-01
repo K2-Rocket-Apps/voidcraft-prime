@@ -245,6 +245,8 @@ public final class VesselSpawner {
         AssembledPlate plate;
         ShipKey ship;
         List<List<BlockMutation>> plans = List.of();
+        /** Every cell the plans write, which is held resident while they are committed. */
+        BlockRegion footprint;
         int next;
         long settleAt;
         boolean held;
@@ -701,12 +703,36 @@ public final class VesselSpawner {
             return;
         }
         current.plans = VesselBuildPlan.of(slot.turned, plateCell, blocksPerTick);
+        current.footprint = footprintOf(current.plans);
         current.next = 0;
         deps.arrival.hold(current.ship);
         current.held = true;
         current.phase = Phase.BUILDING;
         current.phaseSince = serverTick;
         current.lastProgress = serverTick;
+    }
+
+    /** The least region holding every cell the plans write. */
+    private static BlockRegion footprintOf(List<List<BlockMutation>> plans) {
+        int minX = Integer.MAX_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int maxZ = Integer.MIN_VALUE;
+        for (List<BlockMutation> plan : plans) {
+            for (BlockMutation mutation : plan) {
+                BlockCell cell = mutation.cell();
+                minX = Math.min(minX, cell.x());
+                minY = Math.min(minY, cell.y());
+                minZ = Math.min(minZ, cell.z());
+                maxX = Math.max(maxX, cell.x());
+                maxY = Math.max(maxY, cell.y());
+                maxZ = Math.max(maxZ, cell.z());
+            }
+        }
+        return minX > maxX ? null
+                : BlockRegion.between(new BlockCell(minX, minY, minZ), new BlockCell(maxX, maxY, maxZ));
     }
 
     /** The shipyard cell of the plate's centre block, from where the frame puts the declared world block. */
@@ -823,6 +849,12 @@ public final class VesselSpawner {
         ShipResult<ShipHandle> handle = deps.directory.resolve(current.ship);
         if (!handle.isAvailable()) {
             return;
+        }
+        // A template may reach further from her plate than the backend keeps resident round her blocks (ADR-0111's
+        // "Why 64", ADR-0030's fifth amendment), so its place is held, every tick until it is built: a cell not yet
+        // loaded answers REGION_NOT_RESIDENT below, and a later tick tries again.
+        if (current.footprint != null) {
+            deps.blocks.holdResident(handle.orElseThrow(), current.footprint);
         }
         int committed = 0;
         while (current.next < current.plans.size()) {

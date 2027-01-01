@@ -30,6 +30,9 @@ final class PushSolve {
     private final double[] bowl;
     private final double[] slope;
     private final double[] step;
+    /** Scratch for one patch. Only one pair of arms is needed during assembly. */
+    private final double[] firstLever = new double[18];
+    private final double[] secondLever = new double[18];
 
     int count;
     int[] one = new int[64];
@@ -43,6 +46,8 @@ final class PushSolve {
     double[] most = new double[64];
     /** The most it can hold sideways, in newton seconds. */
     double[] mostSlide = new double[64];
+    /** A withdrawing tooth shares one shear limit between parting and slip. */
+    boolean[] shear = new boolean[64];
     /** A speed that counts on top of how fast the two move past each other, so that a clamp closes a gap. */
     double[] lead = new double[3 * 64];
     /** What it pushed, in newton seconds, and how hard it held the first body back sideways. */
@@ -109,6 +114,7 @@ final class PushSolve {
             normal = Arrays.copyOf(normal, 3 * more);
             most = Arrays.copyOf(most, more);
             mostSlide = Arrays.copyOf(mostSlide, more);
+            shear = Arrays.copyOf(shear, more);
             lead = Arrays.copyOf(lead, 3 * more);
             push = Arrays.copyOf(push, more);
             slide = Arrays.copyOf(slide, 3 * more);
@@ -123,6 +129,7 @@ final class PushSolve {
         normal[3 * count + 2] = nz;
         most[count] = mostPush;
         mostSlide[count] = 0.0;
+        shear[count] = false;
         Arrays.fill(lead, 3 * count, 3 * count + 3, 0.0);
         return count++;
     }
@@ -217,9 +224,17 @@ final class PushSolve {
         }
         relative(speeds, now);
         for (int patch = 0; patch < count; patch++) {
-            push[patch] = pushAt(patch, now[4 * patch]);
-            double sliding = length(now, 4 * patch + 1);
-            double held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            double closing = now[4 * patch];
+            double held;
+            if (shear[patch]) {
+                double out = Math.max(0, closing);
+                held = most[patch] / Math.max(withdrawal(patch, out), SOFT);
+                push[patch] = held * out;
+            } else {
+                push[patch] = pushAt(patch, closing);
+                double sliding = length(now, 4 * patch + 1);
+                held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
+            }
             slide[3 * patch] = held * now[4 * patch + 1];
             slide[3 * patch + 1] = held * now[4 * patch + 2];
             slide[3 * patch + 2] = held * now[4 * patch + 3];
@@ -249,12 +264,24 @@ final class PushSolve {
         double[] f = new double[3];
         for (int patch = 0; patch < count; patch++) {
             double closing = now[4 * patch];
+            if (shear[patch]) {
+                traction(patch, closing, f, t);
+                continue;
+            }
             double pushing = pushAt(patch, closing);
             double rising = closing <= 0.0 ? 0.0 : most[patch] == Double.POSITIVE_INFINITY ? stiff[patch]
                     : closing < SOFT ? most[patch] / SOFT : 0.0;
             double sliding = length(now, 4 * patch + 1);
             double held = mostSlide[patch] == 0.0 ? 0.0 : mostSlide[patch] / Math.max(sliding, SOFT);
             if (pushing == 0.0 && rising == 0.0 && held == 0.0) {
+                continue;
+            }
+            // A saturated normal impulse is constant. It affects the slope but adds no curvature.
+            if (rising == 0.0 && held == 0.0) {
+                for (int row = 0; row < 3; row++) {
+                    f[row] = pushing * normal[3 * patch + row];
+                }
+                add(patch, f, null);
                 continue;
             }
             for (int row = 0; row < 3; row++) {
@@ -273,21 +300,62 @@ final class PushSolve {
         }
     }
 
+    private double withdrawal(int patch, double out) {
+        double squared = out * out;
+        for (int k = 4 * patch + 1; k < 4 * patch + 4; k++) {
+            squared += now[k] * now[k];
+        }
+        return Math.sqrt(squared);
+    }
+
+    /**
+     * One rounded norm for the whole withdrawal velocity. Its slope is parallel to the motion out of
+     * the bite. Outside the soft interval the force can turn but cannot grow along its own direction.
+     */
+    private void traction(int patch, double closing, double[] f, double[] t) {
+        double out = Math.max(0, closing);
+        double speed = withdrawal(patch, out);
+        double scale = most[patch] / Math.max(speed, SOFT);
+        for (int i = 0; i < 3; i++) {
+            f[i] = now[4 * patch + 1 + i] + out * normal[3 * patch + i];
+        }
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                double side = i == j ? 1.0 : 0.0;
+                if (closing <= 0) {
+                    side -= normal[3 * patch + i] * normal[3 * patch + j];
+                }
+                if (speed > SOFT) {
+                    side -= f[i] * f[j] / (speed * speed);
+                }
+                t[3 * i + j] = scale * side;
+            }
+        }
+        for (int i = 0; i < 3; i++) {
+            f[i] *= scale;
+        }
+        add(patch, f, t);
+    }
+
     /** Adds the push f and the shape t of one patch, both about the point where it is, to the two bodies. */
     private void add(int patch, double[] f, double[] t) {
         int a = place[one[patch]];
         int b = place[two[patch]];
-        double[] first = a < 0 ? null : lever(armOne, patch, 1.0);
-        double[] second = b < 0 ? null : lever(armTwo, patch, -1.0);
+        double[] first = a < 0 ? null : lever(firstLever, armOne, patch, 1.0);
+        double[] second = b < 0 ? null : lever(secondLever, armTwo, patch, -1.0);
         if (first != null) {
             slope(a, first, f);
-            shape(a, first, a, first, t);
+            if (t != null) {
+                shape(a, first, a, first, t);
+            }
         }
         if (second != null) {
             slope(b, second, f);
-            shape(b, second, b, second, t);
+            if (t != null) {
+                shape(b, second, b, second, t);
+            }
         }
-        if (first != null && second != null) {
+        if (t != null && first != null && second != null) {
             if (a > b) {
                 shape(a, first, b, second, t);
             } else {
@@ -297,11 +365,21 @@ final class PushSolve {
     }
 
     /** Three rows of six: how the speed of a point follows from a body's speed and spin. */
-    private static double[] lever(double[] arms, int patch, double s) {
+    private static double[] lever(double[] out, double[] arms, int patch, double s) {
         double x = s * arms[3 * patch];
         double y = s * arms[3 * patch + 1];
         double z = s * arms[3 * patch + 2];
-        return new double[] {s, 0, 0, 0, z, -y, 0, s, 0, -z, 0, x, 0, 0, s, y, -x, 0};
+        // The other nine entries are structural zeros throughout the life of the scratch array.
+        out[0] = s;
+        out[4] = z;
+        out[5] = -y;
+        out[7] = s;
+        out[9] = -z;
+        out[11] = x;
+        out[14] = s;
+        out[15] = y;
+        out[16] = -x;
+        return out;
     }
 
     private void slope(int at, double[] lever, double[] f) {
@@ -316,7 +394,9 @@ final class PushSolve {
             double y = rows[i] * t[1] + rows[6 + i] * t[4] + rows[12 + i] * t[7];
             double z = rows[i] * t[2] + rows[6 + i] * t[5] + rows[12 + i] * t[8];
             int row = (rowAt + i) * size + columnAt;
-            for (int j = 0; j < 6; j++) {
+            // Cholesky factorisation reads only the lower triangle.
+            int end = rowAt == columnAt ? i + 1 : 6;
+            for (int j = 0; j < end; j++) {
                 bowl[row + j] += x * columns[j] + y * columns[6 + j] + z * columns[12 + j];
             }
         }
@@ -413,6 +493,19 @@ final class PushSolve {
         double sum = steady + length * growing;
         for (int patch = 0; patch < count; patch++) {
             double closing = now[4 * patch] + length * change[4 * patch];
+            if (shear[patch]) {
+                int at = 4 * patch;
+                double out = Math.max(0, closing);
+                double along = out * change[at];
+                double squared = out * out;
+                for (int k = at + 1; k < at + 4; k++) {
+                    double speed = now[k] + length * change[k];
+                    squared += speed * speed;
+                    along += speed * change[k];
+                }
+                sum += most[patch] / Math.max(Math.sqrt(squared), SOFT) * along;
+                continue;
+            }
             sum += pushAt(patch, closing) * change[4 * patch];
             if (mostSlide[patch] != 0.0) {
                 double x = now[4 * patch + 1] + length * change[4 * patch + 1];

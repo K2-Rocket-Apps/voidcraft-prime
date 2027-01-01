@@ -1,4 +1,10 @@
 * text=auto
+# Byte-checked build inputs and the text evidence covered by checkFormat must match on Windows.
+.gitattributes text eol=lf
+gradle/verification-metadata.xml text eol=lf
+art/blockbench/**/*.bbmodel text eol=lf
+verification/**/*.py text eol=lf
+verification/**/*.txt text eol=lf
 # ObfuscationInventoryTest compares the generated LF text verbatim.
 obfuscation/compatibility-inventory.pro text eol=lf
 *.md text eol=lf

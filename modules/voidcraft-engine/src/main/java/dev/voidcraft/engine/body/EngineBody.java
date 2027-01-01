@@ -60,8 +60,9 @@ public final class EngineBody implements CellGrid {
     private List<Overload> overloads = List.of();
     private SortedMap<String, CarriedLoad> loads = new TreeMap<>();
     private SortedMap<BodyId, GivenSpeed> given = new TreeMap<>();
-    /** Her landing feet and pads that are still there. The map is copied before it is written to. */
-    private Map<BlockCell, Foot> feet = Map.of();
+    /** A fork or a reader owns the same map until this body's next change, then one copy serves all pads. */
+    private Map<BlockCell, Foot> feet = new HashMap<>();
+    private boolean sharedFeet;
     private BodyMotion motion;
     private Activity activity = Activity.AWAKE;
     /** How she coasts, or null while she does not. */
@@ -103,14 +104,12 @@ public final class EngineBody implements CellGrid {
             }
         }
         start.loads().forEach(load -> loads.put(load.id(), load));
-        Map<BlockCell, Foot> all = new HashMap<>();
         for (Strut strut : start.struts()) {
             if (materialAt(strut.cell().x(), strut.cell().y(), strut.cell().z()) == 0) {
                 throw new IllegalArgumentException(id + " has no block for the foot at " + strut.cell());
             }
-            all.put(strut.cell(), new Foot(strut, 0.0));
+            feet.put(strut.cell(), new Foot(strut, 0.0));
         }
-        feet = all;
     }
 
     private EngineBody(EngineBody from, BodyId id) {
@@ -129,6 +128,8 @@ public final class EngineBody implements CellGrid {
         this.loads = from.loads;
         this.given = from.given;
         this.feet = from.feet;
+        this.sharedFeet = true;
+        from.sharedFeet = true;
         this.motion = from.motion;
         this.activity = from.activity;
         this.coast = from.coast;
@@ -299,6 +300,7 @@ public final class EngineBody implements CellGrid {
 
     /** Her landing feet and pads, by their cells. */
     public Map<BlockCell, Foot> feet() {
+        sharedFeet = true;
         return Collections.unmodifiableMap(feet);
     }
 
@@ -310,13 +312,15 @@ public final class EngineBody implements CellGrid {
     /** Sets how far the foot in a cell has given way, or takes the foot away for null. */
     public void foot(BlockCell cell, Foot next) {
         if (!Objects.equals(feet.get(cell), next)) {
-            Map<BlockCell, Foot> all = new HashMap<>(feet);
-            if (next == null) {
-                all.remove(cell);
-            } else {
-                all.put(cell, next);
+            if (sharedFeet) {
+                feet = new HashMap<>(feet);
+                sharedFeet = false;
             }
-            feet = all;
+            if (next == null) {
+                feet.remove(cell);
+            } else {
+                feet.put(cell, next);
+            }
         }
     }
 
@@ -328,7 +332,7 @@ public final class EngineBody implements CellGrid {
      */
     public List<BlockCell> feetOut(double seconds, ToDoubleFunction<BlockCell> against) {
         List<BlockCell> changed = new ArrayList<>();
-        for (Map.Entry<BlockCell, Foot> entry : Map.copyOf(feet).entrySet()) {
+        for (Map.Entry<BlockCell, Foot> entry : feet().entrySet()) {
             Foot foot = entry.getValue();
             BlockCell cell = entry.getKey();
             if (foot.in() > 0.0) {

@@ -84,7 +84,7 @@ final class TacticalFixtures {
                 new Confidence(900), 20, Provenance.OWN_SENSORS, grants, fields);
     }
 
-    /** A contact at DEEP depth; the SENSORS-gated shield fields are carried only for a Science seat. */
+    /** A contact at DEEP depth; this fixture includes shield readings only on the Science report. */
     static ContactProjection deep(long token, Set<CommandDomain> grants) {
         List<DisclosedField> fields = new ArrayList<>(better(token, grants, true).fields());
         if (grants.contains(CommandDomain.SENSORS)) {

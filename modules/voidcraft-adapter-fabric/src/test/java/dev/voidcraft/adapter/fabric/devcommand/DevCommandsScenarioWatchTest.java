@@ -52,6 +52,24 @@ class DevCommandsScenarioWatchTest {
     }
 
     @Test
+    void theTractorFilmsAreLiteralsAndWatchIsTheirsToo() throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
+        CommandNode<CommandSourceStack> tractor = dispatcher.getRoot().getChild("voidcraftdev").getChild("scenario")
+                .getChild("tractor");
+        assertNotNull(tractor, "scenario tractor is a word of the tree, not a name typed after scenario");
+        for (String film : List.of("towline", "pushoff", "bringin")) {
+            assertNotNull(tractor.getChild(film), film);
+            assertNotNull(tractor.getChild(film).getChild("watch"), film + " watch");
+            String line = "voidcraftdev scenario tractor " + film + " watch";
+            ParseResults<CommandSourceStack> parsed = dispatcher.parse(line, source());
+            assertEquals("", parsed.getReader().getRemaining(), line);
+            said.clear();
+            assertEquals(0, dispatcher.execute(parsed), line);
+            assertEquals(List.of("only a player can watch"), said, line);
+        }
+    }
+
+    @Test
     void theUsageShowsTheNumber() {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher();
         CommandNode<CommandSourceStack> name = dispatcher.getRoot().getChild("voidcraftdev").getChild("scenario")

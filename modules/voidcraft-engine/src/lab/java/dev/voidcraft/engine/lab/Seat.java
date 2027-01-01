@@ -22,8 +22,17 @@ import java.util.stream.Stream;
  * @param height how many blocks higher
  * @param cells  how many blocks touch
  * @param share  what they hold, as a share of the upper ship's weight
+ * @param load   where the two ships together bear on the ground
  */
-public record Seat(int x, int z, int height, int cells, double share) {
+public record Seat(int x, int z, int height, int cells, double share, Load load) {
+
+    /** Force that each interface can balance at the centre of the load above it, in newtons. */
+    public record Load(double x, double z, double support, double weight, double deck, double cargo) {
+
+        boolean holds() {
+            return support >= LabKeel.SPARE * weight && deck >= LabKeel.SPARE * cargo;
+        }
+    }
 
     /** How far to the side a place is looked for, in blocks. */
     private static final int FAR = 24;
@@ -47,6 +56,50 @@ public record Seat(int x, int z, int height, int cells, double share) {
         places.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
         return Stream.of(true, false).flatMap(level -> places.stream().map(place -> at(back, ground, keel, place[0],
                 place[1], level))).flatMap(Optional::stream).findFirst();
+    }
+
+    /**
+     * A level static load need not be level on impact. At first all touching cells can push at
+     * capacity, even the ones far from the centre of mass. Try translating the upper hull to put
+     * her centre above that resultant. Accept only a strictly stronger balanced seat on the same
+     * two hulls, checking every column, the stones and the lower keel again after each move.
+     */
+    Seat forLanding(LabHull lower, LabHull upper, MaterialTable table) {
+        Side back = new Side(lower, table, true);
+        Side ground = new Side(lower, table, false);
+        Side keel = new Side(upper, table, false);
+        Seat best = this;
+        while (true) {
+            double force = 0;
+            double xMoment = 0;
+            double zMoment = 0;
+            for (int index = 0; index < keel.columns.size(); index++) {
+                int[] column = keel.columns.get(index);
+                int under = back.at(column[0] + best.x, column[1] + best.z);
+                if (under >= 0 && back.columns.get(under)[2] + 1 - column[2] == best.height) {
+                    double push = Math.min(keel.push.get(index), back.push.get(under));
+                    force += push;
+                    xMoment += push * (column[0] + 0.5 - keel.x);
+                    zMoment += push * (column[1] + 0.5 - keel.z);
+                }
+            }
+            int dx = (int) Math.round(xMoment / force);
+            int dz = (int) Math.round(zMoment / force);
+            if (dx == 0 && dz == 0) {
+                return best;
+            }
+            Optional<Seat> next = at(back, ground, keel, best.x + dx, best.z + dz, true);
+            if (next.isEmpty() || next.get().load.deck <= best.load.deck) {
+                return best;
+            }
+            best = next.get();
+        }
+    }
+
+    /** Recheck the same place after moving or adding feet under the lower ship. */
+    Optional<Seat> refit(LabHull lower, LabHull upper, MaterialTable table) {
+        return at(new Side(lower, table, true), new Side(lower, table, false), new Side(upper, table, false),
+                x, z, true);
     }
 
     private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z, boolean level) {
@@ -73,12 +126,18 @@ public record Seat(int x, int z, int height, int cells, double share) {
         double both = back.kilograms + keel.kilograms;
         double bothX = (back.x * back.kilograms + (keel.x + x) * keel.kilograms) / both;
         double bothZ = (back.z * back.kilograms + (keel.z + z) * keel.kilograms) / both;
-        boolean stands = share >= LabKeel.SPARE && LabKeel.around(touching, keel.x, keel.z)
-                && LabKeel.around(ground.lowest, bothX, bothZ)
-                && (!level || LabKeel.level(touching, pushes, keel.x, keel.z) >= LabKeel.SPARE * weight
-                        && LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ)
-                                >= LabKeel.SPARE * both * LabKeel.GRAVITY);
-        return stands ? Optional.of(new Seat(x, z, height, touching.size(), share)) : Optional.empty();
+        if (share < LabKeel.SPARE || !LabKeel.around(touching, keel.x, keel.z)
+                || !LabKeel.around(ground.lowest, bothX, bothZ)) {
+            return Optional.empty();
+        }
+        double deck = LabKeel.level(touching, pushes, keel.x, keel.z);
+        if (level && deck < LabKeel.SPARE * weight) {
+            return Optional.empty();
+        }
+        Load load = new Load(bothX, bothZ, LabKeel.level(ground.lowest, ground.lowestPush, bothX, bothZ),
+                both * LabKeel.GRAVITY, deck, weight);
+        return level && !load.holds() ? Optional.empty()
+                : Optional.of(new Seat(x, z, height, touching.size(), share, load));
     }
 
     /** The highest or the lowest block of every column of a ship that can touch something. */

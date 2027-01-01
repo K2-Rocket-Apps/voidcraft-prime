@@ -65,6 +65,7 @@ public final class ContactPayloadCodec {
     private static final int TAG_BUCKET = 1;
     private static final int TAG_EXACT = 2;
     private static final int TAG_VECTOR = 3;
+    private static final int TAG_TACTICAL_BAND = 4;
 
     /**
      * Encodes a whole contact set.
@@ -178,7 +179,7 @@ public final class ContactPayloadCodec {
             out.writeInt(contact.fields().size());
             for (DisclosedField entry : contact.fields()) {
                 out.writeByte(entry.field().ordinal());
-                writeValue(out, entry.value());
+                writeValue(out, entry.field(), entry.value());
             }
         }
     }
@@ -205,7 +206,7 @@ public final class ContactPayloadCodec {
             for (int field = 0; field < fieldCount; field++) {
                 KnowledgeField which =
                         constant(KnowledgeField.values(), in.readUnsignedByte(), "field");
-                fields.add(new DisclosedField(which, readValue(in)));
+                fields.add(new DisclosedField(which, readValue(in, which)));
             }
             contacts.add(new ContactProjection(
                     token, state, tier, confidence, ageTicks, provenance, grants, fields));
@@ -213,13 +214,26 @@ public final class ContactPayloadCodec {
         return contacts;
     }
 
-    private void writeValue(DataOutputStream out, DisclosedValue value) throws IOException {
+    private static int tacticalScale(KnowledgeField field) {
+        return switch (field) {
+            case SHIELD_ASPECT -> 6;
+            case HULL_POLARIZATION -> 2;
+            default -> 0;
+        };
+    }
+
+    private void writeValue(DataOutputStream out, KnowledgeField field, DisclosedValue value) throws IOException {
         if (value instanceof DisclosedValue.Existence) {
             out.writeByte(TAG_EXISTENCE);
         } else if (value instanceof DisclosedValue.Bucket bucket) {
-            out.writeByte(TAG_BUCKET);
-            out.writeInt(bucket.index());
-            out.writeInt(bucket.bucketCount());
+            if (tacticalScale(field) == bucket.bucketCount()) {
+                out.writeByte(TAG_TACTICAL_BAND);
+                out.writeByte(bucket.index());
+            } else {
+                out.writeByte(TAG_BUCKET);
+                out.writeInt(bucket.index());
+                out.writeInt(bucket.bucketCount());
+            }
         } else if (value instanceof DisclosedValue.Exact exact) {
             out.writeByte(TAG_EXACT);
             out.writeLong(exact.value());
@@ -235,11 +249,12 @@ public final class ContactPayloadCodec {
         }
     }
 
-    private DisclosedValue readValue(DataInputStream in) throws IOException {
+    private DisclosedValue readValue(DataInputStream in, KnowledgeField field) throws IOException {
         int tag = in.readUnsignedByte();
         return switch (tag) {
             case TAG_EXISTENCE -> DisclosedValue.Existence.PRESENT;
             case TAG_BUCKET -> new DisclosedValue.Bucket(in.readInt(), in.readInt());
+            case TAG_TACTICAL_BAND -> new DisclosedValue.Bucket(in.readUnsignedByte(), tacticalScale(field));
             case TAG_EXACT -> new DisclosedValue.Exact(in.readLong());
             case TAG_VECTOR -> new DisclosedValue.Vector(
                     in.readLong(), in.readLong(), in.readLong(), in.readInt());

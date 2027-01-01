@@ -102,7 +102,7 @@ final class WarpStorm {
         TurbulenceMotion.Frame f = frame(now);
         if (f == TurbulenceMotion.Frame.NONE || WarpCamera.on()
                 && !dev.voidcraft.adapter.fabric.client.render.RenderPass.secondary()) {
-            return axes;
+            return WarpBreach.lean(axes, now);
         }
         org.joml.Quaterniond q = new org.joml.Quaterniond()
                 .rotateAxis(f.yaw(), axes[1][0], axes[1][1], axes[1][2])
@@ -113,7 +113,7 @@ final class WarpStorm {
             org.joml.Vector3d v = q.transform(new org.joml.Vector3d(axes[a][0], axes[a][1], axes[a][2]));
             out[a] = new double[] {v.x, v.y, v.z};
         }
-        return out;
+        return WarpBreach.lean(out, now);
     }
 
     /** How far the lane is bent from her, across and up. */
@@ -297,7 +297,8 @@ final class WarpStorm {
     }
 
     /** The light a blow throws on her hull. @return the light as it was while nothing strikes her */
-    static WarpLight.HullLight lit(WarpLight.HullLight calm, WarpHull h, float[] colour, long now) {
+    static WarpLight.HullLight lit(WarpLight.HullLight still, WarpHull h, float[] colour, long now) {
+        WarpLight.HullLight calm = WarpBreach.lit(still, h, now);
         TurbulenceMotion.Blow last = null;
         for (int i = 0; i < TurbulenceMotion.blows(); i++) {
             TurbulenceMotion.Blow blow = WarpClient.visuals().blow(i, now);

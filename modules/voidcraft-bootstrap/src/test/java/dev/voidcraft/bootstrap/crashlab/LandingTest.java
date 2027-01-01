@@ -18,12 +18,14 @@ import dev.voidcraft.engine.lab.CrashLab;
 import dev.voidcraft.engine.lab.CrashReport;
 import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.Fault;
+import dev.voidcraft.engine.lab.LabDock;
 import dev.voidcraft.engine.lab.LabFeet;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabKeel;
 import dev.voidcraft.engine.lab.Landing;
 import dev.voidcraft.engine.lab.Scene;
+import dev.voidcraft.engine.lab.Seat;
 import dev.voidcraft.engine.lab.Stack;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.engine.record.RecordedStep;
@@ -39,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -77,8 +80,15 @@ class LandingTest {
         for (BodyView body : run.end().bodies().values()) {
             assertEquals(Activity.RESTING, body.activity(), () -> body.id() + " does not rest\n" + run.report().text());
             BodyMotion then = steps.get(from).poses().get(body.id());
-            WorldVector moved = body.motion().toRegion(body.mass().centre()).minus(then.toRegion(body.mass().centre()));
-            assertTrue(moved.length() <= STILL, () -> body.id() + " crept " + moved + "\n" + run.report().text());
+            var centre = body.mass().centre();
+            var start = then.toRegion(centre);
+            for (RecordedStep step : steps.subList(from, steps.size())) {
+                BodyMotion pose = step.poses().get(body.id());
+                WorldVector moved = pose.toRegion(centre).minus(start);
+                assertTrue(moved.length() <= STILL, () -> body.id() + " crept " + moved + " in step " + step.step()
+                        + "\n" + run.report().text());
+                assertEquals(then.rotation(), pose.rotation(), () -> body.id() + " turned in step " + step.step());
+            }
         }
     }
 
@@ -123,7 +133,8 @@ class LandingTest {
     @ParameterizedTest(name = "{0} docks at {1} m/s")
     @MethodSource("docking")
     void dockingLosesNoBlock(String name, double speed) {
-        dock(name, speed);
+        LabHull ship = Crashes.ship(name);
+        dock(name, speed, Approach.noseToNose(ship, ship, speed, Crashes.TODAY));
     }
 
     static Stream<Arguments> dockingAll() {
@@ -135,16 +146,25 @@ class LandingTest {
     @ParameterizedTest(name = "{0} docks at {1} m/s")
     @MethodSource("dockingAll")
     void dockingLosesNoBlockForAnyShip(String name, double speed) {
-        dock(name, speed);
+        LabHull ship = Crashes.ship(name);
+        Scene scene = LabDock.together(ship, speed, Crashes.TODAY);
+        int pads = scene.bodies().get(0).struts().size();
+        int gear = scene.bodies().get(0).hull().count() - ship.count();
+        int touched = (int) Math.ceil(SECOND * (Approach.GAP + 1.0) / speed);
+        Scene bare = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
+        CrashReport bump = CrashLab.run(bare.lasting(touched + STOPPED + 5 * SECOND), CrashLab.Script.NONE, false)
+                .report();
+        System.out.printf(Locale.ROOT, "BARE BUMP: %s at %.1f m/s lost %d blocks. Docking on %d pads (%d gear "
+                + "blocks in addition to %d ship blocks per ship)%n", name, speed, bump.blocksLost(), pads, gear,
+                ship.count());
+        dock(name, speed, scene);
     }
 
     /**
      * Docking may dent both, and how deep is printed for the owner. It may not break a block, and once the two lie
      * against each other they go no further into each other.
      */
-    private static void dock(String name, double speed) {
-        LabHull ship = Crashes.ship(name);
-        Scene scene = Approach.noseToNose(ship, ship, speed, Crashes.TODAY);
+    private static void dock(String name, double speed, Scene scene) {
         int touched = (int) Math.ceil(SECOND * (Approach.GAP + 1.0) / speed);
         CrashRun run = CrashLab.run(scene.lasting(touched + STOPPED + 5 * SECOND), CrashLab.Script.NONE, false);
         CrashReport report = run.report();
@@ -196,6 +216,58 @@ class LandingTest {
         setDownOnRock(name, plate, speed, 1, SHORT);
     }
 
+    @Test
+    void feetUnderAnOffsetCargoCanStopBothShipsWithoutTipping() {
+        LabHull ship = Crashes.ship("concordance");
+        double speed = 2.0;
+        Stack stack = Stack.with(ship, List.of(ship), Crashes.ship("shuttle"), Crashes.TODAY, speed);
+        assertEquals(ship, stack.upper());
+        Seat.Load load = stack.seat().load();
+        double work = load.weight() * (LabFeet.GIVE + 0.5 * speed * speed / LabKeel.GRAVITY);
+        assertTrue(load.support() * LabFeet.GIVE >= LabKeel.SPARE * work,
+                () -> "balanced support must stop both ships within one stroke: " + load);
+    }
+
+    @Test
+    void aBroadDeckTakesTheImpactWithoutLeaningOnTheFin() {
+        LabHull she = Crashes.ship("strake");
+        Seat nearest = Seat.find(she, she, Crashes.TODAY).orElseThrow();
+        Stack stack = Stack.with(she, List.of(she), Crashes.ship("shuttle"), Crashes.TODAY, 2.0);
+        assertTrue(stack.lowest().feet().isEmpty() && stack.riding().feet().isEmpty());
+        assertEquals(she, stack.upper());
+        assertTrue(stack.seat().load().deck() > nearest.load().deck(),
+                () -> "the nearest static seat leaves the bow overloaded: " + stack.seat());
+        setDownOnRock("strake", false, 2.0, 2, SHORT);
+    }
+
+    @Test
+    void anOffsetLoadNeedsFeetEvenWhenTheKeelWouldHoldBothShipsAtItsCentre() {
+        for (String name : List.of("endeavour4", "endeavour5")) {
+            LabHull she = Crashes.ship(name);
+            LabKeel keel = LabKeel.onRock(she, Crashes.TODAY);
+            assertTrue(keel.carries(2 * keel.kilograms()));
+            Stack stack = Stack.with(she, List.of(she), Crashes.ship("shuttle"), Crashes.TODAY, 2.0);
+            assertEquals(she, stack.upper());
+            assertFalse(stack.lowest().feet().isEmpty(), name);
+            assertFalse(stack.riding().feet().isEmpty(), name);
+            assertTrue(stack.riding().hull().count() > she.count());
+            assertTrue(stack.seat().load().support() >= LabKeel.SPARE * stack.seat().load().weight());
+        }
+    }
+
+    @Test
+    void anUnevenBackDoesNotSubstituteADroneForASisterShipWithHerPlate() {
+        for (String name : List.of("endeavour4", "endeavour5")) {
+            LabHull she = Crashes.withPlate(name);
+            assertTrue(she.plate().count() > 0);
+            Stack stack = Stack.with(she, List.of(she, Crashes.ship("tow_drone")), Crashes.ship("shuttle"),
+                    Crashes.TODAY, 2.0);
+            assertEquals(she, stack.upper());
+            assertEquals(she.plate().count(), stack.riding().hull().plate().count());
+            assertEquals(she.plate().count(), stack.lowest().hull().plate().count());
+        }
+    }
+
     static Stream<Arguments> stacks() {
         return Stream.of("shuttle", "endeavour3", "endeavour2", "shield_gunboat").map(name -> Arguments.of(name, false,
                 1.0));
@@ -217,8 +289,8 @@ class LandingTest {
     @ParameterizedTest(name = "{0}, plate {1}, set down at {2} m/s, for ten minutes")
     @MethodSource("everyLanding")
     void everyShipLiesStillOnRockForTenMinutes(String name, boolean plate, double speed) {
-        setDownOnRock(name, plate, speed, 1, TEN_MINUTES);
-        setDownOnRock(name, plate, speed, 2, TEN_MINUTES);
+        setDownOnRock(name, plate, speed, 1, SETTLED + TEN_MINUTES);
+        setDownOnRock(name, plate, speed, 2, SETTLED + TEN_MINUTES);
     }
 
     /**
@@ -238,9 +310,17 @@ class LandingTest {
             Stack stack = Stack.with(she, List.of(she, Crashes.ship("tow_drone")), Crashes.ship("shuttle"),
                     Crashes.TODAY, speed);
             lowest = stack.lowest();
+            stack.bare().ifPresent(load -> System.out.printf(Locale.ROOT,
+                    "%s under %s, combined centre (%.2f, %.2f): keel holds %.2f MN, weight %.2f MN,"
+                            + " deck holds %.2f MN, cargo %.2f MN, %d feet below and %d between%n",
+                    name, stack.upper().name(), load.x(), load.z(), load.support() / 1e6, load.weight() / 1e6,
+                    load.deck() / 1e6, load.cargo() / 1e6, stack.lowest().feet().size(), stack.riding().feet().size()));
+            if (stack.bare().isEmpty()) {
+                System.out.printf(Locale.ROOT, "%s under %s, no bare seat, %d feet below and %d between%n", name,
+                        stack.upper().name(), lowest.feet().size(), stack.riding().feet().size());
+            }
             scene = Landing.stack(title(lowest.hull(), plate, speed) + " with " + stack.upper().name()
-                    + " on her back", lowest, List.of(stack.upper()), List.of(stack.seat()), speed, ground("rock"),
-                    Crashes.TODAY, steps);
+                    + " on her back", stack, speed, ground("rock"), Crashes.TODAY, steps);
         }
         if (!lowest.feet().isEmpty()) {
             LabKeel keel = LabKeel.onRock(she, Crashes.TODAY);
@@ -279,7 +359,7 @@ class LandingTest {
     @ParameterizedTest(name = "{0}, plate {1}, set down on soil at {2} m/s, for ten minutes")
     @MethodSource("everySoil")
     void everyShipLiesStillOnSoilForTenMinutes(String name, boolean plate, double speed) {
-        setDownOnSoil(name, plate, speed, TEN_MINUTES);
+        setDownOnSoil(name, plate, speed, SETTLED + TEN_MINUTES);
     }
 
     private static void setDownOnSoil(String name, boolean plate, double speed, int steps) {

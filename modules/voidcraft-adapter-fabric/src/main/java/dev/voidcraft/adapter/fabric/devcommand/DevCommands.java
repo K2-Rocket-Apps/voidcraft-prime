@@ -555,13 +555,17 @@ public final class DevCommands {
                 .then(inspectNode("station"))
                 .then(inspectNode("lock"))
                 .then(inspectNode("tractor"))
+                .then(inspectNode("sensors"))
+                .then(inspectNode("scan"))
+                .then(inspectNode("targetset"))
                 .then(inspectNode("combat"))
                 .then(inspectNode("crew"))
                 .then(inspectNode("automation"))
                 .then(inspectNode("defense"))
                 .then(inspectNode("surface"))
                 .then(inspectCollisionNode())
-                .then(inspectNode("transporter"));
+                .then(inspectNode("transporter"))
+                .then(inspectNode("survey"));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> inspectCollisionNode() {
@@ -1537,8 +1541,19 @@ public final class DevCommands {
                     return requireGateway().scenarioBoard(StringArgumentType.getString(ctx, "name"),
                             player.getUUID(), IntegerArgumentType.getInteger(ctx, "number"));
                 }))));
+        // Tractor v2: "scenario tractor towline|pushoff|bringin [watch]", words of the tree all the way, so that the
+        // client's film picker (the = key with no beam to watch) can tell from the tree it was sent who may start one.
+        LiteralArgumentBuilder<CommandSourceStack> tractorFilms = Commands.literal("tractor");
+        for (String film : List.of("towline", "pushoff", "bringin")) {
+            tractorFilms.then(Commands.literal(film)
+                    .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx, film, OptionalInt.empty(),
+                            Optional.empty())))
+                    .then(Commands.literal("watch").executes(ctx -> runLines(ctx, () -> watchScenario(ctx, film,
+                            OptionalInt.empty())))));
+        }
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
+                .then(tractorFilms)
                 .then(Commands.literal("status").executes(ctx -> runLines(ctx,
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))

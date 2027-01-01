@@ -346,6 +346,13 @@ public final class ViewscreenRenderer {
         }
     }
 
+    /** {@link #submitSeatView(ViewscreenPose, int, int)} through a lens of its own, degrees from top to bottom. */
+    public static void submitSeatView(ViewscreenPose pose, int guiWidth, int guiHeight, double fovDegrees) {
+        if (!ViewscreenWorldRenderer.isSecondaryPass()) {
+            TARGETS.submitVisual(pose, guiDemand(guiWidth, guiHeight), fovDegrees);
+        }
+    }
+
     /** @return the local exterior image, separate from every ship's authoritative viewer */
     public static Optional<ViewscreenRenderTargets.Picture> seatPicture() {
         return TARGETS.pictureFor(Long.MAX_VALUE);

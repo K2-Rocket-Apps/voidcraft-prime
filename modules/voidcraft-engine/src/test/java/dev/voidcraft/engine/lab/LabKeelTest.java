@@ -16,6 +16,16 @@ class LabKeelTest {
     private static final BlockTypeId STONE = LabTables.block("minecraft:stone");
     private static final BlockTypeId ARMOR = LabTables.block("voidcraft:capital_armor");
 
+    @Test
+    void aShortArmCanBeLessThanHalfABlockLong() {
+        List<int[]> cells = List.of(new int[] {0, 0}, new int[] {0, 1}, new int[] {1, 0}, new int[] {1, 1});
+        List<Double> push = List.of(100.0, 100.0, 1.0, 1.0);
+        assertTrue(LabKeel.around(cells, 0.75, 1));
+        // The two one-newton supports at 0.75 m balance only six newtons at 0.25 m.
+        assertEquals(8, LabKeel.level(cells, push, 0.75, 1), 1e-6);
+        assertEquals(2.0 / 0.01, LabKeel.level(cells, push, 0.51, 1), 1e-5);
+    }
+
     /** Three wide, eleven long, on nine stones under one end and one or nine stones under the other. */
     private static LabHull onStones(boolean many) {
         LabHull.Builder ship = LabHull.builder("a ship on stones");

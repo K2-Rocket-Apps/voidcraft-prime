@@ -224,6 +224,10 @@ whole thing in a real development client. See its
 
 Each of these is a defined milestone of the master plan, not a gap papered over:
 
+- **Scanning in space on a seat (ADR-0184):** the long-range array's contacts reach the seat like any array's, but
+  the survey log and the solar system scanner's flare forecast have no hologram or console page yet; Lumen's
+  `survey_log` and `/voidcraftdev inspect survey` read them meanwhile.
+
 - **The real chair (#427/#432):**
   - modelled to the owner-approved concept;
   - animated emitter pods and grips;

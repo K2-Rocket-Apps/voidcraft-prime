@@ -31,6 +31,12 @@ public record ServerConfig(
 
     public static final String FILE = "voidcraft-server.json";
     private static final long MAX_BYTES = 1_048_576;
+    /**
+     * How long a streamed hull's build may take of one server tick by default. The USS Cosco's 344 plans went in
+     * five a tick, 250 to 578 ms of the server thread a tick for 64 ticks; at this budget each tick puts in one, and
+     * the same plans go in, in the same order, over more ticks.
+     */
+    static final int DEFAULT_BUILD_MILLIS_PER_TICK = 15;
     private static final int WORLD_LIMIT = 29_999_984;
 
     public enum Profile {
@@ -103,7 +109,7 @@ public record ServerConfig(
         Values protection = root.child("protection", "unclaimed", "claims");
         String unclaimed = protection.legacyChoice("unclaimed", UnclaimedShips.PROPERTY, "open", "open", "protected");
         Values vs = root.child("vs", "worldResidency");
-        Values scenario = root.child("scenario", "buildMutationsPerTick", "keepWholeArena");
+        Values scenario = root.child("scenario", "buildMutationsPerTick", "keepWholeArena", "buildMillisPerTick");
         Values logging = root.child("logging", "level");
         return new ServerConfig(profile, root.legacyBoolean("devCommands", "voidcraft.devCommands", false), adminLevel,
                 match, arena(root), lobby(root),
@@ -115,7 +121,10 @@ public record ServerConfig(
                 new BuildTuning(scenario.legacyInteger("buildMutationsPerTick",
                         "voidcraft.scenario.buildMutationsPerTick", 16_384, 1, Integer.MAX_VALUE,
                         value -> Integer.parseInt(value.trim())),
-                        scenario.legacyBoolean("keepWholeArena", "voidcraft.scenario.keepWholeArena", false)),
+                        scenario.legacyBoolean("keepWholeArena", "voidcraft.scenario.keepWholeArena", false),
+                        scenario.legacyInteger("buildMillisPerTick", "voidcraft.scenario.buildMillisPerTick",
+                                DEFAULT_BUILD_MILLIS_PER_TICK, 0, 1_000, value -> Integer.parseInt(value.trim()))
+                                * 1_000_000L),
                 logging.has("level") ? Optional.of(logging.choice("level", "info", "trace", "debug", "info")) :
                         Optional.empty());
     }

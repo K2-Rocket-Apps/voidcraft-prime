@@ -66,7 +66,7 @@ final class Giving {
      * @param dx how far, along the ground's axes, and so on
      */
     static boolean down(double dx, double dy, double dz) {
-        return dy > 0.0 && Patches.front(dx, dy, dz) == 1;
+        return dy > 0.0 && dy * dy > dx * dx + dz * dz;
     }
 
     /**

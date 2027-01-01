@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /** Runs a scene in a region of its own, records it and has it judged. */
 public final class CrashLab {
@@ -59,6 +60,21 @@ public final class CrashLab {
      *                     judge has seen something that no later step can put right
      */
     public static CrashRun run(Scene scene, Script script, boolean stopWhenOver) {
+        return run(scene, script, stopWhenOver, step -> { });
+    }
+
+    /**
+     * Runs the same simulation, delivering each complete result in order on the calling thread. The caller
+     * can compare results from several worker counts without keeping every lot in memory.
+     *
+     * @param scene the bodies, materials and limits
+     * @param script the input for the next tick
+     * @param stopWhenOver whether to stop when contacts are quiet
+     * @param finished called exactly once for each result included in the recording
+     * @return the judged run
+     */
+    public static CrashRun run(Scene scene, Script script, boolean stopWhenOver, Consumer<StepResult> finished) {
+        Objects.requireNonNull(finished, "finished");
         Objects.requireNonNull(script, "script");
         EngineRegion region = new EngineRegion(scene.config(), scene.table(), scene.ground(), scene.outside());
         CrashRecording.Recorder recorder = new CrashRecording.Recorder(scene.title(), region);
@@ -93,6 +109,7 @@ public final class CrashLab {
                 steps++;
                 recorder.step(result);
                 judge.step(result);
+                finished.accept(result);
                 end = result.view();
                 quiet = judge.over() && result.changes().isEmpty() ? quiet + 1 : 0;
                 over = stopWhenOver && quiet >= QUIET
@@ -109,6 +126,31 @@ public final class CrashLab {
     public static CrashRun runBothWays(Scene scene) {
         CrashRun one = run(scene);
         CrashRun other = run(scene.swapped());
-        return one.story().differsFrom(other.story()).map(one::with).orElse(one);
+        return compare(one, other);
+    }
+
+    static CrashRun compare(CrashRun one, CrashRun other) {
+        var different = one.story().differsFrom(other.story());
+        if (different.isPresent()) {
+            return one.with(different.orElseThrow());
+        }
+        CrashReport a = one.report();
+        CrashReport b = other.report();
+        // Swapping reverses meeting names and signs, even when the impact is identical.
+        // A passing forward run must still fail for any refusal in reverse.
+        if (!a.faults().stream().map(Fault::kind).toList().equals(b.faults().stream().map(Fault::kind).toList())
+                || a.steps() != b.steps() || a.marked() != b.marked() || a.groundLost() != b.groundLost()
+                || !a.lost().equals(b.lost()) || !a.lostByStep().equals(b.lostByStep())
+                || a.meetings().size() != b.meetings().size()) {
+            return one.with(new Fault(Fault.Kind.ORDER, b.steps(), "different result in reverse order: " + b.text()));
+        }
+        for (int i = 0; i < a.meetings().size(); i++) {
+            MeetingReport forward = a.meetings().get(i);
+            MeetingReport reverse = b.meetings().get(i);
+            if (!forward.meeting().swapped().equals(reverse.meeting()) || forward.touchedAt() != reverse.touchedAt()) {
+                return one.with(new Fault(Fault.Kind.ORDER, b.steps(), "different first touch: " + reverse));
+            }
+        }
+        return one;
     }
 }

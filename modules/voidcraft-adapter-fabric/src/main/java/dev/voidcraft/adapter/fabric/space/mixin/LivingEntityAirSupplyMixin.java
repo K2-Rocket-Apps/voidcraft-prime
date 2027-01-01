@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.space.mixin;
 
+import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitItem;
+import dev.voidcraft.adapter.fabric.lifesupport.SpaceSuitRegistrations;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.space.SpaceWeightless;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +23,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *       player being killed by vacuum (a second review found it), so in voidcraft:space a player's
  *       own client never refills: the server's value, refill included, is the only one.
  * </ul>
+ *
+ * <p>Vanilla also takes one air a tick from anyone whose head is under water, on both sides, and hurts them when it
+ * runs out. A player in a sealed suit with air in its tank breathes that instead, so neither side takes any: the
+ * server knows from the hook, a player's own client from the suit it sees them wear.
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityAirSupplyMixin {
@@ -34,6 +40,21 @@ public abstract class LivingEntityAirSupplyMixin {
                 && (player.level().dimension().equals(SpaceDimension.LEVEL) || airlessPlanet(player))) {
             callback.setReturnValue(air);
         }
+    }
+
+    @Inject(method = "decreaseAirSupply", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$breathesTheTank(int air, CallbackInfoReturnable<Integer> callback) {
+        if ((Object) this instanceof Player player && breathesTank(player)) {
+            callback.setReturnValue(air);
+        }
+    }
+
+    private static boolean breathesTank(Player player) {
+        if (player instanceof ServerPlayer onServer) {
+            return SpaceWeightless.isOnTank(onServer);
+        }
+        return SpaceSuitRegistrations.isSealed(player) && SpaceSuitRegistrations.wornTank(player)
+                .filter(tank -> SpaceSuitItem.tankTicks(tank) > 0).isPresent();
     }
 
     /** A planet surface whose open air cannot be breathed (ADR-0176): the client must not refill there either. */

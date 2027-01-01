@@ -25,6 +25,86 @@ class LabDockTest {
         }
     }
 
+    @Test
+    void aThinBowCanTakeAHitSlightlyAboveTheMiddleOfItsFaces() {
+        LabHull.Builder narrow = LabHull.builder("beam");
+        for (int x = -1; x <= 1; x++) {
+            for (int z = 0; z < 12; z++) {
+                narrow.put(x, 0, z, PLATE);
+            }
+        }
+        LabHull ship = narrow.put(0, 1, 3, PLATE).build();
+        Scene dock = LabDock.together(ship, 2, TABLE);
+        assertSame(ship, dock.bodies().get(0).hull());
+        CrashReport report = CrashLab.run(dock.lasting(300)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
+    @Test
+    void aLongOverhangDoesNotRequireCoveringTheWholeBowWithGear() {
+        LabHull.Builder hull = LabHull.builder("overhang");
+        for (int y = 0; y < 20; y++) {
+            for (int x = 0; x < 20; x++) {
+                hull.put(x, y, 0, PLATE);
+                if (y >= 14) {
+                    hull.put(x, y, 1, PLATE);
+                }
+            }
+        }
+        LabHull ship = hull.build();
+        LabBody fitted = LabDock.together(ship, 2, TABLE).bodies().get(0);
+        assertTrue(fitted.struts().size() >= 2);
+        // Even a single row of this many pads above and below the centre is ample.
+        assertTrue(fitted.struts().size() < 40, () -> fitted.struts().size() + " pads");
+        assertTrue(fitted.hull().count() - ship.count() < ship.count() / 4);
+    }
+
+    @Test
+    void levelPadsDoNotPitchAHeavyNoseOverTheLowerRow() {
+        LabHull.Builder hull = LabHull.builder("offset");
+        for (int x = -1; x <= 0; x++) {
+            for (int z = 0; z < 32; z++) {
+                hull.put(x, 0, z, PLATE);
+                if (z >= 28) {
+                    hull.put(x, 1, z, PLATE);
+                }
+            }
+        }
+        LabHull ship = hull.put(0, 1, 32, PLATE).build();
+        Scene dock = LabDock.together(ship, 2, TABLE);
+        LabBody body = dock.bodies().get(0);
+        assertTrue(body.struts().size() >= 2);
+        double cy = -body.motion().pivot().y();
+        double pitch = 0;
+        double force = 0;
+        for (Strut pad : body.struts()) {
+            pitch += pad.push() * (pad.cell().y() + 0.5 - cy);
+            force += pad.push();
+        }
+        assertTrue(force * LabFeet.GIVE >= LabKeel.SPARE * kilograms(body.hull()));
+        assertEquals(0, pitch / force, 1e-9);
+        CrashReport report = CrashLab.run(dock.lasting(1245)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
+    @Test
+    void noPadIsLeftUnpoweredWhenTheAddedGearCentresTheShipOnOneRow() {
+        LabHull.Builder builder = LabHull.builder("stepped");
+        int[][] columns = {{0, 0, 0, 9}, {0, 1, 9, 11}, {-1, 0, 0, 0}, {-1, -1, 0, 3}, {1, 0, 0, 4}};
+        for (int[] column : columns) {
+            for (int z = column[2]; z <= column[3]; z++) {
+                builder.put(column[0], column[1], z, PLATE);
+            }
+        }
+        Scene dock = LabDock.together(builder.build(), 2, TABLE);
+        assertTrue(dock.bodies().get(0).struts().stream().allMatch(pad -> pad.push() > 0));
+        CrashReport report = CrashLab.run(dock.lasting(1245)).report();
+        assertEquals(0, report.blocksLost(), report::text);
+        assertEquals("[]", report.faults().toString(), report::text);
+    }
+
     private static LabHull pointed() {
         LabHull.Builder hull = LabHull.builder("probe");
         for (int x = -3; x <= 3; x++) {

@@ -44,6 +44,9 @@ final class WarpShaders {
     static volatile ShaderInstance buckled;
     static volatile ShaderInstance rapids;
     static volatile ShaderInstance struck;
+    static volatile ShaderInstance breach;
+    static volatile ShaderInstance soak;
+    static volatile ShaderInstance bored;
 
     private WarpShaders() {
     }
@@ -76,11 +79,17 @@ final class WarpShaders {
             buckled = null;
             rapids = null;
             struck = null;
+            breach = null;
+            soak = null;
+            bored = null;
             WarpGpu.reloaded();
             load(context, "warp_storm", DefaultVertexFormat.POSITION, s -> storm = s);
             load(context, "warp_tunnel_buckled", DefaultVertexFormat.POSITION, s -> buckled = s);
             load(context, "warp_rapids", DefaultVertexFormat.POSITION, s -> rapids = s);
             load(context, "warp_wall_struck", DefaultVertexFormat.POSITION, s -> struck = s);
+            load(context, "warp_breach", DefaultVertexFormat.POSITION, s -> breach = s);
+            load(context, "warp_soak", DefaultVertexFormat.POSITION, s -> soak = s);
+            load(context, "warp_tunnel_bored", DefaultVertexFormat.POSITION, s -> bored = s);
             load(context, "warp_model", DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, s -> model = s);
             load(context, "warp_lay", DefaultVertexFormat.POSITION, s -> lay = s);
             load(context, "warp_water", DefaultVertexFormat.POSITION, s -> water = s);
@@ -182,6 +191,15 @@ final class WarpShaders {
         }
         if (struck == shader) {
             struck = null;
+        }
+        if (breach == shader) {
+            breach = null;
+        }
+        if (soak == shader) {
+            soak = null;
+        }
+        if (bored == shader) {
+            bored = null;
         }
     }
 }

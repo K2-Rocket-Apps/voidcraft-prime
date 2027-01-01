@@ -2,6 +2,8 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ScienceConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.ScienceFocusButtons;
+import dev.voidcraft.adapter.fabric.bridge.TacticalAimButtons;
 import dev.voidcraft.adapter.fabric.client.sensor.ContactPlotPanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShipEngine;
@@ -69,7 +71,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     private static final int MAX_DISPLAY_ARRAYS = 2;
 
     /** Rows for contacts: a contact takes two, its headline and its facts, and the last may count the rest. */
-    private static final int MAX_CONTACT_ROWS = 7;
+    private int contactRows;
     /** The most rows one contact's scan and facts take under its headline. */
     private static final int MAX_DETAIL_ROWS = 2;
 
@@ -82,11 +84,13 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
             ARRAYS_START_OFFSET + MAX_DISPLAY_ARRAYS * ConsoleSpacing.ROW_HEIGHT;
     private static final int CONTACTS_LABEL_OFFSET = ARRAYS_END_OFFSET + ConsoleSpacing.SECTION_GAP;
     private static final int CONTACTS_START_OFFSET = CONTACTS_LABEL_OFFSET + ConsoleSpacing.ROW_HEIGHT;
-    private static final int CONTACTS_END_OFFSET =
-            CONTACTS_START_OFFSET + MAX_CONTACT_ROWS * ConsoleSpacing.ROW_HEIGHT;
-    private static final int SOLUTION_OFFSET = CONTACTS_END_OFFSET;
-    private static final int PANEL_HEIGHT =
-            SOLUTION_OFFSET + ConsoleSpacing.ROW_HEIGHT + ConsoleSpacing.PANEL_PADDING;
+    private static final String[] REGIONS = {
+        "bow_lower", "bow_upper", "mid_lower", "mid_upper", "stern_lower", "stern_upper", "auto"
+    };
+
+    private int solutionOffset;
+    private int focusRowOffset;
+    private int markRowOffset;
 
     /**
      * @param menu the synced menu
@@ -96,13 +100,17 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
     public ScienceConsoleScreen(ScienceConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, Component.translatable("screen.voidcraft.science_console.title"));
         this.imageWidth = PANEL_WIDTH;
-        this.imageHeight = PANEL_HEIGHT;
         this.inventoryLabelY = Integer.MIN_VALUE;
         this.titleLabelY = Integer.MIN_VALUE;
     }
 
     @Override
     protected void init() {
+        contactRows = ScienceConsoleLayout.contactRows(height);
+        solutionOffset = CONTACTS_START_OFFSET + contactRows * ConsoleSpacing.ROW_HEIGHT;
+        focusRowOffset = solutionOffset + ConsoleSpacing.ROW_HEIGHT + ConsoleSpacing.GUTTER;
+        markRowOffset = focusRowOffset + BUTTON_HEIGHT + ConsoleSpacing.GUTTER;
+        imageHeight = markRowOffset + BUTTON_HEIGHT + ConsoleSpacing.GUTTER;
         super.init();
         int left = leftPos;
         int top = topPos;
@@ -123,6 +131,22 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         applyAll = addRenderableWidget(selectorButton(SELECTOR.applyAll(), "voidcraft.console.apply_all.off",
                 BridgeStationBlockEntity.BUTTON_APPLY_ALL));
         applyAll.setTooltip(Tooltip.create(Component.translatable("voidcraft.science.apply_all.tooltip")));
+        for (int index = 0; index < REGIONS.length; index++) {
+            var rect = ScienceConsoleLayout.focusButton(index, focusRowOffset);
+            String key = "voidcraft.science.focus." + REGIONS[index];
+            Button focus = addRenderableWidget(commandButton(left + rect.x(), top + rect.y(), rect.width(), key,
+                    ScienceFocusButtons.FIRST + index));
+            focus.setTooltip(Tooltip.create(Component.translatable(key + ".tooltip")));
+        }
+        String[] markKeys = {"voidcraft.science.mark.next", "voidcraft.science.mark.clear"};
+        String[] markTips = {"voidcraft.science.mark.next.tooltip", "voidcraft.science.mark.clear.tooltip"};
+        int[] markIds = {TacticalAimButtons.SCIENCE_MARK_NEXT, TacticalAimButtons.SCIENCE_MARK_CLEAR};
+        for (int index = 0; index < markKeys.length; index++) {
+            EngineeringConsoleLayout.Rect rect = ScienceConsoleLayout.markButton(index, markRowOffset);
+            Button mark = addRenderableWidget(commandButton(left + rect.x(), top + rect.y(), rect.width(),
+                    markKeys[index], markIds[index]));
+            mark.setTooltip(Tooltip.create(Component.translatable(markTips[index])));
+        }
     }
 
     /** The array selection keys (Issue #272), right of the mode buttons on their row. */
@@ -186,7 +210,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         HoloChrome.card(graphics, font, left - 4, topPos + SENSORS_LABEL_OFFSET - 4, cardWidth,
                 ARRAYS_END_OFFSET - SENSORS_LABEL_OFFSET + 6, null, PANEL_BORDER);
         HoloChrome.card(graphics, font, left - 4, topPos + CONTACTS_LABEL_OFFSET - 4, cardWidth,
-                SOLUTION_OFFSET + ConsoleSpacing.ROW_HEIGHT - CONTACTS_LABEL_OFFSET + 6, null, PANEL_BORDER);
+                solutionOffset + ConsoleSpacing.ROW_HEIGHT - CONTACTS_LABEL_OFFSET + 6, null, PANEL_BORDER);
 
         ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
                 Component.translatable("voidcraft.science.sensors"), left, topPos + SENSORS_LABEL_OFFSET);
@@ -225,15 +249,22 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
                 rowsWidth);
         if (card.isPresent() && minecraft != null) {
             ScienceTargetCard.draw(graphics, minecraft, left + TEXT_WIDTH - ScienceTargetCard.WIDTH + 4,
-                    topPos + CONTACTS_LABEL_OFFSET - 3, CONTACTS_END_OFFSET - CONTACTS_LABEL_OFFSET + 1, accessibility,
+                    topPos + CONTACTS_LABEL_OFFSET - 3, solutionOffset - CONTACTS_LABEL_OFFSET + 1, accessibility,
                     card.get());
         }
 
         Optional<ScienceHudPresentation.SolutionRow> solution =
                 ownReport.flatMap(ScienceHudPresentation::solutionRowOf);
-        if (solution.isPresent()) {
+        var focus = menu.scanFocus();
+        if (focus.isPresent()) {
+            String region = REGIONS[focus.get().area().ordinal()];
+            String phase = focus.get().phase().name().toLowerCase(java.util.Locale.ROOT);
+            Component line = Component.translatable("voidcraft.science.focus." + phase,
+                    Component.translatable("voidcraft.science.focus." + region));
+            ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL, fitted(line), left, topPos + solutionOffset);
+        } else if (solution.isPresent()) {
             ConsoleChrome.text(graphics, font, ConsoleTypography.LABEL,
-                    fitted(solutionLine(solution.get())), left, topPos + SOLUTION_OFFSET);
+                    fitted(solutionLine(solution.get())), left, topPos + solutionOffset);
         }
     }
 
@@ -311,7 +342,7 @@ public final class ScienceConsoleScreen extends AbstractContainerScreen<ScienceC
         List<List<String>> text = entries.stream()
                 .map(entry -> entry.stream().map(Component::getString).toList())
                 .toList();
-        List<String> rows = ConsoleRowFlow.flow(text, MAX_CONTACT_ROWS, width, measure(),
+        List<String> rows = ConsoleRowFlow.flow(text, contactRows, width, measure(),
                 left -> Component.translatable("voidcraft.console.more_rows", left).getString());
         double unit = minecraft == null ? 1.0 : minecraft.getWindow().getGuiScale();
         HoloPen pen = new HoloPen(graphics, font, unit, unit);

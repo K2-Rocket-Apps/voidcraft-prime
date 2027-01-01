@@ -52,6 +52,11 @@ class KnowledgeBudgetCostTest {
                             ESTIMATED_POSITION, ESTIMATED_VELOCITY -> {
                         // Derived from geometry and the hull transform, not from a declared value.
                     }
+                    case PERSONNEL_TRACKS -> {
+                        // Never a contact field: tracks travel only in the transporter console's own view
+                        // (ADR-0155 D2). Only a role holding TRANSPORTER, such as the Conn measured below, would
+                        // reach it here.
+                    }
                     case SUBSYSTEM_CELLS, WEAPON_MOUNT_CELLS, STRUCTURAL_WEAKNESS,
                             INTERNAL_LAYOUT ->
                             builder.vector(field, Long.MIN_VALUE + index, Long.MAX_VALUE - index,
@@ -86,7 +91,8 @@ class KnowledgeBudgetCostTest {
     void deepContactCost() {
         for (ObserverContext observer : new ObserverContext[] {
                 KnowledgeFixtures.observer(1L, StationRoles.SCIENCE),
-                KnowledgeFixtures.observer(2L, StationRoles.TACTICAL)}) {
+                KnowledgeFixtures.observer(2L, StationRoles.TACTICAL),
+                KnowledgeFixtures.observer(3L, StationRoles.CONN)}) {
             int bytes = contactBytes(observer, ScanTier.DEEP);
             assertTrue(bytes <= KnowledgeBudget.DEEP_CONTACT_BYTES,
                     observer.role().id() + "'s saturated deep contact is " + bytes

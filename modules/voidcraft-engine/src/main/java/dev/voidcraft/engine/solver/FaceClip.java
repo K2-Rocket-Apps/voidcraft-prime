@@ -15,6 +15,10 @@ final class FaceClip {
     double x;
     double y;
     double z;
+    /** Centre of the widest polygon, distinct from the mean centre of pressure. */
+    double biteX;
+    double biteY;
+    double biteZ;
 
     private final double[] face = new double[3 * 16];
     private final double[] widest = new double[3 * 16];
@@ -103,6 +107,7 @@ final class FaceClip {
             enters = 0.0;
             mean = 0.5;
             boolean hit = measure();
+            rememberBite();
             effective = area;
             return hit;
         }
@@ -149,6 +154,7 @@ final class FaceClip {
                 }
                 if (area > peak) {
                     peak = area;
+                    rememberBite();
                     caught = count;
                     System.arraycopy(points, 0, widest, 0, 3 * count);
                 }
@@ -175,6 +181,12 @@ final class FaceClip {
         z = sz / effective;
         mean = time / effective;
         return true;
+    }
+
+    private void rememberBite() {
+        biteX = x;
+        biteY = y;
+        biteZ = z;
     }
 
     private int crossing(int n, double time) {

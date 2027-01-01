@@ -3,7 +3,7 @@
     python3 -m unittest scripts/test_five_class_weapons.py -v
 
 `test_five_class_models.py` holds every family with its own model to the shared rules (closed shape, one pixel size,
-how far a part may stand out, the quad budget). This holds these thirteen to what makes them worth having.
+how far a part may stand out, the quad budget). This holds these twelve to what makes them worth having.
 """
 
 import contextlib
@@ -18,8 +18,8 @@ sys.path.insert(0, str(HERE))
 import five_class_models as kit  # noqa: E402
 
 FAMILIES = ("beam_mount", "phaser_array", "pointdefense_mount", "launcher_mount", "nullstar_launcher", "spinal_mount",
-            "launcher_magazine", "decoy_launcher", "jammer_array", "tractor_emitter", "shield_emitter",
-            "hull_field_emitter", "cloaking_device")
+            "launcher_magazine", "decoy_launcher", "jammer_array", "shield_emitter", "hull_field_emitter",
+            "cloaking_device")
 
 
 def reach(quads):
@@ -39,7 +39,7 @@ class WeaponModelsTest(unittest.TestCase):
         for family in FAMILIES:
             yield family, self.builds[family, kit.SUPERCAPITAL], self.builds[family, kit.STRATEGIC]
 
-    def test_all_thirteen_families_have_a_model_of_their_own(self):
+    def test_all_twelve_families_have_a_model_of_their_own(self):
         self.assertEqual(set(FAMILIES), {family for family, _ in self.builds})
         self.assertLessEqual(set(FAMILIES), set(self.generator.OWN_MODELS),
                              "or the flat generator would overwrite them")

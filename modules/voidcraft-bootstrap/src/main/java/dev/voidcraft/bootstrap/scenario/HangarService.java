@@ -1038,10 +1038,11 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
             run.beat("The " + craft.name() + "'s frame cannot be read, so you were not moved aboard");
             return;
         }
-        BlockCell cockpit = craft.cockpit().orElseThrow();
-        BlockCell seat = ship.local(HangarCraft.cellToward(cockpit, op.plan.bow()));
-        BlockCell ahead = ship.local(HangarCraft.cellToward(cockpit.offset(0, 1, 4), op.plan.bow()));
-        WorldPoint feet = frame.orElseThrow().toWorld(new ModelPoint(seat.x() + 0.5, seat.y() + 0.05, seat.z() + 0.5));
+        Standing standing = cockpitStanding(craft);
+        BlockCell seat = ship.local(HangarCraft.cellToward(standing.feet(), op.plan.bow()));
+        BlockCell ahead = ship.local(HangarCraft.cellToward(standing.look(), op.plan.bow()));
+        WorldPoint feet = frame.orElseThrow().toWorld(
+                new ModelPoint(seat.x() + 0.5, seat.y() + Standing.FEET_LIFT, seat.z() + 0.5));
         WorldPoint lookAt = frame.orElseThrow().toWorld(ahead.centreInModel());
         Optional<ScenarioStage.ObserverSnapshot> moved = stage.boardPlayer(player, frame.orElseThrow().dimension(),
                 feet, lookAt);
@@ -1052,6 +1053,17 @@ public final class HangarService implements HangarControl, DevHangarControl, Tra
         LOGGER.info("HANGAR bay {} boarded {} at the {}'s cockpit {}", bay.id, player, craft.name(), feet);
         run.beat(String.format(Locale.ROOT, "You are aboard the %s at her Helm (%.1f %.1f %.1f). Any Helm key arms"
                 + " hover; her rear hatch cycles as you walk up to it.", craft.name(), feet.x(), feet.y(), feet.z()));
+    }
+
+    /**
+     * Where a boarding pilot is put in a craft and what they face, in the craft's own blueprint cells: before her
+     * Helm and looking at it, since they are told they are at it (it once faced them over it, at her bow window).
+     *
+     * @param craft a craft with a cockpit
+     * @return their standing
+     */
+    static Standing cockpitStanding(HangarCraft craft) {
+        return Standing.atHelm(craft.hull(), craft.cockpit().orElseThrow());
     }
 
     // ------------------------------------------------------------------ recovering

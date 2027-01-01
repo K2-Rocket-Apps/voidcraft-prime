@@ -51,11 +51,15 @@ void main() {
     float s = 0.0;
     vec2 o = Eye.xy;
     for (int i = 0; i < 4; i++) {
-        o = Eye.xy - Winding * z * z * 0.012 * sign(d.z);
+        // Astern it hardly bends: there is no light at that end to hide where a ray would leave the pipe.
+        o = Eye.xy - Winding * z * z * (d.z > 0.0 ? 0.012 : -0.0003);
         float b = dot(o, d.xy);
         float c = dot(o, o) - 1.0;
         s = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
         z = min(s * abs(d.z), 34.0);
+    }
+    if (d.z < 0.0 && (s < 0.0 || dot(o, o) > 1.0)) {
+        s = 90.0 / max(-d.z, 0.001);
     }
     vec2 round = normalize(o + s * d.xy);
     float fog = exp(-min(s * abs(d.z), 90.0) * 0.075);

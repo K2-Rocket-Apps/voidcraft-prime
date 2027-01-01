@@ -1,6 +1,8 @@
 package dev.voidcraft.engine.lab;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.model.block.BlockTypeId;
@@ -42,6 +44,46 @@ class StackTest {
         Stack stack = Stack.with(she, List.of(boat), cart, TABLE, 1.0);
         assertEquals("lopsided on feet, with boat on her back", stack.lowest().hull().name() + ", with "
                 + stack.upper().name() + " on her back");
+    }
+
+    @Test
+    void weakKeelAndUnevenDeckDoNotRuleOutFittingBothSetsOfFeet() {
+        LabHull.Builder hull = LabHull.builder("carrier");
+        for (int x = 0; x < 11; x++) {
+            for (int z = 0; z < 11; z++) {
+                hull.put(x, 1, z, ARMOR);
+            }
+        }
+        hull.put(5, 0, 5, LabTables.block("minecraft:stone"));
+        hull.put(5, 2, 5, LabTables.block("minecraft:glass"));
+        LabHull carrier = hull.build();
+        LabHull cargo = LabHull.box("cargo", ARMOR, 11, 3, 11);
+        Stack stack = Stack.with(carrier, List.of(cargo, boat), cart, TABLE, 1.0);
+        assertEquals(cargo, stack.upper());
+        assertFalse(stack.lowest().feet().isEmpty());
+        assertFalse(stack.riding().feet().isEmpty());
+        assertTrue(stack.seat().load().holds());
+    }
+
+    @Test
+    void aStrongKeelDoesNotMakeAWeakSideOfTheDeckSafe() {
+        LabHull.Builder lower = LabHull.builder("carrier");
+        for (int x = 0; x < 12; x++) {
+            for (int z = 0; z < 12; z++) {
+                lower.put(x, 0, z, ARMOR);
+            }
+        }
+        for (int z : List.of(0, 11)) {
+            lower.put(0, 1, z, ARMOR);
+            lower.put(11, 1, z, LabTables.block("minecraft:stone"));
+        }
+        LabHull cargo = LabHull.box("cargo", ARMOR, 12, 1, 12);
+        // Two 0.256 MN supports on the right can balance just as much on the left.
+        // The upper hull weighs 8.64 MN, well over the balanced total of 1.024 MN.
+        Stack stack = Stack.with(lower.build(), List.of(cargo), cart, TABLE, 1.0);
+        assertEquals(cargo, stack.upper());
+        assertFalse(stack.riding().feet().isEmpty());
+        assertTrue(stack.seat().load().holds());
     }
 
     /** The one block at the tip of her mast does not hold a tower, with feet or without. */

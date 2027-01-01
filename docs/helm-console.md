@@ -169,6 +169,10 @@ stop), **FOLLOW** (keep that station as the target moves), or **OFF**.
 - **ORBIT** (ADR-0093) circles the Helm target at a standoff, at the height she had when it engaged, as fast
   as her thrust can hold her on the circle (at most 30 m/s). It is what ENGAGE ALL flies; the console has no
   key for it, and `/voidcraftdev helm <ship> autopilot` does not take it yet.
+  Round a hull the seat was shown a silhouette of (a `BETTER` or `DEEP` scan, ADR-0134), the circle clears that
+  silhouette's plating at her height, not the hull's box. A capital hull's box is mostly empty space, and round it
+  she circles out of her guns' reach (ADR-0095 Amendment 1). `-Dvoidcraft.helm.silhouetteStandoff=off` draws it
+  round the box again.
 - **CRUISE** keeps going: ahead on the heading she has when it engages, level at her height, at the
   throttle's share of cruising speed, until a key, All Stop or AP OFF stops it.
 - **A course keeps flying when you leave** (ADR-0091). If the autopilot is flying anything when you

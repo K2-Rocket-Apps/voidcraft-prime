@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.adapter.fabric.bridge.HelmManeuvers;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.application.automation.EngageAllAutomation;
+import dev.voidcraft.application.automation.WarpPursuit;
 import dev.voidcraft.application.damage.UnclaimedShips;
 import dev.voidcraft.application.station.LeaseYield;
 import dev.voidcraft.application.station.PhysicalStationHost;
@@ -72,6 +73,7 @@ import dev.voidcraft.model.station.StationFaultCode;
 import dev.voidcraft.model.station.StationRole;
 import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSeat;
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.replication.alert.ShipAlertProjector;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -1578,4 +1580,212 @@ class EngageAllIntegrationTest {
         return ship;
     }
 
+    // ------------------------------------------------------------------------------ ADR-0187 D18: through warp
+
+    private static final WarpPursuit.Field CATCHABLE = new WarpPursuit.Field(7, true, 3,
+            Optional.of(Warp.Kind.NORMAL));
+
+    private static ScriptedWarpDrive warp(ScenarioHarness harness) {
+        ScriptedWarpDrive drive = new ScriptedWarpDrive();
+        harness.warpCommands = drive;
+        harness.warpFollowing = drive;
+        return drive;
+    }
+
+    /** Ordered to PURSUE &amp; DESTROY the quarry, and fighting her. */
+    private ShipKey pursuing(ScenarioHarness harness, ShipKey hunter, ShipKey quarry) {
+        run(harness, List.of(quarry), 200, () -> false);
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.PURSUIT, CREW,
+                harness.tick(), Optional.of(quarry)));
+        run(harness, List.of(quarry), 600, () -> targets(harness, hunter, quarry));
+        assertTrue(targets(harness, hunter, quarry), inspect(harness, hunter));
+        return quarry;
+    }
+
+    private static boolean ordered(ScriptedWarpDrive drive, String order) {
+        return drive.orders.stream().anyMatch(each -> each.startsWith(order));
+    }
+
+    /**
+     * The whole follow: her field forms where she can be caught, the Helm's seat raises her factor and orders
+     * SLIPSTREAM, confirms (nobody sits at Engineering) and goes only once she has gone; the warp's fenced move ends
+     * every lease and incarnation, and the engagement is seated again rather than stood down; in her bubble the fight
+     * goes on, and out of warp the pursuit is taken up where it left off.
+     */
+    @Test
+    void aPursuitFollowsHerThroughWarpAndTakesTheChaseUpAgain() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = pursuing(harness, hunter, block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2));
+        List<ShipKey> hostiles = List.of(quarry);
+        assertTrue(drive.orders.isEmpty(), "no warp order while she is only fought: " + drive);
+
+        drive.field = Optional.of(CATCHABLE);
+        run(harness, hostiles, 200, () -> ordered(drive, "SLIPSTREAM"));
+        assertEquals(List.of("FACTOR 5 HELM", "SLIPSTREAM 7 BEHIND HELM"), drive.orders, inspect(harness, hunter));
+        run(harness, hostiles, 60, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.HOLD);
+        assertEquals(AutopilotMode.HOLD, harness.helm.autopilotOf(hunter).mode(), "held still to go to warp");
+        assertTrue(inspect(harness, hunter).contains("SLIPSTREAM ordered"), inspect(harness, hunter));
+
+        drive.state = Warp.State.READY;
+        run(harness, hostiles, 100, () -> drive.confirmed);
+        assertEquals("CONFIRM HELM", drive.orders.get(2), drive.toString());
+        run(harness, hostiles, 100, () -> false);
+        assertFalse(ordered(drive, "ENGAGE"), "not while she is still here: " + drive);
+        assertTrue(inspect(harness, hunter).contains("going when she goes"), inspect(harness, hunter));
+
+        // She goes: her field leaves the picture, her wake is read, and her sensors lose her.
+        drive.field = Optional.empty();
+        drive.wake = Optional.of(new WarpPursuit.Wake(2, 3, Warp.Kind.NORMAL));
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 50_000.5), Rotation.IDENTITY);
+        run(harness, hostiles, 100, () -> ordered(drive, "ENGAGE"));
+        assertTrue(ordered(drive, "ENGAGE HELM"), drive.toString());
+
+        harness.world.beginFencedMove(hunter);
+        run(harness, hostiles, 10, () -> false);
+        assertTrue(harness.engageAll.view(hunter).phase().active(), "fenced, still engaged: "
+                + inspect(harness, hunter));
+        harness.world.settleFencedMove(hunter, new WorldPoint(0.5, DECK, 200_000.5));
+        drive.state = Warp.State.TRANSIT;
+        drive.wake = Optional.empty();
+        run(harness, hostiles, 40, () -> !inspect(harness, hunter).contains("lease NOT HELD"));
+        assertFalse(inspect(harness, hunter).contains("lease NOT HELD"), "seated again: " + inspect(harness, hunter));
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("seated again"), inspect(harness, hunter));
+
+        drive.chase = Warp.ChaseJoin.IN_BUBBLE;
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 200_038.5), Rotation.IDENTITY);
+        run(harness, hostiles, 100, () -> inspect(harness, hunter).contains("in her bubble"));
+        assertTrue(inspect(harness, hunter).contains("in her bubble"), inspect(harness, hunter));
+
+        drive.state = Warp.State.COOLDOWN;
+        drive.chase = Warp.ChaseJoin.NONE;
+        run(harness, hostiles, 1_200, () -> harness.helm.autopilotOf(hunter).mode() == AutopilotMode.ORBIT);
+        assertEquals(AutopilotMode.ORBIT, harness.helm.autopilotOf(hunter).mode(), inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("WARP FOLLOW over"), inspect(harness, hunter));
+        assertEquals(EngagementRules.PURSUIT, harness.engageAll.view(hunter).rules());
+        assertTrue(drive.orders.stream().allMatch(order -> order.endsWith("HELM")), "all from the Helm: " + drive);
+        assertTrue(drive.told.stream().anyMatch(words -> words.contains("in her bubble")), drive.toString());
+    }
+
+    /** Her warp is as fast as hers: INTERCEPT, and Engineering's sign-off waited for where somebody sits there. */
+    @Test
+    void aPursuitThatCannotCatchHerInterceptsTheEndOfHerLane() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        drive.confirmAnswer = Warp.Refusal.NOT_AUTHORISED;
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = pursuing(harness, hunter, block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2));
+        List<ShipKey> hostiles = List.of(quarry);
+
+        drive.field = Optional.of(new WarpPursuit.Field(4, true, 6, Optional.of(Warp.Kind.NORMAL)));
+        run(harness, hostiles, 200, () -> ordered(drive, "INTERCEPT"));
+        assertEquals(List.of("INTERCEPT 4 HELM"), drive.orders, inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains("cannot be caught: INTERCEPT ordered"), inspect(harness, hunter));
+
+        drive.state = Warp.State.READY;
+        run(harness, hostiles, 100, () -> inspect(harness, hunter).contains("waiting for Engineering"));
+        assertTrue(inspect(harness, hunter).contains("waiting for Engineering to confirm"), inspect(harness, hunter));
+        assertFalse(drive.confirmed);
+        drive.confirmed = true;
+        drive.field = Optional.empty();
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 50_000.5), Rotation.IDENTITY);
+        // No wake is read: she has gone once her sensors no longer hold her.
+        run(harness, hostiles, 600, () -> ordered(drive, "ENGAGE"));
+        assertTrue(ordered(drive, "ENGAGE HELM"), drive.toString());
+        drive.state = Warp.State.TRANSIT;
+        run(harness, hostiles, 40, () -> inspect(harness, hunter).contains("in warp to the end of her lane"));
+        assertTrue(inspect(harness, hunter).contains("in warp to the end of her lane"), inspect(harness, hunter));
+        assertTrue(harness.engageAll.view(hunter).phase().active(), inspect(harness, hunter));
+    }
+
+    /** ENGAGE ALL follows through warp only when switched on, which it is not by default: it says so and goes on. */
+    @Test
+    void engageAllWithFollowingSwitchedOffSaysSoAndTakesTheNext() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey left = block(harness, new WorldPoint(-8.5, DECK + 1, 32.5), 2);
+        ShipKey right = block(harness, new WorldPoint(9.5, DECK + 1, 36.5), 2);
+        List<ShipKey> hostiles = List.of(left, right);
+        run(harness, hostiles, 200, () -> false);
+        assertTrue(harness.engageAll.order(harness.world.handleOf(hunter), true, EngagementRules.HOSTILE, CREW,
+                harness.tick()));
+        run(harness, hostiles, 800, () -> targets(harness, hunter, left) || targets(harness, hunter, right));
+        ShipKey first = targets(harness, hunter, left) ? left : right;
+        ShipKey next = first.equals(left) ? right : left;
+        assertTrue(targets(harness, hunter, first), inspect(harness, hunter));
+
+        drive.field = Optional.of(CATCHABLE);
+        run(harness, hostiles, 40, () -> false);
+        assertTrue(inspect(harness, hunter).contains("NOT FOLLOWING her through warp: "
+                + dev.voidcraft.model.automation.WarpFollowWhy.SWITCHED_OFF.text()), inspect(harness, hunter));
+        drive.field = Optional.empty();
+        harness.world.reposition(first, new WorldPoint(0.5, DECK + 1, 50_000.5), Rotation.IDENTITY);
+        run(harness, hostiles, 800, () -> targets(harness, hunter, next));
+        assertTrue(targets(harness, hunter, next), "the next: " + inspect(harness, hunter));
+        assertTrue(drive.orders.isEmpty(), "never a warp order: " + drive);
+    }
+
+    /** No warp scanner aboard: she is lost as before, and the console says why she was not followed. */
+    @Test
+    void aPursuitWithNoWarpScannerSaysWhyItCouldNotFollow() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        drive.scanner = WarpPursuit.Scanner.NONE;
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = pursuing(harness, hunter, block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2));
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 50_000.5), Rotation.IDENTITY);
+        run(harness, List.of(quarry), 1_200, () -> !harness.engageAll.view(hunter).phase().active());
+        assertEquals(Optional.of(EngagementEnd.TARGET_LOST), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        assertTrue(inspect(harness, hunter).contains(dev.voidcraft.model.automation.WarpFollowWhy.NO_SCANNER.text()),
+                inspect(harness, hunter));
+        assertEquals(dev.voidcraft.model.automation.WarpFollowReport.notFollowed(
+                dev.voidcraft.model.automation.WarpFollowWhy.NO_SCANNER), harness.engageAll.followReport(hunter),
+                "her Tactical consoles keep why after she stood down");
+        assertTrue(drive.orders.isEmpty(), drive.toString());
+    }
+
+    /** A Fleet Battle holds her: no ship of a match goes to warp, and the console says so. */
+    @Test
+    void aFleetBattleHoldsAFollowThroughWarp() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2);
+        harness.sides.assignShip(hunter, new dev.voidcraft.domain.match.SideId("A"));
+        harness.sides.assignShip(quarry, new dev.voidcraft.domain.match.SideId("B"));
+        pursuing(harness, hunter, quarry);
+        drive.field = Optional.of(CATCHABLE);
+        run(harness, List.of(quarry), 40, () -> false);
+        assertTrue(inspect(harness, hunter).contains(dev.voidcraft.model.automation.WarpFollowWhy.FLEET_BATTLE
+                .text()), inspect(harness, hunter));
+        assertEquals(dev.voidcraft.model.automation.WarpFollowWhy.FLEET_BATTLE,
+                harness.engageAll.followReport(hunter).why(), "and her Tactical consoles say so");
+        assertTrue(drive.orders.isEmpty(), drive.toString());
+    }
+
+    /** Whoever holds the Helm's lease decides: a pilot sitting down mid-follow ends it, and no warp order follows. */
+    @Test
+    void aHandOnTheHelmEndsAFollowThroughWarp() {
+        ScenarioHarness harness = new ScenarioHarness(UnclaimedShips.OPEN);
+        ScriptedWarpDrive drive = warp(harness);
+        ShipKey hunter = gunship(harness, new WorldPoint(0.5, DECK, 0.5));
+        ShipKey quarry = pursuing(harness, hunter, block(harness, new WorldPoint(0.5, DECK + 1, 38.5), 2));
+        drive.field = Optional.of(CATCHABLE);
+        run(harness, List.of(quarry), 200, () -> ordered(drive, "SLIPSTREAM"));
+        assertTrue(ordered(drive, "SLIPSTREAM"), drive.toString());
+        SessionKey pilot = seatAt(harness, hunter, StationRoles.HELM, 7_332L);
+        assertTrue(harness.stationGateway.leaseOf(pilot).isPresent(), "the pilot holds the Helm");
+        assertEquals(Optional.of(EngagementEnd.CREW_TOOK_HELM), harness.engageAll.view(hunter).lastEnd(),
+                inspect(harness, hunter));
+        int orders = drive.orders.size();
+        drive.state = Warp.State.READY;
+        drive.field = Optional.empty();
+        harness.world.reposition(quarry, new WorldPoint(0.5, DECK + 1, 50_000.5), Rotation.IDENTITY);
+        run(harness, List.of(quarry), 200, () -> false);
+        assertEquals(orders, drive.orders.size(), "no warp order after the pilot sat down: " + drive);
+    }
 }

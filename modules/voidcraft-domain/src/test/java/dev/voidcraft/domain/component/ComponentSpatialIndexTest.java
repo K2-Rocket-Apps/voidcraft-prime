@@ -95,4 +95,55 @@ class ComponentSpatialIndexTest {
         index.remove(key);
         assertEquals(0, index.size());
     }
+
+    @Test
+    @DisplayName("a one-cell query reads that cell's components only, not every component of its cube")
+    void aOneCellQueryReadsOnlyThatCell() {
+        ComponentSpatialIndex index = new ComponentSpatialIndex();
+        long key = 1;
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                for (int y = 0; y < 4; y++) {
+                    index.put(new ComponentKey(key++), new BlockCell(x, y, z));
+                }
+            }
+        }
+        ComponentKey breaker = new ComponentKey(key);
+        index.put(breaker, new BlockCell(7, 9, 7));
+        long before = index.keysRead();
+        assertEquals(List.of(breaker), index.inRegion(BlockRegion.of(new BlockCell(7, 9, 7))));
+        assertEquals(List.of(), index.inRegion(BlockRegion.of(new BlockCell(7, 10, 7))));
+        assertTrue(index.keysRead() - before <= 1, "read " + (index.keysRead() - before) + " keys");
+    }
+
+    @Test
+    @DisplayName("a one-cell query answers what the cube scan answers, in its order, after random puts, moves "
+            + "and removals, with and without a match limit")
+    void aOneCellQueryAnswersAsTheScanDoes() {
+        for (long seed = 1; seed <= 6; seed++) {
+            Random random = new Random(seed);
+            ComponentSpatialIndex index = new ComponentSpatialIndex();
+            java.util.LinkedHashMap<ComponentKey, BlockCell> model = new java.util.LinkedHashMap<>();
+            for (int step = 0; step < 3_000; step++) {
+                ComponentKey key = new ComponentKey(1 + random.nextInt(200));
+                if (random.nextInt(5) == 0) {
+                    index.remove(key);
+                    model.remove(key);
+                } else {
+                    BlockCell cell = new BlockCell(random.nextInt(6) - 3, random.nextInt(3), random.nextInt(6) - 3);
+                    index.put(key, cell);
+                    model.remove(key);
+                    model.put(key, cell);
+                }
+                BlockCell probe = new BlockCell(random.nextInt(6) - 3, random.nextInt(3), random.nextInt(6) - 3);
+                List<ComponentKey> expected = model.entrySet().stream()
+                        .filter(entry -> entry.getValue().equals(probe)).map(java.util.Map.Entry::getKey).toList();
+                assertEquals(expected, index.inRegion(BlockRegion.of(probe)), "seed " + seed + " step " + step);
+                int limit = 1 + random.nextInt(2);
+                assertEquals(expected.subList(0, Math.min(expected.size(), limit + 1)),
+                        index.inRegion(BlockRegion.of(probe), limit), "seed " + seed + " step " + step);
+                assertEquals(model.size(), index.size());
+            }
+        }
+    }
 }

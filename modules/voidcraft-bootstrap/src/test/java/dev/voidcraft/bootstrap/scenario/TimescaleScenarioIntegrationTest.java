@@ -153,7 +153,7 @@ class TimescaleScenarioIntegrationTest {
     }
 
     @Test
-    @DisplayName("the ambush and damage-control scenarios reach the same outcome through the same steps at 0.5")
+    @DisplayName("the ambush and damage-control reach the same outcome at 0.5, by the same steps where nothing moves")
     void otherScenariosAtHalfSpeed() {
         for (Supplier<ScenarioDefinition> scenario : List.<Supplier<ScenarioDefinition>>of(
                 AmbushScenario::new, DamageControlScenario::new)) {
@@ -166,10 +166,30 @@ class TimescaleScenarioIntegrationTest {
                     name, normal.serverTicks, half.serverTicks, half.steps);
             assertEquals(ScenarioLifecycle.COMPLETED, normal.run.lifecycle(), name + ": " + normal.run.failure());
             assertEquals(ScenarioLifecycle.COMPLETED, half.run.lifecycle(), name + ": " + half.run.failure());
-            assertEquals(normal.labels, half.labels, name);
+            if (definition(normal) instanceof AmbushScenario) {
+                // Up to her first turn onto Raider B nothing moves, and the two runs are step for step the same.
+                // From then on she turns under the raiders' fire: her hull moves in real time (ADR-0059 slows
+                // Voidcraft's simulation, not Valkyrien Skies' motion) while the raiders fire on the simulation's
+                // clock, so at 0.5 a turn takes half the simulation ticks and draws fewer rounds, and the number of
+                // salvos it then takes is not the same. The verdict is.
+                assertEquals(untilFirstTurn(normal.labels), untilFirstTurn(half.labels), name);
+            } else {
+                assertEquals(normal.labels, half.labels, name);
+            }
             assertEquals(outcomeHead(normal.run.outcome()), outcomeHead(half.run.outcome()), name);
             assertEquals(half.serverTicks / 2, half.steps, name);
         }
+    }
+
+    private static ScenarioDefinition definition(Fight fight) {
+        return fight.run.definition();
+    }
+
+    /** The steps up to and including the ambush's first turn onto Raider B. */
+    private static List<String> untilFirstTurn(List<String> labels) {
+        int turn = labels.indexOf("warden-bears-on-b");
+        assertTrue(turn >= 0, "she turned onto Raider B: " + labels);
+        return labels.subList(0, turn + 1);
     }
 
     /** The verdict before its first comma, which is where tick-dependent detail begins. */
@@ -197,6 +217,10 @@ class TimescaleScenarioIntegrationTest {
         long steps;
 
         private Fight(ScenarioDefinition definition) {
+            if (definition instanceof AmbushScenario) {
+                // It is fought in space, where her torque turns her and nothing brakes her drift.
+                AmbushScenarioIntegrationTest.Fight.space(harness);
+            }
             manager = new ScenarioManager(new ScenarioRegistry().register(definition), harness.systems, stage);
             harness.step(null);
             manager.start(definition.id(), request());

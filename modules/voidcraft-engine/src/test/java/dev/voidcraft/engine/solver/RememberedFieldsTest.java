@@ -59,9 +59,10 @@ class RememberedFieldsTest {
     @Test
     void aBodyRemembersWhatTheListSays() {
         // The grid holds material, wear and depth of each cell. Planes, cellCount, sums, hull and mass follow from it.
+        // sharedFeet, like owner, tracks copy-on-write ownership only. No saved value depends on it.
         keeps(EngineBody.class, "id", "kind", "table", "owner", "grid", "gridX", "gridY", "gridZ", "sizeX", "sizeY",
                 "sizeZ", "planes", "loads", "given", "motion", "activity", "coast", "calmSteps", "crept",
-                "finishedSteps", "feet", "left", "cellCount", "sums", "mass", "hull",
+                "finishedSteps", "feet", "sharedFeet", "left", "cellCount", "sums", "mass", "hull",
                 "whole", "overloads");
     }
 }

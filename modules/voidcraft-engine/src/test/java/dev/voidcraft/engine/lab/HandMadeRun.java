@@ -171,10 +171,15 @@ final class HandMadeRun {
         return change(new Change.CellDamaged(step + 1, id, cell, depth.blocks(), depth));
     }
 
-    HandMadeRun mark(BodyId id, int z) {
+    HandMadeRun unmark() {
+        marked.clear();
+        return this;
+    }
+
+    HandMadeRun mark(BodyId id, int z, Optional<BodyId> other) {
         for (int y = 0; y < 5; y++) {
             for (int x = 0; x < 5; x++) {
-                marked.add(new MarkedOverlap(id, new BlockCell(x, y, z), Optional.empty(), 1));
+                marked.add(new MarkedOverlap(id, new BlockCell(x, y, z), other, 1));
             }
         }
         return this;

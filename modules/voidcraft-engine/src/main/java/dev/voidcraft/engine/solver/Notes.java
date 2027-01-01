@@ -74,11 +74,38 @@ final class Notes {
     private record Cell(Mover owner, long key) {
     }
 
-    /** The work of this step on one cell and the spot it is written under. */
+    /** Usually just one contact crushed this cell. Only allocate a breakdown for a shared cell. */
     private static final class Worked {
 
-        private Spot spot;
+        private Spot first;
+        private Map<Spot, Double> shares;
         private double joules;
+
+        void record(Spot spot, double work) {
+            if (first == null) {
+                first = spot;
+            } else if (spot != first && shares == null) {
+                shares = new LinkedHashMap<>();
+                shares.put(first, joules);
+            }
+            if (shares != null) {
+                shares.merge(spot, work, Double::sum);
+            }
+            joules += work;
+        }
+
+        void reclassify() {
+            if (shares == null) {
+                transfer(first, joules);
+            } else {
+                shares.forEach(Worked::transfer);
+            }
+        }
+
+        private static void transfer(Spot spot, double work) {
+            spot.crushing -= work;
+            spot.tearing += work;
+        }
     }
 
     private final Materials materials;
@@ -131,8 +158,7 @@ final class Notes {
         spend(EnergyLine.CRUSHING, joules);
         spot.crushing += joules;
         Worked cell = worked.computeIfAbsent(new Cell(owner, owner.key(x, y, z)), missing -> new Worked());
-        cell.spot = spot;
-        cell.joules += joules;
+        cell.record(spot, joules);
     }
 
     void rubbed(Spot spot, double joules) {
@@ -156,8 +182,7 @@ final class Notes {
         if (cell != null) {
             spend(EnergyLine.CRUSHING, -cell.joules);
             spend(EnergyLine.TEARING, cell.joules);
-            cell.spot.crushing -= cell.joules;
-            cell.spot.tearing += cell.joules;
+            cell.reclassify();
         }
     }
 

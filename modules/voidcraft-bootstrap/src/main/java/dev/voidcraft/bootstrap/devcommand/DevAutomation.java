@@ -54,8 +54,9 @@ final class DevAutomation {
             throw new DevCommandException("automation refused " + verb + ": " + refused.orElseThrow());
         }
         AutomationRuleSet after = book.of(ship);
-        return String.format(Locale.ROOT, "automation %s applied to %s: revision %d, %d rule(s), switches off %s", verb,
-                ship, after.revision(), after.rules().size(), after.switches().off());
+        return String.format(Locale.ROOT,
+                "automation %s applied to %s: revision %d, %d rule(s), switches changed %s", verb, ship,
+                after.revision(), after.rules().size(), after.switches().changed());
     }
 
     static List<String> inspect(DevCommandContext ctx, ShipKey ship) {
@@ -114,7 +115,8 @@ final class DevAutomation {
         try {
             return AutomationSwitch.valueOf(name.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException unknown) {
-            throw new DevCommandException("expected return_fire, course_keeper or custom_rules, got '" + name + "'");
+            throw new DevCommandException("expected return_fire, course_keeper, custom_rules, warp_follow_pursuit or"
+                    + " warp_follow_engage, got '" + name + "'");
         }
     }
 

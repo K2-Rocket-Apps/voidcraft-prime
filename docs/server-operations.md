@@ -47,6 +47,7 @@ The default destination is the overworld's shared spawn.
 | `protection.claims` | Optional array of strings in `ship.<id>=<owner UUID>[,<ally UUID>...]` form. An explicit empty array clears the operator claims. Omit the key to use `<world>/voidcraft/damage-claims.txt`. |
 | `shieldTuning`, `vs.worldResidency` | `standard` or `issue21`. VS world residency defaults to `true`. |
 | `scenario.buildMutationsPerTick`, `scenario.keepWholeArena` | `16384` and `false`. The budget accepts positive 32-bit integers. |
+| `scenario.buildMillisPerTick` | `15`: how many milliseconds of one tick a streamed hull's build (the Cosco, the Tempest, the Aeternum, a copied ship) may take before it leaves its next plan to the next tick; at least one plan goes in a tick. The same plans go in, in the same order. `0` to `1000`; `0` is no time budget. |
 | `logging.level` | `trace`, `debug`, or `info` for the main Voidcraft and match loggers. Omit to inherit the server's logging configuration. |
 
 File keys override the corresponding JVM properties and log each override at
@@ -65,6 +66,7 @@ keys are omitted.
 | `shieldTuning` | `voidcraft.shieldTuning` |
 | `vs.worldResidency` | `voidcraft.vs.worldResidency` |
 | `scenario.buildMutationsPerTick`, `scenario.keepWholeArena` | `voidcraft.scenario.buildMutationsPerTick`, `voidcraft.scenario.keepWholeArena` |
+| `scenario.buildMillisPerTick` | `voidcraft.scenario.buildMillisPerTick` |
 
 ## Performance HUD
 

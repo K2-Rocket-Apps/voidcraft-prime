@@ -8,11 +8,9 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * The hooks of a group in one part of a step. Where a contact has worn a block of one of two hulls, the two are hooked
@@ -26,6 +24,7 @@ final class Hooks {
     private static final class Budget {
         final double left;
         double asked;
+        double pressed;
 
         Budget(double left) {
             this.left = left;
@@ -53,6 +52,11 @@ final class Hooks {
         final double force;
         final Budget budget;
         double wanted;
+        boolean active;
+        private double lower;
+        private double upper = Double.POSITIVE_INFINITY;
+        private double out;
+        private double in;
         /** Joules it took in this part, and whether the two stood still there but for what a hold always gives. */
         double joules;
         boolean creeps;
@@ -73,6 +77,45 @@ final class Hooks {
             this.gap = gap;
             this.force = force;
             this.budget = budget;
+        }
+
+        /**
+         * Slide at a corner can turn the tooth back into the hull. Switching all traction on and off
+         * would then give two different answers on alternating rounds. Bracket the impulse at which
+         * the tooth just stops withdrawing. A tooth already closing without grip stays free.
+         */
+        void traction(PushSolve solve) {
+            double speed = solve.closing(number);
+            double tried = solve.most[number];
+            if (!solve.shear[number]) {
+                active = speed >= -PushSolve.SOFT;
+                return;
+            }
+            if (speed < -PushSolve.SOFT) {
+                if (tried <= lower) {
+                    lower = 0;
+                    out = 0;
+                }
+                upper = tried;
+                in = -speed;
+            } else if (upper == Double.POSITIVE_INFINITY) {
+                return;
+            } else if (speed > PushSolve.SOFT) {
+                if (tried >= upper) {
+                    // Other constraints in the group moved the transition.
+                    upper = Double.POSITIVE_INFINITY;
+                    return;
+                }
+                lower = tried;
+                out = speed;
+            } else {
+                wanted = Math.min(wanted, tried);
+                return;
+            }
+            // Bisect until a solve with traction lies on each side. Interpolate inside that bracket.
+            double share = out == 0 ? 0.5 : Math.min(0.9, Math.max(0.1, out / (out + in)));
+            wanted = Math.min(wanted, lower + share * (upper - lower));
+            active = wanted > 0;
         }
 
         /** Records the work and returns the mean speed out of the bite, including sideways slip. */
@@ -113,8 +156,8 @@ final class Hooks {
         }
     }
 
-    /** Two blocks of two bodies that are pressed together, the one of the first body of the contact first. */
-    private record Blocks(BlockCell first, BlockCell second) {
+    /** Two blocks can catch on more than one face of the same corner. */
+    private record Blocks(BlockCell first, BlockCell second, boolean firstDrives, int face) {
     }
 
     /** The patch that wore one of two blocks most in this part. */
@@ -133,6 +176,8 @@ final class Hooks {
     private final Giving giving;
     private final Materials materials;
     private final Map<Mover, Map<BlockCell, Budget>> budgets = new HashMap<>();
+    private final List<Press> presses = new ArrayList<>();
+    private final List<Compression> compression = new ArrayList<>();
     final List<Pull> pulls = new ArrayList<>();
     private final Map<Touching, Map<Blocks, Worn>> worn = new LinkedHashMap<>();
 
@@ -168,7 +213,11 @@ final class Hooks {
     private boolean add(Touching pair, Hook hook, PushSolve solve, double dt) {
         Mover driver = driver(pair, hook);
         Mover taker = pair.against(driver);
-        double[] at = placed(driver, hook.place);
+        // Withdrawal is measured in the rotating axes of the driven face. The derivative
+        // there is the difference of the two velocities at the caught point. Evaluating
+        // at the driver instead adds (spinDriver - spinTaker) cross the current gap.
+        // Use that same caught point for both impulses so the total torque is zero.
+        double[] at = placed(taker, hook.deepest);
         double[] way = turned(driver, hook.way);
         // Measure from the real start poses. Extrapolating back from the free half-step
         // counts part of an outside acceleration even when the hook has cancelled it.
@@ -222,8 +271,8 @@ final class Hooks {
         // Each sample pulls only until it has withdrawn, even when the centroid is stationary.
         double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
-        double[] u = turn(driver, span.u());
-        double[] v = turn(driver, span.v());
+        double[] u = turn(taker, span.caughtU());
+        double[] v = turn(taker, span.caughtV());
         for (int point = 0; point < 4; point++) {
             if ((hook.clear & (1 << point)) != 0) {
                 continue;
@@ -280,6 +329,12 @@ final class Hooks {
         if (speed2 == 0.0) {
             return;
         }
+        // The relative velocity uses the end spin, with the same impulse arm on both sides.
+        WorldVector delta = mover.remainingSpin();
+        double sign = Math.signum(time);
+        solve.lead[at] += sign * (delta.y() * arms[at + 2] - delta.z() * arms[at + 1]);
+        solve.lead[at + 1] += sign * (delta.z() * arms[at] - delta.x() * arms[at + 2]);
+        solve.lead[at + 2] += sign * (delta.x() * arms[at + 1] - delta.y() * arms[at]);
         // The centres travel at the mean velocity. Solve the corresponding midpoint
         // rotation (I - h [spin]x) v = spin x arm for the end velocity of the arm.
         // A first-order extrapolation alone grows its length on every turn.
@@ -294,6 +349,78 @@ final class Hooks {
         }
     }
 
+    /** Compression is paid first. Only the work remaining on that same cell can be taken by the teeth. */
+    private static final class Compression {
+        private final Budget front;
+        private final Budget behind;
+        private final double left;
+        private double work;
+
+        Compression(Patches.Giver giver, Budget front, Budget behind) {
+            this.front = front;
+            this.behind = behind;
+            this.left = (1.0 - giver.wear) * giver.strength.crush();
+        }
+
+        void reserve() {
+            if (front != null) {
+                front.pressed += Math.min(work, left);
+            }
+            if (behind != null) {
+                behind.pressed += Math.max(0, work - left);
+            }
+            work = 0;
+        }
+    }
+
+    private record Press(Patches.Patch patch, Compression load, double dt) {
+        void reserve(PushSolve solve) {
+            int n = patch.number;
+            double impulse = solve.push[n];
+            if (impulse <= 0 || patch.bears(solve, dt)) {
+                return;
+            }
+            double[] before = solve.apart(n, patch.holder.before, patch.owner.before);
+            double[] after = solve.apart(n, patch.holder.after, patch.owner.after);
+            double pressed = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                double mean = 0.5 * (before[axis] + after[axis]);
+                pressed += impulse * solve.normal[3 * n + axis] * mean;
+            }
+            if (patch.giver.foot != null) {
+                pressed -= impulse * patch.giver.foot.left() / dt;
+            }
+            load.work += Math.max(0, pressed);
+        }
+    }
+
+    /** Find the shared cells once. The work on them is recomputed as the solve converges. */
+    void share(Patches patches, double dt) {
+        if (pulls.isEmpty()) {
+            return;
+        }
+        Map<Patches.Giver, Compression> loaded = new HashMap<>();
+        for (Patches.Giver giver : patches.order) {
+            Map<BlockCell, Budget> byCell = budgets.get(giver.owner);
+            if (byCell != null && !giver.holds) {
+                Budget front = byCell.get(new BlockCell(giver.x, giver.y, giver.z));
+                Budget behind = giver.nextRow == 0 ? null
+                        : byCell.get(new BlockCell(giver.nextX, giver.nextY, giver.nextZ));
+                if (front != null || behind != null) {
+                    Compression load = new Compression(giver, front, behind);
+                    loaded.put(giver, load);
+                    compression.add(load);
+                }
+            }
+        }
+        for (Patches.Patch patch : patches.list) {
+            Compression load = loaded.get(patch.giver);
+            if (load != null) {
+                presses.add(new Press(patch, load, dt));
+            }
+        }
+    }
+
     /**
      * A pull can bring the two to rest before the hook runs out. Use the same mean velocity that
      * pays for the tear. Using the entry speed alone lets them go early when the pull slows them.
@@ -302,14 +429,26 @@ final class Hooks {
         boolean again = false;
         for (Pull pull : pulls) {
             pull.budget.asked = 0.0;
+            pull.budget.pressed = 0.0;
+        }
+        for (Press press : presses) {
+            press.reserve(solve);
+        }
+        for (Compression load : compression) {
+            load.reserve();
         }
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
-            pull.budget.asked += pull.wanted * speed;
+            pull.traction(solve);
+            if (pull.active) {
+                pull.budget.asked += pull.wanted * speed;
+            }
+            again |= pull.active != solve.shear[pull.number];
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
-            double most = budget.asked > budget.left ? pull.wanted * (budget.left / budget.asked) : pull.wanted;
+            double left = Math.max(0, budget.left - budget.pressed);
+            double most = budget.asked > left ? pull.wanted * (left / budget.asked) : pull.wanted;
             if (Math.abs(most - solve.most[pull.number]) > Faces.CLOSE * most) {
                 solve.most[pull.number] = most;
                 again = true;
@@ -318,13 +457,10 @@ final class Hooks {
         return again;
     }
 
-    /** What a hook has left holds the two back sideways, but not while they close there. */
+    /** A hook only resists slip while the tooth is still or withdrawing. */
     void hold(PushSolve solve) {
         for (Pull pull : pulls) {
-            double most = solve.most[pull.number];
-            double push = solve.push[pull.number];
-            solve.mostSlide[pull.number] = solve.closing(pull.number) < -PushSolve.SOFT ? 0.0
-                    : Math.sqrt(Math.max(0.0, most * most - push * push));
+            solve.shear[pull.number] = pull.active;
         }
     }
 
@@ -361,46 +497,65 @@ final class Hooks {
                 || giving.holds(pair, patch.holder, patch.holderX, patch.holderY, patch.holderZ)) {
             return;
         }
-        Worn most = worn.computeIfAbsent(pair, missing -> new LinkedHashMap<>()).computeIfAbsent(blocks(patch),
-                missing -> new Worn());
+        Mover holder = patch.holder;
+        int at = 3 * patch.number;
+        double[] way = back(holder, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2]);
+        Worn most = worn.computeIfAbsent(pair, missing -> new LinkedHashMap<>())
+                .computeIfAbsent(blocks(patch, Hook.face(way)), missing -> new Worn());
         if (joules > most.joules) {
-            Mover holder = patch.holder;
-            int at = 3 * patch.number;
             most.joules = joules;
             most.patch = patch;
-            most.place = back(holder, patch.x - holder.pivot[0], patch.y - holder.pivot[1], patch.z - holder.pivot[2]);
-            most.way = back(holder, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2]);
+            most.place = back(holder, patch.biteX - holder.pivot[0], patch.biteY - holder.pivot[1],
+                    patch.biteZ - holder.pivot[2]);
+            most.way = way;
         }
     }
 
-    private static Blocks blocks(Patches.Patch patch) {
+    private static Blocks blocks(Patches.Patch patch, int face) {
         BlockCell holder = new BlockCell(patch.holderX, patch.holderY, patch.holderZ);
         BlockCell giver = new BlockCell(patch.giver.x, patch.giver.y, patch.giver.z);
-        return patch.holder == patch.pair.first() ? new Blocks(holder, giver) : new Blocks(giver, holder);
+        return patch.holder == patch.pair.first() ? new Blocks(holder, giver, true, face)
+                : new Blocks(giver, holder, false, face);
     }
 
     /**
      * Hooks the blocks that were worn in this part, now that the bodies have moved. Two blocks that are hooked already
-     * are so again, deeper. A block that has gone on from the one it was hooked in takes its hook along.
+     * are so again, deeper. An unbacked tooth has to make a fresh bite.
      */
-    void hook(List<Patches.Patch> patches) {
+    void hook() {
         worn.forEach((pair, wears) -> {
             Map<Blocks, Hook> known = new HashMap<>();
             for (Hook hook : pair.contact.hooks) {
-                known.put(new Blocks(hook.of(true), hook.of(false)), hook);
+                if (hook.holds()) {
+                    known.put(new Blocks(hook.first, hook.second, hook.firstDrives, Hook.face(hook.way)), hook);
+                }
             }
             Free free = null;
             for (Map.Entry<Blocks, Worn> wear : wears.entrySet()) {
                 Blocks blocks = wear.getKey();
-                Hook hook = known.get(blocks);
+                Hook hook = known.remove(blocks);
+                if (hook == null) {
+                    // Reversing which block gives does not create a fresh bite at the same interface.
+                    Worn spot = wear.getValue();
+                    double[] way = turned(spot.patch.holder, spot.way);
+                    double[] reverse = back(spot.patch.owner, -way[0], -way[1], -way[2]);
+                    hook = known.remove(new Blocks(blocks.first(), blocks.second(), !blocks.firstDrives(),
+                            Hook.face(reverse)));
+                }
                 if (hook == null) {
                     if (free == null) {
-                        free = new Free(pair, patches);
+                        free = new Free(pair);
                     }
                     hook = free.take(blocks);
                     if (hook == null) {
                         hook = new Hook();
                         pair.contact.hooks.add(hook);
+                    } else {
+                        // A continuous backing plate already received its bite in lost().
+                        // This tooth crossed a gap. Its old depth and the work booked against
+                        // the missing plate do not belong to the contact it has just made.
+                        hook.place = null;
+                        hook.taken = 0;
                     }
                     hook.first = blocks.first();
                     hook.second = blocks.second();
@@ -412,22 +567,15 @@ final class Hooks {
         worn.clear();
     }
 
-    /** The hooks of two bodies whose two blocks are not pressed together any more. */
+    /** Only orphaned teeth can move to another plate. An intact bite can pull long after pressure ends. */
     private static final class Free {
 
         private final HookList.ByBlock firsts;
         private final HookList.ByBlock seconds;
 
-        Free(Touching pair, List<Patches.Patch> patches) {
-            Set<Blocks> pressed = new HashSet<>();
-            for (Patches.Patch patch : patches) {
-                if (patch.pair == pair) {
-                    pressed.add(blocks(patch));
-                }
-            }
+        Free(Touching pair) {
             HookList.number(pair.contact.hooks);
-            List<Hook> free = pair.contact.hooks.stream().filter(hook -> !pressed.contains(
-                    new Blocks(hook.of(true), hook.of(false)))).toList();
+            List<Hook> free = pair.contact.hooks.stream().filter(hook -> !hook.holds()).toList();
             firsts = new HookList.ByBlock(true, free);
             seconds = new HookList.ByBlock(false, free);
         }
@@ -454,6 +602,21 @@ final class Hooks {
         }
     }
 
+    /**
+     * A turning plate can withdraw at its centre but keep driving a corner in. Project the new
+     * contact onto the arms stored on both hulls when the first patch was struck.
+     */
+    private static double corner(Hook.Span span, ModelVector delta, ModelVector normal) {
+        ModelVector area = span.u().cross(span.v());
+        double square = area.dot(area);
+        if (!(square > 0)) {
+            return 0;
+        }
+        double u = delta.cross(span.v()).dot(area) / square;
+        double v = span.u().cross(delta).dot(area) / square;
+        return -u * span.caughtU().dot(normal) - v * span.caughtV().dot(normal);
+    }
+
     /** Hooks two blocks where they lie now. */
     private void drive(Hook hook, Worn wear) {
         Patches.Patch patch = wear.patch;
@@ -463,8 +626,20 @@ final class Hooks {
         if (hook.place != null) {
             Mover driver = driver(pair, hook);
             WorldVector further = now(driver, hook.place).minus(now(pair.against(driver), hook.deepest));
-            depth = Math.max(depth, hook.depth + further.dot(driver.body.motion().rotation().rotate(
-                    new ModelVector(hook.way[0], hook.way[1], hook.way[2]))));
+            WorldVector normal = driver.body.motion().rotation().rotate(
+                    new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
+            double advance = further.dot(normal);
+            if (driver == patch.holder && hook.span != null) {
+                ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
+                        wear.place[2] - hook.place[2]);
+                advance += corner(hook.span, delta, pair.against(driver).body.motion().rotation().unrotate(normal));
+            }
+            // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
+            // cannot erase the embedded face or undo its sideways slip.
+            if (advance <= 0 && hook.area >= patch.face && hook.depth + advance >= depth) {
+                return;
+            }
+            depth = Math.max(depth, hook.depth + advance);
         }
         hook.depth = depth;
         hook.area = patch.face;

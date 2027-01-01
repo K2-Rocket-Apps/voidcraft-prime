@@ -1,5 +1,6 @@
 package dev.voidcraft.domain.warp;
 
+import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.component.ComponentGrade;
 import dev.voidcraft.model.warp.Warp.Kind;
 import dev.voidcraft.model.warp.WarpFactors;
@@ -32,13 +33,30 @@ import java.util.Optional;
  * @param linedUp whether her bow points down her lane and has stopped turning; an ordinary warp is not READY until it
  *     does, so she is always seen to turn onto her heading before she goes
  * @param driveCores her Transwarp and Riptide cores (ADR-0185); not {@code core}, which is her reactors
+ * @param laneRules the drive each lane needs (ADR-0194), read from the charts each tick, so a lane in hand after a
+ *     restart is held to the rule of the charts it is flown under, and nothing of it is saved
  */
 public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
         boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
         List<String> blockers, boolean policyHold, boolean destinationAvailable,
-        boolean bubbleFull, boolean missionKilledOnly, boolean linedUp, DriveCoreFacts driveCores) {
+        boolean bubbleFull, boolean missionKilledOnly, boolean linedUp, DriveCoreFacts driveCores,
+        LaneRules laneRules) {
+
+    /** ADR-0194: the drive a lane needs, by its key; empty for an ordinary lane, and for an in-system jump. */
+    @FunctionalInterface
+    public interface LaneRules {
+        /** No lane needs a drive: every lane as it was before ADR-0194. */
+        LaneRules NONE = lane -> Optional.empty();
+
+        /**
+         * @param lane a lane's key
+         * @return the drive it needs, never {@link Kind#NORMAL}; empty when it needs none
+         */
+        Optional<Kind> requiredDrive(CelestialKey lane);
+    }
 
     public WarpFacts {
+        Objects.requireNonNull(laneRules, "laneRules");
         Objects.requireNonNull(route, "route");
         Objects.requireNonNull(drive, "drive");
         Objects.requireNonNull(core, "core");
@@ -50,6 +68,49 @@ public record WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, Core
         if (missionKilledOnly && !destroyed) {
             throw new IllegalArgumentException("a mission kill is one kind of out-of-the-fight");
         }
+    }
+
+    /** The facts with no lane rule, as every lane was before ADR-0194. */
+    public WarpFacts(boolean enabled, RouteFact route, DriveFacts drive, CoreFacts core, boolean navigationOk,
+            boolean critical, boolean destroyed, double speedMetresPerSecond, boolean inSpace, boolean inGravityWell,
+            List<String> blockers, boolean policyHold, boolean destinationAvailable, boolean bubbleFull,
+            boolean missionKilledOnly, boolean linedUp, DriveCoreFacts driveCores) {
+        this(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond, inSpace,
+                inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly, linedUp,
+                driveCores, LaneRules.NONE);
+    }
+
+    /**
+     * @param rules the drive each lane needs
+     * @return these facts under those lane rules
+     */
+    public WarpFacts withLaneRules(LaneRules rules) {
+        return new WarpFacts(enabled, route, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond,
+                inSpace, inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly,
+                linedUp, driveCores, rules);
+    }
+
+    /**
+     * @param fact a route
+     * @return these facts with that route
+     */
+    public WarpFacts withRoute(RouteFact fact) {
+        return new WarpFacts(enabled, fact, drive, core, navigationOk, critical, destroyed, speedMetresPerSecond,
+                inSpace, inGravityWell, blockers, policyHold, destinationAvailable, bubbleFull, missionKilledOnly,
+                linedUp, driveCores, laneRules);
+    }
+
+    /**
+     * ADR-0194: whether a leg may be flown by a drive now: a lane that needs a drive is flown only by that drive,
+     * with its core working.
+     *
+     * @param leg a leg
+     * @param way the drive she would fly it by
+     * @return whether she may
+     */
+    public boolean laneFlownBy(WarpLeg leg, Kind way) {
+        return laneRules.requiredDrive(leg.lane()).map(need -> need == way && driveCores.available(need))
+                .orElse(true);
     }
 
     /** The facts of a ship with no Transwarp or Riptide core, as every ship was before ADR-0185. */

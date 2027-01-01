@@ -129,7 +129,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
     public static LabFeet onSoil(LabHull hull, MaterialTable table, double speed) {
         for (int leg = SOIL_LEG;; leg++) {
             for (int count = 4;; count *= 2) {
-                LabFeet feet = under(hull, table, speed, 0.0, leg, count, Integer.MAX_VALUE);
+                LabFeet feet = under(hull, table, speed, 0.0, leg, count, Integer.MAX_VALUE, Optional.empty());
                 OptionalDouble deep = LabKeel.onRock(feet.hull(), table).depthInSoil(table, speed);
                 if (deep.isPresent() && deep.getAsDouble() <= leg - 0.5) {
                     return feet;
@@ -146,18 +146,24 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
      * need feet of their own. Those under the high parts of a big ship weigh more than their feet can stop: when twice
      * as many feet as she needs without legs do not hold her with them, only her lower parts get any.
      */
-    private static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+    static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack) {
+        return find(hull, table, speed, onHerBack, Optional.empty(), 4);
+    }
+
+    /** Arrange the feet about the load of the whole stack when the cargo is off centre. */
+    static Optional<LabFeet> find(LabHull hull, MaterialTable table, double speed, double onHerBack,
+            Optional<Seat.Load> load, int minimum) {
         int bottom = hull.cell(0).y();
         int without = withSpare(LabKeel.onRock(hull, table).kilograms() + onHerBack, speed);
         for (int high = hull.cell(hull.count() - 1).y() - bottom;; high /= 2) {
-            int needed = Math.max(4, without);
+            int needed = Math.max(minimum, without);
             LabFeet feet;
             int asked;
             do {
                 asked = needed;
-                feet = under(hull, table, speed, onHerBack, 1, asked, high);
+                feet = under(hull, table, speed, onHerBack, 1, asked, high, load);
                 needed = withSpare(LabKeel.onRock(feet.hull, table).kilograms() + onHerBack, speed);
-                if (feet.feet.size() >= needed) {
+                if (feet.feet.size() >= Math.max(minimum, needed)) {
                     return Optional.of(feet);
                 }
             } while (feet.feet.size() >= asked && needed <= 2 * without);
@@ -174,7 +180,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
 
     /** As many feet as that, or as many as there is room for, under blocks at most so high above her lowest one. */
     private static LabFeet under(LabHull hull, MaterialTable table, double speed, double onHerBack, int below,
-            int atLeast, int high) {
+            int atLeast, int high, Optional<Seat.Load> load) {
         Map<Long, int[]> under = new HashMap<>();
         double[] sum = new double[4];
         int lowest = Integer.MAX_VALUE;
@@ -197,12 +203,10 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         free.removeIf(column -> column[1] - bottom > high);
         free.sort((a, b) -> a[0] != b[0] ? Integer.compare(a[0], b[0]) : Integer.compare(a[2], b[2]));
         int count = Math.max(atLeast, withSpare(sum[0] + onHerBack, speed));
-        List<int[]> chosen = spread(free, count, sum[1] / sum[0], sum[2] / sum[0]);
-        LabHull.Builder with = LabHull.builder(hull.name() + " on feet");
-        for (int index = 0; index < hull.count(); index++) {
-            BlockCell cell = hull.cell(index);
-            with.put(cell.x(), cell.y(), cell.z(), hull.block(index));
-        }
+        double x = load.map(Seat.Load::x).orElse(sum[1] / sum[0]);
+        double z = load.map(Seat.Load::z).orElse(sum[2] / sum[0]);
+        List<int[]> chosen = spread(free, count, x, z);
+        LabHull.Builder with = hull.withGear(" on feet");
         List<Strut> feet = new ArrayList<>();
         for (int[] column : chosen) {
             int foot = lowest - below;
@@ -218,7 +222,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
      * Takes places in pairs, one on each side of the centre of mass, each pair as far as it can be from the places
      * taken before. So the feet carry the same load, and they stand wide apart. There may be room for fewer.
      */
-    private static List<int[]> spread(List<int[]> free, int count, double x, double z) {
+    static List<int[]> spread(List<int[]> free, int count, double x, double z) {
         Map<Long, int[]> at = new HashMap<>();
         free.forEach(column -> at.put(key(column[0], column[2]), column));
         double[] nearest = new double[free.size()];

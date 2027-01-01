@@ -48,6 +48,12 @@ def tub(depth_to=3):
 
 class ModelTest(unittest.TestCase):
 
+    def test_diagonal_rotations_match_the_baked_model_coordinates_exactly(self):
+        # A single ulp can move a shadow probe across a face, changing the UV packing and atlas.
+        for sign in (-1, 1):
+            self.assertEqual((0.7071067811865476, sign * 0.7071067811865475, 0),
+                             kit._turned((1, 0, 0), "z", sign * 45, (0, 0, 0)))
+
     def test_a_cube_is_six_faces_each_culled_by_its_own_neighbour(self):
         elements = cube().json()["elements"]
         self.assertEqual(1, len(elements))

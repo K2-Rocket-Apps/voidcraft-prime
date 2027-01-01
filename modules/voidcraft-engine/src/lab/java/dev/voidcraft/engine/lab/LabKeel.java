@@ -89,19 +89,49 @@ public record LabKeel(double kilograms, int cells, double push, boolean balanced
         }));
     }
 
-    /** The least value of something that has one dip. A block half a block away needs a lean of 2 at most. */
+    /** A support very near the centre can have an arbitrarily short arm. Bracket the minimum before narrowing. */
     private static double least(DoubleUnaryOperator of) {
+        double middle = of.applyAsDouble(0);
         double low = -2;
         double high = 2;
-        for (int round = 0; round < 40; round++) {
-            double third = (high - low) / 3;
-            if (of.applyAsDouble(low + third) < of.applyAsDouble(high - third)) {
-                high -= third;
+        double left = of.applyAsDouble(low);
+        double right = of.applyAsDouble(high);
+        if (left < middle || right < middle) {
+            double edge = left < right ? low : high;
+            double value = Math.min(left, right);
+            while (value > 0) {
+                edge *= 2;
+                double next = of.applyAsDouble(edge);
+                if (next >= value) {
+                    break;
+                }
+                value = next;
+            }
+            low = Math.min(0, edge);
+            high = Math.max(0, edge);
+        }
+        // Reuse one sample on each cut. This solve is nested, once for each axis.
+        double ratio = (Math.sqrt(5) - 1) / 2;
+        double a = high - ratio * (high - low);
+        double b = low + ratio * (high - low);
+        double first = of.applyAsDouble(a);
+        double second = of.applyAsDouble(b);
+        for (int round = 0; round < 60 && a < b; round++) {
+            if (first < second) {
+                high = b;
+                b = a;
+                second = first;
+                a = high - ratio * (high - low);
+                first = of.applyAsDouble(a);
             } else {
-                low += third;
+                low = a;
+                a = b;
+                first = second;
+                b = low + ratio * (high - low);
+                second = of.applyAsDouble(b);
             }
         }
-        return of.applyAsDouble(0.5 * (low + high));
+        return Math.min(middle, Math.min(first, second));
     }
 
     /** Whether some of these cells, given as x and z, reach half a block past a point whichever way one looks. */

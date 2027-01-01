@@ -597,13 +597,31 @@ final class CoscoSandbox {
     }
 
     /**
+     * Whether a hull built in this world is raised drydock pylons: only where she has weight for them to carry. In
+     * {@code voidcraft:space} she has none, and her pylons (two of the Cosco's stand 108 blocks tall under her saucer)
+     * only stood in the way of the one thing that turns her in place there, a warp's turn onto its lane (the Cosco
+     * crash, 2026-12-30: swung through them, she was pushed off at 16 m/s and her ENGAGE was refused as TOO_FAST).
+     *
+     * @param dimension the world she is built in
+     * @return whether her pylons are raised
+     */
+    static boolean raisesPylons(dev.voidcraft.model.space.DimensionKey dimension) {
+        return dev.voidcraft.model.helm.DimensionGravity.metresPerSecondSquared(dimension) > 0.0;
+    }
+
+    /**
      * Raises her drydock pylons: world columns under her saucer and keel, from the pad to her plating, or to
      * {@code clearance} blocks short of it for a hull the clamps hold (Issue #340): she stands over them rather than
      * on them, so the first thrust that frees her lifts her clear of them instead of asking her weight to rise
-     * through six columns of ice.
+     * through six columns of ice. None in a world with no weight ({@link #raisesPylons}).
      */
     private static void pylons(ScenarioRun run, CoscoHull hull, int clearance) {
         ScenarioContext ctx = run.context();
+        if (!raisesPylons(ctx.dimension())) {
+            run.note("no drydock pylons raised: she has no weight here for them to carry, and a warp turns her in"
+                    + " place");
+            return;
+        }
         BlockCell origin = ctx.requireSite().cell(0, 1, 0);
         int laid = 0;
         for (CoscoHull.SupportColumn column : hull.supportColumns()) {

@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.computer;
 
+import dev.voidcraft.model.component.ComponentGrade;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,7 +115,10 @@ final class LumenManual {
                 + " fastest and a safest route, each a list of legs, some needing warp. Confirming a route makes it"
                 + " the ship's one confirmed route; the server plans it again when it is confirmed, so a route the"
                 + " charts no longer support is refused or marked stale. The autopilot and the warp drive fly the"
-                + " confirmed route's legs.");
+                + " confirmed route's legs. A second galaxy, Andromeda, is reached by one lane, from Vael to Ilith,"
+                + " that only Transwarp flies: a ship without a working Transwarp core is told there is no route"
+                + " for that reason. Surveying Vael charts that lane and Ilith; the rest of Andromeda is charted by"
+                + " going there. With both galaxies charted the star map has a level above them, Known Space.");
         TOPICS.put("warp", "The warp drive flies a confirmed route's warp leg. The Helm arms it (the drive checks"
                 + " her systems and charges the field), Engineering confirms it (on a ship with nobody at Engineering"
                 + " or in the Captain's chair the Helm may confirm), and once the field is full the Helm engages. Abort"
@@ -127,7 +131,39 @@ final class LumenManual {
                 + " overrides anything physical: it needs at least one working coil, a producing reactor, navigation, a"
                 + " usable route and destination, open space clear of gravity wells and blockers, and a full field;"
                 + " only the working coils charge and carry her. She is as vulnerable as ever while it charges and"
-                + " spins up, and it fails, as any warp does, when power, coils or the destination are lost.");
+                + " spins up, and it fails, as any warp does, when power, coils or the destination are lost. A lane"
+                + " only Transwarp flies, such as Vael to Ilith, is refused to any other drive, emergency or not; a"
+                + " Transwarp core lost on it drops her out, and once it is repaired she resumes or returns.");
+        TOPICS.put("warp_scanner", "A warp scanner reads other ships' forming warp fields (charging, ready or"
+                + " spinning up) out to " + scannerRange(ComponentGrade.LIGHT) + " light, "
+                + scannerRange(ComponentGrade.STANDARD) + " standard, " + scannerRange(ComponentGrade.CAPITAL)
+                + " capital, " + scannerRange(ComponentGrade.SUPERCAPITAL) + " supercapital and "
+                + scannerRange(ComponentGrade.STRATEGIC) + " strategic; a Riptide field is read at half range. A"
+                + " larger class reads more: light only that a field forms, standard its band and how full it is and"
+                + " whether she is spinning up, capital her coils, her lane and her drive, supercapital the wake a"
+                + " ship leaves where she went to warp or came out, strategic her exact time to arrival. It reads"
+                + " nothing when destroyed, damaged, unpowered, or drowned by her own hot coils,"
+                + " and never a ship whose stealth hides her from this crew. From a field whose lane it reads, the"
+                + " Helm may order INTERCEPT: the drive arms for the end of her lane on the fastest route charted"
+                + " there, and the answer says when each ship would arrive going now at full power. A route of more"
+                + " than one warp has stops on the way, where she drops out and her crew slow her and arm again:"
+                + " then her time is only the soonest she could arrive, and no lead over the other ship is sure.");
+        TOPICS.put("slipstream", "SLIPSTREAM chases a ship in warp into her own bubble. The Helm names a field"
+                + " or a departed wake the ship's warp scanner reads, and a side: behind, above or below. Only a"
+                + " ship whose lane is read may be chased, so it takes a capital warp scanner or better; a drive at"
+                + " rest is armed for her lane first. Once both ships are in her lane the catch is reckoned every"
+                + " second from where each really is: a Warp drive chases one factor higher than it flies (never"
+                + " past 9), Transwarp and Riptide at their own. She must be slower than you, you must be behind"
+                + " her, and you must reach her before she reaches the end of her lane. Once level you hold station"
+                + " beside her at her speed: you never pass her and never arrive before her. Her wall tears at least "
+                + dev.voidcraft.domain.warp.SlipstreamSolve.JOIN_MIN_TICKS / 20 + " seconds before she arrives;"
+                + " when her lane is too short for that, her arrival waits for the break-in."
+                + " Chasers that would catch her within 10 seconds of one another break in together; both crews are"
+                + " told 5 seconds before her wall tears, and both ships go to red alert. One bubble holds at most"
+                + " the server's limit of ships, 6 by default. Inside, you ride with her and come out at the end of"
+                + " her lane beside her, or where she drops out. Cancel the chase before the break-in; once in, you"
+                + " leave by aborting the warp. ship_system_status chase shows each ship in warp read and the"
+                + " catch.");
         TOPICS.put("planets", "A ship in space can ask to enter a bound planet's orbit: the Helm's INTERCEPT"
                 + " autopilot flies her with her own engines onto the planet's predicted track, and she is captured"
                 + " into upper orbit only when its capture line physically reaches her, arriving where she crossed"
@@ -168,6 +204,10 @@ final class LumenManual {
     }
 
     private LumenManual() {
+    }
+
+    private static String scannerRange(ComponentGrade grade) {
+        return dev.voidcraft.model.warp.WarpScannerClasses.rangeMetres(grade) / 1000 + " km";
     }
 
     static List<String> topics() {

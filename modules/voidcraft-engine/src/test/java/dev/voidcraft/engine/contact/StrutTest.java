@@ -19,6 +19,7 @@ import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
@@ -60,6 +61,29 @@ class StrutTest {
             }
         }
         return hull.build();
+    }
+
+    @Test
+    void aForkAndAPublishedSnapshotKeepTheirOwnPadPositions() {
+        BlockCell here = new BlockCell(0, 0, 0);
+        BlockCell there = new BlockCell(1, 0, 0);
+        var legs = List.of(new Strut(here, BlockFacing.DOWN, 0.5, 7e6, 0.1),
+                new Strut(there, BlockFacing.DOWN, 0.5, 7e6, 0.1));
+        var ship = hull(2, 1, 1, new int[] {0, 0}, new int[] {1, 0});
+        var parent = new EngineBody(new BodyStart(ONE, BodyKind.HULL, ship.with(Small.TABLE), down(0, 0),
+                List.of(), legs), Small.TABLE);
+        var child = parent.fork();
+        parent.footIn(here, 0.2);
+        child.footIn(there, 0.3);
+        var shown = child.feet();
+        child.footIn(here, 0.4);
+        child.foot(there, null);
+        assertEquals(0.2, parent.foot(0, 0, 0).in());
+        assertEquals(0, parent.foot(1, 0, 0).in());
+        assertEquals(0, shown.get(here).in());
+        assertEquals(0.3, shown.get(there).in());
+        assertEquals(0.4, child.foot(0, 0, 0).in());
+        assertTrue(child.feet().get(there) == null);
     }
 
     /** Her feet touch the rock already, and she goes down at this speed. */

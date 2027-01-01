@@ -85,7 +85,7 @@ final class WarpEventEffects {
         if (context.matrixStack() == null || context.camera() == null) {
             return;
         }
-        long now = System.nanoTime();
+        long now = WarpFrame.now();
         if (WarpClient.MOVIE) {
             // The bridge demo Movie's look, with the warp's own shaders.
             java.util.Optional<double[]> crew = WarpClient.visuals().bubble(now);

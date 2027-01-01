@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.client.lumen.runtime.Platform;
+import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -43,26 +44,32 @@ class CredentialStoresTest {
     @DisplayName("macOS uses the Keychain when /usr/bin/security is there")
     void macos() {
         assertInstanceOf(MacKeychainStore.class, select(Platform.Os.MACOS, Map.of(),
-                files(Set.of("/usr/bin/security"), Set.of())));
+                files(Set.of(Path.of("/usr/bin/security").toString()), Set.of())));
         assertInstanceOf(SessionCredentialStore.class, select(Platform.Os.MACOS, Map.of(), files(Set.of(), Set.of())));
     }
 
     @Test
     @DisplayName("Linux uses secret-tool from PATH only when a session bus exists to reach the keyring")
     void linux() {
-        CredentialStores.FileProbe tool = files(Set.of("/usr/bin/secret-tool"), Set.of("/run/user/1000/bus"));
+        // The OS under test can differ from the host providing Path and File.pathSeparator.
+        Path bin = data.resolve("usr/bin");
+        Path runtime = data.resolve("run/user/1000");
+        CredentialStores.FileProbe tool = files(Set.of(bin.resolve("secret-tool").toString()),
+                Set.of(runtime.resolve("bus").toString()));
+        String search = data.resolve("usr/local/bin") + File.pathSeparator + bin;
         assertInstanceOf(SecretToolStore.class, select(Platform.Os.LINUX,
-                Map.of("PATH", "/usr/local/bin:/usr/bin", "DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
-                tool));
+                Map.of("PATH", search, "DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"), tool));
         assertInstanceOf(SecretToolStore.class, select(Platform.Os.LINUX,
-                Map.of("PATH", "/usr/bin", "XDG_RUNTIME_DIR", "/run/user/1000"), tool));
-        assertInstanceOf(SessionCredentialStore.class, select(Platform.Os.LINUX, Map.of("PATH", "/usr/bin"), tool),
+                Map.of("PATH", bin.toString(), "XDG_RUNTIME_DIR", runtime.toString()), tool));
+        assertInstanceOf(SessionCredentialStore.class, select(Platform.Os.LINUX, Map.of("PATH", bin.toString()), tool),
                 "no bus: a headless session");
         assertInstanceOf(SessionCredentialStore.class, select(Platform.Os.LINUX,
-                Map.of("PATH", "/bin", "DBUS_SESSION_BUS_ADDRESS", "unix:abstract=x"), tool), "no secret-tool");
-        assertEquals(Optional.empty(), CredentialStores.onPath("secret-tool", Map.of("PATH", "relative/bin:."),
-                files(Set.of("relative/bin/secret-tool", "./secret-tool", "secret-tool"), Set.of())),
-                "a relative PATH entry is never trusted");
+                Map.of("PATH", data.resolve("bin").toString(), "DBUS_SESSION_BUS_ADDRESS", "unix:abstract=x"), tool),
+                "no secret-tool");
+        String relative = "relative/bin" + File.pathSeparator + ".";
+        assertEquals(Optional.empty(), CredentialStores.onPath("secret-tool", Map.of("PATH", relative),
+                files(Set.of(Path.of("relative/bin/secret-tool").toString(), Path.of("./secret-tool").toString(),
+                        "secret-tool"), Set.of())), "a relative PATH entry is never trusted");
     }
 
     @Test

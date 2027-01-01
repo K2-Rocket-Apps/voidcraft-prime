@@ -348,6 +348,20 @@ class DrydockClampTest {
         }
     }
 
+    /**
+     * The Cosco crash (2026-12-30): in {@code voidcraft:space}, where a hull has no weight, her six pylons (two of them
+     * 108 blocks tall under her saucer) carried nothing, and her warp turn swung her 135 degrees through them. The
+     * engine pushed her off them at up to 23 m/s a step with nothing applied, she left them at 16 m/s, pitched 14 and
+     * rolled 20 degrees, and her ENGAGE was refused as TOO_FAST. A warp only turns her in space.
+     */
+    @Test
+    void aHullWithNoWeightIsRaisedNoPylonsToBeTurnedThrough() {
+        assertFalse(CoscoSandbox.raisesPylons(dev.voidcraft.model.helm.DimensionGravity.SPACE),
+                "space carries no weight: her pylons would only stand in her way");
+        assertTrue(CoscoSandbox.raisesPylons(new dev.voidcraft.model.space.DimensionKey("minecraft", "overworld")),
+                "under weight she stands on them, as before");
+    }
+
     @Test
     void onlyTheTempestAsksForClamps() {
         assertTrue(HullProfile.TEMPEST.clampedOnDrydock());

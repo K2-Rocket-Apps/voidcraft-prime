@@ -43,6 +43,10 @@ public final class ShieldTruthContributor implements ShipTruthContributor {
         this.shields = Objects.requireNonNull(shields, "shields");
     }
 
+    Optional<SurveyRegion.Partition> partitionOf(ShipKey ship) {
+        return shields.snapshotOf(ship).map(bank -> SurveyRegion.partition(bank.geometry()));
+    }
+
     @Override
     public void contribute(ShipKey ship, ScanTier deepest, ShipTruth.Builder builder) {
         Objects.requireNonNull(ship, "ship");
@@ -114,7 +118,7 @@ public final class ShieldTruthContributor implements ShipTruthContributor {
             long scale = 1000L;
             long value = Math.max(0L,
                     Math.min(scale, Math.round(state.charge() / state.capacity() * scale)));
-            builder.scalar(KnowledgeField.SHIELD_REGION_CHARGE, value, scale);
+            builder.raisedFace(region, value);
             emitted++;
         }
     }

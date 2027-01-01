@@ -27,25 +27,21 @@ final class HookList implements Iterable<Hook> {
     static final class ByBlock {
 
         private final boolean first;
-        private final Map<Long, List<Hook>> hooks = new HashMap<>();
+        private final Map<BlockCell, List<Hook>> hooks = new HashMap<>();
 
         ByBlock(boolean first, Iterable<Hook> of) {
             this.first = first;
             of.forEach(this::add);
         }
 
-        private static long key(BlockCell cell) {
-            return (cell.x() & 0x1FFFFFL) << 42 | (cell.z() & 0x1FFFFFL) << 21 | cell.y() & 0x1FFFFFL;
-        }
-
         List<Hook> of(BlockCell cell) {
-            return cell == null ? List.of() : hooks.getOrDefault(key(cell), List.of());
+            return cell == null ? List.of() : hooks.getOrDefault(cell, List.of());
         }
 
         void add(Hook hook) {
             BlockCell cell = hook.of(first);
             if (cell != null) {
-                List<Hook> same = hooks.computeIfAbsent(key(cell), missing -> new ArrayList<>(2));
+                List<Hook> same = hooks.computeIfAbsent(cell, missing -> new ArrayList<>(2));
                 int at = same.size();
                 while (at > 0 && same.get(at - 1).order > hook.order) {
                     at--;
@@ -57,12 +53,12 @@ final class HookList implements Iterable<Hook> {
         void remove(Hook hook) {
             BlockCell cell = hook.of(first);
             if (cell != null) {
-                hooks.getOrDefault(key(cell), List.of()).remove(hook);
+                hooks.getOrDefault(cell, List.of()).remove(hook);
             }
         }
 
         List<Hook> take(BlockCell cell) {
-            List<Hook> taken = hooks.remove(key(cell));
+            List<Hook> taken = hooks.remove(cell);
             return taken == null ? List.of() : taken;
         }
     }
@@ -142,7 +138,8 @@ final class HookList implements Iterable<Hook> {
             boolean known = hook.first == null && hook.second == null;
             if (hook.holds()) {
                 for (Hook other : mine.of(hook.of(first))) {
-                    if (hook.of(!first).equals(other.of(!first))) {
+                    if (hook.of(!first).equals(other.of(!first))
+                            && (hook.firstDrives != other.firstDrives || Hook.face(hook.way) == Hook.face(other.way))) {
                         if (hook.depth > other.depth || hook.depth == other.depth && hook.order < other.order) {
                             other.biteFrom(hook);
                         }

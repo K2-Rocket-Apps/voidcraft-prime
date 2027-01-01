@@ -138,7 +138,7 @@ final class ConsoleSystemTools {
                 tool("automation_switch", "Switch an automation on or off. Rules are written at the console.",
                         Set.of(CommandDomain.AUTOMATION), ToolSchema.object()
                                 .choice("automation", "which", List.of("return_fire", "course_keeper",
-                                        "custom_rules"), true)
+                                        "custom_rules", "warp_follow_pursuit", "warp_follow_engage"), true)
                                 .bool("on", "on or off", true).build(),
                         c -> submit(StationCommandKinds.AUTOMATION_REQUEST_EDIT, CommandTarget.NONE,
                                 new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(

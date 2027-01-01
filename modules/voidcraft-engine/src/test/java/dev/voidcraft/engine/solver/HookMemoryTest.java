@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.RegionConfig;
@@ -9,6 +10,8 @@ import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.contact.ContactId;
+import dev.voidcraft.engine.contact.ContactPatch;
 import dev.voidcraft.engine.contact.EnergyLine;
 import dev.voidcraft.engine.contact.Joint;
 import dev.voidcraft.engine.contact.LossCause;
@@ -32,6 +35,7 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,6 +84,210 @@ class HookMemoryTest {
     }
 
     @Test
+    void bothFacesOfAWornCornerHoldTheirOwnShareOfTheLoad() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, -0.9), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        a.before[2] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        PushSolve solve = new PushSolve(new Mover[] {a, b});
+        Touching pair = new Touching(a, b, caught);
+        pair.look(new Marks(), 0);
+        Patches patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        Hooks hooks = new Hooks(giving);
+        assertEquals(2, patches.list.size());
+        for (Patches.Patch patch : patches.list) {
+            assertEquals(0.1, patch.face, 1e-8);
+            hooks.worn(patch, solve, 5000);
+        }
+        hooks.hook();
+        hooks.add(pair, solve, RegionConfig.STEP);
+        // Two perpendicular 0.1 m² strips at 180 kPa, for a sixtieth of a second.
+        assertEquals(600, hooks.pulls.stream().mapToDouble(pull -> pull.maximum).sum(), 1e-6);
+        assertEquals(2, caught.hooks.size());
+    }
+
+    @Test
+    void aSmallSecondPressDoesNotEraseTheRestOfAnEmbeddedFace() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.04}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.9, slide, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, slide == 0 ? 400000 : 10);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        // All four original anchors remain embedded. The second press touched only 96% of the face.
+        assertEquals(1, bite.area, 1e-9);
+        assertEquals(0.5, bite.place[1], 1e-9);
+        assertEquals(0.5, bite.deepest[1], 1e-9);
+    }
+
+    @Test
+    void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.975, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double angle : new double[] {0, 0.2}) {
+            Rotation turn = Rotation.ofAxisAngle(0, 0, 1, angle);
+            // Pull the centre 15 mm back but pivot the lower edge further into the plate.
+            WorldPoint centre = new WorldPoint(angle == 0 ? 0.025 : 0.010, 0.5, 0.5);
+            WorldVector arm = turn.rotate(new ModelVector(1, 0.5, 0.5));
+            a.body.motion(BodyMotion.still(centre.plus(arm.scaled(-1)), turn));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.holder == a && p.face > 0.1).findFirst().orElseThrow();
+            hooks.worn(face, solve, angle == 0 ? 100000 : 10);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        assertTrue(bite.place[1] < 0.5, "the lower edge is still being driven in");
+        assertTrue(bite.depth > 0.025, "the edge has gone deeper");
+    }
+
+    @Test
+    void aCornerStillOnTwoFacesAfterOneBlockBreaksKeepsBothBites() {
+        HookList hooks = new HookList();
+        Hook x = new Hook();
+        x.first = new BlockCell(0, 0, 0);
+        x.second = new BlockCell(5, 0, 0);
+        x.depth = 0.2;
+        x.area = 0.1;
+        x.firstDrives = true;
+        x.way = new double[] {1, 0, 0};
+        Hook z = x.copy();
+        z.first = new BlockCell(1, 0, 0);
+        z.way = new double[] {0, 0, 1};
+        hooks.add(x);
+        hooks.add(z);
+        hooks.lost(true, x.first, hook -> z.first);
+        assertEquals(2, hooks.size());
+    }
+
+    @Test
+    void wearingTheNextPlateCannotDetachAStillPullingHookFromItsNeighbour() {
+        Mover first = new Mover(box(ONE, new WorldPoint(1.01, 0, -4.99), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        first.before[2] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook old = new Hook();
+        old.first = new BlockCell(0, 0, 4);
+        old.second = new BlockCell(0, 0, 0);
+        old.firstDrives = true;
+        old.area = 0.04;
+        old.depth = 0.2;
+        old.way = new double[] {0, 0, 1};
+        old.place = new double[] {0.02, 0.5, 5};
+        old.deepest = new double[] {0.98, 0.5, 0};
+        caught.hooks.add(old);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        Touching pair = new Touching(first, second, caught);
+        pair.look(new Marks(), 0);
+        Patches patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, solve, RegionConfig.STEP);
+        assertEquals(4, hooks.pulls.size());
+        Patches.Patch onNext = patches.list.stream().filter(p -> p.holder == first
+                ? p.holderX == 0 && p.holderY == 0 && p.giver.x == 1 && p.giver.y == 0
+                : p.giver.x == 0 && p.giver.y == 0 && p.holderX == 1 && p.holderY == 0).findFirst().orElseThrow();
+        hooks.worn(onNext, solve, 100);
+        hooks.hook();
+        assertEquals(2, caught.hooks.size(), "two worn plates, neither torn nor withdrawn");
+        assertEquals(new BlockCell(0, 0, 0), old.second);
+        assertEquals(0.2, old.depth);
+    }
+
+    @Test
+    void aNewBiteAcrossAGapDoesNotInheritWorkFromTheMissingPlate() {
+        Mover first = new Mover(box(ONE, new WorldPoint(1.01, 0, -4.99), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        first.before[2] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook old = new Hook();
+        old.first = new BlockCell(0, 0, 4);
+        old.second = null;
+        old.firstDrives = true;
+        old.area = 1;
+        old.taken = 20_000;
+        old.depth = 0.2;
+        old.way = new double[] {0, 0, 1};
+        old.place = new double[] {0.02, 0.5, 5};
+        old.deepest = new double[] {0.98, 0.5, 0};
+        caught.hooks.add(old);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        Touching pair = new Touching(first, second, caught);
+        pair.look(new Marks(), 0);
+        Patches patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, solve, RegionConfig.STEP);
+        assertTrue(hooks.pulls.isEmpty());
+        Patches.Patch onNext = patches.list.stream().filter(p -> p.holder == first
+                ? p.holderX == 0 && p.holderY == 0 && p.giver.x == 1 && p.giver.y == 0
+                : p.giver.x == 0 && p.giver.y == 0 && p.holderX == 1 && p.holderY == 0).findFirst().orElseThrow();
+        onNext.face = 0.01;
+        hooks.worn(onNext, solve, 100);
+        hooks.hook();
+        Hook bite = caught.hooks.stream().filter(Hook::holds).findFirst().orElseThrow();
+        assertEquals(0, bite.taken, "the old plate already paid those joules");
+        assertEquals(0.01, bite.area);
+        assertEquals(100 / (giving.materials.push[onNext.giver.row] * onNext.face), bite.depth);
+        Hooks next = new Hooks(giving);
+        next.add(pair, new PushSolve(new Mover[] {first, second}), RegionConfig.STEP);
+        assertEquals(4, next.pulls.size());
+    }
+
+    @Test
     void aHookCannotKeepItsDepthAfterLosingOneEndAndSlidingClear() {
         Mover first = new Mover(box(ONE, new WorldPoint(0.3, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);
@@ -99,6 +307,44 @@ class HookMemoryTest {
                 new TreeMap<>(), new TreeMap<>(), Map.of())));
         hooks.add(new Touching(first, second, caught), new PushSolve(new Mover[] {first, second}), RegionConfig.STEP);
         assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
+    void aSlidingToothMeasuresWithdrawalInTheFrameOfItsFace() {
+        Mover first = new Mover(box(ONE, new WorldPoint(0.2, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover second = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        first.index = 0;
+        second.index = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(0, 0, 4);
+        hook.second = new BlockCell(0, 0, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {0.5, 0.5, 5};
+        hook.deepest = new double[] {0.5, 0.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(new Mover[] {first, second});
+        hooks.add(new Touching(first, second, caught), solve, RegionConfig.STEP);
+        // The face moved 20 cm right of the caught plate. It spins around -Y.
+        // Its middle advances at 0.1 m/s, but at the old bite it withdraws at 0.1 m/s.
+        first.before[4] = -1;
+        first.before[2] = 0.1 - (0.7 - first.centre[0]);
+        double withdrawal = 0;
+        for (int n = 0; n < 4; n++) {
+            withdrawal -= solve.apart(n, first.before, second.before)[2] / 4;
+            for (int axis = 0; axis < 3; axis++) {
+                assertEquals(first.centre[axis] + solve.armOne[3 * n + axis],
+                        second.centre[axis] + solve.armTwo[3 * n + axis], 1e-12);
+            }
+        }
+        assertEquals(0.1, withdrawal, 1e-12);
     }
 
     @Test
@@ -139,6 +385,38 @@ class HookMemoryTest {
         first.before[0] = first.after[0] = 1;
         hooks.limit(solve);
         assertEquals(full * 0.001 / RegionConfig.STEP, solve.most[0], 1e-7);
+    }
+
+    @Test
+    void identicalSpinOnDifferentAxesNeedsTheRestOfTheFreeTurn() {
+        // The two free angular accelerations about Y start at -0.8 and +0.6 rad/s².
+        // At a one-metre X arm that difference appears in the Z velocity.
+        double dt = RegionConfig.STEP;
+        WorldVector spin = new WorldVector(1, 0, 1);
+        Mover[] pair = new Mover[2];
+        double missing = 0;
+        for (int i = 0; i < pair.length; i++) {
+            var armor = LabTables.block("voidcraft:capital_armor");
+            var hull = i == 0 ? LabHull.box("rod", armor, 1, 1, 3) : LabHull.box("plate", armor, 4, 4, 2);
+            var motion = new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, spin);
+            var body = new EngineBody(BodyStart.hull(i == 0 ? ONE : TWO, hull.with(TABLE), motion), TABLE);
+            Mover mover = new Mover(body, i, Outside.NONE, false);
+            mover.index = i;
+            pair[i] = mover;
+            mover.free = new FreeMotion(motion, body.mass(), dt, Outside.NONE, true);
+            Mover.put(mover.before, WorldVector.ZERO, spin);
+            BodyMotion halfway = new FreeMotion(motion, body.mass(), dt / 2, Outside.NONE, true).finish();
+            mover.look(halfway);
+            missing += (i == 0 ? 1 : -1) * (halfway.spin().y() - mover.free.finish().spin().y());
+        }
+        var solve = new PushSolve(pair);
+        int sample = solve.patch(0, 1, 0, 0, 1, 1000);
+        solve.arm(solve.armOne, sample, 1, 0, 0);
+        solve.arm(solve.armTwo, sample, 1, 0, 0);
+        Hooks.turning(solve, sample, pair[0], solve.armOne, dt / 2);
+        Hooks.turning(solve, sample, pair[1], solve.armTwo, -dt / 2);
+        assertEquals(1.4 * dt / 2, missing, 1e-5);
+        assertEquals(missing, solve.lead[2], 1e-10);
     }
 
     @Test
@@ -221,6 +499,99 @@ class HookMemoryTest {
                 LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
                 new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
         plate.damage(0, 0, 0, 0.9999, 0);
+        LiveContact caught = twoTeeth();
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
+                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
+        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
+        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
+        assertEquals(1, after.bodies().size());
+    }
+
+    @Test
+    void aPlateCanOnlySpendItsLastWorkOnceWhilePressedAndPulled() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -10), WorldVector.ZERO)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        EngineBody ram = new EngineBody(BodyStart.hull(new BodyId(3),
+                LabHull.box("ram", LabTables.block("voidcraft:capital_armor"), 1, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(0, 0, 1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -3), WorldVector.ZERO)), TABLE);
+        LiveContact caught = twoTeeth();
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate, ram), Map.of(),
+                Set.of(), Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of()));
+        // One remaining 0.01% share of a 4 MJ plate, including both the teeth and the ram.
+        double crushing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double tearing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.TEARING)).sum();
+        assertEquals(2, after.groups().stream().flatMap(group -> group.patches().stream())
+                .filter(patch -> patch.work() > 0).map(ContactPatch::contact).distinct().count());
+        assertEquals(400, crushing + tearing, 1, () -> crushing + " crushed and " + tearing + " torn");
+        assertEquals(2, after.bodies().size());
+    }
+
+    @Test
+    void aCrushedBlockCannotSpendTheWorkThatItsBackingPlateHasAlreadyTornAway() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -10), WorldVector.ZERO)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 2).with(TABLE),
+                new BodyMotion(WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO, WorldVector.ZERO)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        plate.damage(0, 0, 1, 0.99999, 0);
+        EngineBody ram = new EngineBody(BodyStart.hull(new BodyId(3),
+                LabHull.box("ram", LabTables.block("voidcraft:capital_armor"), 1, 1, 1).with(TABLE),
+                new BodyMotion(new WorldPoint(0, 0, 2), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -6), WorldVector.ZERO)), TABLE);
+        LiveContact caught = twoTeeth();
+        RegionSolver next = solver();
+        next.book.keep(caught);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate, ram), Map.of(),
+                Set.of(), Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of()));
+        // The ram reaches the rear plate after using the last 40 J of the front one.
+        double crushing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double tearing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.TEARING)).sum();
+        assertTrue(crushing > 40, "the front alone took the load");
+        assertEquals(440, crushing + tearing, 1, () -> crushing + " crushed and " + tearing + " torn");
+    }
+
+    @Test
+    void theSameBackingPlateCannotBeSpentFromBothSides() {
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 3).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE);
+        for (int z = 0; z < 3; z++) {
+            plate.damage(0, 0, z, 0.9999, 0);
+        }
+        var ram = LabHull.box("ram", LabTables.block("voidcraft:capital_armor"), 1, 1, 1).with(TABLE);
+        EngineBody a = new EngineBody(BodyStart.hull(ONE, ram,
+                new BodyMotion(new WorldPoint(0, 0, -1), Rotation.IDENTITY,
+                        new WorldVector(0, 0, 6), WorldVector.ZERO)), TABLE);
+        EngineBody b = new EngineBody(BodyStart.hull(new BodyId(3), ram,
+                new BodyMotion(new WorldPoint(0, 0, 3), Rotation.IDENTITY,
+                        new WorldVector(0, 0, -6), WorldVector.ZERO)), TABLE);
+        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
+        RegionSolver.Outcome after = solver().step(new RegionSolver.Input(1, List.of(a, plate, b), Map.of(),
+                Set.of(), Map.of(), Map.of(), Set.of(), Set.of(), 3, rules, false, List.of(), List.of()));
+        double crushing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double tearing = after.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.TEARING)).sum();
+        assertTrue(crushing + tearing > 800, "both rams reach the same middle plate");
+        assertTrue(crushing + tearing <= 1201, () -> crushing + " crushed and " + tearing + " torn");
+    }
+
+    private LiveContact twoTeeth() {
         LiveContact caught = new LiveContact(contact.id, contact.answer);
         for (int x = 0; x < 2; x++) {
             Hook hook = new Hook();
@@ -234,14 +605,208 @@ class HookMemoryTest {
             hook.deepest = new double[] {0.25 + 0.5 * x, 0.5, 0};
             caught.hooks.add(hook);
         }
-        RegionSolver next = solver();
-        next.book.keep(caught);
-        BreakRules rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of());
-        RegionSolver.Outcome after = next.step(new RegionSolver.Input(1, List.of(teeth, plate), Map.of(), Set.of(),
-                Map.of(), Map.of(), Set.of(), Set.of(), 2, rules, false, List.of(), List.of()));
-        // Both teeth pull through the same distance until the plate's last 0.01% of 4 MJ is spent.
-        assertEquals(400, after.groups().get(0).ledger().spent(EnergyLine.TEARING), 1);
-        assertEquals(1, after.bodies().size());
+        return caught;
+    }
+
+    @Test
+    void theToothGoingFurtherInCannotSpendThePlateThatTheOtherPullsOn() {
+        EngineBody teeth = new EngineBody(BodyStart.hull(ONE,
+                LabHull.box("teeth", LabTables.block("voidcraft:capital_armor"), 2, 1, 1).with(TABLE),
+                BodyMotion.still(new WorldPoint(-0.5, 0, -1), Rotation.IDENTITY)), TABLE);
+        EngineBody plate = new EngineBody(BodyStart.hull(TWO,
+                LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE);
+        plate.damage(0, 0, 0, 0.9999, 0);
+        Mover one = new Mover(teeth, 0, Outside.NONE, false);
+        Mover two = new Mover(plate, 1, Outside.NONE, false);
+        one.index = 0;
+        two.index = 1;
+        Mover[] movers = {one, two};
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(one, two, twoTeeth()), solve, RegionConfig.STEP);
+        // Turning about Y sends the two teeth in opposite directions, both slipping sideways.
+        one.before[4] = 20;
+        double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+        double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+        for (Mover mover : movers) {
+            solve.body(mover.index, 1e8, inertia, mover.before, new double[9], new double[9], mover.before);
+        }
+        solve.solve(movers, new double[] {1e8, 1e8}, new double[][] {inverse, inverse});
+        hooks.limit(solve);
+        hooks.hold(solve);
+        double left = 0;
+        int in = 0;
+        for (Hooks.Pull pull : hooks.pulls) {
+            if (solve.closing(pull.number) < -PushSolve.SOFT) {
+                assertEquals(0, solve.mostSlide[pull.number]);
+                assertEquals(0, solve.push[pull.number]);
+                in++;
+            } else {
+                left += pull.work(solve) * solve.most[pull.number];
+            }
+        }
+        assertEquals(4, in);
+        assertEquals(400, left, 1);
+    }
+
+    @Test
+    void aSlippingCornerStopsPullingAtTheTransitionIntoClosure() {
+        EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
+                LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(plate, 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        hook.clear = 14;
+        hook.span = new Hook.Span(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(1, hooks.pulls.size());
+        // Isolate one sample at the corner of a 1000 kg cube. One N s sideways turns it
+        // back in by 0.0015 m/s. The full 750 N s would take it past zero to -0.1875 m/s.
+        solve.arm(solve.armOne, 0, 0.5, 0, 0.5);
+        a.before[0] = 6;
+        a.before[2] = -0.9375;
+        double moment = 1000.0 / 6;
+        double[] inertia = {moment, 0, 0, 0, moment, 0, 0, 0, moment};
+        double[] inverse = {0.006, 0, 0, 0, 0.006, 0, 0, 0, 0.006};
+        for (int round = 0; round < 17; round++) {
+            solve.body(0, 1000, inertia, a.before, new double[9], new double[9], round == 0 ? a.before : a.after);
+            if (round > 0) {
+                hooks.hold(solve);
+            }
+            solve.solve(movers, new double[] {1000, 0}, new double[][] {inverse, null});
+            boolean changed = hooks.limit(solve);
+            if (round >= 15) {
+                assertEquals(0, solve.closing(0), PushSolve.SOFT);
+                assertEquals(625, solve.slide[0], 0.1);
+                assertEquals(0, solve.push[0], 0.1);
+                assertFalse(changed);
+            }
+        }
+    }
+
+    @Test
+    void anObliqueWithdrawalPaysForSlidingAndPartingWithOneShearForce() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.225;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        a.before[0] = 4;
+        a.before[2] = -3;
+        double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+        double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+        for (Mover mover : movers) {
+            solve.body(mover.index, 1e8, inertia, mover.before, new double[9], new double[9], mover.before);
+        }
+        for (int round = 0; round < 3; round++) {
+            solve.solve(movers, new double[] {1e8, 1e8}, new double[][] {inverse, inverse});
+            hooks.limit(solve);
+            hooks.hold(solve);
+        }
+        double normal = 0;
+        double sideways = 0;
+        double work = 0;
+        for (Hooks.Pull pull : hooks.pulls) {
+            normal += solve.push[pull.number];
+            sideways += solve.slide[3 * pull.number];
+            work += pull.joules;
+        }
+        // 180 kPa over one square metre for a sixtieth of a second. A 3-4-5 triangle.
+        assertEquals(3000, Math.hypot(normal, sideways), 1);
+        assertEquals(2400, sideways, 1);
+        assertEquals(1800, normal, 1);
+        assertEquals(15000, work, 2);
+    }
+
+    @Test
+    void removingACellDoesNotAlsoRemoveTheOneTwoMillionBlocksFurtherAlong() {
+        HookList list = new HookList();
+        Hook near = new Hook();
+        near.first = new BlockCell(0, 0, 0);
+        near.second = new BlockCell(1, 0, 0);
+        Hook far = new Hook();
+        far.first = new BlockCell(1 << 21, 0, 0);
+        far.second = new BlockCell(1, 0, 0);
+        list.add(near);
+        list.add(far);
+        list.lost(true, near.first, hook -> null);
+        assertEquals(new BlockCell(1 << 21, 0, 0), far.first);
+    }
+
+    @Test
+    void zeroCapacityContactHasNoTimingCorrection() {
+        PushSolve solve = new PushSolve(new Mover[0]);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Patches patches = new Patches(giving, solve);
+        Patches.Patch patch = new Patches.Patch();
+        patch.closing = 1.5;
+        patch.number = solve.patch(0, 1, 0, 0, 1, 0.0);
+        assertEquals(0.5, patches.when(patch, new double[6], new double[6], 0.5));
+    }
+
+    @Test
+    void aTornCellMovesEachContactsOwnWorkToTearing() {
+        Mover a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        BodyId three = new BodyId(3);
+        Mover c = new Mover(box(three, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 2, Outside.NONE, false);
+        Touching ab = new Touching(a, b, new LiveContact(new ContactId(ONE, Optional.of(TWO), 1), contact.answer));
+        Touching bc = new Touching(b, c, new LiveContact(new ContactId(TWO, Optional.of(three), 1), contact.answer));
+        int row = b.cells.materialAt(0, 0, 0);
+        for (boolean reverse : List.of(false, true)) {
+            Notes notes = new Notes(new Materials(TABLE));
+            Notes.Spot first = notes.named(ab, b, 0, 0, 0, row, a, row);
+            Notes.Spot second = notes.named(bc, b, 0, 0, 0, row, c, row);
+            notes.crushed(reverse ? second : first, b, 0, 0, 0, reverse ? 20 : 10);
+            notes.crushed(reverse ? first : second, b, 0, 0, 0, reverse ? 10 : 20);
+            notes.torn(b, 0, 0, 0);
+            List<ContactPatch> patches = new ArrayList<>();
+            notes.patches(1, 24, patches);
+            assertEquals(2, patches.size());
+            for (ContactPatch patch : patches) {
+                assertEquals(0, patch.crushing());
+                assertEquals(patch.contact().equals(ab.contact.id) ? 10 : 20, patch.tearing());
+            }
+            assertEquals(30, notes.spent().get(EnergyLine.TEARING));
+            assertEquals(0, notes.spent().get(EnergyLine.CRUSHING));
+        }
     }
 
     private static RegionSolver solver() {
