@@ -1,9 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.EnumMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -46,7 +46,7 @@ final class EngineShaders {
     private EngineShaders() { }
 
     static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             LOADED.clear();
             for (Part part : Part.values()) {
                 try {

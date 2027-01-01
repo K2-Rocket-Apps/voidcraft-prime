@@ -2,9 +2,9 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.EnumMap;
 import java.util.Map;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -45,7 +45,7 @@ public final class TractorShaders {
     }
 
     public static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             LOADED.clear();
             EmitterPainter.forget();
             for (Part part : Part.values()) {

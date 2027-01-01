@@ -3,9 +3,9 @@ package dev.voidcraft.adapter.fabric.client.defense;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.nio.FloatBuffer;
 import java.util.Optional;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.system.MemoryUtil;
@@ -54,7 +54,7 @@ final class HullSkinShader {
                     + DefaultVertexFormat.POSITION_COLOR.getVertexSize() + " bytes, not " + STRIDE
                     + ": the hull skin's vertex writer no longer matches it");
         }
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             // The instance the last reload made is closed by this one; nothing may draw with it.
             shader = null;
             locations = null;
