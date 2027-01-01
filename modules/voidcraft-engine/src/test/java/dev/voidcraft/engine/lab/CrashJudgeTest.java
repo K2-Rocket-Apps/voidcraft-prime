@@ -427,6 +427,30 @@ class CrashJudgeTest {
     }
 
     @Test
+    void takingOrTearingOneCellCannotUndoThreeMegajoulesOfEarlierWork() {
+        var cell = new BlockCell(1, 4, 4);
+        for (var cause : List.of(LossCause.TORN, LossCause.TAKEN)) {
+            var run = new HandMadeRun(6).dent(cell, CellDepth.of(BlockFacing.UP, 3)).step();
+            assertEquals(3e6, run.judge.finish().damage(), 1);
+            var report = run.loseCell(cell, cause).step().judge.finish();
+            assertEquals(3e6, report.damage(), 1, cause.name());
+            assertTrue(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+        }
+    }
+
+    @Test
+    void earlierWearOnTheGroundAlsoSurvivesATear() {
+        var cell = new BlockCell(0, -1, 0);
+        var rock = LabGround.rock(HandMadeRun.TABLE);
+        var row = HandMadeRun.TABLE.row(rock.material(0, -1, 0));
+        var run = HandMadeRun.overRock(6).change(new Change.GroundDamaged(1, A, cell, 0.75,
+                CellDepth.of(BlockFacing.UP, 3))).step();
+        var report = run.change(new Change.GroundLost(2, A, cell, row.block(), LossCause.TORN, Optional.empty()))
+                .step().judge.finish();
+        assertEquals(Math.max(0.75 * row.crushWork(), row.tearWork()), report.damage(), 1);
+    }
+
+    @Test
     void wearStillNeedsPayingForWhenTheDentedRowFliesOff() {
         HandMadeRun run = new HandMadeRun(6).dent(new BlockCell(1, 4, 4), CellDepth.of(BlockFacing.UP, 2)).step();
         assertEquals(2e6, run.judge.finish().damage(), 1);
