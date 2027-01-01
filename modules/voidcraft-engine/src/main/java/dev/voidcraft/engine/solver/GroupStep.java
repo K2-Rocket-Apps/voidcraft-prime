@@ -680,7 +680,8 @@ final class GroupStep {
             }
         }
         hooks.hook();
-        contacts += patches.list.size() + hooks.pulls.size() + faces.list.size();
+        // Count every submitted contact, including a taut tow or both sides of a seated clamp.
+        contacts += solve.count;
         List<Patches.Giver> givers = patches.order;
         if (givers.stream().filter(giver -> giver.worked > 0.0).count() > room()) {
             // Maybe not all of them can go in this step. The last ones in cell order wait.
