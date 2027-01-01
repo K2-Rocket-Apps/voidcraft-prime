@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -28,7 +29,7 @@ public final class CollisionRange {
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft-collision-range");
     private final CollisionBodyPort port;
     private final Path directory;
-    private final Supplier<CollisionWitnessTracker.Report> witnesses;
+    private final Optional<Supplier<CollisionWitnessTracker.Report>> witnesses;
     private CollisionWitnessTracker.Report lastWitnessReport;
     private final Gson gson = new Gson();
     private final List<CompletableFuture<Path>> reports = new ArrayList<>();
@@ -47,6 +48,16 @@ public final class CollisionRange {
 
     public CollisionRange(CollisionBodyPort port, Path directory,
             Supplier<CollisionWitnessTracker.Report> witnesses) {
+        this(port, directory, Optional.of(witnesses));
+    }
+
+    /** The integrated solver records its own contact events without a second collision detector. */
+    public CollisionRange(CollisionBodyPort port, Path directory) {
+        this(port, directory, Optional.empty());
+    }
+
+    private CollisionRange(CollisionBodyPort port, Path directory,
+            Optional<Supplier<CollisionWitnessTracker.Report>> witnesses) {
         this.port = port;
         this.directory = directory;
         this.witnesses = witnesses;
@@ -184,7 +195,7 @@ public final class CollisionRange {
         }
         bodies = List.copyOf(selected);
         ticks = 0;
-        lastWitnessReport = witnesses.get();
+        lastWitnessReport = witnesses.map(Supplier::get).orElse(null);
         cost = 0;
         maxCost = 0;
         Map<String, Object> start = new LinkedHashMap<>();
@@ -196,7 +207,9 @@ public final class CollisionRange {
         start.put("ticks", duration); start.put("bodies", selected.stream().map(b -> b.ship().ship().value()).toList());
         // Schema 3 (#644, ADR-0166) adds "contact" rows: what the engine's @VsBeta collision events reported for the
         // recorded bodies. They are evidence to be judged, not a production witness; the judge's proxy is unchanged.
-        start.put("witness", "engine contact events recorded raw (VsBeta); judge contact remains the geometric proxy");
+        start.put("witness", witnesses.isPresent()
+                ? "engine contact events recorded raw (VsBeta); judge contact remains the geometric proxy"
+                : "raw solver contacts, with no secondary witness");
         start.put("dimension", selected.get(0).frame().dimension().toString());
         start.put("java", System.getProperty("java.version"));
         start.put("jvm", java.lang.management.ManagementFactory.getRuntimeMXBean().getInputArguments());
@@ -235,7 +248,7 @@ public final class CollisionRange {
                 writer.offer(gson.toJson(row));
             }
             writeContacts();
-            writeWitnesses();
+            witnesses.ifPresent(source -> writeWitnesses(source.get()));
             for (var body : bodies) {
                 var live = port.body(Long.toString(body.ship().ship().value()));
                 if (!live.ship().equals(body.ship())) {
@@ -257,8 +270,7 @@ public final class CollisionRange {
         if (ticks >= duration) { finish("complete"); }
     }
 
-    private void writeWitnesses() {
-        var report = witnesses.get();
+    private void writeWitnesses(CollisionWitnessTracker.Report report) {
         if (report == lastWitnessReport) {
             return;
         }
