@@ -4,6 +4,8 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
+import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 
 /**
@@ -16,6 +18,11 @@ final class FireSight {
     static final double FARTHEST = 96.0;
 
     private FireSight() { }
+
+    /** @return the camera, in her own space, where her blocks are kept */
+    static Vector3d eye(Matrix4dc place, Vec3 camera) {
+        return place.invert(new Matrix4d()).transformPosition(new Vector3d(camera.x, camera.y, camera.z));
+    }
 
     /**
      * @param eye the eye, in her own space
@@ -45,7 +52,8 @@ final class FireSight {
     }
 
     private static int clear(Vector3d eye, Vector3d fire, Predicate<BlockPos> solid) {
+        BlockPos own = BlockPos.containing(eye.x, eye.y, eye.z);
         return BlockGetter.traverseBlocks(new Vec3(eye.x, eye.y, eye.z), new Vec3(fire.x, fire.y, fire.z), solid,
-                (test, cell) -> test.test(cell) ? 0 : null, test -> 1);
+                (test, cell) -> !cell.equals(own) && test.test(cell) ? 0 : null, test -> 1);
     }
 }

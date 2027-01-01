@@ -14,8 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -64,7 +64,7 @@ public final class PunchThroughRenderer {
     }
 
     /** One of them, placed from the camera. */
-    private record Drawn(PunchThroughs.Punch punch, Vector3d strike, Vector3d hull, double seen) {
+    private record Drawn(PunchThroughs.Punch punch, Vector3d strike, Vector3d hull, Vector3d eye) {
     }
 
     private static void render(WorldRenderContext context) {
@@ -86,11 +86,7 @@ public final class PunchThroughRenderer {
                 Vector3d strike = place.transformPosition(punch.strike()).sub(camera.x, camera.y, camera.z);
                 Vector3d hull = place.transformPosition(punch.hull()).sub(camera.x, camera.y, camera.z);
                 if (Math.min(strike.length(), hull.length()) < FARTHEST) {
-                    Vector3d eye = place.invert(new Matrix4d())
-                            .transformPosition(new Vector3d(camera.x, camera.y, camera.z));
-                    drawn.add(new Drawn(punch, strike, hull, FireSight.share(eye, punch.strike(), punch.hull(),
-                            punch.reach(), cell -> context.world().getBlockState(cell)
-                                    .isSolidRender(context.world(), cell))));
+                    drawn.add(new Drawn(punch, strike, hull, FireSight.eye(place, camera)));
                 }
             });
         }
@@ -135,7 +131,7 @@ public final class PunchThroughRenderer {
             for (Drawn one : drawn) {
                 if (one.punch().bursts(now)) {
                     ShaderInstance ember = pass.shader(Part.EMBER, one);
-                    ember.safeGetUniform("Seen").set((float) one.seen());
+                    ember.safeGetUniform("Seen").set((float) seen(context.world(), one));
                     ball(pass, ember, one.hull(), one.punch().reach() * 4.0);
                 }
                 ShaderInstance fire = pass.shader(Part.FIRE, one);
@@ -166,6 +162,13 @@ public final class PunchThroughRenderer {
             RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
+    }
+
+    /** How much of a burst's fire the camera sees past her blocks: what it lights of her is dimmed by it. */
+    private static double seen(BlockGetter world, Drawn one) {
+        PunchThroughs.Punch punch = one.punch();
+        return FireSight.share(one.eye(), punch.strike(), punch.hull(), punch.reach(),
+                cell -> world.getBlockState(cell).isSolidRender(world, cell));
     }
 
     /** What flies about, its metal or its glow. It is left out for who has asked for less motion. */

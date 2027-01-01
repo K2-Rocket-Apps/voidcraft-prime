@@ -77,7 +77,8 @@ void main() {
     float beside = length(local.xy);
     faces *= 1.0 - smoothstep(0.55, 1.0, (local.z - reach * 0.35) / (beside + reach * 0.25));
     // From where her own blocks hide the fire, what is seen is her inside, which it does not light.
-    faces *= smoothstep(0.0, 0.6, Seen);
+    float lit = smoothstep(0.0, 0.6, Seen);
+    faces *= lit;
     // The fire's light on her.
     float glare = exp(-3.4 * age) * (1.0 + 2.0 * (1.0 - Flight.w) * exp(-14.0 * age));
     vec3 light = (plate + 0.035) * vec3(1.0, 0.50, 0.20) * mix(2.6, 0.9, Day) * glare / (0.35 + far * far) * edge * faces;
@@ -91,6 +92,8 @@ void main() {
     float cool = exp(-0.75 * max(age, 0.0));
     float torn = smoothstep(1.15 * (0.55 + 0.45 * cool), 0.25, far + (grain - 0.5) * 0.55);
     float heat = torn * cool * (0.45 + 0.75 * smoothstep(0.55, 0.95, vein));
+    // Seen from there only the plating it struck is torn, and no wall behind it.
+    heat *= max(lit, smoothstep(2.5, 1.5, local.z));
     vec3 hot = mix(vec3(0.62, 0.045, 0.008), vec3(1.0, 0.42, 0.10), smoothstep(0.25, 0.85, heat));
     light += hot * heat * heat * 1.9 * smoothstep(0.0, 0.08, age) * (0.6 + 0.4 * Burst.z);
     fragColor = vec4(light * smoothstep(4.0, 3.2, Burst.x), 1.0);
