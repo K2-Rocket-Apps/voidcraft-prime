@@ -121,12 +121,18 @@ public final class PunchThroughPresentation implements DamageOutcomeObserver {
         }
     }
 
-    /** Sends every punch-through committed since the last call. */
+    /**
+     * Sends every punch-through committed since the last call. They are forgotten even when a send throws part-way,
+     * so the next tick never sends one again.
+     */
     public void tick() {
-        for (DamageOutcome outcome : pending) {
-            publish(outcome);
+        try {
+            for (DamageOutcome outcome : pending) {
+                publish(outcome);
+            }
+        } finally {
+            pending.clear();
         }
-        pending.clear();
     }
 
     /** @return how many punch-throughs were handed to the wire */

@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.damage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.damage.PunchThroughPacket;
@@ -41,6 +42,7 @@ class PunchThroughPresentationTest {
 
     private final List<PunchThroughPacket.Payload> sent = new ArrayList<>();
     private final List<WorldPoint[]> where = new ArrayList<>();
+    private boolean refuseNextSend;
     private final PunchThroughPresentation looks = new PunchThroughPresentation(new PunchThroughPresentation.Port() {
         @Override
         public Optional<Long> engineIdFor(ShipKey ship) {
@@ -55,6 +57,10 @@ class PunchThroughPresentationTest {
 
         @Override
         public void send(ShipFrame frame, WorldPoint strike, WorldPoint hull, PunchThroughPacket.Payload payload) {
+            if (refuseNextSend) {
+                refuseNextSend = false;
+                throw new IllegalStateException("the wire refused it");
+            }
             sent.add(payload);
             where.add(new WorldPoint[] {strike, hull});
         }
@@ -121,6 +127,22 @@ class PunchThroughPresentationTest {
         looks.onDamageOutcome(outcome(TARGET, 21L, ShieldHitSource.TORPEDO, 2_000, 1_000, Optional.of(HULL)));
         looks.tick();
         assertEquals(PunchThroughPresentation.MAX_PER_TICK + 1, sent.size());
+    }
+
+    @Test
+    @DisplayName("a send that throws part-way does not send the tick's punch-throughs again on the next tick")
+    void aFailedSendIsNotRepeated() {
+        looks.onDamageOutcome(outcome(TARGET, 1L, ShieldHitSource.TORPEDO, 2_000, 1_000, Optional.of(HULL)));
+        looks.onDamageOutcome(outcome(TARGET, 2L, ShieldHitSource.TORPEDO, 2_000, 1_000, Optional.of(HULL)));
+        refuseNextSend = true;
+        assertThrows(IllegalStateException.class, looks::tick);
+
+        looks.tick();
+        assertTrue(sent.isEmpty(), "what that tick held is not sent again: " + sent);
+
+        looks.onDamageOutcome(outcome(TARGET, 3L, ShieldHitSource.TORPEDO, 2_000, 1_000, Optional.of(HULL)));
+        looks.tick();
+        assertEquals(List.of(3L), sent.stream().map(PunchThroughPacket.Payload::hitId).toList(), "the next is fresh");
     }
 
     private static DamageOutcome outcome(ShipKey ship, long id, ShieldHitSource source, int incoming, int residual,
