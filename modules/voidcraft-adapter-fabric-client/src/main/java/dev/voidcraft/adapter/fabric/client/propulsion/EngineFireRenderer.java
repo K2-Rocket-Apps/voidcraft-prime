@@ -10,7 +10,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.propulsion.EngineShaders.Part;
 import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
-import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterWakeGeometry;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -100,19 +101,23 @@ final class EngineFireRenderer {
         }
     }
 
+    /** What one engine leaves behind it: what sort, and where. */
+    record Streak(ThrusterTrailHistory.Trail trail, List<ThrusterWakeGeometry.Rib> ribs) {
+    }
+
     /**
      * Draws this view's engines.
      *
      * @param pose the camera's pose
      * @param look which way the camera looks, unit
      * @param jets the jets in view
-     * @param wakes the wakes, as {@link ThrusterPlumeGeometry#buildTrail} lays them
+     * @param wakes the streaks they leave
      * @param camera where the camera is, world
      * @param seconds the clock of the flow, standing for a viewer who wants less motion
      * @param calm no flicker
      * @return whether it drew; false when the depth cannot be read or something failed, and the caller draws plain jets
      */
-    static boolean draw(Matrix4f pose, Vector3f look, List<Jet> jets, List<ThrusterPlumeGeometry.Quad> wakes,
+    static boolean draw(Matrix4f pose, Vector3f look, List<Jet> jets, List<Streak> wakes,
             Vector3d camera, float seconds, boolean calm) {
         LightLayer layer = LightLayer.now();
         boolean taken = false;
@@ -145,7 +150,7 @@ final class EngineFireRenderer {
             lighting = true;
             layer.light(EngineShaders.get(Part.BLUR), EngineShaders.get(Part.GLOW), EngineShaders::failed);
             RenderSystem.disableCull();
-            wakes(layer, wakes, view, projection, camera, seconds);
+            wakes(layer, wakes, view, projection, camera, seconds, calm);
             RenderSystem.enableCull();
             GL11.glCullFace(GL11.GL_FRONT);
             LightLayer.blend(GlStateManager.DestFactor.ONE);
@@ -306,41 +311,59 @@ final class EngineFireRenderer {
         LightLayer.screen(shader);
     }
 
-    /** The wakes: ribbons that widen and come apart as they age, from the hot colour of the engine to its cold one. */
-    private static void wakes(LightLayer layer, List<ThrusterPlumeGeometry.Quad> wakes, Matrix4f view,
-            Matrix4f projection, Vector3d camera, float seconds) {
+    /** The streaks: ribbons the shader fills, each sort of engine with its own. */
+    private static void wakes(LightLayer layer, List<Streak> wakes, Matrix4f view,
+            Matrix4f projection, Vector3d camera, float seconds, boolean calm) {
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
-        buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-        for (ThrusterPlumeGeometry.Quad quad : wakes) {
-            if (quad.layer() == ThrusterPlumeGeometry.Layer.TRAIL_GLOW) {
-                int c = quad.impaired() ? 0xED4935 : quad.palette().bodyColorArgb();
-                edge(buffer, quad.a(), quad.d(), quad.alphaA(), 1.0f, c);
-                edge(buffer, quad.b(), quad.c(), quad.alphaB(), 1.0f, c);
-                edge(buffer, quad.c(), quad.b(), quad.alphaC(), -1.0f, c);
-                edge(buffer, quad.d(), quad.a(), quad.alphaD(), -1.0f, c);
+        buffer.begin(VertexFormat.Mode.QUADS, EngineShaders.STREAK);
+        for (Streak streak : wakes) {
+            List<ThrusterWakeGeometry.Rib> ribs = streak.ribs();
+            // Whole repeats of the pattern are left out, once for all of it, so that no joint jumps.
+            double whole = ribs.isEmpty() ? 0.0 : ribs.get(0).run() - wrapped(ribs.get(0).run());
+            for (int i = 1; i < ribs.size(); i++) {
+                ThrusterWakeGeometry.Rib from = ribs.get(i - 1);
+                ThrusterWakeGeometry.Rib to = ribs.get(i);
+                if (to.joins() && (from.strength() > 0.0 || to.strength() > 0.0)) {
+                    edge(buffer, streak.trail(), from, 1.0f, whole);
+                    edge(buffer, streak.trail(), to, 1.0f, whole);
+                    edge(buffer, streak.trail(), to, -1.0f, whole);
+                    edge(buffer, streak.trail(), from, -1.0f, whole);
+                }
             }
         }
         BufferBuilder.RenderedBuffer made = buffer.endOrDiscardIfEmpty();
         if (made == null) {
             return;
         }
-        ShaderInstance shader = shader(Part.TRAIL, layer, new Vector3f(), seconds, false);
+        ShaderInstance shader = shader(Part.TRAIL, layer, new Vector3f(), seconds, calm);
         // The pattern lies still in the world. Only where the camera is within one repeat of it matters.
         shader.safeGetUniform("Camera").set((float) wrapped(camera.x), (float) wrapped(camera.y),
                 (float) wrapped(camera.z));
-        VertexBuffer mesh = DefaultVertexFormat.POSITION_TEX_COLOR.getImmediateDrawVertexBuffer();
+        VertexBuffer mesh = EngineShaders.STREAK.getImmediateDrawVertexBuffer();
         mesh.bind();
         mesh.upload(made);
         mesh.drawWithShader(view, projection, shader);
     }
 
-    private static void edge(BufferBuilder buffer, Vector3d at, Vector3d across, double alpha, float side, int c) {
-        // The wake is laid with its share of the light in its alpha; what is left of that says how old it is.
-        double left = Math.min(1.0, alpha / 0.22);
-        Vector3d out = new Vector3d(at).sub(across).mul(0.5);
-        Vector3d to = new Vector3d(at).add(across).mul(0.5).add(out.mul(3.0 + 11.0 * (1.0 - Math.sqrt(left))));
-        buffer.vertex(to.x, to.y, to.z).uv(side, (float) left)
-                .color((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f, 1.0f).endVertex();
+    private static void edge(BufferBuilder buffer, ThrusterTrailHistory.Trail trail, ThrusterWakeGeometry.Rib rib,
+            float side, double whole) {
+        ThrusterTrailHistory.Kind kind = trail.kind();
+        Vector3d at = new Vector3d(rib.right()).mul(side * width(kind, rib.age())).add(rib.at());
+        // A damaged engine leaves the colour it burns in.
+        int c = trail.impaired() ? 0xED4935 : kind.palette().bodyColorArgb();
+        buffer.vertex(at.x, at.y, at.z).uv(side, (float) rib.age())
+                .color((c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f, (float) rib.strength())
+                .uv((float) (rib.run() - whole), kind.act()).endVertex();
+    }
+
+    /** How far to each side a streak of this sort reaches at this age, metres. */
+    static double width(ThrusterTrailHistory.Kind kind, double age) {
+        return kind.radius() * switch (EngineLook.Act.values()[kind.act()]) {
+            case PUFF -> 1.6 + 5.0 * age;
+            case BLAST -> 2.0 + 3.6 * age;
+            case BEAM -> 2.6 + 0.9 * age;
+            case COLUMN -> 2.4 + 2.2 * age;
+        };
     }
 
     private static double wrapped(double metres) {

@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.propulsion;
 
+import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
 import dev.voidcraft.model.propulsion.ActuatorClass;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 
 /**
  * The four sorts of engine, as they burn. An attitude thruster spits cold straight needles, a maneuvering engine
@@ -24,13 +26,13 @@ record EngineLook(float spread, float cells, float torn, float speed, float radi
      */
     enum Act {
         /** Cold gas: one small sharp puff after the other, with next to no light. */
-        PUFF(0.02, 0.10, 1.0, 7.0, 0.35),
+        PUFF(0.02, 0.10, 1.0, 7.0, 0.35, 18),
         /** Hard blasts: a flash and a ring of pressure as it snaps on, then a hammering flame. */
-        BLAST(0.025, 0.10, 1.0, 11.0, 1.0),
+        BLAST(0.025, 0.10, 1.0, 11.0, 1.0, 34),
         /** A beam that builds up: a needle first, then its full width, with long pulses running out along it. */
-        BEAM(0.35, 0.30, 0.15, 1.9, 1.0),
+        BEAM(0.35, 0.30, 0.15, 1.9, 1.0, 110),
         /** A heavy steady push: thick rings rolling down it, and dust off the ground below. */
-        COLUMN(0.16, 0.22, 0.4, 2.4, 1.0);
+        COLUMN(0.16, 0.22, 0.4, 2.4, 1.0, 64);
 
         /** Seconds its thrust takes to climb, and to ease off while it burns on. */
         final double climb;
@@ -41,13 +43,16 @@ record EngineLook(float spread, float cells, float torn, float speed, float radi
         final double beats;
         /** How much of its light it throws on what is round it. */
         final double glow;
+        /** How long the streak it leaves glows, in ticks. {@code engine_trail.fsh} has the same. */
+        final int streak;
 
-        Act(double climb, double ease, double first, double beats, double glow) {
+        Act(double climb, double ease, double first, double beats, double glow, int streak) {
             this.climb = climb;
             this.ease = ease;
             this.first = first;
             this.beats = beats;
             this.glow = glow;
+            this.streak = streak;
         }
 
         /** How bright its light is at this moment beside its mean, in the rhythm of the flame. */
@@ -102,5 +107,13 @@ record EngineLook(float spread, float cells, float torn, float speed, float radi
     /** How long the jet is at this thrust, metres. */
     float lengthAt(double thrust) {
         return (float) (length * (0.35 + 0.65 * Math.max(0.0, Math.min(1.0, thrust))));
+    }
+
+    /** How far into its flame it leaves its streak, in lengths of the flame: the gas is thrown out before it stays. */
+    static final double STREAK_FROM = 0.35;
+
+    /** What it leaves behind it at this thrust, in the colours it burns in. */
+    ThrusterTrailHistory.Kind streak(ThrusterPlumeStyle.Palette palette, double thrust) {
+        return new ThrusterTrailHistory.Kind(palette, act.ordinal(), radius, lengthAt(thrust), act.streak);
     }
 }

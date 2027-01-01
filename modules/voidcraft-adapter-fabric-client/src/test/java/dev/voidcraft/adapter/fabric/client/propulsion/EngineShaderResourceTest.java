@@ -117,6 +117,18 @@ class EngineShaderResourceTest {
         assertTrue(fire.contains("const float DUST_REACH = " + EngineLook.DUST_REACH + ";"));
     }
 
+    @Test
+    @DisplayName("each sort's streak glows as long as the code keeps it, and its corners are laid as the shader reads")
+    void aStreakKeepsItsTime() throws IOException {
+        String trail = stage(EngineShaders.Part.TRAIL, "fragment");
+        for (EngineLook.Act act : EngineLook.Act.values()) {
+            assertTrue(trail.contains(String.format(java.util.Locale.ROOT, "const float %s = %.2f;", act,
+                    act.streak / 20.0)), act + " glows " + act.streak + " ticks");
+        }
+        assertEquals(List.of("Position", "UV0", "Color", "Run"), EngineShaders.STREAK.getElementAttributeNames());
+        assertEquals(3 * 4 + 2 * 4 + 4 + 2 * 4, EngineShaders.STREAK.getVertexSize());
+    }
+
     @ParameterizedTest
     @EnumSource(EngineShaders.Part.class)
     @DisplayName("every uniform the GLSL reads is in the JSON with its size, and both stages give it one type")
@@ -158,7 +170,7 @@ class EngineShaderResourceTest {
 
     /** The attributes of the vertex format {@link EngineShaders#register} gives each part. */
     @ParameterizedTest
-    @CsvSource({"FIRE,Position", "HEAT,Position", "LIGHT,Position", "TRAIL,Position UV0 Color"})
+    @CsvSource({"FIRE,Position", "HEAT,Position", "LIGHT,Position", "TRAIL,Position UV0 Color Run"})
     @DisplayName("each shader takes the vertex format the code registers it with, in its order")
     void takesItsVertexFormat(EngineShaders.Part part, String attributes) throws IOException {
         List<String> listed = new ArrayList<>();

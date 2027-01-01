@@ -48,18 +48,38 @@ class ThrusterPlumeRendererTest {
     @Test
     @DisplayName("the wake starts where the flame does")
     void theWakeStartsWhereTheFlameDoes() {
-        assertEquals(new ThrusterTrailHistory.WorldPoint(10.5, 20.5, 30.5 + FLUSH + 6 / 16.0),
-                wake(block("main_engine_strategic")));
-        assertEquals(new ThrusterTrailHistory.WorldPoint(10.5, 20.5, 30.5 + FLUSH), wake(null));
+        EngineLook strategic = EngineLook.of("voidcraft", "main_engine_strategic", ActuatorClass.MAIN_ENGINE);
+        assertEquals(30.5 + FLUSH + 6 / 16.0 + EngineLook.STREAK_FROM * strategic.lengthAt(1.0),
+                wake(block("main_engine_strategic")).nozzle().z(), 1e-9);
+        assertEquals(30.5 + FLUSH + EngineLook.STREAK_FROM * EngineLook.MAIN.lengthAt(1.0),
+                wake(null).nozzle().z(), 1e-9);
     }
 
-    private static ThrusterTrailHistory.WorldPoint wake(ResourceLocation block) {
+    @Test
+    @DisplayName("a streak has the colour and the sort of its flame, though all four burn in one actuator class")
+    void aStreakIsItsFlames() {
+        assertStreak("lift_engine", ThrusterPlumeStyle.Palette.MINT, EngineLook.Act.COLUMN);
+        assertStreak("lift_engine_strategic", ThrusterPlumeStyle.Palette.MINT, EngineLook.Act.COLUMN);
+        assertStreak("maneuvering_engine_light", ThrusterPlumeStyle.Palette.ORANGE, EngineLook.Act.BLAST);
+        assertStreak("main_engine_capital", ThrusterPlumeStyle.Palette.PURPLE, EngineLook.Act.BEAM);
+        assertStreak("thruster", ThrusterPlumeStyle.Palette.CYAN, EngineLook.Act.PUFF);
+    }
+
+    private static void assertStreak(String path, ThrusterPlumeStyle.Palette palette, EngineLook.Act act) {
+        ThrusterTrailHistory.Kind kind = wake(block(path)).kind();
+        assertEquals(palette, kind.palette(), path);
+        assertEquals(act.ordinal(), kind.act(), path);
+        assertEquals(act.streak, kind.lifeTicks(), path);
+        assertEquals(ThrusterPlumeRenderer.emission(PLUME, block(path)).palette(), kind.palette(), path);
+    }
+
+    private static ThrusterTrailHistory.Source wake(ResourceLocation block) {
         var ship = new ThrusterPlumeEffects.ShipExhaust(7L, List.of(PLUME));
         ThrusterTrailHistory.Source source = ThrusterPlumeRenderer.trailSource(ship, PLUME,
                 new Matrix4d().translation(10.0, 20.0, 30.0), block);
         assertEquals(7L, source.shipId());
         assertEquals(PLUME.sample(), source.sample());
-        return source.nozzle();
+        return source;
     }
 
     private static ResourceLocation block(String path) {

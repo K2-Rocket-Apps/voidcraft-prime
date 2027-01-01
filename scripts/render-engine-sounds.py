@@ -10,15 +10,18 @@ Output: mono, 44.1 kHz Ogg Vorbis under assets/voidcraft/sounds/engine/.
 
   main_loop, maneuver_loop, lift_loop, thruster_loop
       4.000 s exactly and seamless: noise shaped in the frequency domain is periodic over the loop, and so is every
-      tone and wobble laid on it. A main engine is a deep torn roar with the crackle of a supersonic jet and a faint
-      plasma chord; a maneuvering engine a rasping blast; a lift engine a heavy throb that beats nine times a second;
-      an attitude thruster cold gas, a hiss.
+      tone and wobble laid on it. Each has a voice of its own and beats in the time of its flame (EngineLook.Act):
+      a main engine is an ion beam, a low chord that sings and opens twice a second; a maneuvering engine hammers
+      eleven times a second; a lift engine is a huge turbine with a thick wave five times in two seconds; an attitude
+      thruster lets go of cold gas in little bursts, seven a second.
   main_ignite, maneuver_ignite, lift_ignite
-      A thump and a roar that opens. The fire is on screen at once, so the thump is in the first 30 ms.
+      A spark, a needle that climbs and the beam opening; a crack like a gun and the first blows; a turbine taken up
+      to speed. The fire is on screen at once, so each begins in the first 30 ms.
   main_surge
-      Thrust jumping: a pressure wave that tears upward.
+      The beam forced wider: its note torn upward, and a weight that drops out from under it.
   main_cut, maneuver_cut, lift_cut
-      The flame lets go of the nozzle with a pop and falls away; the metal ticks as it cools.
+      A snap falling through every note and a hollow ring; two last blows and a spit; a turbine winding down. The
+      metal ticks as it cools.
   thruster_puff_1..3
       One short attitude burst.
   cough_1..2
@@ -129,73 +132,207 @@ def ticks(rng, n, start, count):
     return out
 
 
+def beats(n, each_second, start=0.0):
+    """Where in its beat each moment of a loop is, 0 to 1; a whole number of beats fits the loop."""
+    return (np.arange(n) / n * round(each_second * n / SR) + start) % 1.0
+
+
+def chord(n, notes, drift=0.15):
+    """Held notes with their overtones, each a little unsteady, all whole over the loop."""
+    out = np.zeros(n)
+    for hz, loud, overtones in notes:
+        for k in range(1, overtones + 1):
+            out += loud / k ** 1.25 * tone(n, hz * k, drift * k ** 0.5, 0.25 * (1 + k % 3))
+    return out
+
+
+def room(rng, pcm, seconds, wet, low=120, high=3200):
+    """The size of the place: a short dark tail, laid over the end for a one-shot."""
+    n = int(seconds * SR)
+    tail = noise(rng, n) * np.exp(-np.arange(n) / SR * 6.9 / seconds)
+    tail[: int(0.004 * SR)] = 0
+    size = len(pcm) + n
+    freqs = np.fft.rfftfreq(size, 1 / SR)
+    band = 1 / (1 + (low / np.maximum(freqs, 1)) ** 2) / (1 + (freqs / high) ** 2)
+    far = np.fft.irfft(np.fft.rfft(pcm, size) * np.fft.rfft(tail, size) * band, size)[: len(pcm)]
+    return pcm + wet * far / (np.sqrt(np.mean(far ** 2)) + 1e-12) * np.sqrt(np.mean(pcm ** 2))
+
+
+def glide(n, hz):
+    """A tone whose pitch moves: hz(t) in Hz."""
+    t = clock(n)
+    return np.sin(2 * np.pi * np.cumsum(hz(t)) / SR)
+
+
 def main_loop(rng):
-    body = shaped(rng, LOOP, [(22, -40), (34, -2), (70, 0), (160, -7), (420, -15), (1200, -26), (4000, -38), (9000, -52), (16000, -70)])
-    tear = shaped(rng, LOOP, [(300, -50), (700, -8), (1500, 0), (3500, -6), (8000, -18), (14000, -40)])
-    chord = 0.5 * tone(LOOP, 55, 0.6, 0.5) + 0.35 * tone(LOOP, 82.5, 0.5, 0.75) + 0.12 * tone(LOOP, 220, 1.6, 6) + 0.07 * tone(LOOP, 331, 2.0, 5)
-    out = body * wobble(rng, LOOP, (3, 7, 11.5, 17), 0.35) + 0.20 * tear * wobble(rng, LOOP, (5, 13, 23), 0.8)
-    return soft(out + 0.55 * chord + 1.5 * crackle(rng, LOOP, 55, 0.4, 1.0), 0.62)
+    # An ion beam: a low chord that sings, opening and closing with the long pulses that run out along the flame.
+    pulse = (0.5 + 0.5 * np.cos(2 * np.pi * beats(LOOP, 2.0))) ** 1.6
+    dark = chord(LOOP, [(41, 1.0, 3), (61.5, 0.6, 3), (82, 0.45, 3)])
+    bright = chord(LOOP, [(82, 0.6, 10), (123, 0.5, 9), (164.25, 0.35, 8), (246.5, 0.22, 6)], 0.4)
+    arc = 0.0
+    for hz, loud in ((1180, 1.0), (1573, 0.7), (1994, 0.5), (2710, 0.3)):
+        arc = arc + loud * tone(LOOP, hz, 3.0, 5) * (0.5 + 0.5 * tone(LOOP, hz / 29.5))
+    roar = shaped(rng, LOOP, [(24, -40), (38, -3), (75, 0), (180, -8), (500, -17), (1500, -28), (5000, -44), (12000, -70)])
+    rush = shaped(rng, LOOP, [(400, -40), (900, -6), (1900, 0), (4200, -8), (9000, -26)])
+    out = 0.50 * dark + bright * (0.16 + 0.50 * pulse) + 0.060 * arc * (0.25 + 0.75 * np.roll(pulse, 3000))
+    out += 0.62 * roar * wobble(rng, LOOP, (3, 7, 12), 0.25) + 0.24 * rush * (0.3 + 0.7 * pulse)
+    return soft(out, 0.75)
+
+
+def hammer(rng, n, at, hard):
+    """One blow: a crack, the burst behind it and the knock under it."""
+    t = clock(n)
+    burst = swept(rng, n, lambda s: 380 + 2100 * np.exp(-s * 42), lambda s: 0.95, 512) * np.exp(-t * 30)
+    knock = thump(n, 210, 78, 0.035, 0.0015)
+    crack = noise(rng, n) * np.exp(-t * 420)
+    return hard * (0.9 * burst + 1.25 * knock + 0.35 * crack) * np.clip(t / at, 0, 1)
 
 
 def maneuver_loop(rng):
-    body = shaped(rng, LOOP, [(40, -30), (90, -4), (190, 0), (600, -5), (1500, -14), (4000, -25), (9000, -44)])
-    rasp = shaped(rng, LOOP, [(500, -40), (1100, 0), (2600, -3), (6000, -18), (12000, -44)])
-    out = body * wobble(rng, LOOP, (6, 14, 21), 0.4) + 0.42 * rasp * (0.55 + 0.45 * np.sign(tone(LOOP, 31)) * 0.5 + 0.2)
-    return soft(out + 0.25 * tone(LOOP, 98, 1.0, 3) + 1.0 * crackle(rng, LOOP, 35, 0.3, 0.8), 0.6)
+    # Blow after blow, as many as the flame has, none quite like the last, over a hoarse afterburner.
+    count = 11 * LOOP // SR
+    out = np.zeros(LOOP)
+    length = int(0.16 * SR)
+    for i in range(count):
+        begin = i * LOOP // count
+        out[(begin + np.arange(length)) % LOOP] += hammer(rng, length, 0.001, rng.uniform(0.75, 1.1))
+    hoarse = shaped(rng, LOOP, [(160, -40), (420, -6), (900, 0), (2100, -5), (5200, -18), (11000, -42)])
+    low = shaped(rng, LOOP, [(50, -30), (95, 0), (170, -2), (360, -14), (900, -36)])
+    sag = 1 - 0.55 * beats(LOOP, 11)
+    growl = chord(LOOP, [(110, 0.8, 7), (116.5, 0.5, 6)], 0.8)
+    return soft(1.15 * out + 0.34 * hoarse * sag + 0.38 * low + 0.16 * growl * sag, 0.9)
 
 
 def lift_loop(rng):
-    body = shaped(rng, LOOP, [(20, -40), (36, 0), (60, 1), (120, -6), (300, -15), (900, -24), (3000, -40), (8000, -60)])
-    air = shaped(rng, LOOP, [(150, -30), (350, 0), (800, -2), (1800, -14), (5000, -34)])
-    beat = 0.62 + 0.38 * tone(LOOP, 9)
-    out = body * beat * wobble(rng, LOOP, (1.5, 4), 0.2) + 0.35 * air * (0.5 + 0.5 * np.roll(beat, 900))
-    return soft(out + 0.7 * tone(LOOP, 48) * beat + 0.18 * tone(LOOP, 144, 0.8, 2), 0.6)
+    # A huge turbine: blades turning slowly through heavy air, one thick wave for each ring that rolls down the flame.
+    at = beats(LOOP, 2.5)
+    wave = np.exp(-(((at - 0.28 + 0.5) % 1.0 - 0.5) / 0.20) ** 2)
+    sub = tone(LOOP, 32) + 0.8 * tone(LOOP, 48, 0.3, 0.5) + 0.3 * tone(LOOP, 64)
+    blades = 0.6 * tone(LOOP, 96, 0.5, 0.5) + 0.42 * tone(LOOP, 97.5, 0.5, 0.75) + 0.20 * tone(LOOP, 192, 0.8, 0.5)
+    whirr = 0.5 * tone(LOOP, 576, 2.0, 0.5) + 0.35 * tone(LOOP, 864, 2.5, 0.75)
+    ground = shaped(rng, LOOP, [(20, -36), (34, 0), (62, 0), (130, -9), (320, -20), (900, -38)])
+    air = shaped(rng, LOOP, [(110, -34), (240, -4), (480, 0), (900, -7), (2200, -24), (6000, -48)])
+    out = 0.50 * sub * (0.55 + 0.6 * wave) + 0.44 * blades + 0.070 * whirr * (0.6 + 0.4 * wave)
+    out += 0.55 * ground * (0.45 + 0.75 * wave) + 0.62 * air * (0.18 + 0.95 * np.roll(wave, 2600))
+    return soft(out, 0.7)
+
+
+def psst(rng, n, pitch, fall):
+    """Cold gas let go: the valve's tick, then a sharp breath that sinks."""
+    t = clock(n)
+    gas = swept(rng, n, lambda s: pitch * (0.62 + 0.55 * np.exp(-s * 22)), lambda s: 0.55, 512)
+    gas *= np.clip(t / 0.003, 0, 1) * np.exp(-t * fall)
+    tick = np.sin(2 * np.pi * 2350 * t) * np.exp(-t * 900) + 0.6 * thump(n, 520, 190, 0.010, 0.0008)
+    return 0.85 * gas + 0.55 * tick
 
 
 def thruster_loop(rng):
-    hiss = shaped(rng, LOOP, [(200, -40), (700, -14), (2200, -2), (5200, 0), (9000, -7), (15000, -26)])
-    body = shaped(rng, LOOP, [(80, -40), (180, 0), (420, -4), (1200, -24)])
-    return soft(hiss * wobble(rng, LOOP, (9, 15, 27), 0.3) + 0.55 * body, 0.45)
+    # Little bursts, in the time of the flame's, with thin cold air between them.
+    count = 7 * LOOP // SR
+    length = int(0.15 * SR)
+    out = np.zeros(LOOP)
+    for i in range(count):
+        out[(i * LOOP // count + np.arange(length)) % LOOP] += rng.uniform(0.7, 1.0) * psst(rng, length, rng.uniform(3300, 4700), 26)
+    hiss = shaped(rng, LOOP, [(900, -40), (2200, -8), (4800, 0), (8200, -6), (14000, -24)])
+    return soft(out + 0.20 * hiss + 0.10 * shaped(rng, LOOP, [(120, -40), (260, 0), (500, -6), (1400, -30)]), 0.6)
 
 
-def ignite(rng, seconds, low, high, top, weight, tail):
-    n = int(seconds * SR)
+def main_ignite(rng):
+    # A spark at once; a needle of sound that climbs; then the beam opens with everything under it.
+    n = int(2.2 * SR)
     t = clock(n)
-    boom = thump(n, high, low, tail * 0.45)
-    knock = swept(rng, n, lambda s: 900 * np.exp(-s * 18) + 180, lambda s: 0.9) * np.exp(-t * 26) * np.clip(t / 0.002, 0, 1)
-    roar = swept(rng, n, lambda s: 140 + top * (1 - np.exp(-s * 5)) * np.exp(-s * 1.6), lambda s: 1.1)
-    roar *= np.clip(t / 0.05, 0, 1) ** 1.5 * np.exp(-t / tail)
-    snaps = crackle(rng, n, 90, 0.5, 1.2) * np.exp(-t / (tail * 0.7)) * np.clip(t / 0.06, 0, 1)
-    return soft(weight * 1.5 * boom + 0.8 * knock + 0.62 * roar + 0.9 * snaps, 1.3)
+    opens = 0.42
+    spark = swept(rng, n, lambda s: 2600 * np.exp(-s * 20) + 300, lambda s: 0.9) * np.exp(-t * 30) * np.clip(t / 0.001, 0, 1)
+    knock = thump(n, 130, 52, 0.09, 0.002)
+    climb = lambda s: 170 + 1250 * np.clip(s / opens, 0, 1.15) ** 2.4
+    needle = glide(n, climb) + 0.5 * glide(n, lambda s: climb(s) * 1.503) + 0.25 * glide(n, lambda s: climb(s) * 2.01)
+    needle *= np.clip(t / opens, 0, 1) ** 1.3 * np.exp(-np.maximum(t - opens, 0) * 16)
+    on = np.clip((t - opens) / 0.03, 0, 1)
+    after = np.maximum(t - opens, 0)
+    boom = np.roll(thump(n, 118, 33, 0.55), int(opens * SR)) * on
+    roar = swept(rng, n, lambda s: 130 + 1500 * np.exp(-max(0, s - opens) * 3.0) * (s > opens - 0.02), lambda s: 1.1) * on * np.exp(-after / 0.42)
+    beam = sum(loud * np.sin(2 * np.pi * hz * t) for hz, loud in ((82, 1.0), (123, 0.8), (164, 0.6), (246, 0.4), (328, 0.25), (492, 0.14)))
+    beam *= on * np.exp(-after / 0.6) * (0.7 + 0.3 * np.cos(2 * np.pi * 2.0 * after))
+    return room(rng, soft(0.55 * spark + 0.7 * knock + 0.20 * needle + 1.35 * boom + 0.62 * roar + 0.26 * beam, 1.2), 0.9, 0.16)
+
+
+def maneuver_ignite(rng):
+    # A crack like a gun, and three fast blows falling in behind it.
+    n = int(1.0 * SR)
+    t = clock(n)
+    crack = noise(rng, n) * np.exp(-t * 130) * np.clip(t / 0.0006, 0, 1)
+    shock = swept(rng, n, lambda s: 260 + 3200 * np.exp(-s * 20), lambda s: 1.0) * np.exp(-t * 11) * np.clip(t / 0.001, 0, 1)
+    out = 0.55 * crack + 1.0 * shock + 1.5 * thump(n, 260, 62, 0.13, 0.001)
+    for i, hard in ((1, 0.75), (2, 0.6), (3, 0.42), (4, 0.25)):
+        begin = int(i / 11 * SR)
+        out[begin:] += hammer(rng, n - begin, 0.001, hard)
+    return room(rng, soft(out, 1.5), 0.45, 0.14, 200, 4500)
+
+
+def lift_ignite(rng):
+    # A turbine taken up to speed, with the air it pushes coming after it.
+    n = int(2.0 * SR)
+    t = clock(n)
+    up = lambda s: 1 - np.exp(-s * 3.4)
+    spool = sum(loud * glide(n, lambda s, k=k: k * (26 + 70 * up(s))) for k, loud in ((1, 1.0), (2, 0.55), (3, 0.22), (6, 0.10), (9, 0.06)))
+    spool *= np.clip(t / 0.12, 0, 1) * np.exp(-np.maximum(t - 0.7, 0) / 0.42)
+    heave = thump(n, 78, 29, 0.50, 0.010)
+    air = swept(rng, n, lambda s: 120 + 620 * up(s), lambda s: 0.95) * np.clip(t / 0.45, 0, 1) ** 1.6 * np.exp(-np.maximum(t - 0.5, 0) / 0.42)
+    latch = swept(rng, n, lambda s: 700 * np.exp(-s * 25) + 160, lambda s: 0.8) * np.exp(-t * 32) * np.clip(t / 0.002, 0, 1)
+    return room(rng, soft(0.42 * spool + 1.25 * heave + 0.60 * air + 0.55 * latch, 1.15), 1.0, 0.15, 60, 1400)
 
 
 def surge(rng):
-    n = int(1.0 * SR)
+    # The beam forced wider: its note torn upward, then a weight that drops out from under it.
+    n = int(1.2 * SR)
     t = clock(n)
-    sweep = swept(rng, n, lambda s: 160 + 1500 * np.clip(s / 0.22, 0, 1) ** 2 * np.exp(-max(0, s - 0.22) * 5), lambda s: 0.9)
-    sweep *= np.clip(t / 0.16, 0, 1) ** 1.5 * np.exp(-np.maximum(t - 0.2, 0) / 0.24)
-    kick = np.roll(thump(n, 105, 40, 0.22), int(0.05 * SR))
-    kick[:int(0.05 * SR)] = 0
-    snaps = crackle(rng, n, 110, 0.5, 1.2) * np.clip(t / 0.15, 0, 1) * np.exp(-np.maximum(t - 0.2, 0) / 0.2)
-    return soft(0.75 * sweep + 1.3 * kick + 0.8 * snaps, 1.2)
+    top = 0.20
+    lift = np.clip(t / top, 0, 1) ** 1.6 * np.exp(-np.maximum(t - top, 0) / 0.20)
+    torn = sum(loud * glide(n, lambda s, k=k: k * (82 + 150 * np.clip(s / top, 0, 1) ** 2 * np.exp(-np.maximum(s - top, 0) * 5))) for k, loud in ((1, 1.0), (1.5, 0.7), (2, 0.5), (3, 0.35), (4, 0.25), (6, 0.15)))
+    sweep = swept(rng, n, lambda s: 180 + 1900 * np.clip(s / top, 0, 1) ** 2 * np.exp(-max(0, s - top) * 5), lambda s: 0.85)
+    drop = np.roll(thump(n, 125, 34, 0.32), int(0.07 * SR))
+    drop[:int(0.07 * SR)] = 0
+    return room(rng, soft(0.36 * torn * lift + 0.68 * sweep * lift + 1.35 * drop, 1.3), 0.7, 0.14)
 
 
-def cut(rng, seconds, top, weight, cooling):
-    n = int(seconds * SR)
+def main_cut(rng):
+    # The beam is gone at once: a snap falling through every note, a hollow ring, and metal cooling.
+    n = int(2.4 * SR)
     t = clock(n)
-    pop = thump(n, 190, 52, 0.09, 0.002)
-    fall = swept(rng, n, lambda s: 90 + top * np.exp(-s * 5.5), lambda s: 0.85) * np.clip(t / 0.01, 0, 1) * np.exp(-t / (seconds * 0.23))
-    under = thump(n, 60, 24, seconds * 0.25)
-    return soft(1.0 * weight * pop + 0.7 * fall + 0.7 * weight * under, 1.1) + 0.10 * ticks(rng, n, seconds * 0.34, cooling)
+    snap = glide(n, lambda s: 46 + 1500 * np.exp(-s * 26)) * np.exp(-t * 9) * np.clip(t / 0.001, 0, 1)
+    fizz = swept(rng, n, lambda s: 220 + 3800 * np.exp(-s * 13), lambda s: 0.7) * np.exp(-t * 11) * np.clip(t / 0.002, 0, 1)
+    hollow = (np.sin(2 * np.pi * 61.5 * t) + 0.5 * np.sin(2 * np.pi * 92.6 * t) + 0.22 * np.sin(2 * np.pi * 187 * t)) * np.exp(-t / 0.38)
+    out = soft(0.9 * snap + 0.55 * fizz + 0.60 * hollow + 1.0 * thump(n, 150, 40, 0.12, 0.002), 1.2)
+    return room(rng, out, 1.1, 0.18) + 0.11 * ticks(rng, n, 0.75, 9)
+
+
+def maneuver_cut(rng):
+    # It chokes: two last blows, too close together, and a spit of fuel.
+    n = int(0.9 * SR)
+    t = clock(n)
+    out = np.zeros(n)
+    for at, hard in ((0.0, 1.0), (0.062, 0.62), (0.155, 0.28)):
+        begin = int(at * SR)
+        out[begin:] += hammer(rng, n - begin, 0.001, hard)
+    spit = swept(rng, n, lambda s: 900 + 3600 * np.exp(-s * 9), lambda s: 0.6) * np.exp(-t * 9) * np.clip(t / 0.03, 0, 1)
+    return room(rng, soft(out + 0.30 * spit, 1.3), 0.4, 0.13, 200, 4500) + 0.08 * ticks(rng, n, 0.34, 4)
+
+
+def lift_cut(rng):
+    # The turbine lets go and winds down, slower and slower, with a sigh of air.
+    n = int(2.2 * SR)
+    t = clock(n)
+    down = lambda s: 22 + 74 * np.exp(-s * 2.3)
+    spool = sum(loud * glide(n, lambda s, k=k: k * down(s)) for k, loud in ((1, 1.0), (2, 0.5), (3, 0.2), (6, 0.09), (9, 0.05)))
+    spool *= np.exp(-t / 0.60) * (0.75 + 0.25 * np.sin(2 * np.pi * np.cumsum(down(t) / 16) / SR))
+    sigh = swept(rng, n, lambda s: 110 + 620 * np.exp(-s * 2.6), lambda s: 0.8) * np.clip(t / 0.05, 0, 1) * np.exp(-t / 0.42)
+    out = soft(0.62 * spool + 0.60 * sigh + 0.9 * thump(n, 92, 30, 0.20, 0.004), 1.1)
+    return room(rng, out, 1.1, 0.14, 60, 1400) + 0.07 * ticks(rng, n, 0.9, 5)
 
 
 def puff(rng, pitch):
     n = int(0.34 * SR)
-    t = clock(n)
-    gas = swept(rng, n, lambda s: pitch * (1.25 - 0.5 * min(1, s / 0.2)), lambda s: 0.75, 512)
-    gas *= np.clip(t / 0.006, 0, 1) * (0.35 + 0.65 * np.exp(-t * 28)) * np.exp(-np.maximum(t - 0.11, 0) / 0.05)
-    valve = thump(n, 420, 150, 0.018, 0.001)
-    return soft(0.8 * gas + 0.8 * valve, 1.0)
+    return room(rng, soft(psst(rng, n, pitch, 17), 1.0), 0.16, 0.07, 800, 8000)
 
 
 def cough(rng, seed_hz):
@@ -216,13 +353,13 @@ CUES = {
     "maneuver_loop": (maneuver_loop, -14.0, 4),
     "lift_loop": (lift_loop, -13.0, 4),
     "thruster_loop": (thruster_loop, -18.0, 4),
-    "main_ignite": (lambda r: ignite(r, 1.9, 34, 120, 1500, 1.0, 0.55), -4.5, 5),
-    "maneuver_ignite": (lambda r: ignite(r, 0.9, 60, 170, 2300, 0.7, 0.24), -5.5, 4),
-    "lift_ignite": (lambda r: ignite(r, 1.5, 30, 92, 700, 1.1, 0.48), -5.0, 4),
+    "main_ignite": (main_ignite, -4.5, 5),
+    "maneuver_ignite": (maneuver_ignite, -5.5, 4),
+    "lift_ignite": (lift_ignite, -5.0, 4),
     "main_surge": (surge, -5.0, 5),
-    "main_cut": (lambda r: cut(r, 2.2, 1700, 1.0, 9), -5.5, 5),
-    "maneuver_cut": (lambda r: cut(r, 1.0, 2100, 0.7, 4), -7.0, 4),
-    "lift_cut": (lambda r: cut(r, 1.8, 800, 1.1, 5), -6.0, 4),
+    "main_cut": (main_cut, -5.5, 5),
+    "maneuver_cut": (maneuver_cut, -7.0, 4),
+    "lift_cut": (lift_cut, -6.0, 4),
     "thruster_puff_1": (lambda r: puff(r, 3600), -7.0, 4),
     "thruster_puff_2": (lambda r: puff(r, 4300), -7.0, 4),
     "thruster_puff_3": (lambda r: puff(r, 3100), -7.0, 4),

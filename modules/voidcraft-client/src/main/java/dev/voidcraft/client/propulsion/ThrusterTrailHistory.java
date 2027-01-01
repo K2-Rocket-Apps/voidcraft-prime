@@ -2,10 +2,12 @@ package dev.voidcraft.client.propulsion;
 
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +21,7 @@ import java.util.stream.Collectors;
  */
 public final class ThrusterTrailHistory {
 
-    public static final int MAX_TRACKS = 8;
+    public static final int MAX_TRACKS = 24;
     public static final int MAX_POINTS_PER_TRACK = 64;
     public static final int MAX_AGE_TICKS = 120;
     public static final int SUBDIVISIONS_PER_SEGMENT = 2;
@@ -46,21 +48,22 @@ public final class ThrusterTrailHistory {
         prune(tick);
         // Every one that burns, not only those that may add a point: past the cap an engine is dimmer, not cut.
         trails.keySet().retainAll(active.stream().map(Key::of).collect(Collectors.toSet()));
-        int considered = 0;
-        for (Source source : active) {
-            if (considered++ >= MAX_TRACKS) {
-                break;
-            }
+        // The biggest first, and of two alike the one that already leaves a streak: none is to flicker in and out.
+        List<Source> chosen = active.stream().sorted(Comparator.comparingDouble((Source source) ->
+                source.kind().radius() * source.sample().magnitude()
+                        * (trails.containsKey(Key.of(source)) ? 1.5 : 1.0)).reversed()).limit(MAX_TRACKS).toList();
+        for (Source source : chosen) {
             Key key = Key.of(source);
             MutableTrail trail = trails.get(key);
             if (trail == null) {
                 if (trails.size() >= MAX_TRACKS) {
                     trails.remove(trails.keySet().iterator().next());
                 }
-                trail = new MutableTrail(source.sample().impaired());
+                trail = new MutableTrail();
                 trails.put(key, trail);
             }
             trail.impaired = source.sample().impaired();
+            trail.kind = source.kind();
             boolean continuous = trail.lastSeenTick == previousAdvance;
             trail.add(source.nozzle(), tick, source.sample().magnitude(), continuous);
             trail.lastSeenTick = tick;
@@ -71,12 +74,13 @@ public final class ThrusterTrailHistory {
     public List<Trail> snapshot(long tick) {
         List<Trail> copy = new ArrayList<>(trails.size());
         for (Map.Entry<Key, MutableTrail> entry : trails.entrySet()) {
-            List<Point> points = entry.getValue().points.stream()
-                    .filter(point -> tick >= point.tick() && tick - point.tick() < MAX_AGE_TICKS)
+            MutableTrail trail = entry.getValue();
+            List<Point> points = trail.upToTheNozzle().stream()
+                    .filter(point -> tick >= point.tick() && tick - point.tick() < trail.kind.lifeTicks())
                     .toList();
             if (!points.isEmpty()) {
                 copy.add(new Trail(entry.getKey().shipId, entry.getKey().actuatorClass,
-                        entry.getValue().impaired, points));
+                        trail.impaired, points, trail.kind));
             }
         }
         return List.copyOf(copy);
@@ -94,7 +98,7 @@ public final class ThrusterTrailHistory {
     private void prune(long tick) {
         for (MutableTrail trail : trails.values()) {
             while (!trail.points.isEmpty()
-                    && tick - trail.points.getFirst().tick() >= MAX_AGE_TICKS) {
+                    && tick - trail.points.getFirst().tick() >= trail.kind.lifeTicks()) {
                 trail.points.removeFirst();
             }
         }
@@ -109,25 +113,71 @@ public final class ThrusterTrailHistory {
         }
     }
 
+    /**
+     * What sort of streak an engine leaves. It comes from the engine's block, not from its {@link ActuatorClass}: a
+     * lift engine and a main engine are both {@link ActuatorClass#MAIN_ENGINE}, and burn in different colours.
+     *
+     * @param palette the colours of its flame
+     * @param act how it lives, as the picture numbers the sorts of engine
+     * @param radius the radius of its nozzle, metres
+     * @param flame how far its flame reaches, metres: the flame covers that much of the streak's beginning
+     * @param lifeTicks how long what it leaves glows, at most {@link #MAX_AGE_TICKS}
+     */
+    public record Kind(ThrusterPlumeStyle.Palette palette, int act, double radius, double flame, int lifeTicks) {
+        public Kind {
+            Objects.requireNonNull(palette, "palette");
+            if (!(radius > 0.0) || !(flame > 0.0) || lifeTicks < 1 || lifeTicks > MAX_AGE_TICKS) {
+                throw new IllegalArgumentException("a streak needs a width, a flame and a life within the bound");
+            }
+        }
+
+        /** What is known of an engine from its class alone. */
+        static Kind of(ActuatorClass type) {
+            return type == ActuatorClass.MAIN_ENGINE
+                    ? new Kind(ThrusterPlumeStyle.defaultPalette(type), 2, 0.46, 12.0, MAX_AGE_TICKS)
+                    : new Kind(ThrusterPlumeStyle.defaultPalette(type), 0, 0.22, 3.4, MAX_AGE_TICKS);
+        }
+    }
+
     public record Source(long shipId, ModelPoint modelAnchor, ActuatorPlumeSample sample,
-            WorldPoint nozzle) {
+            WorldPoint nozzle, Kind kind) {
+        public Source(long shipId, ModelPoint modelAnchor, ActuatorPlumeSample sample, WorldPoint nozzle) {
+            this(shipId, modelAnchor, sample, nozzle, Kind.of(sample.actuatorClass()));
+        }
+
         public Source {
+            Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(modelAnchor, "modelAnchor");
             Objects.requireNonNull(sample, "sample");
             Objects.requireNonNull(nozzle, "nozzle");
         }
     }
 
+    /**
+     * One place exhaust was left.
+     *
+     * @param run metres flown from the streak's first point to this one; it never changes, so a pattern laid by it
+     *            stands still in the world
+     */
     public record Point(double x, double y, double z, long tick, double intensity,
-            boolean joinsPrevious) {
+            boolean joinsPrevious, double run) {
+        public Point(double x, double y, double z, long tick, double intensity, boolean joinsPrevious) {
+            this(x, y, z, tick, intensity, joinsPrevious, 0.0);
+        }
+
         public Point(double x, double y, double z, long tick, double intensity) {
             this(x, y, z, tick, intensity, true);
         }
     }
 
     public record Trail(long shipId, ActuatorClass actuatorClass, boolean impaired,
-            List<Point> points) {
+            List<Point> points, Kind kind) {
+        public Trail(long shipId, ActuatorClass actuatorClass, boolean impaired, List<Point> points) {
+            this(shipId, actuatorClass, impaired, points, Kind.of(actuatorClass));
+        }
+
         public Trail {
+            Objects.requireNonNull(kind, "kind");
             points = List.copyOf(points);
         }
     }
@@ -143,20 +193,39 @@ public final class ThrusterTrailHistory {
     private static final class MutableTrail {
         private final Deque<Point> points = new ArrayDeque<>();
         private boolean impaired;
+        private Kind kind;
         private long lastSeenTick = Long.MIN_VALUE;
         private WorldPoint lastObserved;
 
-        private MutableTrail(boolean impaired) {
-            this.impaired = impaired;
+        /** The points kept and, while the next is not due yet, where the nozzle is now: no gap behind the flame. */
+        private List<Point> upToTheNozzle() {
+            Point last = points.peekLast();
+            if (last == null || last.tick() == lastSeenTick || points.size() >= MAX_POINTS_PER_TRACK) {
+                return List.copyOf(points);
+            }
+            double on = distance(last, lastObserved);
+            if (on < MIN_SPACING_METRES) {
+                return List.copyOf(points);
+            }
+            List<Point> all = new ArrayList<>(points);
+            all.add(new Point(lastObserved.x(), lastObserved.y(), lastObserved.z(), lastSeenTick, last.intensity(),
+                    true, last.run() + on));
+            return all;
+        }
+
+        private static double distance(Point from, WorldPoint to) {
+            double x = to.x() - from.x();
+            double y = to.y() - from.y();
+            double z = to.z() - from.z();
+            return Math.sqrt(x * x + y * y + z * z);
         }
 
         private void add(WorldPoint nozzle, long tick, double intensity, boolean continuous) {
             Point last = points.peekLast();
+            double run = 0.0;
             if (last != null) {
-                double dx = nozzle.x() - last.x();
-                double dy = nozzle.y() - last.y();
-                double dz = nozzle.z() - last.z();
-                double displacement = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                double displacement = distance(last, nozzle);
+                run = last.run() + displacement;
                 WorldPoint from = continuous && lastObserved != null
                         ? lastObserved : new WorldPoint(last.x(), last.y(), last.z());
                 double stepX = nozzle.x() - from.x();
@@ -179,7 +248,7 @@ public final class ThrusterTrailHistory {
                 lastObserved = nozzle;
             }
             points.addLast(new Point(nozzle.x(), nozzle.y(), nozzle.z(), tick, intensity,
-                    continuous && !points.isEmpty()));
+                    continuous && !points.isEmpty(), run));
             while (points.size() > MAX_POINTS_PER_TRACK) {
                 points.removeFirst();
             }

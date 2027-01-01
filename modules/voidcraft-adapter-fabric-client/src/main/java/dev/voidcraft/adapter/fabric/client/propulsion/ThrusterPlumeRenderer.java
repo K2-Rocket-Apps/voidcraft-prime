@@ -15,12 +15,12 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterWakeGeometry;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -126,8 +126,6 @@ public final class ThrusterPlumeRenderer {
                 }
             }
         }
-        newTrailPoints.sort(Comparator.comparingDouble(
-                (ThrusterTrailHistory.Source source) -> source.sample().magnitude()).reversed());
         if (reducedMotion && !secondary) {
             ThrusterPlumeClientState.trails().clear();
         } else if (!secondary) {
@@ -239,11 +237,12 @@ public final class ThrusterPlumeRenderer {
                 jet(context.world(), ship.getKey(), ship.getValue(), anchored, fire, camera).ifPresent(jets::add);
             }
         }
-        List<ThrusterPlumeGeometry.Quad> wakes = new ArrayList<>();
+        List<EngineFireRenderer.Streak> wakes = new ArrayList<>();
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
             if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isPresent()
                     && !ClientShips.engine().hides(trail.shipId())) {
-                wakes.addAll(ThrusterPlumeGeometry.buildTrail(trail, tick, camera));
+                wakes.add(new EngineFireRenderer.Streak(trail,
+                        ThrusterWakeGeometry.ribs(trail, tick + partialTick, camera)));
             }
         }
         if (jets.isEmpty() && wakes.isEmpty()) {
@@ -279,9 +278,7 @@ public final class ThrusterPlumeRenderer {
         Vector3d along = anchored.transformDirection(new Vector3d(sample.exhaustDirection().x(),
                 sample.exhaustDirection().y(), sample.exhaustDirection().z())).normalize();
         EngineLook look = look(block, sample);
-        ThrusterPlumeStyle.Palette palette = block == null
-                ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
-                : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
+        ThrusterPlumeStyle.Palette palette = palette(block, sample);
         Vector3d wall = new Vector3d();
         int[] ground = {0};
         double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust())
@@ -346,20 +343,28 @@ public final class ThrusterPlumeRenderer {
     static ThrusterPlumeGeometry.Emission emission(ThrusterPlumeEffects.Plume plume, ResourceLocation block) {
         ActuatorPlumeSample sample = plume.sample();
         return new ThrusterPlumeGeometry.Emission(sample, plume.intensity(),
-                block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
-                        : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass()),
-                nozzleOffsetMetres(block));
+                palette(block, sample), nozzleOffsetMetres(block));
     }
 
     /**
-     * Where one jet leaves its wake: at the mouth of its nozzle, as {@link #emission} starts it.
+     * Where one jet leaves its wake, and what sort: a little way into its flame, which starts at the mouth of its
+     * nozzle, in the colours of that flame.
      *
      * @throws IllegalArgumentException when the ship's transform has collapsed
      */
     static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
             ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block) {
+        EngineLook look = look(block, plume.sample());
+        double thrust = plume.sample().magnitude();
         return new ThrusterTrailHistory.Source(ship.shipId(), ship.modelAnchor(), plume.sample(),
-                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(), nozzleOffsetMetres(block)));
+                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(),
+                        nozzleOffsetMetres(block) + EngineLook.STREAK_FROM * look.lengthAt(thrust)),
+                look.streak(palette(block, plume.sample()), thrust));
+    }
+
+    private static ThrusterPlumeStyle.Palette palette(ResourceLocation block, ActuatorPlumeSample sample) {
+        return block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
+                : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
     }
 
     private static EngineLook look(ModelPoint anchor, ActuatorPlumeSample sample, ClientLevel level) {

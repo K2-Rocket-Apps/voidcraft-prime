@@ -45,6 +45,15 @@ ground's own colour, up to 1.8 lengths of its flame below it. The light round ea
 changes thrust, and D3's end holds for all: cut, they are dark in the next frame. Reduced flash stills every beat and
 leaves out the flash.
 
+D4b. **Each sort leaves its own streak**, in the colours of its flame (owner 2027-01-01). What a streak is comes from the
+engine's block (`ThrusterTrailHistory.Kind`), as its flame does. It came from the actuator class before, and a lift engine
+and a maneuvering engine are not told apart there: lift engines left violet streaks, maneuvering engines blue ones. A main
+engine leaves a tight braid with beads running out along it, for 5.5 s; a maneuvering engine torn gouts of fire with
+embers, 1.7 s; a lift engine wide opening rings of pressure, 3.2 s; an attitude thruster small puffs with ice in them,
+0.9 s. A streak begins inside the flame that leaves it and has no joint that can be seen: light and width are worked out
+at each place across it, not for each piece. Its pattern is laid by the metres flown and stands still in the world. At
+most 24 engines leave one, the biggest first. D3's end holds: cut, the streak is gone in the next frame.
+
 D5. **One layer of light** (`LightLayer`), which can hold more than white. Shields and engines draw into it and it is
 blurred and laid over the world once a view, after both. Laid one after the other, a ship's exhaust would cover the near
 side of the shield it burns behind, since neither leaves a depth.
