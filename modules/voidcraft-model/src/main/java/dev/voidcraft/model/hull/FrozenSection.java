@@ -21,9 +21,9 @@ public final class FrozenSection {
     private final Map<Integer, Byte> looks;
     private final int hash;
 
-    /** The plain block, one of the 21 looks, or the extended look marker. */
+    /** The plain block, one of 21 damage appearances, or a removed cell. */
     public static boolean validLook(byte value) {
-        return Byte.toUnsignedInt(value) <= 21 || value == (byte) 255;
+        return CellLook.valid(value);
     }
 
     /** State IDs are registry numbers for this session. The package on disk uses names. */
