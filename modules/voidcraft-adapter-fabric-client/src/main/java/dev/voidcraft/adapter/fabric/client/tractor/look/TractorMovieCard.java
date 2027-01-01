@@ -22,9 +22,9 @@ final class TractorMovieCard {
     /** The films' picture, wide to high. */
     static final double WIDE = 2.39;
     /** The width the films' own numbers are for. */
+    private static final double PAGE = 1280.0;
     /** How far above the window's foot the game's chat ends, in the GUI's pixels. */
     private static final int CHAT_FOOT = 40;
-    private static final double PAGE = 1280.0;
     /** The films' letters are drawn from this many of their pixels to one dot of the game's. */
     private static final double DOT = 9.6;
     /** How many emitters fit beside the picture. */
