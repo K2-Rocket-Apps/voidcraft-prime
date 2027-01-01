@@ -241,17 +241,16 @@ public final class TractorCamera {
         double now = seconds();
         boolean calm = AccessibilityHolder.get().motionReduced();
         TractorReel.Told holds = FILM.holds();
-        boolean lost = cut.shot() == Shot.SNAP || cut.shot() == Shot.ALARM;
         // What the server said of the film's emitters: their numbers and heat, the exact strain, what charges.
         TractorReadout.Readout told = readout();
         TractorMovieCard.Read read = holds.mode() == null ? null
                 : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), told.emitters(),
-                        holds.strain(), told.twentieths(), lost);
+                        holds.strain(), told.twentieths(), FILM.lost());
         TractorMovieCard.Charge charge = told.charge().map(c -> new TractorMovieCard.Charge(c.booting()
                 ? TractorCaptions.say("booting") : TractorCaptions.charging(c.quick()), c.done(), c.left()))
                 .orElse(null);
-        TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened)
-                : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
+        TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened,
+                FILM.trouble(now)) : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
                 FILM.saidBefore() ? 0.0 : TractorCaptions.shows(cut.shot(), cut.age()), read, charge,
                 cut.shot() == Shot.ALARM,
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),

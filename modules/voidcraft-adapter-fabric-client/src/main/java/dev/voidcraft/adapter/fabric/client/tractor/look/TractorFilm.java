@@ -7,8 +7,10 @@ import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Angle;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -33,6 +35,11 @@ final class TractorFilm {
     private Side side = Side.FILM;
     private TractorShots.View last;
     private TractorReel.Now cut;
+    /** The shots the movie's title makes way for. */
+    private static final Set<TractorShots.Shot> TROUBLE = EnumSet.of(TractorShots.Shot.SURGE,
+            TractorShots.Shot.SNAP, TractorShots.Shot.ALARM, TractorShots.Shot.TRIP);
+    private boolean lost;
+    private double troubled = Double.NaN;
     private TractorReel.Told holds = new TractorReel.Told(null, 0, 0.0);
     private double metres;
 
@@ -94,6 +101,16 @@ final class TractorFilm {
         return reel.saidBefore();
     }
 
+    /** @return whether the link is lost: one broke and nothing has caught her since */
+    boolean lost() {
+        return lost;
+    }
+
+    /** @return how long ago a beam first strained, tripped or broke since the movie opened, under 0 when none has */
+    double trouble(double now) {
+        return Double.isNaN(troubled) ? -1.0 : now - troubled;
+    }
+
     /** Starts over, with nothing seen yet. */
     void restart() {
         reel = new TractorReel(true);
@@ -109,6 +126,7 @@ final class TractorFilm {
         shot = null;
         cut = null;
         last = null;
+        troubled = Double.NaN;
     }
 
     /** Something has happened to the beam between these two. */
@@ -154,6 +172,10 @@ final class TractorFilm {
         holds = pair == null ? new TractorReel.Told(null, 0, 0.0)
                 : new TractorReel.Told(pair.lead().sample().mode(), pair.beams(), pair.lead().strain());
         cut = reel.at(now, holds);
+        lost = pair != null && reel.lost(now, pair.lead().age());
+        if (Double.isNaN(troubled) && cut != null && TROUBLE.contains(cut.shot())) {
+            troubled = now;
+        }
         Optional<TractorShots.Scene> ships = scene(level, track);
         if (ships.isPresent()) {
             TractorShots.Scene scene = ships.get();

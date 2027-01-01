@@ -52,8 +52,10 @@ class TractorCaptionsTest {
         assertEquals("The tractor beam", EnglishWords.of(TractorCaptions.title(null, null)));
         assertEquals("Push off", EnglishWords.of(TractorCaptions.title(TractorFilmPicker.Film.PUSHOFF,
                 TractorMode.HOLD)), "the film the viewer started has its own title from its first shot on");
-        assertEquals(0.0, TractorCaptions.titleShows(0.0));
-        assertEquals(1.0, TractorCaptions.titleShows(2.5));
-        assertEquals(0.0, TractorCaptions.titleShows(5.2));
+        assertEquals(0.0, TractorCaptions.titleShows(0.0, -1.0));
+        assertEquals(1.0, TractorCaptions.titleShows(2.5, -1.0));
+        assertEquals(0.0, TractorCaptions.titleShows(5.2, -1.0));
+        assertEquals(1.0, TractorCaptions.titleShows(2.5, 0.0), "a beam breaks");
+        assertEquals(0.0, TractorCaptions.titleShows(2.9, 0.4), "and the title is out of its way");
     }
 }
