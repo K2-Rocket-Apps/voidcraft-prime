@@ -1368,7 +1368,7 @@ final class GroupStep {
         final int y;
         final int z;
         final List<Against> against = new ArrayList<>();
-        boolean tooDeep;
+        double penetration;
 
         Pressed(Mover owner, int x, int y, int z) {
             this.owner = owner;
@@ -1448,11 +1448,15 @@ final class GroupStep {
                 return;
             }
             List<Pressed> tooDeep = new ArrayList<>();
-            givers.values().forEach(cells -> cells.values().stream().filter(cell -> cell.tooDeep)
+            givers.values().forEach(cells -> cells.values().stream().filter(cell -> cell.penetration > DEEP)
                     .forEach(tooDeep::add));
             if (patient && tooDeep.size() > room()) {
                 tooDeep.sort(Comparator.comparing((Pressed cell) -> new BlockCell(cell.x, cell.y, cell.z), BY_CELL)
                         .thenComparingInt(cell -> cell.owner.rank));
+            } else if (ground != null && tooDeep.size() > 1) {
+                // One hull dent can also clear the shallow side overlaps of neighbouring columns.
+                // Keep the existing cell order for ties and for a limited batch of removals.
+                tooDeep.sort(Comparator.comparingDouble((Pressed cell) -> cell.penetration).reversed());
             }
             boolean last = round >= 8;
             int before = deeds;
@@ -1500,7 +1504,7 @@ final class GroupStep {
                 owner.key(c[from], c[from + 1], c[from + 2]),
                 missing -> new Pressed(owner, c[from], c[from + 1], c[from + 2]));
         cell.against.add(new Against(pair, at, oneGives, down));
-        cell.tooDeep |= deep > DEEP;
+        cell.penetration = Math.max(cell.penetration, deep);
         return deep > DEEP;
     }
 
@@ -1512,6 +1516,11 @@ final class GroupStep {
     /** Pushes a face of a block in by as few quarters as make room, or takes the block off when none do. */
     private void makeRoom(Pressed cell, boolean last) {
         int now = depth(cell.owner, cell.x, cell.y, cell.z);
+        // Earlier edits or a pair put back in this same round may already have made room.
+        Against worst = worst(cell, now);
+        if (deep(worst, now) <= DEEP) {
+            return;
+        }
         int best = 0;
         double bestDeep = 0.0;
         if (!last) {
@@ -1532,7 +1541,6 @@ final class GroupStep {
             }
         }
         double wear = cell.owner.cells.wearAt(cell.x, cell.y, cell.z);
-        Against worst = worst(cell, now);
         Touching pair = worst.pair();
         if (best != 0) {
             damage(pair, cell.owner, cell.x, cell.y, cell.z, wear, best);
@@ -1545,9 +1553,6 @@ final class GroupStep {
                 : Math.max(0.0, strength.tear() - wear * strength.crush());
         Mover breaker = pair.against(cell.owner);
         int from = 6 * worst.at() + (worst.oneGives() ? 3 : 0);
-        if (deep(worst, now) <= DEEP) {
-            return;
-        }
         if (room() <= 0) {
             full |= patient;
             pair.contact.crowded = patient;
