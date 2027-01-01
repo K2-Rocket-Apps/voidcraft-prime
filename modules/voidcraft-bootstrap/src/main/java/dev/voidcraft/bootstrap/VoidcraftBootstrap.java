@@ -759,11 +759,28 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             return gravity != null && gravity.held(player);
         });
-        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.standing(player);
+        });
+        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen((player, correction) -> {
+            dev.voidcraft.bootstrap.warp.WarpRuntime journey = warp;
+            if (!correction && journey != null && player.server.isSameThread()) {
+                journey.serverTeleport(player);
+            }
             dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
             if (gravity != null) {
                 gravity.serverMoved(player);
             }
+        });
+        // The crew her field holds walk her decks, and nothing else: her flight is neither hunger nor travel.
+        dev.voidcraft.adapter.fabric.gravity.CrewTravel.carriedBy(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.deckUnder(player);
+        });
+        dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel.standingAt(player -> {
+            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+            return gravity == null ? Optional.empty() : gravity.footing(player);
         });
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
@@ -771,6 +788,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.registerNetworking();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> shipEngine.setHeldCrew(null));
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
         ServerTickEvents.END_SERVER_TICK.register(this::endTick);
         if (slowTicks != null) {
@@ -3401,6 +3419,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     gravity.placed(player, ship, feet);
                 }
             });
+            composedPlanets.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+                if (drive != null) {
+                    drive.planetReturned(player);
+                }
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+                }
+            });
             composedPlanets.useHeldFeet((player, ship) -> {
                 dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
                 Optional<Long> engine = ships.engineIdFor(ship);
@@ -3421,6 +3449,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
                                 return ops != null && ops.viewsOf(ship).stream()
                                         .anyMatch(view -> view.stage().isPresent());
+                            },
+                            ship -> {
+                                dev.voidcraft.bootstrap.warp.WarpRuntime drive = warp;
+                                return drive != null && drive.inWarp(ship);
                             }));
         }
         // Issue #43, ADR-0171: the warp drive. It reads committed state from every system it guards on, and the hull
@@ -3435,24 +3467,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 dev.voidcraft.bootstrap.navigation.NavigationRuntime running = navigation;
                                 return running == null ? Optional.empty() : Optional.of(running.service());
                             }, helm,
-                            ship -> {
-                                List<String> blockers = new java.util.ArrayList<>();
-                                if (tractors.towing(ship) || !tractors.heldBy(ship).isEmpty()) {
-                                    blockers.add("tractor link");
-                                }
-                                dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
-                                if (ops != null && ops.viewsOf(ship).stream()
-                                        .anyMatch(view -> view.stage().isPresent())) {
-                                    blockers.add("transport in flight");
-                                }
-                                // The owner's ruling (2026-11-22): a ship cannot go to warp while cloaked.
-                                dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
-                                if (fields != null && fields.hidingMode(ship)
-                                        == dev.voidcraft.model.hullfield.StealthMode.CLOAK) {
-                                    blockers.add("cloak engaged");
-                                }
-                                return blockers;
-                            },
+                            new dev.voidcraft.bootstrap.warp.WarpBlockers(
+                                    ship -> tractors.towing(ship) || !tractors.heldBy(ship).isEmpty(),
+                                    ship -> {
+                                        dev.voidcraft.domain.transporter.TransportOperations ops = transportOperations;
+                                        return ops != null && ops.viewsOf(ship).stream()
+                                                .anyMatch(view -> view.stage().isPresent());
+                                    },
+                                    ship -> {
+                                        dev.voidcraft.domain.hullfield.HullFieldSystem fields = hullFields;
+                                        return fields != null && fields.hidingMode(ship)
+                                                == dev.voidcraft.model.hullfield.StealthMode.CLOAK;
+                                    },
+                                    ship -> {
+                                        dev.voidcraft.bootstrap.planet.PlanetRuntime crossings = planet;
+                                        return crossings != null && crossings.holds(ship);
+                                    }),
                             ship -> matchSides.sideOf(ship).isPresent(),
                             stationProtocol::sessionsOf,
                             (ship, text) -> dev.voidcraft.bootstrap.warp.WarpCrewMessages.send(server, ships, ship,
@@ -3462,11 +3492,25 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     BridgeStationBridge.simulationTick(server.getTickCount())),
                             // ADR-0171 Amendment 5: the emergency override's typed alerts, at each kind's own level.
                             (ship, kind) -> shipAlerts.raise(ship, kind, Optional.empty(), kind.defaultLevel(),
-                                    BridgeStationBridge.simulationTick(server.getTickCount()))),
+                                    BridgeStationBridge.simulationTick(server.getTickCount())),
+                            player -> {
+                                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                                return gravity == null ? Optional.empty() : gravity.carrying(player);
+                            }),
                     server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT),
                     dev.voidcraft.bootstrap.warp.WarpConfig.load(
                             net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()));
             dev.voidcraft.bootstrap.warp.WarpRuntime composedWarp = warp;
+            composedWarp.useCrewReturn((player, ship, feet) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    ships.engineIdFor(ship).ifPresent(engine -> gravity.returned(player, engine, feet));
+                }
+            });
+            composedWarp.waitForPlanet(id -> {
+                dev.voidcraft.bootstrap.planet.PlanetRuntime crossing = planet;
+                return crossing != null && crossing.owesPlacement(id);
+            });
             // A ship deleted at warp ends her warp, in whatever state it is, for everyone told it began: seen live
             // (2026-12-28), a scenario stopped in transit left her crew told she was at warp until the game closed.
             ships.lifecycle().addLifecycleListener(transition -> {
@@ -3628,6 +3672,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
                         new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
                                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        // Kept until the server has stopped, not until the runtime has: the players are saved in between.
+        shipEngine.setHeldCrew(crewGravity);
         dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,
@@ -6046,7 +6092,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
-            crewGravity = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;
@@ -6168,6 +6213,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (stoppingWarp != null) {
                 stoppingWarp.shutdown();
             }
+            crewGravity = null;
             dev.voidcraft.bootstrap.navigation.NavigationRuntime stoppingNavigation = navigation;
             navigation = null;
             if (stoppingNavigation != null) {
@@ -6395,7 +6441,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
-            crewGravity = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;
@@ -6517,6 +6562,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (stoppingWarp != null) {
                 stoppingWarp.shutdown();
             }
+            crewGravity = null;
             dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime stoppingSurvey = survey;
             survey = null;
             if (stoppingSurvey != null) {

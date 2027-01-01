@@ -1,8 +1,13 @@
 package dev.voidcraft.adapter.vs;
 
+import dev.voidcraft.domain.gravity.CrewFooting;
 import dev.voidcraft.model.physics.TeleportTurn;
+import dev.voidcraft.model.space.ModelPoint;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalLong;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import org.joml.Quaterniondc;
 import org.joml.Vector3d;
@@ -39,6 +44,37 @@ public final class VsEntityDragging {
     public static final double TELEPORT_DEGREES = TeleportTurn.DEGREES;
 
     private VsEntityDragging() { }
+
+    /**
+     * The ship whose deck an entity stands on, or stood on a moment ago and still moves with.
+     *
+     * @param entity the entity
+     * @return the ship's engine id, empty when no ship carries it
+     */
+    public static OptionalLong carrier(Entity entity) {
+        if (!(Objects.requireNonNull(entity, "entity") instanceof IEntityDraggingInformationProvider provider)
+                || !provider.getDraggingInformation().isEntityBeingDraggedByAShip()) {
+            return OptionalLong.empty();
+        }
+        return OptionalLong.of(provider.getDraggingInformation().getLastShipStoodOn());
+    }
+
+    /**
+     * Where a player a ship carries stands on her, as their own client last said.
+     *
+     * @param player a player
+     * @return where they stand on the ship that carries them, empty when none does
+     */
+    public static Optional<CrewFooting> footing(ServerPlayer player) {
+        OptionalLong carrier = carrier(player);
+        if (carrier.isEmpty() || ValkyrienSkies.getShipById(player.level(), carrier.getAsLong()) == null) {
+            return Optional.empty();
+        }
+        Vector3dc feet = ((IEntityDraggingInformationProvider) player).getDraggingInformation()
+                .getServerRelativePlayerPosition();
+        return Optional.of(new CrewFooting(carrier.getAsLong(),
+                Optional.ofNullable(feet).map(at -> new ModelPoint(at.x(), at.y(), at.z()))));
+    }
 
     /** Clears the drag state; a later stand on a ship sets it again in the ordinary way. */
     public static void forget(Entity entity) {

@@ -19,14 +19,18 @@ public final class PlanetCompatibility {
 
     /** The live answers the composition root supplies. */
     public record Sources(Function<ShipKey, Optional<String>> autopilot, Predicate<ShipKey> towing,
-            Predicate<ShipKey> towed, Predicate<ShipKey> transporting) {
+            Predicate<ShipKey> towed, Predicate<ShipKey> transporting, Predicate<ShipKey> warping) {
         public Sources {
             Objects.requireNonNull(autopilot, "autopilot");
             Objects.requireNonNull(towing, "towing");
             Objects.requireNonNull(towed, "towed");
             Objects.requireNonNull(transporting, "transporting");
+            Objects.requireNonNull(warping, "warping");
         }
     }
+
+    /** The participant a crossing is ended for, whatever else has been agreed with her crew. */
+    static final String WARP = "warp";
 
     private PlanetCompatibility() { }
 
@@ -54,5 +58,7 @@ public final class PlanetCompatibility {
         into.register(Participant.blocksWhile("transporter",
                 "a transport in flight holds patterns in one world", ship -> sources.transporting().test(ship)
                         ? Optional.of("a transport is in progress") : Optional.empty()));
+        into.register(Participant.blocksWhile(WARP, "the warp drive moves a whole ship too, one mover at a time",
+                ship -> sources.warping().test(ship) ? Optional.of("her warp drive is engaged") : Optional.empty()));
     }
 }

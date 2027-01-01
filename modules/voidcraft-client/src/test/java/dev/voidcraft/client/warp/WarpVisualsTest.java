@@ -183,6 +183,74 @@ class WarpVisualsTest {
     }
 
     @Test
+    void serverTimeKeepsTheTunnelAliveDuringAPauseAndStillExpiresItWhenTheServerRuns() {
+        WarpFollow follow = new WarpFollow();
+        WarpVisuals v = new WarpVisuals(follow);
+        follow.hear(41, State.TRANSIT, 41L);
+        v.accept(new Warp.Progress(1, State.TRANSIT, Refusal.NONE, DropCause.NONE, "Sol", "Vega", 1000, 300, 50,
+                400, true, 0.6f, -0.8f, List.of()), 0);
+        long paused = 11 * S;
+        assertEquals(1, v.tunnel(paused));
+        assertTrue(v.strip(paused));
+        assertTrue(v.underWay(paused));
+        for (int second = 0; second <= WarpFollow.LEASE_SECONDS; second++) {
+            follow.serverSecond();
+        }
+        assertTrue(follow.lapsed());
+        assertEquals(0, v.tunnel(paused + S));
+    }
+
+    @Test
+    void aGroupThatPrecedesBoardingIsAppliedAfterTheOldTripEnds() {
+        WarpFollow follow = new WarpFollow();
+        WarpVisuals v = new WarpVisuals(follow);
+        var mates = List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(42, 1, 0.35));
+        follow.group(new Warp.Group(41, mates), v);
+        assertEquals(WarpFollow.Said.BOARDED, follow.hear(41, State.ENGAGING, 41L));
+        v.end(0);
+        assertTrue(v.accept(at(State.ENGAGING, 0, DropCause.NONE), 0));
+        follow.accepted(v);
+        assertEquals(mates, v.group());
+        follow.group(new Warp.Group(42, List.of(new Warp.Mate(42, 0, 0))), v);
+        assertEquals(mates, v.group());
+    }
+
+    @Test
+    void anotherShipsGroupCannotReplaceThisOneAndAReleaseDropsOnlyTheNamedQueue() {
+        WarpFollow follow = new WarpFollow();
+        WarpVisuals v = new WarpVisuals(follow);
+        var mates = List.of(new Warp.Mate(41, 0, 0), new Warp.Mate(42, 1, 0.35));
+        follow.hear(7, State.ENGAGING, 7L);
+        follow.group(new Warp.Group(41, mates), v);
+        assertTrue(v.group().isEmpty());
+        follow.group(new Warp.Group(42, mates), v);
+        follow.released(41);
+        follow.released(7);
+        follow.hear(41, State.TRANSIT, 41L);
+        follow.accepted(v);
+        assertTrue(v.group().isEmpty());
+        follow.hear(42, State.TRANSIT, 42L);
+        follow.accepted(v);
+        assertEquals(mates, v.group());
+        v.end(0);
+        follow.group(new Warp.Group(41, mates), v);
+        follow.forget();
+        follow.hear(41, State.TRANSIT, 41L);
+        follow.accepted(v);
+        assertTrue(v.group().isEmpty());
+    }
+
+    @Test
+    void aStallCannotPredictADropOutThatTheServerHasNotReached() {
+        WarpFollow follow = new WarpFollow();
+        WarpVisuals v = new WarpVisuals(follow);
+        follow.hear(41, State.TRANSIT, 41L);
+        v.accept(at(State.TRANSIT, 500, DropCause.NONE), 0);
+        assertTrue(v.secondsToDropOut(12 * S) >= 9.75);
+        assertTrue(Double.isNaN(v.catchClock(12 * S)));
+    }
+
+    @Test
     void aTunnelTheServerStopsConfirmingFades() {
         WarpVisuals v = new WarpVisuals();
         v.accept(at(State.TRANSIT, 100, DropCause.NONE), 0);

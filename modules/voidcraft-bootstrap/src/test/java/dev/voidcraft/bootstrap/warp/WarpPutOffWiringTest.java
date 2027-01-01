@@ -50,6 +50,18 @@ class WarpPutOffWiringTest {
         return found.get(0);
     }
 
+    @Test
+    void mobsAndVehiclesTurnWithTheDeckAsWellAsMovingWithIt() throws IOException {
+        List<String> calls = new ArrayList<>();
+        for (AbstractInsnNode node : method(runtime(), "placeRiders").instructions) {
+            if (node instanceof MethodInsnNode call) {
+                calls.add(call.name);
+            }
+        }
+        assertTrue(calls.containsAll(List.of("teleportTo", "carriedLook", "setYRot", "setXRot", "setYHeadRot",
+                "setYBodyRot")), calls::toString);
+    }
+
     private static List<PutOff> putOffs(MethodNode method) {
         List<PutOff> calls = new ArrayList<>();
         String why = null;

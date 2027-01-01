@@ -113,7 +113,7 @@ public record WarpTurn(double fromYaw, double turn, double fromRate, long startT
 
     /** @return how far from level a hull lies, degrees, whichever way she points */
     public static double tiltDegrees(Rotation attitude) {
-        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, attitude.rotate(new ModelVector(0, 1, 0)).y()))));
+        return WarpHeading.tiltDegrees(attitude);
     }
 
     /**
@@ -227,7 +227,8 @@ public record WarpTurn(double fromYaw, double turn, double fromRate, long startT
      */
     public static boolean linedUp(ShipKinematics now, double lane) {
         return Math.abs(WarpHeading.turnDegrees(WarpHeading.yawDegrees(now.frame().rotation()), lane))
-                <= LINED_UP_DEGREES && Math.abs(yawRate(now)) <= LINED_UP_RATE;
+                <= LINED_UP_DEGREES && tiltDegrees(now.frame().rotation()) <= LINED_UP_DEGREES
+                && Math.toDegrees(now.angularVelocityRadiansPerSecond().length()) <= LINED_UP_RATE;
     }
 
     /** @return how fast her heading is changing, degrees a second, positive to starboard */

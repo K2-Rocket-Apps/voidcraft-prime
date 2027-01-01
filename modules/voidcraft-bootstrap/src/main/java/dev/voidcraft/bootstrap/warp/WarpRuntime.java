@@ -3,10 +3,12 @@ package dev.voidcraft.bootstrap.warp;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.bootstrap.engine.ShipMoves;
+import dev.voidcraft.bootstrap.planet.PlanetRuntime;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.condition.ShipConditionSystem;
+import dev.voidcraft.domain.gravity.CrewFooting;
 import dev.voidcraft.domain.helm.HelmSystem;
 import dev.voidcraft.domain.navigation.NavigationService;
 import dev.voidcraft.domain.navigation.RouteOrigin;
@@ -40,6 +42,7 @@ import dev.voidcraft.model.navigation.Lane;
 import dev.voidcraft.model.navigation.PlanStatus;
 import dev.voidcraft.model.navigation.RouteLeg;
 import dev.voidcraft.model.navigation.RoutePlan;
+import dev.voidcraft.model.physics.TeleportTurn;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
@@ -48,6 +51,7 @@ import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -82,6 +86,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -176,6 +183,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     /** Metres between candidate arrival points, sideways off the lane. */
     public static final double CLEARANCE_STEP = 400;
 
+    private Predicate<UUID> planetOwes = id -> false;
+    private PlanetRuntime.CrewPlaced crewReturned = (player, ship, feet) -> { };
+
+    /** @param returned keeps a player placed aboard at login until the client has caught up */
+    public void useCrewReturn(PlanetRuntime.CrewPlaced returned) {
+        this.crewReturned = Objects.requireNonNull(returned, "returned");
+    }
+
     /** What the runtime reads from the other systems; every one is committed state. */
     public record Sources(
             ComponentRegistry registry,
@@ -190,7 +205,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Function<ShipKey, List<dev.voidcraft.model.station.StationSession>> sessions,
             BiConsumer<ShipKey, String> crewMessage,
             java.util.function.Consumer<ShipKey> overboardAlert,
-            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm) {
+            BiConsumer<ShipKey, dev.voidcraft.model.alert.ShipAlertKind> alarm,
+            Function<ServerPlayer, Optional<CrewFooting>> footing) {
         public Sources {
             Objects.requireNonNull(registry, "registry");
             Objects.requireNonNull(allocation, "allocation");
@@ -205,6 +221,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Objects.requireNonNull(crewMessage, "crewMessage");
             Objects.requireNonNull(overboardAlert, "overboardAlert");
             Objects.requireNonNull(alarm, "alarm");
+            Objects.requireNonNull(footing, "footing");
         }
     }
 
@@ -235,16 +252,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         final List<ChunkPos> tickets;
         final WorldPoint source;
         final float radius;
-        /** How far the move turns her, degrees of yaw: her players turn with her. */
-        final float turn;
+        /** The frame to which a player's look belonged before this move. */
+        final Rotation before;
         /** ADR-0187: the bubble a join puts her in; empty for every other move. */
         final Optional<WarpRecord.Bubble> join;
         int ticks;
 
         Settling(ShipKey ship, long request, ShipHandle fenced, boolean corridor, Motion target,
-                List<ChunkPos> tickets, WorldPoint source, float radius, float turn, Optional<WarpRecord.Bubble> join) {
+                List<ChunkPos> tickets, WorldPoint source, float radius, Rotation before,
+                Optional<WarpRecord.Bubble> join) {
             this.join = join;
-            this.turn = turn;
+            this.before = before;
             this.ship = ship;
             this.request = request;
             this.fenced = fenced;
@@ -261,6 +279,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WorldPoint at, long clock) { }
 
     private final MinecraftServer server;
+    private boolean stopped;
     private final Path worldDirectory;
     /**
      * Ships recovery has asked the engine to load from their saved pose, and the warp clock it asked at; empty value
@@ -598,7 +617,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public boolean inWarp(ShipKey ship) {
         WarpRecord record = records.get(ship);
-        return record != null && (record.state().inWarp() || record.state() == State.RECOVERING
+        return pendingMoves.containsKey(ship) || settling.containsKey(ship) || recovering.containsKey(ship)
+                || record != null && (record.state().inWarp() || record.state() == State.RECOVERING
                 || record.state() == State.QUARANTINED);
     }
 
@@ -1310,10 +1330,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 || storms.ahead(key, timedBy(key), lastSnap(key), turbulencePlan(key))) {
             return;
         }
-        opened.put(key, record.request());
         float radius = ships.blocks().extentOf(ship).value().map(WarpRuntime::radiusOf).orElse(16f);
-        record.leg().flatMap(leg -> lanePoint(key, leg, 1000, true)).ifPresent(at -> announce(key,
-                Warp.EventKind.OPENING, at, radius, record));
+        Optional<ShipFrame> frame = ships.state().frameOf(ship).value();
+        if (frame.isEmpty()) {
+            return;
+        }
+        record.leg().flatMap(leg -> arrivalPlaces.opening(key, leg.lane().toString(),
+                WarpMachine.ticksLeft(record, clock), ahead -> lanePoint(key, leg, 1000, true, ahead),
+                ahead -> direction(key, leg, ahead))).ifPresent(door -> {
+                    WorldVector along = door.along();
+                    Rotation heading = dev.voidcraft.model.warp.WarpHeading.alongLane(along.x(), along.z());
+                    WorldPoint clear = clearPoint(key, frame.get(), ships.blocks().extentOf(ship).value(), door.at(),
+                            heading, new WorldVector(-along.z(), 0, along.x()));
+                    opened.put(key, record.request());
+                    announce(key, Warp.EventKind.OPENING, clear, radius, record, along);
+                });
     }
 
     /**
@@ -1336,9 +1367,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         private boolean stuck;
         private final dev.voidcraft.domain.warp.WarpTurnAnswer answer;
 
-        private Swing(WarpTurn turn, double yaw) {
+        private Swing(WarpTurn turn, Rotation attitude) {
             this.turn = turn;
-            this.answer = new dev.voidcraft.domain.warp.WarpTurnAnswer(yaw, turn.startTick());
+            this.answer = new dev.voidcraft.domain.warp.WarpTurnAnswer(attitude, turn.startTick());
         }
     }
 
@@ -1399,7 +1430,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             Rotation lies = motion.get().frame().rotation();
             swing = new Swing(WarpTurn.onto(yaw, rate, lane.get(), now,
                     swingTicks(key, record, Math.max(Math.abs(off), WarpTurn.tiltDegrees(lies))),
-                    config.turnBankDegrees()).levelling(lies), yaw);
+                    config.turnBankDegrees()).levelling(lies), lies);
             swings.put(key, swing);
             sources.helm().holdHeadingForWarp(key, true);
             int crowd = crowding(ship);
@@ -1431,7 +1462,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 swing.turn = WarpTurn.onto(from, swing.turn.rateAt(now), lane.get(), now, Math.max(swing.turn.left(now),
                         swingTicks(key, record, moved)), config.turnBankDegrees()).tilted(swing.turn.tiltAt(now));
             }
-            if (swing.answer.silent(yaw, WarpTurn.linedUp(motion.get(), lane.get()), now) && !swing.stuck) {
+            if (swing.answer.silent(motion.get().frame().rotation(), WarpTurn.linedUp(motion.get(), lane.get()), now)
+                    && !swing.stuck) {
                 swing.stuck = true;
                 LOGGER.warn("WARP-TURN ship={} does not answer the field; she is turned as she engages", key);
             }
@@ -3678,7 +3710,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                         dev.voidcraft.model.warp.WarpHeading.alongLane(d.x(), d.z()));
                 double yaw = yawOf(motion.get().frame());
                 swing.turn = WarpTurn.onto(yaw, WarpTurn.yawRate(motion.get()), lane, tick.tick(),
-                        WarpTurn.HARD_TICKS, config.turnBankDegrees());
+                        WarpTurn.HARD_TICKS, config.turnBankDegrees()).levelling(motion.get().frame().rotation());
                 LOGGER.info("WARP-TURN ship={} request={} hard turn={}", key, record.request(),
                         Math.round(dev.voidcraft.model.warp.WarpHeading.turnDegrees(yaw, lane)));
             });
@@ -3738,7 +3770,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /** A turn in place onto her lane, being carried out by the engine. */
-    private record Aligning(ShipHandle fenced, float turn, int[] ticks) { }
+    private record Aligning(ShipHandle fenced, Rotation before, int[] ticks) { }
 
     private final Map<ShipKey, Aligning> aligning = new HashMap<>();
 
@@ -3774,7 +3806,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         try {
-            aligning.put(ship.ship(), new Aligning(ships.beginWarpMove(ship, target), turn, new int[1]));
+            aligning.put(ship.ship(), new Aligning(ships.beginWarpMove(ship, target), frame.get().rotation(),
+                    new int[1]));
             LOGGER.info("WARP-ALIGN ship={} request={} turn={} onto her lane", ship.ship(), record.request(),
                     Math.round(turn));
         } catch (RuntimeException refused) {
@@ -3807,11 +3840,24 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             aligning.remove(entry.getKey());
+            // Even a cancelled spin-up can have turned the deck under an offline rider.
+            WarpJournal turn = journalOf(entry.getKey());
+            if (turn.stage() == WarpJournal.Stage.NONE) {
+                journals.put(entry.getKey(), afterTurn(turn));
+                dirty = true;
+            }
             WarpRecord record = recordOf(entry.getKey());
             Optional<ShipHandle> handle = ships.directory().resolve(entry.getKey()).value();
+            // Native dragging already turns the view on small movements. Both draggers
+            // discard a teleport, so carry the actual change of frame on those turns.
+            Rotation from = a.before();
+            Rotation to = frame.get().rotation();
+            double degrees = TeleportTurn.degrees(from.x(), from.y(), from.z(), from.w(),
+                    to.x(), to.y(), to.z(), to.w());
+            Rotation before = TeleportTurn.teleported(degrees) ? from : to;
             if (record.state() != State.ENGAGING) {
                 // Called off while the engine was turning her: her riders are put back, and she is let go.
-                placeRiders(entry.getKey(), frame.get(), 0);
+                placeRiders(entry.getKey(), frame.get(), before);
                 ships.holdStill(entry.getKey(), false);
                 handle.ifPresent(h -> letGo(h, record, Optional.of(frame.get().worldAnchor())));
                 rosters.remove(entry.getKey());
@@ -3820,11 +3866,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             ships.holdStill(entry.getKey(), true);
-            // Not turned here: a hull turned where she stands carries her riders' facing round with her already
-            // (Valkyrien Skies drags the yaw of those on her, client side). Turning them as well turned them twice:
-            // seen live, 2026-12-27, a -135 degree turn left a pilot 90 degrees off her viewscreen (-270 = +90). The
-            // corridor and lane moves carry her kilometres, where nothing drags them, and those do turn them.
-            placeRiders(entry.getKey(), frame.get(), 0);
+            placeRiders(entry.getKey(), frame.get(), before);
         }
     }
 
@@ -3910,10 +3952,30 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return move.arrival() ? config.arrivalSpeed() : DROP_OUT_SPEED;
     }
 
+    /** A login can have seen the reserved move before we learnt that it never happened. */
+    private void withdrawDeparture(WarpJournal journal, long request) {
+        long placed = lastPlaced(journal);
+        ShipKey ship = journal.ship();
+        journals.put(ship, new WarpJournal(ship, request, WarpJournal.Stage.NONE, -1, Optional.empty(), placed));
+        if (journal.stage() == WarpJournal.Stage.CORRIDOR_INTENT) {
+            for (UUID id : List.copyOf(placeOnJoin.keySet())) {
+                WarpJournal.CrewRecord record = crewRecords.get(id);
+                if (record != null && ship.equals(record.ship()) && record.moveGeneration() == placed) {
+                    cancelReturn(id);
+                }
+            }
+        }
+    }
+
     /** The spin-up could not take her into the corridor: she is let go where she is and the field has vented. */
     private void fail(ShipHandle ship, WarpRecord record, String why) {
         letGo(ship, record, ships.state().frameOf(ship).value().map(ShipFrame::worldAnchor));
         cleanUp(ship.ship());
+        WarpJournal journal = journalOf(ship.ship());
+        // The hull has not moved. A reserved generation is not a completed jump.
+        if (journal.stage() == WarpJournal.Stage.CORRIDOR_INTENT || journal.stage() == WarpJournal.Stage.NONE) {
+            withdrawDeparture(journal, journal.request());
+        }
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
         dirty = true;
@@ -3969,8 +4031,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         cleanUp(ship);
         records.put(ship, settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
-        journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
-                journal.moveGeneration()));
+        withdrawDeparture(journal, record.request());
         sources.crewMessage().accept(ship, "Warp stood down: the corridor did not load in 3 minutes, and she never"
                 + " moves without her ground. She has not moved; the field vented.");
         dirty = true;
@@ -4126,6 +4187,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             recovering.put(move.ship(), true);
             return;
         }
+        Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
+        // The journal and destination chunks can take several ticks. Validate both ends again
+        // before releasing anybody from the deck or handing the hull to the native engine.
+        if (move.corridor() && (recordOf(move.ship()).state() != State.ENGAGING
+                || !SpaceDimension.KEY.equals(move.target().frame().dimension())
+                || before.filter(frame -> SpaceDimension.KEY.equals(frame.dimension())).isEmpty())) {
+            fail(handle.get(), recordOf(move.ship()), "she is no longer ready to leave space");
+            return;
+        }
         // The bubble carries whoever is aboard as the move is made, where they stand now: not who stood where at
         // ENGAGE (Issue #43 review: a rider who walked aft in transit was put back on the bridge, one who stepped off
         // in the spin-up was carried into the corridor, and a restart or a rejoin left people behind).
@@ -4136,6 +4206,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         logLeftBehind(handle.get(), move, aboard);
         for (Rider rider : aboard) {
             ServerPlayer player = rider.player() ? server.getPlayerList().getPlayer(rider.id()) : null;
+            if (player != null && player.isPassenger() && passenger(player).dismount()) {
+                // Seats move with their hull. A boat or a minecart goes as a separate rider.
+                player.stopRiding();
+            }
             if (player != null && !player.isPassenger()) {
                 crew.release(player);
             }
@@ -4150,12 +4224,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
             target = laneMotion(move.target(), aboard);
         }
-        Optional<ShipFrame> before = ships.state().frameOf(handle.get()).value();
         WorldPoint source = before.map(ShipFrame::worldAnchor).orElse(move.target().frame().worldAnchor());
         float radius = ships.blocks().extentOf(handle.get()).value().map(WarpRuntime::radiusOf).orElse(16f);
-        double toYaw = yawOf(target.frame());
-        float turn = (float) before.map(b -> dev.voidcraft.model.warp.WarpHeading.turnDegrees(yawOf(b), toYaw))
-                .orElse(0.0).doubleValue();
+        Rotation from = before.map(ShipFrame::rotation).orElse(target.frame().rotation());
         try {
             if (move.corridor()) {
                 // Those who watch her go keep her hull until she has been seen to.
@@ -4163,7 +4234,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             ShipHandle fenced = ships.beginWarpMove(handle.get(), target);
             settling.put(move.ship(), new Settling(move.ship(), move.request(), fenced, move.corridor(), target,
-                    tickets, source, radius, turn, move.join()));
+                    tickets, source, radius, from, move.join()));
             lastMoveClock = clock;
             LOGGER.info("WARP-MOVE ship={} request={} into={} at={} velocity={} riders={}", move.ship(),
                     move.request(), move.join().isPresent() ? "bubble" : move.corridor() ? "corridor" : "lane",
@@ -4239,7 +4310,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return;
         }
         driftLogged.clear();
-        placeRiders(s.ship, frame.get(), s.turn);
+        placeRiders(s.ship, frame.get(), s.before);
         settledAt.put(s.ship, clock);
         WarpRecord record = recordOf(s.ship);
         WarpJournal journal = journalOf(s.ship);
@@ -4299,16 +4370,33 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * Puts her riders back aboard after a move, where they stood in her; players also turned as far as she turned,
      * so one facing her viewscreen still faces it when she swings onto her lane at the snap.
      */
-    private void placeRiders(ShipKey ship, ShipFrame frame, float turn) {
+    private void placeRiders(ShipKey ship, ShipFrame frame, Rotation before) {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
         }
-        List<Rider> players = rosters.getOrDefault(ship, List.of()).stream().filter(Rider::player).toList();
+        // The fence can last several ticks. A rider may die or change worlds before
+        // the new frame is published. Neither the move nor its watch may reclaim them.
+        List<Rider> aboard = new ArrayList<>(rosters.getOrDefault(ship, List.of()));
         Map<UUID, Rider> watched = new java.util.LinkedHashMap<>();
-        players.forEach(rider -> watched.put(rider.id(), rider));
+        aboard.removeIf(rider -> {
+            if (!rider.player()) {
+                return false;
+            }
+            ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
+            if (player == null || !player.isAlive() || player.isRemoved() || player.level() != level) {
+                return true;
+            }
+            // The live roster holds newer local feet than the pending login.
+            if (placeOnJoin.containsKey(rider.id())) {
+                cancelReturn(rider.id());
+            }
+            watched.put(rider.id(), rider);
+            return false;
+        });
+        rosters.put(ship, aboard);
         watches.begin(ship, watched, clock);
-        for (Rider rider : rosters.getOrDefault(ship, List.of())) {
+        for (Rider rider : aboard) {
             WorldPoint at = frame.toWorld(rider.local());
             if (rider.player()) {
                 ServerPlayer player = server.getPlayerList().getPlayer(rider.id());
@@ -4316,13 +4404,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     LOGGER.info("WARP-PLACE ship={} rider={} local={} at={} frame={} from=({}, {}, {})", ship,
                             rider.name(), rider.local(), at, frame.worldAnchor(), Math.round(player.getX()),
                             Math.round(player.getY()), Math.round(player.getZ()));
-                    crew.place(player, level, frame, rider.local(), player.getYRot() + turn);
+                    crew.placeAfterTurn(player, level, frame, rider.local(), before);
                     player.resetFallDistance();
                 }
             } else {
                 Entity entity = level.getEntity(rider.id());
-                if (entity != null && !entity.isPassenger()) {
+                if (entity != null && entity.isAlive() && !entity.isPassenger()) {
                     entity.teleportTo(at.x(), at.y(), at.z());
+                    if (!before.equals(frame.rotation())) {
+                        var look = ShipCrewCarrier.carriedLook(before, frame.rotation(), entity.getYRot(),
+                                entity.getXRot());
+                        entity.setYRot(look.yaw());
+                        entity.setXRot(look.pitch());
+                        entity.setYHeadRot(look.yaw());
+                        entity.setYBodyRot(look.yaw());
+                    }
                     entity.setDeltaMovement(0, 0, 0);
                 }
             }
@@ -4339,6 +4435,53 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         double dy = Math.max(Math.max(extent.min().y() - local.y(), local.y() - (extent.max().y() + 1)), 0);
         double dz = Math.max(Math.max(extent.min().z() - local.z(), local.z() - (extent.max().z() + 1)), 0);
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * A server teleport can take somebody away even after the bubble has gone. Client movement
+     * corrections never come here: they may still be reporting the deck before the jump.
+     *
+     * @param player who was just moved by the server
+     */
+    public void serverTeleport(ServerPlayer player) {
+        UUID rider = player.getUUID();
+        // Fabric JOIN precedes vanilla's first position packet. Registration in
+        // PlayerList follows it. Only the registered visit can cancel a return.
+        if (server.getPlayerList().getPlayer(rider) != player) {
+            return;
+        }
+        if (placeOnJoin.containsKey(rider)) {
+            cancelReturn(rider);
+        }
+        // A command can arrive while the hull is fenced, before there is a watch.
+        // Our own placement happens after the fence has been removed.
+        if (!settling.isEmpty() || !aligning.isEmpty()) {
+            for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+                if ((settling.containsKey(entry.getKey()) || aligning.containsKey(entry.getKey()))
+                        && entry.getValue().stream().anyMatch(one -> one.id().equals(rider))) {
+                    entry.setValue(without(entry.getValue(), rider));
+                    outsideSince.remove(rider);
+                    putOff(rider, player.getGameProfile().getName(), "teleported", () -> { });
+                }
+            }
+        }
+        if (watches.isEmpty() || !watches.watching(rider)) {
+            return;
+        }
+        for (ShipKey ship : watches.ships(clock)) {
+            if (!watches.riders(ship).containsKey(rider)) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (player.level() != server.getLevel(SpaceDimension.LEVEL)
+                    || frame.isPresent() && extent.isPresent() && WarpPlacementWatch.thrownOff(
+                            outside(extent.get(), frame.get().toModel(positionOf(player))) * frame.get().scale())) {
+                putOff(rider, player.getGameProfile().getName(), "teleported", () -> { });
+                return;
+            }
+        }
     }
 
     /**
@@ -4669,9 +4812,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             Math.round(distance(frame.get().worldAnchor(), riderAt) / 1000));
                     continue;
                 }
-                boolean outside = !inBubble(extent.get(),
-                        frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ())));
-                if (!outside || entity.isPassenger()) {
+                boolean outside = entity instanceof ServerPlayer player
+                        ? !aboard(player, ship, frame.get(), extent.get())
+                        : !inBubble(extent.get(), frame.get().toModel(positionOf(entity))) && !entity.isPassenger();
+                if (!outside) {
                     if (outsideSince.remove(rider.id()) == null && driftLogged.add(rider.id())) {
                         ModelPoint now = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
                                 entity.getZ()));
@@ -4736,11 +4880,43 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         LOGGER.info("WARP-OVERBOARD ship={} rider={} reached={} at={}", ship, rider.name(), reached, at);
     }
 
-    private static boolean inBubble(BlockRegion extent, ModelPoint local) {
+    static boolean inBubble(BlockRegion extent, ModelPoint local) {
         return local.x() >= extent.min().x() - BUBBLE_MARGIN && local.x() <= extent.max().x() + 1 + BUBBLE_MARGIN
                 && local.y() >= extent.min().y() - BUBBLE_MARGIN
                 && local.y() <= extent.max().y() + 1 + 2 * BUBBLE_MARGIN
                 && local.z() >= extent.min().z() - BUBBLE_MARGIN && local.z() <= extent.max().z() + 1 + BUBBLE_MARGIN;
+    }
+
+    private WarpPassenger passenger(ServerPlayer player) {
+        Optional<CrewFooting> footing = sources.footing().apply(player);
+        return new WarpPassenger(player.isAlive(), ships.shipMountedBy(player),
+                footing.flatMap(place -> ships.shipKeyForEngine(place.ship())), footing.flatMap(CrewFooting::feet));
+    }
+
+    private WarpPassenger supportedPassenger(ServerPlayer player) {
+        WarpPassenger rider = passenger(player);
+        // The engine can see a supporting deck even without a seat or gravity hold.
+        // Consult it before falling back to the wider four-metre warp bubble.
+        return rider.owner().isPresent() ? rider : rider.supportedBy(ships.shipCarrying(player));
+    }
+
+    private static WorldPoint positionOf(Entity entity) {
+        return new WorldPoint(entity.getX(), entity.getY(), entity.getZ());
+    }
+
+    private boolean aboard(ServerPlayer player, ShipKey ship, ShipFrame frame, BlockRegion extent) {
+        WarpPassenger rider = supportedPassenger(player);
+        return rider.aboard(ship, extent, rider.local(ship, frame, positionOf(player), player.getEyeHeight()));
+    }
+
+    private boolean carried(Entity entity, ShipKey ship, ShipFrame frame, BlockRegion extent) {
+        if (entity instanceof ServerPlayer || entity.isPassenger() || !entity.isAlive()
+                || !inBubble(extent, frame.toModel(positionOf(entity)))) {
+            return false;
+        }
+        boolean occupied = entity.getPassengers().stream().anyMatch(passenger -> passenger instanceof ServerPlayer p
+                && ships.shipMountedBy(p).isEmpty() && aboard(p, ship, frame, extent));
+        return WarpPassenger.carryVehicle(entity.shouldBeSaved(), occupied);
     }
 
     private List<Rider> takeRoster(ShipHandle ship) {
@@ -4752,17 +4928,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             return riders;
         }
         for (ServerPlayer player : level.players()) {
-            ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-            if (inBubble(extent.get(), local) && riders.size() < MAX_PLAYERS) {
+            WarpPassenger rider = supportedPassenger(player);
+            ModelPoint local = rider.local(ship.ship(), frame.get(), positionOf(player), player.getEyeHeight());
+            if (rider.aboard(ship.ship(), extent.get(), local) && riders.size() < MAX_PLAYERS) {
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
             }
         }
         AABB box = worldBox(frame.get(), extent.get());
         int others = 0;
         for (Entity entity : level.getEntities((Entity) null, box, e -> !(e instanceof ServerPlayer))) {
-            ModelPoint local = frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(), entity.getZ()));
-            if (inBubble(extent.get(), local) && !entity.isPassenger() && entity.shouldBeSaved()
-                    && others < MAX_ENTITIES) {
+            if (others < MAX_ENTITIES && carried(entity, ship.ship(), frame.get(), extent.get())) {
+                ModelPoint local = frame.get().toModel(positionOf(entity));
                 // Named by its type's key, not getName(): that returns a chat Component, which the composition root
                 // may not reference (ADR-0002; checkArchitectureBytecode sees it where the source check cannot).
                 riders.add(new Rider(entity.getUUID(), false,
@@ -4783,21 +4959,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         int count = 0;
         if (players) {
             for (ServerPlayer player : level.players()) {
-                if (inBubble(extent.get(), frame.get().toModel(
-                        new WorldPoint(player.getX(), player.getY(), player.getZ())))) {
+                if (aboard(player, ship.ship(), frame.get(), extent.get())) {
                     count++;
                 }
             }
             return count;
         }
-        for (Entity entity : level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
-                e -> !(e instanceof ServerPlayer) && !e.isPassenger() && e.shouldBeSaved())) {
-            if (inBubble(extent.get(), frame.get().toModel(new WorldPoint(entity.getX(), entity.getY(),
-                    entity.getZ())))) {
-                count++;
-            }
-        }
-        return count;
+        return level.getEntities((Entity) null, worldBox(frame.get(), extent.get()),
+                entity -> carried(entity, ship.ship(), frame.get(), extent.get())).size();
     }
 
     private static AABB worldBox(ShipFrame frame, BlockRegion extent) {
@@ -4883,8 +5052,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             ships.state().frameOf(h).value().map(ShipFrame::worldAnchor)));
                     cleanUp(ship);
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
-                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
-                            Optional.empty(), journal.moveGeneration()));
+                    withdrawDeparture(journal, record.request());
                     sources.crewMessage().accept(ship, "The warp drive was restarted before the bubble formed. The"
                             + " field vented.");
                 }
@@ -4901,7 +5069,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     // Issue #664 (B6): a hull the warp held, let go where she was moved, settles as recovery.
                     dev.voidcraft.bootstrap.collision.SoftContactGrants.recovery(ship,
                             dev.voidcraft.model.collision.ContactAuthorization.Cause.TELEPORTED);
-                    ships.state().frameOf(h).value().ifPresent(frame -> placeRiders(ship, frame, 0));
+                    ships.state().frameOf(h).value().ifPresent(frame -> placeRiders(ship, frame, frame.rotation()));
                     cleanUp(ship);
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
                             Optional.empty(), journal.moveGeneration()));
@@ -5124,13 +5292,53 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onDisconnect(ServerPlayer player) {
+        // Fabric can deliver channelInactive on Netty. Only the server can read
+        // the fleet, consume a roster or take a snapshot of a player's feet.
+        if (!server.isSameThread()) {
+            server.execute(() -> onDisconnect(player));
+            return;
+        }
+        ServerPlayer current = server.getPlayerList().getPlayer(player.getUUID());
+        if (stopped || current != null && current != player) {
+            return;
+        }
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
         // And their scan picture and chase page: the next scan sends them again however little they changed.
         forgetScans(scanSent, player.getUUID());
         forgetScans(chaseSent, player.getUUID());
         audience.disconnected(player.getUUID());
-        Optional<ShipKey> aboard = ships.shipCarrying(player);
+        UUID id = player.getUUID();
+        watches.leave(id);
+        resends.removeIf(due -> due.player().equals(id));
+        if (placeOnJoin.remove(id) != null) {
+            // They left again before we could place them. Keep the saved feet.
+            rejoinSince.remove(id);
+            joined.remove(id);
+            return;
+        }
+        rememberAboard(player);
+    }
+
+    private void rememberAboard(ServerPlayer player) {
+        UUID id = player.getUUID();
+        // The engine may have fenced the hull and withdrawn its frame. The feet
+        // captured immediately before that fence are still in her local grid.
+        for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+            ShipKey ship = entry.getKey();
+            if (settling.containsKey(ship) || aligning.containsKey(ship)) {
+                for (Rider aboard : entry.getValue()) {
+                    if (aboard.id().equals(id)) {
+                        rememberCrew(id, ship, aboard.local());
+                        entry.setValue(without(entry.getValue(), id));
+                        return;
+                    }
+                }
+            }
+        }
+        WarpPassenger rider = passenger(player);
+        Optional<ShipKey> aboard = rider.owner().or(() -> ships.shipCarrying(player))
+                .or(() -> floatingAboard(player, rider));
         if (aboard.isEmpty() || !records.containsKey(aboard.get())) {
             return;
         }
@@ -5139,9 +5347,51 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         if (frame.isEmpty()) {
             return;
         }
-        ModelPoint local = frame.get().toModel(new WorldPoint(player.getX(), player.getY(), player.getZ()));
-        crewRecords.put(player.getUUID(), new WarpJournal.CrewRecord(player.getUUID(), aboard.get(), local.x(),
-                local.y(), local.z(), journalOf(aboard.get()).moveGeneration()));
+        ModelPoint local = rider.local(aboard.get(), frame.get(), positionOf(player), player.getEyeHeight());
+        rememberCrew(id, aboard.get(), local);
+    }
+
+    /** A weightless rider can be inside the bubble but above the deck detector's shorter reach. */
+    private Optional<ShipKey> floatingAboard(ServerPlayer player, WarpPassenger passenger) {
+        // PlayerList can remove the old visit before the queued disconnect reaches the server.
+        // An ordinary unload makes isAlive() false too. Only death forfeits this place.
+        if (player.isDeadOrDying() || player.level() != server.getLevel(SpaceDimension.LEVEL)) {
+            return Optional.empty();
+        }
+        for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
+            ShipKey ship = entry.getKey();
+            if (entry.getValue().stream().noneMatch(r -> r.id().equals(player.getUUID()))) {
+                continue;
+            }
+            Optional<ShipHandle> handle = ships.directory().resolve(ship).value();
+            Optional<ShipFrame> frame = handle.flatMap(h -> ships.state().frameOf(h).value());
+            Optional<BlockRegion> extent = handle.flatMap(h -> ships.blocks().extentOf(h).value());
+            if (frame.isPresent() && SpaceDimension.KEY.equals(frame.get().dimension()) && extent.isPresent()
+                    && inBubble(extent.get(), passenger.local(ship, frame.get(), positionOf(player),
+                            player.getEyeHeight()))) {
+                return Optional.of(ship);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static List<Rider> without(List<Rider> riders, UUID id) {
+        List<Rider> remaining = new ArrayList<>(riders);
+        remaining.removeIf(rider -> rider.id().equals(id));
+        return remaining;
+    }
+
+    static long lastPlaced(WarpJournal journal) {
+        // Writing the intent reserves the next number. The rider has not made that move yet.
+        return switch (journal.stage()) {
+            case CORRIDOR_INTENT, PLACE_INTENT, JOIN_INTENT -> Math.max(0, journal.moveGeneration() - 1);
+            case NONE, IN_CORRIDOR -> journal.moveGeneration();
+        };
+    }
+
+    private void rememberCrew(UUID id, ShipKey ship, ModelPoint local) {
+        crewRecords.put(id, new WarpJournal.CrewRecord(id, ship, local.x(), local.y(), local.z(),
+                lastPlaced(journalOf(ship))));
         dirty = true;
     }
 
@@ -5156,7 +5406,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         forgetScans(scanSent, player.getUUID());
         forgetScans(chaseSent, player.getUUID());
         WarpJournal.CrewRecord record = crewRecords.get(player.getUUID());
-        if (record != null && journalOf(record.ship()).moveGeneration() != record.moveGeneration()) {
+        // A restart reconstructs the transit roster from online riders. Rejoin that
+        // roster even when the player missed no further move after the corridor entry.
+        if (record != null && (aligning.containsKey(record.ship())
+                || journalOf(record.ship()).moveGeneration() != record.moveGeneration()
+                || journalOf(record.ship()).stage() != WarpJournal.Stage.NONE)) {
             placeOnJoin.put(player.getUUID(), record.ship());
         } else if (record != null) {
             crewRecords.remove(player.getUUID());
@@ -5164,22 +5418,60 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
     }
 
-    private void placeRejoined() {
+    static ModelPoint logoutFeet(ShipFrame frame, WorldPoint position, double eyeHeight) {
+        return ShipCrewCarrier.feetOf(frame, position, eyeHeight);
+    }
+
+    static Optional<ModelPoint> rejoinFeet(ShipFrame frame, WarpJournal.CrewRecord record, DimensionKey target) {
+        // The deck may have moved to a planet. Never interpret its coordinates in another world.
+        return frame.dimension().equals(target)
+                ? Optional.of(new ModelPoint(record.localX(), record.localY(), record.localZ()))
+                : Optional.empty();
+    }
+
+    /** Called by a later planet transfer when it has already placed this player. */
+    public void planetReturned(ServerPlayer player) {
+        cancelReturn(player.getUUID());
+    }
+
+    private void cancelReturn(UUID id) {
+        placeOnJoin.remove(id);
+        rejoinSince.remove(id);
+        joined.remove(id);
+        strandedOnJoin.remove(id);
+        if (crewRecords.remove(id) != null) {
+            dirty = true;
+        }
+    }
+
+    /** @param owed whether the planet runtime has a newer deck position for the returning player */
+    public void waitForPlanet(Predicate<UUID> owed) {
+        this.planetOwes = Objects.requireNonNull(owed, "owed");
+    }
+
+    void placeRejoined() {
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         for (Map.Entry<UUID, ShipKey> entry : List.copyOf(placeOnJoin.entrySet())) {
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
             WarpJournal.CrewRecord record = crewRecords.get(entry.getKey());
-            if (player == null || record == null || level == null) {
+            if (player == null || record == null) {
                 placeOnJoin.remove(entry.getKey());
                 rejoinSince.remove(entry.getKey());
                 continue;
             }
-            if (settling.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
+            if (!player.isAlive() || player.isRemoved()) {
+                cancelReturn(entry.getKey());
+                continue;
+            }
+            if (planetOwes.test(entry.getKey()) || settling.containsKey(record.ship())
+                    || aligning.containsKey(record.ship()) || pendingMoves.containsKey(record.ship())) {
                 continue;
             }
             Optional<ShipFrame> frame = ships.directory().resolve(record.ship()).value()
                     .flatMap(h -> ships.state().frameOf(h).value());
-            if (frame.isEmpty()) {
+            Optional<ServerLevel> destination = frame.map(ShipFrame::dimension).map(at -> server.getLevel(
+                    ResourceKey.create(Registries.DIMENSION, new ResourceLocation(at.namespace(), at.path()))));
+            if (destination.isEmpty()) {
                 // A ship still in her warp, or in recovery, is waited for; one that never loads is not, for ever.
                 long since = rejoinSince.computeIfAbsent(entry.getKey(), ignored -> clock);
                 if (!recovering.containsKey(record.ship()) && clock - since > REJOIN_WAIT_TICKS) {
@@ -5194,8 +5486,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             rejoinSince.remove(entry.getKey());
-            ModelPoint local = new ModelPoint(record.localX(), record.localY(), record.localZ());
-            crew.place(player, level, frame.get(), local);
+            // A crossing that has its own record wins above. Otherwise only the warp witnessed
+            // the logout. Her saved local feet are valid on the same deck in its new world.
+            ServerLevel target = destination.orElseThrow();
+            ResourceLocation world = target.dimension().location();
+            ModelPoint local = rejoinFeet(frame.orElseThrow(), record,
+                    new DimensionKey(world.getNamespace(), world.getPath())).orElseThrow();
+            // Our own teleport synchronously reports a server move. Claim the return first.
+            placeOnJoin.remove(entry.getKey());
+            crew.place(player, target, frame.orElseThrow(), local);
+            crewReturned.placed(player, record.ship(), local);
             if (recordOf(record.ship()).state().inWarp()) {
                 // In transit she carries them on, and they can fall out of her bubble like anyone aboard.
                 List<Rider> riders = new ArrayList<>(rosters.getOrDefault(record.ship(), List.of()));
@@ -5203,7 +5503,6 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 riders.add(new Rider(player.getUUID(), true, player.getGameProfile().getName(), local));
                 rosters.put(record.ship(), riders);
             }
-            placeOnJoin.remove(entry.getKey());
             crewRecords.remove(entry.getKey());
             dirty = true;
             LOGGER.info("WARP-REJOIN player={} placed aboard ship={}", player.getGameProfile().getName(),
@@ -5419,7 +5718,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         Map<ShipKey, List<ServerPlayer>> boarded = new HashMap<>();
         if (clock % ASSESS_INTERVAL == 0) {
             for (ServerPlayer player : players) {
-                Optional<ShipKey> aboard = ships.shipCarrying(player);
+                Optional<ShipKey> aboard = player.isAlive()
+                        ? passenger(player).owner().or(() -> ships.shipCarrying(player)) : Optional.empty();
                 aboard.ifPresent(crewed::add);
                 ShipKey last = aboard.isPresent() ? carriedBy.put(player.getUUID(), aboard.get())
                         : carriedBy.remove(player.getUUID());
@@ -5830,7 +6130,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             riders.add(rider.id());
         }
         for (ServerPlayer player : players) {
-            if (riders.contains(player.getUUID()) || ships.shipCarrying(player).map(ship::equals).orElse(false)) {
+            if (player.isAlive() && passenger(player).owner().map(ship::equals).orElseGet(() ->
+                    riders.contains(player.getUUID()) || ships.shipCarrying(player).filter(ship::equals).isPresent())) {
                 crew.add(player);
             }
         }
@@ -5865,13 +6166,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** Tells observers near a warp event what they would see: never the bubble's own riders, who have the tunnel. */
     private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record) {
+        WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
+        announce(ship, kind, at, radius, record, heading);
+    }
+
+    private void announce(ShipKey ship, Warp.EventKind kind, WorldPoint at, float radius, WarpRecord record,
+            WorldVector heading) {
         wakeOf(ship, kind, at, record.leg(), clock, record.way(), record.factor(),
                 hiddenFrom.test(ship, NOBODY_ABOARD)).ifPresent(wakes::left);
         ServerLevel level = server.getLevel(SpaceDimension.LEVEL);
         if (level == null) {
             return;
         }
-        WorldVector heading = record.leg().flatMap(l -> direction(ship, l)).orElse(new WorldVector(0, 0, 1));
         Warp.Event event = new Warp.Event(kind, at.x(), at.y(), at.z(), Math.max(1f, Math.min(512f, radius)),
                 (float) heading.x(), (float) heading.z(), record.way());
         Set<UUID> toldOfSpinUp = spinUpTold.getOrDefault(ship, Set.of());
@@ -5893,6 +6199,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             double dy = player.getY() - at.y();
             double dz = player.getZ() - at.z();
             UUID id = player.getUUID();
+            if (!player.isAlive() && supportedPassenger(player).deathOnDeck(ship)) {
+                continue;
+            }
             boolean hidden = hiddenFrom.test(ship, id);
             if (tellsOfEvent(riders.contains(id), dx * dx + dy * dy + dz * dz, hidden, toldOfSpinUp.contains(id))) {
                 if (dev.voidcraft.adapter.fabric.warp.WarpPackets.send(player, event)) {
@@ -6001,11 +6310,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return (float) (0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz) + BUBBLE_MARGIN);
     }
 
+    private static WarpJournal afterTurn(WarpJournal turn) {
+        return new WarpJournal(turn.ship(), turn.request(), turn.stage(), turn.slot(), turn.target(),
+                turn.moveGeneration() + 1);
+    }
+
     private long saveNow() {
         dirty = false;
         List<WarpSaveCodec.ShipEntry> entries = new ArrayList<>();
         for (Map.Entry<ShipKey, WarpRecord> entry : records.entrySet()) {
-            entries.add(new WarpSaveCodec.ShipEntry(entry.getValue(), journalOf(entry.getKey())));
+            WarpJournal journal = journalOf(entry.getKey());
+            if (aligning.containsKey(entry.getKey()) && journal.stage() == WarpJournal.Stage.NONE) {
+                // The engine can save a turned hull before its fence settles. No fence survives a
+                // reload, so persist the same return obligation that a settled turn would create.
+                journal = afterTurn(journal);
+            }
+            entries.add(new WarpSaveCodec.ShipEntry(entry.getValue(), journal));
         }
         long generation = ++saveGeneration;
         try {
@@ -6017,10 +6337,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return generation;
     }
 
-    /** Writes whatever is pending and stops the writer. */
+    /** Server stop precedes the last disconnections, including floating riders with no deck tag. */
     public void shutdown() {
-        saveNow();
-        store.close();
+        stopped = true;
+        try {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (!placeOnJoin.containsKey(player.getUUID())) {
+                    rememberAboard(player);
+                }
+            }
+        } finally {
+            try {
+                saveNow();
+            } finally {
+                store.close();
+            }
+        }
     }
 
     // -------------------------------------------------------------------------------------------------- facts
@@ -6357,14 +6689,18 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     // -------------------------------------------------------------------------------------------------- geometry
 
     private Optional<WorldPoint> systemPoint(CelestialKey system) {
-        return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick()));
+        return systemPoint(system, 0);
+    }
+
+    private Optional<WorldPoint> systemPoint(CelestialKey system, long later) {
+        return sources.navigation().get().flatMap(nav -> nav.space().worldPositionOf(system, nav.tick() + later));
     }
 
     /**
      * The world point a leg starts from: for an in-system jump, where she left normal space, or where she is while she
      * has not left it yet, so that she turns onto the line she will fly.
      */
-    private Optional<WorldPoint> startOf(ShipKey ship, WarpLeg leg) {
+    private Optional<WorldPoint> startOf(ShipKey ship, WarpLeg leg, long delay) {
         if (leg.inSystem() && departedFrom.containsKey(ship)) {
             return Optional.of(departedFrom.get(ship));
         }
@@ -6378,16 +6714,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 return here;
             }
         }
-        return systemPoint(leg.from());
+        return systemPoint(leg.from(), delay);
     }
 
     /**
      * The world point a leg ends at: the far star's root for a lane, and for an in-system jump to a body, the point
      * just ahead of it on its orbit ({@link #systemArrival}); a jump back to a system's root ends at its root.
      */
-    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg) {
+    private Optional<WorldPoint> endOf(ShipKey ship, WarpLeg leg, long delay) {
         if (!leg.inSystem()) {
-            return systemPoint(leg.to());
+            return systemPoint(leg.to(), delay);
         }
         Optional<NavigationService> nav = sources.navigation().get();
         if (nav.isEmpty()) {
@@ -6395,11 +6731,12 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         Optional<dev.voidcraft.model.navigation.Destination> body = nav.get().catalog().destination(leg.to())
                 .filter(d -> d.tier() == dev.voidcraft.model.navigation.DestinationTier.BODY);
-        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), nav.get().tick());
+        long arrivalTick = nav.get().tick() + delay;
+        Optional<WorldPoint> now = nav.get().space().worldPositionOf(leg.to(), arrivalTick);
         if (body.isEmpty() || now.isEmpty()) {
             return now;
         }
-        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + 20);
+        Optional<WorldPoint> later = nav.get().space().worldPositionOf(leg.to(), arrivalTick + 20);
         double distance = SYSTEM_ARRIVAL_SHARE * body.get().arrivalRadiusMetres();
         java.util.OptionalDouble capture = captureRadius.apply(leg.to());
         double speed = later.map(l -> Math.hypot(l.x() - now.get().x(), l.z() - now.get().z())).orElse(0.0);
@@ -6410,14 +6747,14 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             distance = captureDropDistance(distance, capture.getAsDouble(), speed);
             if (speed > 1e-3) {
                 long ahead = Math.round(distance / speed * 20);
-                Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), nav.get().tick() + ahead);
+                Optional<WorldPoint> onTrack = nav.get().space().worldPositionOf(leg.to(), arrivalTick + ahead);
                 if (onTrack.isPresent()) {
                     return Optional.of(new WorldPoint(onTrack.get().x(), CORRIDOR_Y, onTrack.get().z()));
                 }
             }
         }
         return Optional.of(systemArrival(now.get(), later.orElse(now.get()),
-                startOf(ship, leg).orElse(now.get()), distance));
+                startOf(ship, leg, delay).orElse(now.get()), distance));
     }
 
     /**
@@ -6468,13 +6805,15 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg) {
-        if (!leg.inSystem()) {
-            // One heading for the lane, the one a scenario turns its ships onto before they go (WarpScenario's
-            // formation): from one system's root to the other's.
-            return laneDirection(leg.from(), leg.to());
-        }
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = endOf(ship, leg);
+        // The scenario formation and every departing ship must agree on the system roots.
+        return leg.inSystem() ? direction(ship, leg, 0) : laneDirection(leg.from(), leg.to());
+    }
+
+    private Optional<WorldVector> direction(ShipKey ship, WarpLeg leg, long delay) {
+        return along(startOf(ship, leg, delay), endOf(ship, leg, delay));
+    }
+
+    private static Optional<WorldVector> along(Optional<WorldPoint> from, Optional<WorldPoint> to) {
         if (from.isEmpty() || to.isEmpty()) {
             return Optional.empty();
         }
@@ -6494,9 +6833,13 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * point beside the body, with no standoff.
      */
     Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival) {
-        Optional<WorldPoint> from = startOf(ship, leg);
-        Optional<WorldPoint> to = leg.inSystem() ? endOf(ship, leg) : systemPoint(leg.to());
-        Optional<WorldVector> dir = direction(ship, leg);
+        return lanePoint(ship, leg, permille, arrival, 0);
+    }
+
+    private Optional<WorldPoint> lanePoint(ShipKey ship, WarpLeg leg, int permille, boolean arrival, long delay) {
+        Optional<WorldPoint> from = startOf(ship, leg, delay);
+        Optional<WorldPoint> to = endOf(ship, leg, delay);
+        Optional<WorldVector> dir = !leg.inSystem() && delay == 0 ? direction(ship, leg) : along(from, to);
         if (from.isEmpty() || to.isEmpty() || dir.isEmpty()) {
             return leg.inSystem() && arrival ? to : Optional.empty();
         }
@@ -6523,11 +6866,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     private WorldPoint clearArrival(ShipKey ship, ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point,
             Rotation heading, WarpLeg leg) {
-        if (extent.isEmpty()) {
-            return arrivalPlaces.formationPoint(ship, leg.lane().toString(), point);
-        }
         WorldVector side = direction(ship, leg).map(d -> new WorldVector(-d.z(), 0, d.x()))
                 .orElse(new WorldVector(1, 0, 0));
+        return clearPoint(ship, frame, extent, arrivalPlaces.formationPoint(ship, leg.lane().toString(), point),
+                heading, side);
+    }
+
+    private WorldPoint clearPoint(ShipKey ship, ShipFrame frame, Optional<BlockRegion> extent, WorldPoint point,
+            Rotation heading, WorldVector side) {
+        if (extent.isEmpty()) {
+            return point;
+        }
         Function<WorldPoint, WorldAabb> boxAt = candidate -> {
             AABB box = worldBox(new ShipFrame(frame.dimension(), frame.modelAnchor(), candidate, heading,
                     frame.scale()), extent.get());
@@ -6536,7 +6885,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         };
         Predicate<WorldAabb> standing = aabb -> !ships.locator().shipsIntersecting(aabb).value()
                 .orElse(List.of()).isEmpty();
-        WorldPoint chosen = arrivalPlaces.choose(ship, leg.lane().toString(), point, side, boxAt, standing);
+        WorldPoint chosen = arrivalPlaces.chooseAt(ship, point, side, boxAt, standing);
         if (standing.test(boxAt.apply(chosen))) {
             LOGGER.warn("WARP-ARRIVAL no clear point in {} candidates near {}; she arrives there anyway",
                     CLEARANCE_CANDIDATES, point);
@@ -6553,15 +6902,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @return a level unit vector; empty when either cannot be placed
      */
     public Optional<WorldVector> laneDirection(CelestialKey from, CelestialKey to) {
-        Optional<WorldPoint> start = systemPoint(from);
-        Optional<WorldPoint> end = systemPoint(to);
-        if (start.isEmpty() || end.isEmpty()) {
-            return Optional.empty();
-        }
-        double dx = end.get().x() - start.get().x();
-        double dz = end.get().z() - start.get().z();
-        double length = Math.hypot(dx, dz);
-        return length < 1 ? Optional.empty() : Optional.of(new WorldVector(dx / length, 0, dz / length));
+        return along(systemPoint(from), systemPoint(to));
     }
 
     /** @return the corridor slot's anchor */

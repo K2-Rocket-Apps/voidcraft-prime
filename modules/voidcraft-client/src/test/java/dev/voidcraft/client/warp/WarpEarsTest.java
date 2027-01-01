@@ -20,6 +20,19 @@ class WarpEarsTest {
     }
 
     @Test
+    void twoDrivesAreHeardAndCancelledSeparatelyEvenWhenTheirSpinUpsOverlap() {
+        WarpEars<String> ears = new WarpEars<>();
+        var faster = new Warp.Event(Warp.EventKind.ENGAGE, 0, 64, 0, 40f, 0f, 1f, Warp.Kind.TRANSWARP);
+        assertNotNull(ears.hear(faster, 10, Place.OUTSIDE, null));
+        ears.started("transwarp");
+        assertNotNull(ears.hear(event(Warp.EventKind.ENGAGE, 3), 10, Place.OUTSIDE, null));
+        ears.started("ordinary");
+        assertEquals("ordinary", ears.cancelled(event(Warp.EventKind.CANCEL, 3)));
+        assertNull(ears.cancelled(event(Warp.EventKind.CANCEL, 3)));
+        assertEquals(List.of("transwarp"), ears.clear());
+    }
+
+    @Test
     @DisplayName("one ship going is heard once, from her spin-up through her snap")
     void onceGoing() {
         WarpEars<String> ears = new WarpEars<>();

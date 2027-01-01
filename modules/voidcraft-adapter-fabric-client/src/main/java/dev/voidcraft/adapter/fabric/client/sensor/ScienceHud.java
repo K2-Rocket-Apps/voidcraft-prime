@@ -94,7 +94,22 @@ public final class ScienceHud {
         HudRenderCallback.EVENT.register(ScienceHud::render);
     }
 
+    private static int right;
+    private static int bottom;
+
+    /** Right edge of this frame's contact readout in GUI pixels. */
+    public static int right() {
+        return right;
+    }
+
+    /** Lower edge of this frame's contact readout in GUI pixels. */
+    public static int bottom() {
+        return bottom;
+    }
+
     private static void render(GuiGraphics graphics, float tickDelta) {
+        right = 0;
+        bottom = 0;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.options.hideGui || HudLayout.density() == HudLayout.Density.OFF) {
             return;
@@ -126,6 +141,11 @@ public final class ScienceHud {
                 HullImpactClientState.lastStationReadout(HULL_IMPACT_READOUT_MAX_AGE_TICKS);
         if (report.isEmpty() && hullImpact.isEmpty()) {
             return;
+        }
+        if (hullImpact.isPresent() || report.isPresent() && !ScienceHudPresentation.vacant(report.orElseThrow())) {
+            int[] box = HudLayout.reservedBox(client.getWindow().getGuiScale());
+            right = box[0];
+            bottom = box[1];
         }
         // A Damage Control seat's readout does not depend on this player also holding a live
         // sensor contact, so every row below folds an absent report to an empty value rather than

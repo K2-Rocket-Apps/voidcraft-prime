@@ -22,6 +22,17 @@ public final class WarpTrack {
     private double lead = DROP_LEAD_SECONDS;
     /** The trip it was heard on, by its request. */
     private long trip = -1;
+    private long owner;
+
+    /** A trip is local to its ship. */
+    public boolean startsBed(long ship, long request, Warp.Kind way, State before, State after, double secondsLeft,
+            boolean playing) {
+        if (ship != owner) {
+            reset();
+            owner = ship;
+        }
+        return startsBed(request, way, before, after, secondsLeft, playing);
+    }
 
     /**
      * A crew record arrived.

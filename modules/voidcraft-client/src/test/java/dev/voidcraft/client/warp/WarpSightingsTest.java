@@ -185,6 +185,50 @@ class WarpSightingsTest {
     }
 
     @Test
+    void twoOpeningsSideBySideBurstForTheNearestArrival() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting first = w.accept(transwarp(Warp.EventKind.OPENING), 0);
+        WarpSightings.Sighting second = w.accept(new Warp.Event(Warp.EventKind.OPENING, 30, 64, 0,
+                32f, 0f, 1f, Warp.Kind.TRANSWARP), S);
+        assertSame(second, w.accept(new Warp.Event(Warp.EventKind.ARRIVE, 29, 64, 0,
+                32f, 0f, 1f, Warp.Kind.TRANSWARP), 3 * S));
+        assertSame(first, w.accept(transwarp(Warp.EventKind.ARRIVE), 4 * S));
+    }
+
+    @Test
+    void anOrdinaryArrivalCannotUseATranswarpOpening() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting opening = w.accept(transwarp(Warp.EventKind.OPENING), 0);
+        w.accept(event(Warp.EventKind.ARRIVE, 1), S);
+        assertSame(opening, w.accept(transwarp(Warp.EventKind.ARRIVE), 2 * S));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Warp.Kind.class, names = {"TRANSWARP", "RIPTIDE"})
+    void emergencyFallbackKeepsTheSpinUpOfTheShipAtTheSamePoint(Warp.Kind drive) {
+        WarpSightings watch = new WarpSightings();
+        var spin = watch.accept(new Warp.Event(Warp.EventKind.ENGAGE, 0, 64, 0, 32f, 0f, 1f, drive), 0);
+        assertSame(spin, watch.accept(event(Warp.EventKind.DEPART, 0), 3 * S));
+    }
+
+    @Test
+    void aNormalShipDepartingNearbyCannotTakeAnotherDrivesSpinUp() {
+        WarpSightings watch = new WarpSightings();
+        var spin = watch.accept(transwarp(Warp.EventKind.ENGAGE), 0);
+        watch.accept(event(Warp.EventKind.DEPART, 3), S);
+        assertFalse(spin.departed());
+    }
+
+    @Test
+    void aDepartureKeepsItsOwnDriveWhenTheSpinUpsOverlap() {
+        WarpSightings w = new WarpSightings();
+        WarpSightings.Sighting first = w.accept(transwarp(Warp.EventKind.ENGAGE), 0);
+        WarpSightings.Sighting second = w.accept(event(Warp.EventKind.ENGAGE, 3), 0);
+        assertSame(second, w.accept(event(Warp.EventKind.DEPART, 0), 3 * S));
+        assertSame(first, w.accept(transwarp(Warp.EventKind.DEPART), 4 * S));
+    }
+
+    @Test
     void aWayOutSeenToCrackBurstsWhenHerHullIsHere() {
         WarpSightings w = new WarpSightings();
         WarpSightings.Sighting s = w.accept(transwarp(Warp.EventKind.OPENING), 10 * S);

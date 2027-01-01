@@ -13,13 +13,24 @@ import java.util.Optional;
 /**
  * What the crew's client shows of her warp drive (Issue #43, ADR-0171 D9), derived only from the server's progress
  * records: the HUD strip's lines and the sky's warp layer, every amount a pure function of the last record and the
- * clock. Nothing here predicts the drive: a phase begins on screen when its record arrives, and a busy record not
- * renewed for {@link #STALE_NANOS} fades out rather than holding a tunnel the server has stopped confirming; a spin-up
- * fades only when nothing at all has been heard from the server for that long ({@link #heard}).
+ * clock. A phase begins when its record arrives. A connected client uses the server's time messages
+ * for confirmation. A spin-up can also survive a delayed record while server packets continue to arrive.
  *
  * <p>Not thread safe; the client thread owns it.
  */
 public final class WarpVisuals {
+
+    private final WarpFollow follow;
+
+    /** Standalone playback uses the recording clock. */
+    public WarpVisuals() {
+        follow = null;
+    }
+
+    /** Live crew visuals share the connection's server-time lease with the sound and camera. */
+    public WarpVisuals(WarpFollow follow) {
+        this.follow = Objects.requireNonNull(follow, "follow");
+    }
 
     /** A busy record not renewed for this long fades: the server renews it four times a second, if it keeps up. */
     public static final long STALE_NANOS = 10_000_000_000L;
@@ -247,7 +258,7 @@ public final class WarpVisuals {
      */
     public double catchClock(long now) {
         if (current.state() == State.TRANSIT && fresh(now)) {
-            double left = current.etaTicks() / 20.0 - (now - receivedAt) / 1e9;
+            double left = current.etaTicks() / 20.0 - sinceRecord(now);
             return left <= CATCH_LEAD_SECONDS && current.etaTicks() > 0 ? -Math.max(0, left) : Double.NaN;
         }
         if (collapseAt != Long.MIN_VALUE && now >= collapseAt) {
@@ -306,7 +317,7 @@ public final class WarpVisuals {
         if (current.state() != State.TRANSIT || !fresh(now) || current.etaTicks() <= 0) {
             return Double.NaN;
         }
-        return Math.max(0, current.etaTicks() / 20.0 - (now - receivedAt) / 1e9);
+        return Math.max(0, current.etaTicks() / 20.0 - sinceRecord(now));
     }
 
     /**
@@ -416,7 +427,7 @@ public final class WarpVisuals {
         double done = p.progressPermille() / 1000.0;
         double left = leg * (1 - done);
         double speed = left / (p.etaTicks() / 20.0);
-        double since = Math.max(0, (now - receivedAt) / 1e9);
+        double since = sinceRecord(now);
         double gone = Math.min(leg, leg * done + speed * since);
         return Optional.of(String.format(Locale.ROOT, "speed %s c   gone %.2f ly   to go %.2f ly",
                 big(speed / LIGHT_METRES_PER_SECOND), gone / METRES_PER_LIGHT_YEAR,
@@ -448,8 +459,15 @@ public final class WarpVisuals {
         return current;
     }
 
+    /** Interpolate to the next scheduled record. A stalled server may still be a long way from arrival. */
+    private double sinceRecord(long now) {
+        double elapsed = Math.max(0, (now - receivedAt) / 1e9);
+        return follow == null ? elapsed : Math.min(0.25, elapsed);
+    }
+
     private boolean fresh(long now) {
-        return current.state() == State.IDLE || now - receivedAt <= STALE_NANOS
+        return current.state() == State.IDLE || follow != null && follow.confirmed()
+                || now - receivedAt <= STALE_NANOS
                 || current.state() == State.ENGAGING && !givenUp && heardAt != Long.MIN_VALUE
                 && now - heardAt <= STALE_NANOS;
     }

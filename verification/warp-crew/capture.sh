@@ -256,7 +256,11 @@ drive() {
     echo "voidcraftdev warp ${ship} confirm"
     sleep 2
     echo "voidcraftdev warp ${ship} engage"
-    wait_for "${log_file}" "WARP-DEPART ship=ship#${ship} request=2" 60 || true
+    wait_for "${log_file}" "WARP-DEPART ship=ship#${ship} request=2" 60 || {
+        echo "Second departure missing, stopping the warp witness" >&2
+        echo "stop"
+        return 1
+    }
     sleep 4
     echo "voidcraftdev warp ${ship} abort"
     wait_for "${log_file}" "WARP-DROPOUT ship=ship#${ship}" 120 || true
@@ -268,8 +272,10 @@ drive() {
 
 echo "==> booting the server" >&2
 set +e
+# Sol is 40 km off: with its heat and radiation on, the run would be about a burning hull (ADR-0180).
 # shellcheck disable=SC2086
-drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
+drive | ./gradlew runServer -Dvoidcraft.environment=off --no-daemon --console=plain \
+    -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
 status="${PIPESTATUS[1]}"
 set -e
 stop_client

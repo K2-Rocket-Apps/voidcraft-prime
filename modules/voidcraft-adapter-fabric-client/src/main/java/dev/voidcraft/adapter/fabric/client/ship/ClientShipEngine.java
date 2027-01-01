@@ -145,7 +145,29 @@ public interface ClientShipEngine {
     }
 
     /**
-     * Shows a visitor every ship drawn in a level, where she is drawn this frame, until it has seen enough.
+     * What a box in the world meets of every ship but one: what stops somebody that one's gravity holds (ADR-0079
+     * Amendment 6). Told from the ships' blocks and where each ship is this client tick, never from a box kept for a
+     * whole ship, which can lag a moving hull. The world's own blocks and entities are not the engine's to answer.
+     *
+     * @param level the client level
+     * @param shipId the ship to leave out
+     * @param box the box
+     * @return the solid boxes of the other ships' blocks near it, usually none; one may lie a little outside the box
+     */
+    List<ShipSolid> solidsOfOtherShips(Level level, long shipId, AABB box);
+
+    /**
+     * One solid box of a ship's block.
+     *
+     * @param shipToWorld where the ship is this client tick: model to world
+     * @param box the box, in model space
+     */
+    record ShipSolid(Matrix4dc shipToWorld, AABB box) {
+    }
+
+    /**
+     * Shows a visitor every ship drawn in a level, where she is drawn this frame, until it has seen enough. A ship
+     * kept out of this player's frame ({@link #hides}) is not one: whatever stopped at her would give her away.
      *
      * @param level the client level
      * @param visitor what to show them to

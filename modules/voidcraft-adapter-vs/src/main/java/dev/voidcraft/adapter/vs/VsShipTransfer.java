@@ -45,6 +45,8 @@ final class VsShipTransfer implements ShipTransferPort {
         boolean indexesReady(ShipHandle handle);
         void move(VsShipRecord record, Motion destination);
         void release(VsShipRecord record);
+        /** Nothing but the transfer may change her blocks while this is on: from her fence until she is handed back. */
+        void hold(VsShipRecord record, boolean still);
     }
 
     private final Host host;
@@ -111,14 +113,18 @@ final class VsShipTransfer implements ShipTransferPort {
                 || !recovering && !surveyValid(host.sample(record))) {
             return new Fence(id, Progress.REFUSED, handle, Fault.CONFLICT);
         }
+        ShipLifecycleTransition transition;
         try {
-            ShipLifecycleTransition transition = record.fenceTransfer(id, handle, minimumEpoch, tick);
-            fenced = record.handle(); recovery = recovering;
-            host.publish(transition);
-            return new Fence(id, Progress.READY, fenced, Fault.NONE);
+            transition = record.fenceTransfer(id, handle, minimumEpoch, tick);
         } catch (IllegalStateException unavailable) {
             return new Fence(id, Progress.REFUSED, handle, Fault.CONFLICT);
         }
+        // The epoch has advanced. A failure from here needs containment, never a retry with the old handle.
+        fenced = record.handle();
+        recovery = recovering;
+        host.hold(record, true);
+        host.publish(transition);
+        return new Fence(id, Progress.READY, fenced, Fault.NONE);
     }
 
     @Override
@@ -162,6 +168,7 @@ final class VsShipTransfer implements ShipTransferPort {
         }
         record.observeDimension(dimension, tick).ifPresent(host::publish);
         var transition = record.resumeTransfer(id, handle, dimension, host.indexesReady(handle), tick);
+        if (transition.isPresent()) { host.hold(record, false); }
         transition.ifPresent(host::publish);
         return new Completion(id, handle, transition.isPresent() ? Progress.READY : Progress.PENDING,
                 Usage.none(), Fault.NONE);
@@ -175,7 +182,7 @@ final class VsShipTransfer implements ShipTransferPort {
         if (record != null && record.transferOwned()) {
             throw new IllegalStateException("cannot release an unresolved transfer fence");
         }
-        if (record != null) { host.release(record); }
+        if (record != null) { host.hold(record, false); host.release(record); }
         // Whatever became of the record, the one-use momentum hook never outlives its operation.
         VsTransferReload.stop();
         request = null; ship = null; survey = null; fenced = null; recovery = false; attempted = false;

@@ -106,14 +106,20 @@ public final class CombatAudioClient {
     }
 
     static boolean viewer(CuePlay play) {
+        return viewerSound(play).isPresent();
+    }
+
+    /** A listener-relative cue whose owner may need to stop it when the listener changes ships. */
+    public static Optional<SoundInstance> viewerSound(CuePlay play) {
         SoundSet set = SoundSetHolder.get();
         if (!LIMITER.tryAcquire(play.cue(), tick, set)) {
-            return false;
+            return Optional.empty();
         }
-        Minecraft.getInstance().getSoundManager().play(new SimpleSoundInstance(
-                event(play.cue()).getLocation(), SoundSource.MASTER, presentationVolume(play), play.pitch(),
-                RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true));
-        return true;
+        SoundInstance sound = new SimpleSoundInstance(event(play.cue()).getLocation(), SoundSource.MASTER,
+                presentationVolume(play), play.pitch(), RandomSource.create(), false, 0, SoundInstance.Attenuation.NONE,
+                0.0, 0.0, 0.0, true);
+        Minecraft.getInstance().getSoundManager().play(sound);
+        return Optional.of(sound);
     }
 
     /** A finite one-shot follows its disclosed model point until the sample ends or the ship leaves. */

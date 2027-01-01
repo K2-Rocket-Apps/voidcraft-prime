@@ -176,7 +176,7 @@ public final class WarpEars<S> {
 
     /** Whether two events are the same ship's: she moves little between them, and two hulls cannot share a place. */
     private static boolean same(Warp.Event a, Warp.Event b) {
-        return near(a, b.x(), b.y(), b.z());
+        return a.way() == b.way() && near(a, b.x(), b.y(), b.z());
     }
 
     private static boolean near(Warp.Event e, double x, double y, double z) {

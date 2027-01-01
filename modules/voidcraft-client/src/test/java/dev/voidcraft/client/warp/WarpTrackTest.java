@@ -12,6 +12,27 @@ import org.junit.jupiter.api.Test;
 /** The Movie's sounds aboard: one bed and one drop-out a trip. */
 class WarpTrackTest {
 
+    @Test
+    void shipNumbersAboveFortyBitsStillHaveIndependentArrivalSounds() {
+        WarpTrack track = new WarpTrack();
+        assertTrue(track.startsBed(7, 1, Warp.Kind.NORMAL, State.IDLE, State.TRANSIT, 1, false));
+        assertTrue(track.nearsDropOut(1));
+        assertTrue(track.startsBed((1L << 40) + 7, 1, Warp.Kind.NORMAL, State.IDLE, State.TRANSIT, 1, false));
+        assertTrue(track.nearsDropOut(1));
+    }
+
+    @Test
+    void aCrewChangeStopsItsAlarmAndDropOutExactlyOnce() {
+        WarpCrewSounds<String> sounds = new WarpCrewSounds<>();
+        var stopped = new java.util.ArrayList<String>();
+        sounds.heard("old", name -> true, stopped::add);
+        sounds.heard("alarm", name -> false, stopped::add);
+        sounds.heard("arrival", name -> true, stopped::add);
+        sounds.clear(stopped::add);
+        sounds.clear(stopped::add);
+        assertEquals(java.util.List.of("alarm", "arrival"), stopped);
+    }
+
     /** Plays a trip as the client does: a record every {@code every} ticks, a sound tick every tick. */
     private static int[] trip(WarpTrack track, long request, int ticks, int every) {
         int beds = 0;

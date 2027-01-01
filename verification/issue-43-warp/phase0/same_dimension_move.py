@@ -47,7 +47,8 @@ def main():
         f"online-mode=false\nsync-chunk-writes=false\nenable-status=false\nserver-ip=127.0.0.1\n"
         f"server-port={free_port()}\n")
     proc = subprocess.Popen(
-        ["./gradlew", "runServer", "--no-daemon", "--offline", "--console=plain", "-Dvoidcraft.devCommands=true"],
+        ["./gradlew", "runServer", "--no-daemon", "--offline", "--console=plain", "-Dvoidcraft.devCommands=true",
+         "-Dvoidcraft.environment=off"],  # The test site is 40 km from Sol (ADR-0180).
         cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     lines = []
     fresh = queue.Queue()

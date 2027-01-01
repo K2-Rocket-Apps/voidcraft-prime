@@ -28,6 +28,14 @@ final class WarpDeparture {
         return ship;
     }
 
+    boolean mayRemember(long followed, long ridden) {
+        return followed >= 0 && followed == ridden;
+    }
+
+    boolean mayStepOff(long followed, boolean stillAboard) {
+        return hull != null && ship == followed && !stillAboard;
+    }
+
     void engaging() {
         unspun = 0;
     }

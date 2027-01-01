@@ -182,6 +182,48 @@ class VsShipTransferTest {
     }
 
     @Test
+    void aListenerFailureAfterFencingCannotBeRetriedWithTheOldHandle() {
+        Rig rig = new Rig(50, 1);
+        rig.inspectAll();
+        ShipHandle before = rig.record.handle();
+        rig.failPublication = true;
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> rig.port.fence(ID, before, before.epoch(), false, TICK));
+        assertEquals("listener failed after fencing", failure.getMessage());
+        assertTrue(rig.held);
+        assertTrue(rig.record.handle().supersedes(before));
+        assertThrows(IllegalStateException.class, () -> rig.port.release(ID));
+    }
+
+    /** Her blocks are counted on both sides of the move, so nobody else may change them in between. */
+    @Test
+    void herBlocksAreHeldStillFromHerFenceUntilSheIsHandedBack() {
+        Rig rig = new Rig(50, 1);
+        rig.inspectAll();
+        assertFalse(rig.held, "until she is fenced she is an ordinary ship");
+        Manifest manifest = rig.fence();
+        assertTrue(rig.held);
+        rig.port.moveOnce(new Invocation(manifest, rig.record.handle(), rig.motion(),
+                manifest.request().destination(), TICK.tick()), TICK);
+        assertTrue(rig.held, "she is counted again after the move");
+        ShipHandle fenced = rig.record.handle();
+        rig.port.resume(ID, fenced, SURFACE, TICK);
+        assertTrue(rig.held, "her indexes are not ready yet");
+        rig.indexes = true;
+        assertEquals(Progress.READY, rig.port.resume(ID, fenced, SURFACE, TICK).progress());
+        assertFalse(rig.held);
+        rig.port.release(ID);
+        assertFalse(rig.held);
+    }
+
+    @Test
+    void aHullFoundAfterARestartIsHeldStillToo() {
+        Rig rig = new Rig(50, 1, false);
+        rig.port.fence(ID, rig.record.handle(), new ShipEpoch(900), true, TICK);
+        assertTrue(rig.held);
+    }
+
+    @Test
     void recoveryFencesANewlyDiscoveredHullAtTheDurableFloorAndNeverAuthorizesMove() {
         Rig rig = new Rig(50, 1, false);
         ShipHandle original = rig.record.handle();
@@ -235,6 +277,7 @@ class VsShipTransferTest {
         boolean available = true;
         boolean indexes;
         boolean throwAfterMove;
+        boolean held;
         String cellState = "minecraft:stone";
         String binding = "vs-2.4.11/700";
         DimensionKey dimension = SPACE;
@@ -271,9 +314,16 @@ class VsShipTransferTest {
             int index = at.x() + columns * 16 * (at.z() + 8 * at.y());
             return index < count ? cellState : "";
         }
-        @Override public void publish(ShipLifecycleTransition transition) { transitions.add(transition); }
+        boolean failPublication;
+        @Override public void publish(ShipLifecycleTransition transition) {
+            if (failPublication) {
+                throw new IllegalStateException("listener failed after fencing");
+            }
+            transitions.add(transition);
+        }
         @Override public boolean indexesReady(ShipHandle handle) { return indexes; }
         @Override public void release(VsShipRecord ignored) { }
+        @Override public void hold(VsShipRecord ignored, boolean still) { held = still; }
         @Override public void move(VsShipRecord ignored, Motion destination) {
             nativeCalls++; movedTo = destination; dimension = destination.frame().dimension();
             if (throwAfterMove) { throw new IllegalStateException("native moved then threw"); }

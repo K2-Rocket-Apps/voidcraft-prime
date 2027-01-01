@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.client.warp.WarpCues;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -50,7 +51,7 @@ final class WarpEventEffects {
                     .min(java.util.Comparator.comparingDouble(e -> apart(e.event(), event)))
                     .ifPresent(EFFECTS::remove);
         }
-        if (event.kind() == Warp.EventKind.ENGAGE || event.kind() == Warp.EventKind.CANCEL) {
+        if (!WarpCues.classicOutside(event.kind())) {
             return;
         }
         if (EFFECTS.size() >= MAX_EFFECTS) {

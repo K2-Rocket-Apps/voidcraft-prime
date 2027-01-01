@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 14 mixin configs, 112 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 14 mixin configs, 131 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -72,9 +72,20 @@
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.ExplosionAccessor { *; }  # voidcraft.damage.mixins.json
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin { *; }  # voidcraft.damage.mixins.json
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin { *; }  # voidcraft.damage.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.AbstractArrowPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.AbstractMinecartPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.BoatPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.DriftingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.EntityDeckFrameAccessor { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.FallingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.LlamaSpitPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.PlayerHeldCrewTravelMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerPlayerDeckHurtMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.SquidPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
+-keep class dev.voidcraft.adapter.fabric.gravity.mixin.ThrowableProjectilePlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.BlockItemPlaceMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.BucketItemEmptyMixin { *; }  # voidcraft.match.mixins.json
 -keep class dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker { *; }  # voidcraft.match.mixins.json
@@ -102,16 +113,24 @@
 -keep class dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }  # voidcraft.vs.client.mixins.json
 -keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }  # voidcraft.vs.client.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.AbstractArrowShotPathMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckInvoker { *; }  # voidcraft.spawn-check.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin { *; }  # voidcraft.spawn-check.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin { *; }  # voidcraft.unload-pace.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.LevelShipObstructionMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.LevelWeatherColumnMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.MinecraftServerShipsMovedMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.PlayerHeldCrewDropMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ProjectileHeldCrewMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ProjectileUtilShotPathMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ServerLevelCrossingHoldMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerLevelWeatherHeightMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.ServerPlayerDeckPositionMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerPlayerHeldUseReachMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.ServerPlayerVsIdentityMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsActiveChunksSerializationMixin { *; }  # voidcraft.mixins.json
@@ -124,6 +143,7 @@
 
 # 3. Voidcraft interfaces a mixin copies onto a Minecraft or Valkyrien Skies class.
 -keep class dev.voidcraft.adapter.fabric.client.appearance.AppearanceRegion { *; }
+-keep class dev.voidcraft.adapter.vs.VsShotPath$Shot { *; }
 -keep class dev.voidcraft.adapter.vs.player.VsPlayerContinuity$Link { *; }
 
 # 4. RecordCodec's crew graph from CrewShipSnapshot and CrewIdentities: sealed variants are

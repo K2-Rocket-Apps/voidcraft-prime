@@ -37,8 +37,14 @@ public final class CrewGravityPosePacket {
      * @param feet their feet, in her frame
      * @param moves how many server position packets the client has handled on this connection: a report made
      *     before the client heard of a server move describes where it was, not where the server put it
+     * @param grounded whether the local collision with the deck left them standing
      */
-    public record Pose(long shipId, ModelPoint feet, long moves) {
+    public record Pose(long shipId, ModelPoint feet, long moves, boolean grounded) {
+
+        /** A report from before the deck contact flag cannot establish a take-off. */
+        public Pose(long shipId, ModelPoint feet, long moves) {
+            this(shipId, feet, moves, false);
+        }
 
         public Pose {
             Objects.requireNonNull(feet, "feet");
@@ -82,6 +88,7 @@ public final class CrewGravityPosePacket {
         public boolean due(Pose pose, double worldX, double worldY, double worldZ, long now) {
             Objects.requireNonNull(pose, "pose");
             boolean due = last == null || last.shipId() != pose.shipId() || last.moves() != pose.moves()
+                    || last.grounded() != pose.grounded()
                     || now - tick >= KEEP_TICKS || now < tick
                     || moved(last.feet().x() - pose.feet().x(), last.feet().y() - pose.feet().y(),
                             last.feet().z() - pose.feet().z())
@@ -117,6 +124,7 @@ public final class CrewGravityPosePacket {
         buf.writeDouble(pose.feet().y());
         buf.writeDouble(pose.feet().z());
         buf.writeVarLong(pose.moves());
+        buf.writeBoolean(pose.grounded());
     }
 
     /**
@@ -132,7 +140,7 @@ public final class CrewGravityPosePacket {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
             throw new IllegalArgumentException("a pose's feet must be a finite point");
         }
-        return new Pose(shipId, new ModelPoint(x, y, z), moves);
+        return new Pose(shipId, new ModelPoint(x, y, z), moves, buf.isReadable() && buf.readBoolean());
     }
 
     /**

@@ -1,6 +1,9 @@
 package dev.voidcraft.client.warp;
 
+import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.Warp.State;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -38,6 +41,7 @@ public final class WarpFollow {
     private long ship = NONE;
     private boolean busy;
     private int unheard;
+    private final Map<Long, Warp.Group> pending = new LinkedHashMap<>();
 
     /**
      * A crew record arrived.
@@ -73,10 +77,11 @@ public final class WarpFollow {
      * @return whether it was the one followed, whose picture, strip and sound must now end
      */
     public boolean released(long about) {
+        pending.remove(about);
         if (about != ship || ship == NONE) {
             return false;
         }
-        forget();
+        stopFollowing();
         return true;
     }
 
@@ -104,8 +109,39 @@ public final class WarpFollow {
         return ship;
     }
 
-    /** Follows none. */
+    /** A stalled server sends no time messages. Wall time alone cannot invalidate a live crew lease. */
+    boolean confirmed() {
+        return ship != NONE && busy && unheard <= LEASE_SECONDS;
+    }
+
+    /** A formation may arrive just before the first progress packet of a new ship. */
+    public void group(Warp.Group group, WarpVisuals visuals) {
+        if (group.ship() == ship) {
+            visuals.grouped(group);
+            return;
+        }
+        pending.remove(group.ship());
+        if (pending.size() >= WarpSightings.MAX) {
+            pending.remove(pending.keySet().iterator().next());
+        }
+        pending.put(group.ship(), group);
+    }
+
+    /** Apply only after the crew's previous trip has been cleared and this one's progress accepted. */
+    public void accepted(WarpVisuals visuals) {
+        Warp.Group group = pending.remove(ship);
+        if (group != null) {
+            visuals.grouped(group);
+        }
+    }
+
+    /** Leave this world or connection with no pending formation data. */
     public void forget() {
+        pending.clear();
+        stopFollowing();
+    }
+
+    private void stopFollowing() {
         ship = NONE;
         busy = false;
         unheard = 0;

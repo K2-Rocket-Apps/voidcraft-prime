@@ -26,6 +26,17 @@ class WarpCuesTest {
     }
 
     @Test
+    void theOpeningDoesNotFlashAndSoundAnEarlyArrivalInClassicMode() {
+        List<Warp.EventKind> outside = List.of(Warp.EventKind.ENGAGE, Warp.EventKind.DEPART,
+                Warp.EventKind.OPENING, Warp.EventKind.ARRIVE);
+        assertEquals(List.of(Warp.EventKind.DEPART, Warp.EventKind.ARRIVE),
+                outside.stream().filter(WarpCues::classicOutside).toList());
+        assertTrue(WarpCues.classicOutside(Warp.EventKind.DROP_OUT));
+        assertFalse(WarpCues.classicOutside(Warp.EventKind.CANCEL));
+        assertFalse(WarpCues.classicOutside(Warp.EventKind.TURBULENCE));
+    }
+
+    @Test
     void aWholeWarpSoundsEachStepOnce() {
         Warp.Progress[] run = {at(0, State.IDLE), at(1, State.VALIDATING), at(1, State.CHARGING), at(1, State.READY),
             at(1, State.ENGAGING), at(1, State.TRANSIT), at(1, State.ARRIVING), at(1, State.COOLDOWN),

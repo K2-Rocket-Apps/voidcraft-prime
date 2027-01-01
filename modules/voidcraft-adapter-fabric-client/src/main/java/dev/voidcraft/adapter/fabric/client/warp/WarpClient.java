@@ -1,7 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.farhull.BreachHulls;
+import dev.voidcraft.adapter.fabric.client.sensor.ScienceHud;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
@@ -10,6 +12,7 @@ import dev.voidcraft.adapter.fabric.warp.WarpPackets;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.warp.WarpMotion;
 import dev.voidcraft.client.warp.WarpPalette;
+import dev.voidcraft.client.warp.WarpStripPlace;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.ArrayList;
@@ -45,7 +48,8 @@ import org.slf4j.LoggerFactory;
 public final class WarpClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/warp-client");
-    private static final WarpVisuals VISUALS = new WarpVisuals();
+    private static final WarpFollow FOLLOW = new WarpFollow();
+    private static final WarpVisuals VISUALS = new WarpVisuals(FOLLOW);
     private static final boolean VISUALS_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.visuals"));
     private static final boolean TUNNEL_ON = !"off".equalsIgnoreCase(System.getProperty("voidcraft.warp.tunnel"));
     /**
@@ -103,7 +107,7 @@ public final class WarpClient {
                     LOGGER.info("WARP-CLIENT group ship={} mates={}", group.ship(), group.mates());
                     lastGroup = group;
                 }
-                VISUALS.grouped(group);
+                FOLLOW.group(group, VISUALS);
             });
         });
         ClientPlayNetworking.registerGlobalReceiver(WarpPackets.EVENT, (client, handler, buffer, sender) -> {
@@ -126,7 +130,10 @@ public final class WarpClient {
                     WarpAudio.onShudder();
                 } else {
                     if (event.kind() == Warp.EventKind.DEPART && VISUALS.current().state() == Warp.State.ENGAGING
-                            && DEPARTURE.hull() != null && DEPARTURE.hull().near(event)) {
+                            && DEPARTURE.mayStepOff(FOLLOW.ship(), client.player != null
+                                    && ClientShips.engine().shipCarrying(client.player).filter(id ->
+                                            id == FOLLOW.ship()).isPresent())
+                            && DEPARTURE.hull().near(event)) {
                         // Only those she leaves behind are told she has gone.
                         stepOff(client);
                     }
@@ -260,9 +267,6 @@ public final class WarpClient {
         });
     }
 
-    /** The ship whose warp is this player's own. */
-    private static final WarpFollow FOLLOW = new WarpFollow();
-
     private static void onRecord(Minecraft client, long ship, Warp.Progress progress, long now) {
         Long aboard = client.player == null ? null : WarpHold.aboard(client.player).orElse(null);
         boolean overHer = ship == overShip && over >= 0;
@@ -279,8 +283,9 @@ public final class WarpClient {
         if (boarded) {
             // Another ship's trip: nothing of the last one is carried into it.
             if (VISUALS.underWay(now)) {
-                forget();
+                endCrew();
             } else {
+                WarpAudio.endCrew();
                 VISUALS.end(now);
             }
         }
@@ -296,6 +301,7 @@ public final class WarpClient {
         if (!VISUALS.accept(progress, now)) {
             return;
         }
+        FOLLOW.accepted(VISUALS);
         if (before.state() != progress.state()) {
             LOGGER.info("WARP-CLIENT state={} request={} refusal={} drop={} charge={} progress={} eta={} ship={}",
                     progress.state(), progress.request(), progress.refusal(), progress.dropCause(),
@@ -369,7 +375,7 @@ public final class WarpClient {
         }
         left = aboard.isPresent() ? 0 : left + 1;
         if (!moved && client.player.isAlive() && VISUALS.current().state() == Warp.State.ENGAGING
-                && DEPARTURE.hull() != null
+                && DEPARTURE.mayStepOff(FOLLOW.ship(), aboard.filter(id -> id == followed).isPresent())
                 && WarpStepOff.now(left, WarpHold.pastBubble(client.player), DEPARTURE.hull().centre(),
                         WarpHold.ridden(client.level).map(WarpHull::centre),
                         new double[] {client.player.getX(), client.player.getY(), client.player.getZ()})) {
@@ -399,6 +405,9 @@ public final class WarpClient {
         }
         DEPARTURE.engaging();
         long ship = WarpHold.riddenShip();
+        if (!DEPARTURE.mayRemember(FOLLOW.ship(), ship)) {
+            return;
+        }
         ClientShips.engine().rememberWarpPlace(client.level, ship);
         WarpHold.ridden(client.level).ifPresent(hull -> DEPARTURE.see(ship, hull));
     }
@@ -577,6 +586,11 @@ public final class WarpClient {
         return VISUALS_ON && (VISUALS.current().state() == Warp.State.CHARGING || VISUALS.underWay(now));
     }
 
+    /** Whether a viewscreen pass would draw warp space instead of the local stars. */
+    public static boolean warpSky(long now) {
+        return VISUALS_ON && TUNNEL_ON && (MOVIE ? VISUALS.warpSpace(now) : VISUALS.tunnel(now)) > 0;
+    }
+
     /**
      * Called by the space sky pass before it draws anything: her crew's sky turns as transwarp twists her.
      *
@@ -677,7 +691,15 @@ public final class WarpClient {
         return tunnel;
     }
 
+    private static WarpStripPlace.Box stripDrawn = WarpStripPlace.Box.NOTHING;
+
+    /** The bounds of all the drive information drawn in this frame, including sensors and failed checks. */
+    public static WarpStripPlace.Box stripDrawn() {
+        return stripDrawn;
+    }
+
     private static void renderHud(GuiGraphics graphics, float partialTick) {
+        stripDrawn = WarpStripPlace.Box.NOTHING;
         Minecraft minecraft = Minecraft.getInstance();
         if (!hudShown(minecraft)) {
             return;
@@ -710,7 +732,7 @@ public final class WarpClient {
         if (!VISUALS.strip(now)) {
             return;
         }
-        strip(graphics, minecraft, width / 2, 6);
+        strip(graphics, minecraft, width, now);
     }
 
     /** The warp panel shows the same record in full: the strip would only repeat it above the panel. */
@@ -724,7 +746,7 @@ public final class WarpClient {
         return hudShown(Minecraft.getInstance()) && VISUALS.strip(WarpFrame.now());
     }
 
-    private static void strip(GuiGraphics graphics, Minecraft minecraft, int centreX, int y) {
+    private static void strip(GuiGraphics graphics, Minecraft minecraft, int screen, long now) {
         String headline = VISUALS.headline();
         String detail = VISUALS.detail();
         Warp.State state = VISUALS.current().state();
@@ -733,8 +755,22 @@ public final class WarpClient {
                 : state == Warp.State.COOLDOWN || state == Warp.State.CHARGING ? AMBER : CYAN;
         int line = minecraft.font.lineHeight;
         int textWidth = Math.max(minecraft.font.width(headline), minecraft.font.width(detail));
-        int barWidth = Math.max(textWidth, 160);
-        int left = centreX - barWidth / 2;
+        java.util.Optional<String> sensors = VISUALS.sensors(now);
+        List<Warp.Check> failing = new ArrayList<>();
+        for (Warp.Check check : VISUALS.current().checks()) {
+            if (!check.passes() && failing.size() < WarpCaption.MOST_CHECKS) {
+                failing.add(check);
+                textWidth = Math.max(textWidth, minecraft.font.width("✕ " + check.check().text()));
+            }
+        }
+        int barWidth = Math.max(160, Math.max(textWidth, sensors.map(minecraft.font::width).orElse(0)));
+        int width = barWidth + 16;
+        int free = WarpStripPlace.left(screen, width, ScienceHud.right(), Math.min(screen, ShipAlertHud.left()));
+        int x = free == WarpStripPlace.NO_ROOM ? Math.max(0, screen - width - WarpStripPlace.GAP) : free;
+        int lower = Math.max(ShipAlertHud.bottom(), x < ScienceHud.right() ? ScienceHud.bottom() : 0);
+        int y = free == WarpStripPlace.NO_ROOM ? lower + WarpStripPlace.GAP + 4 : 6;
+        int left = x + 8;
+        int centreX = left + barWidth / 2;
         int bottom = y + line * 2 + 12;
         graphics.fill(left - 8, y - 4, left + barWidth + 8, bottom, 0xB8000A18);
         graphics.renderOutline(left - 8, y - 4, barWidth + 16, bottom - y + 4, 0xFF000000 | colour);
@@ -743,27 +779,22 @@ public final class WarpClient {
             graphics.drawCenteredString(minecraft.font, detail, centreX, y + line + 2, 0xFFD8E8F0);
         }
         // Her sensors in transit: the speed and the distance going by, moving every frame.
-        java.util.Optional<String> sensors = VISUALS.sensors(WarpFrame.now());
+        int row = bottom + 3;
         if (sensors.isPresent()) {
             int sensorY = y + line * 2 + 14;
             int sensorWidth = minecraft.font.width(sensors.get());
             graphics.fill(centreX - sensorWidth / 2 - 8, sensorY - 3, centreX + sensorWidth / 2 + 8,
                     sensorY + line + 2, 0xB8000A18);
             graphics.drawCenteredString(minecraft.font, sensors.get(), centreX, sensorY, 0xFF000000 | CYAN);
+            row = sensorY + line + 4;
         }
         int barY = y + line * 2 + 6;
         graphics.fill(left, barY, left + barWidth, barY + 3, 0xFF203040);
         graphics.fill(left, barY, left + (int) (barWidth * VISUALS.bar()), barY + 3, 0xFF000000 | colour);
-        List<Warp.Check> failing = new ArrayList<>();
-        for (Warp.Check check : VISUALS.current().checks()) {
-            if (!check.passes()) {
-                failing.add(check);
-            }
-        }
-        int row = bottom + 3;
-        for (Warp.Check check : failing.subList(0, Math.min(WarpCaption.MOST_CHECKS, failing.size()))) {
+        for (Warp.Check check : failing) {
             graphics.drawCenteredString(minecraft.font, "✕ " + check.check().text(), centreX, row, 0xFFFF9A8A);
             row += line + 1;
         }
+        stripDrawn = new WarpStripPlace.Box(x, y - 4, x + width, row == bottom + 3 ? bottom : row);
     }
 }

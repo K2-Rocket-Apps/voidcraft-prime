@@ -125,6 +125,22 @@ class WarpTurnTest {
     }
 
     @Test
+    void aBowPointingDownTheLaneIsNotReadyWhenTheDeckIsVertical() {
+        Hull hull = new Hull();
+        hull.at = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(90));
+        assertFalse(WarpTurn.linedUp(hull.now(), 0));
+    }
+
+    @Test
+    void rollingAndPitchingAreTurningEvenWithoutYaw() {
+        Hull hull = new Hull();
+        hull.spin = new WorldVector(0, 0, Math.toRadians(20));
+        assertFalse(WarpTurn.linedUp(hull.now(), 0));
+        hull.spin = new WorldVector(Math.toRadians(-20), 0, 0);
+        assertFalse(WarpTurn.linedUp(hull.now(), 0));
+    }
+
+    @Test
     void aHullOnHerSideIsBroughtLevelGentlyAsSheTurns() {
         Hull hull = new Hull();
         hull.at = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(90));

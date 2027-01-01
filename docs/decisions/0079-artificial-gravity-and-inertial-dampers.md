@@ -400,6 +400,10 @@ powered dampers cannot absorb).
   the hold accepted; one riding a seat on her sits; one aboard and held by nothing floats. A stagger is two seconds
   of Slowness II, a knockdown three of Slowness IV, Weakness and Nausea, and an injury a knockdown plus vanilla
   "flew into a wall" damage. Each assessment is logged on `voidcraft/collision` as `crew <ship> <player> <tier> ...`.
+- **Mobs too (2026-12-22).** A crash threw the crew about and left a cow beside them standing. Every living mob the hull
+  carries (`CrewedShips.mobsAboard`: Valkyrien Skies drags it on her deck, or it sits in her seat) is now assessed
+  after the players by the same rules: as standing, or as seated when it rides something. The gate, the dampers, the
+  tiers and the once-a-pulse ledger are the same.
 
 ## Amendment 6: Who is caught, and who is kept (2026-12-28)
 
@@ -464,3 +468,94 @@ powered dampers cannot absorb).
   wait, a second placement, a second warp, a move, a release). The client's own `travel` (what it does on `WAIT`: zero
   the velocity and skip vanilla travel) is Minecraft code and is not driven by these. Seen to fail with each piece put
   back. Played in `bugs10` (the hop fix): the hopping player stays on her.
+
+## Amendment 8: A held player is still in the world (2026-12-22)
+
+A held player was simulated in her frame against her own blocks and nothing else, and vanilla's bookkeeping about them
+was left reading world positions. This amendment closes both. Nothing in it runs for a player no field holds, away
+from ships, or in a world without them, unless it says so.
+
+- **What is in the way.** A held player walked through rock, other ships and boats. The client now gathers, once a
+  tick, what is near their step and is not part of her: world blocks, the blocks of other loaded ships and the entities
+  vanilla collides with (`CrewDeckCollision.around`; the engine answers only for the other ships,
+  `ClientShipEngine.solidsOfOtherShips`). Her own blocks are still resolved by vanilla's
+  `Entity.collideBoundingBox`. The rest is turned relative to her, which vanilla cannot sweep, so
+  `ShipSpaceObstacles` sweeps the player's upright box against turned ones and slides along what it meets, as vanilla
+  does: nothing they are already inside stops them, and a surface up to about 45 degrees is a floor. What she carries
+  them into pushes them out by at most half a block a tick. With nothing near, vanilla's answer is the whole answer.
+- **What her blocks do.** Soul sand, honey, slime, cobwebs, berry bushes and every other block that acts on whoever
+  touches or stands on it now does (`CrewDeckEffects`). Vanilla's own methods run with the player's position put in her
+  frame for the length of the call, on the client, which is where vanilla decides them for a player.
+- **What they let go of.** An item dropped, a thing thrown or shot, and what they leave when they die now start with
+  her speed at their feet (`ShipEngine.setHeldCrew`, `VsHeldCrew`). They had none: D7 forgets Valkyrien Skies' drag of
+  a held player every tick, and that drag is what Valkyrien Skies reads to add a ship's speed to a drop.
+- **Where they log out.** For the same reason a held player's saved position was a world point she had left behind.
+  Their place on her deck is now saved with them and given back when they log in, if she is still in that world. It is
+  the feet the server last accepted in her frame, not a world position read through her pose, which can be from another
+  moment of the tick.
+  If she has left for another world, they wake where they were saved. Valkyrien Skies saves the same for the players it
+  carries itself, and looks the ship up in every world when they come back without asking which one she is in, so they
+  stood at her place in the new world, in the world she had left: `VsHeldCrew.load` puts both back. The world to compare
+  hers with is the one in the player's data, for vanilla loads everybody in the Overworld and sets their own world
+  afterwards. A planet crossing still places them aboard (ADR-0170 D4), now also when the server was stopped with them
+  aboard: vanilla lets the players go after the last tick, so `PlanetRuntime.stop` writes them down. Put there once,
+  they were left behind by a ship that flew on, so it keeps them as "Logging in under way" does.
+- **Logging in under way.** That place was a world point again by the time it was used. A client takes a second or more
+  before it can be told of a field and before her deck reaches it, and she flew on: at 3 m/s a returning player slid
+  aft, at 10 m/s they were left behind and fetched again, at 30 m/s they stayed behind in space. The server now keeps
+  the place in her frame (`CrewReturns`): its copy flies with her, her field holds them, and once their client listens
+  it is sent after her. The client keeps the place too until her transform and the blocks under it are there
+  (`PlacedFeet`). The first report of their feet ends it, or 30 s without one, or 5 s of a field that does not reach
+  them. A client that waits cannot move, so its wait ends after 30 s too, however often the server repeats the place:
+  once in a live run a ship's deck never came to a client that had lost her, and the player hung there for good.
+  Until the client has said it loaded her, Valkyrien Skies answers each of its movement packets with a move back to
+  where the packet before it had the player, which is where she was a round trip earlier. The place on her was read
+  from that move, so each answer slid it aft, and at 30 m/s three of them put it off the deck. A move that answers a
+  movement packet now goes to where she has the player at that moment (`CrewGravityServerMoves.standing`); a command's
+  move still goes where it says.
+  A connection closes on a network thread, at any point of a tick, and the player can be saved a tick later. What held
+  them was forgotten at the start of that tick, so now and then the place was not saved at all; it is kept until they
+  are off the server's list (`LeavingCrew`). The client cleared its count of the server's moves (Issue #513) in a task
+  that leaving a level can throw away, and then the server dropped every report of the next connection; the count now
+  starts anew when a connection begins.
+- **Which ship.** Somebody not held yet was judged by the smallest ship around them alone. A small ship without a
+  generator a few blocks away therefore hid the field of the ship they stood on. Every ship around them is asked now:
+  the smallest whose field holds them takes them, and one that cannot be read yet is waited for.
+- **The server's copy.** Vanilla moves the server's copy of a player too and keeps the motion. A held one's copy stands
+  upright in the world, so on a deck leaning 60 degrees or more it fell, at up to 2.7 blocks a tick, and the first
+  point of damage sent that to their client and threw them off the ship. `HeldCrewTravel` takes the place of vanilla's
+  `travel` for a held player on the server. It keeps what a blow left in her frame, lets it die away there, and asks
+  the blocks they stand on and in where they really are, so magma, fire, berry bushes and wither roses hurt on a ship
+  that is upside down. The damage itself is done with them at their place in the world (`ServerPlayerDeckHurtMixin`):
+  the sound, the push and what they drop belong there.
+  Two things vanilla does along the world's axes are undone or turned to her deck, because the next blow sent them on:
+  it drops motion under 0.003 a tick, which on a ship leaning about 75 degrees kept part of an old push alive for good,
+  and it gives the copy a jump when the client leaves the ground.
+- **Shots under way.** Valkyrien Skies asks what a shot meets with the ships lying still, and they fly on before it
+  asks again. Shot aft at 40 m/s an arrow was asked about one block of every three, and two of six went through a
+  one-block wall. `VsShotPath` asks each ship about the way the shot takes over her, from where she was last asked
+  about to where it will be over her next.
+- **Notches.** Between a deck and a tilted rock, or between two steep faces, a fall came to nothing without counting as
+  standing, so nobody could jump out. A fall that is stopped now counts as standing (`ShipSpaceFooting`).
+- **Where the server has them.** Valkyrien Skies moves its ships at the end of the server's tick, after Fabric's
+  end-of-tick event for players (a development game shuffles that order). Held crew were placed in that event, so until
+  their client's next report the server had them a tick of flight behind her, 5 m at 100 m/s, and what they dropped or
+  shot started there. `MinecraftServerShipsMovedMixin` places them once more when she has moved.
+- **Hunger and travel statistics.** Vanilla measures each movement packet from the server's copy of the player, which
+  has already been carried on with her, so ten seconds of sprint at 100 m/s cost several times the hunger. Aboard a
+  ship, held or not, `CrewTravel` counts the step between two points of her frame. Riding statistics are unchanged.
+  Neither for hunger nor for a berry bush is it a step when the server moved the player between the two points, as a
+  lift does, however short the way. Vanilla has a pass over those blocks of its own, with every movement packet, and
+  there the way would count when the client answers before the next tick: the server's copy now starts from where it
+  was put.
+- **Building into somebody.** Vanilla compares a new block's box with everyone's. A ship's block is in the shipyard and
+  the people are in the world, so the two never met, and Valkyrien Skies mended that only for whoever was building.
+  `VsShipObstruction` asks where the block really is, for everyone else and for mobs. Of a player aboard it asks where
+  they stand in her frame, for the same reason as at logout, and of a held one along her up.
+- **Limits.** The experience a held player drops on death starts without her speed. The push of a blow is worked out
+  in the world's directions. A movement packet still runs vanilla's pass over the blocks around the upright copy,
+  which on a turned ship can be blocks they are not in. Whom a shot hits is still asked at one moment, so on a fast
+  ship it can miss somebody it passes. Pressure plates and tripwires on a turned ship were not checked.
+- **Checks.** `scripts/people-aboard-smoke.py server` and `client`. `HeldCrewWiringTest` runs the bytecode of the
+  mixins that carry all this against stand-ins and looks their hooks up in Minecraft, since the tests of the classes
+  behind them pass with the mixins emptied.

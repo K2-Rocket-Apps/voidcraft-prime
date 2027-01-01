@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.voidcraft.domain.planet.PlanetTransferPorts.Ownership;
+import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.Id;
 import dev.voidcraft.model.planet.PlanetTransfer.JournalState;
@@ -17,6 +18,8 @@ import dev.voidcraft.model.planet.PlanetTransfer.Request;
 import dev.voidcraft.model.planet.PlanetTransfer.Stage;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
+import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.thread.TickPhase;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayDeque;
@@ -321,6 +324,62 @@ class PlanetTransferCoordinatorTest {
         assertTrue(rig.coordinator.status(REQUEST.id()).contained());
     }
 
+    /** One snow layer between the count of her blocks and her fence: nothing has moved, so nothing is in doubt. */
+    @Test
+    void aHullThatChangedBeforeHerFenceIsPreparedAgainAndStillCrosses() {
+        Rig rig = new Rig();
+        rig.ports.refusedFences = 2;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained(), "a changed block must not close the world");
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.DESTINATION, status.outcome().orElseThrow());
+        assertEquals(1, rig.ports.engineCalls);
+        assertEquals(3, rig.ports.fences, "prepared and asked for again after each refusal");
+    }
+
+    /** The block added before her fence has a weight: the pose at the move is anchored at her new centre of mass. */
+    @Test
+    void aHullWhoseCentreOfMassMovedBeforeHerFenceStillCrosses() {
+        Rig rig = new Rig();
+        rig.ports.sourceAnchorMoved = rig.ports.destinationAnchorMoved = true;
+        rig.coordinator.submit(REQUEST);
+        rig.finish();
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained(), "a changed block must not close the world");
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.DESTINATION, status.outcome().orElseThrow());
+        assertEquals(1, rig.ports.engineCalls);
+    }
+
+    @Test
+    void aMoveBetweenTwoDifferentAnchorsIsNeverMade() {
+        for (boolean source : List.of(true, false)) {
+            Rig rig = new Rig();
+            rig.ports.sourceAnchorMoved = source;
+            rig.ports.destinationAnchorMoved = !source;
+            rig.coordinator.submit(REQUEST);
+            for (int i = 0; i < 100; i++) { rig.step(true); }
+            assertTrue(rig.coordinator.status(REQUEST.id()).contained());
+            assertEquals(0, rig.ports.engineCalls);
+        }
+    }
+
+    @Test
+    void aHullThatIsNeverStillIsCancelledWithoutClosingTheWorld() {
+        Rig rig = new Rig();
+        rig.ports.refusedFences = Integer.MAX_VALUE;
+        rig.coordinator.submit(REQUEST);
+        for (int i = 0; i < 1_300; i++) { rig.step(true); }
+        var status = rig.coordinator.status(REQUEST.id());
+        assertFalse(status.contained());
+        assertFalse(status.fatalWorld());
+        assertEquals(Outcome.CANCELLED, status.outcome().orElseThrow());
+        assertEquals(0, rig.ports.engineCalls);
+        assertEquals(Set.of(REQUEST.id()), rig.ports.released);
+    }
+
     @Test
     void oneOperationAndOneAuthoritativeThreadOwnTheCoordinator() throws Exception {
         Rig rig = new Rig();
@@ -559,6 +618,8 @@ class PlanetTransferCoordinatorTest {
         boolean throwAfterMove;
         boolean canContain = true;
         boolean staleInvocation;
+        boolean sourceAnchorMoved;
+        boolean destinationAnchorMoved;
         boolean exceedBudget;
         boolean preparePending;
         boolean destinationUnavailable;
@@ -593,10 +654,16 @@ class PlanetTransferCoordinatorTest {
             return new Preparation(preparePending ? Progress.PENDING : Progress.READY, Optional.of(FIXTURE), used,
                     Fault.NONE);
         }
+        int refusedFences;
         int fencePendingCalls;
         @Override public Fence fence(Manifest manifest, boolean recovery, TickStamp tick) {
             call("fence", TickPhase.P0_RECONCILE_LIFECYCLE);
             fences++;
+            if (refusedFences > 0) {
+                refusedFences--;
+                // What the ship adapter answers for a hull whose blocks no longer match her count.
+                return new Fence(manifest.request().id(), Progress.REFUSED, REQUEST.expected(), Fault.CONFLICT);
+            }
             if (fencePendingCalls > 0) {
                 fencePendingCalls--;
                 return new Fence(manifest.request().id(), Progress.PENDING, manifest.fenced(), Fault.NONE);
@@ -627,8 +694,17 @@ class PlanetTransferCoordinatorTest {
         }
         @Override public Invocation invocation(Manifest manifest, ShipHandle handle, TickStamp tick) {
             call("invocation", TickPhase.P8_COMMIT);
-            return new Invocation(manifest, handle, manifest.request().source(), manifest.request().destination(),
+            return new Invocation(manifest, handle, anchored(manifest.request().source(), sourceAnchorMoved),
+                    anchored(manifest.request().destination(), destinationAnchorMoved),
                     staleInvocation ? tick.tick() - 1 : tick.tick());
+        }
+        private static Motion anchored(Motion motion, boolean moved) {
+            if (!moved) { return motion; }
+            ShipFrame f = motion.frame();
+            ModelPoint was = f.modelAnchor();
+            ModelPoint now = new ModelPoint(was.x(), was.y() + 0.01, was.z());
+            return new Motion(new ShipFrame(f.dimension(), now, f.toWorld(now), f.rotation(), f.scale()),
+                    motion.linearVelocity(), motion.angularVelocity());
         }
         @Override public Invoked moveOnce(Invocation invocation) {
             call("move", TickPhase.P8_COMMIT);

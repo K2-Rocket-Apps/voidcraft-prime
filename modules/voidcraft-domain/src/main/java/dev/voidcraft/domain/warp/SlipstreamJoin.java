@@ -54,7 +54,8 @@ public final class SlipstreamJoin {
      */
     public static WarpJournal stayed(WarpJournal intent, WorldPoint ownSlotPoint) {
         return new WarpJournal(intent.ship(), intent.request(), WarpJournal.Stage.IN_CORRIDOR, intent.slot(),
-                Optional.of(Objects.requireNonNull(ownSlotPoint, "ownSlotPoint")), intent.moveGeneration());
+                Optional.of(Objects.requireNonNull(ownSlotPoint, "ownSlotPoint")),
+                Math.max(0, intent.moveGeneration() - 1));
     }
 
     /**

@@ -431,7 +431,7 @@ drive() {
 echo "==> booting the server" >&2
 set +e
 # shellcheck disable=SC2086
-drive | ./gradlew runServer --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
+drive | ./gradlew runServer -Dvoidcraft.environment=off --no-daemon --console=plain -Dvoidcraft.devCommands=true ${props} 2>&1 | tee -a "${log_file}"
 status="${PIPESTATUS[1]}"
 set -e
 stop_film

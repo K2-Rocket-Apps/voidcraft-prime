@@ -100,6 +100,16 @@ public final class ViewscreenPassScheduler {
         Arrays.fill(lastPass, NEVER);
     }
 
+    private boolean warpSky;
+
+    /** A cut to another sky invalidates both pictures without forgetting the measured frame budget. */
+    public void warpSky(boolean inWarp) {
+        if (warpSky != inWarp) {
+            warpSky = inWarp;
+            Arrays.fill(lastPass, NEVER);
+        }
+    }
+
     /**
      * A slot was leased to a new panel: its first picture is due at once.
      *
@@ -270,6 +280,7 @@ public final class ViewscreenPassScheduler {
 
     /** Forgets every slot and the rate, as a change of level does. */
     public void reset() {
+        warpSky = false;
         Arrays.fill(lastPass, NEVER);
         windowSize = 0;
         costInterval = 0L;

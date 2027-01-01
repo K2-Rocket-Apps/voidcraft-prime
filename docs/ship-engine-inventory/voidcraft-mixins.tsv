@@ -62,9 +62,20 @@ dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor	client	RenderSyst
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionAccessor	both	Explosion	no	keep	-	Gives a blast and a moving TNT their shield contact
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin	both	Explosion	partly	keep	4	Keeps a match arena's blocks safe from a blast and hands every blast to shields and hulls; the engine tells it which ships are near, instead of hull blocks in the blast's list
 dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin	both	PrimedTnt	no	keep	-	Gives a blast and a moving TNT their shield contact
+dev.voidcraft.adapter.fabric.gravity.mixin.AbstractArrowPlanetGravityMixin	both	AbstractArrow	no	keep	-	Gravity on Luna and Mars for arrows and tridents
+dev.voidcraft.adapter.fabric.gravity.mixin.AbstractMinecartPlanetGravityMixin	both	AbstractMinecart	no	keep	-	Gravity on Luna and Mars for minecarts
+dev.voidcraft.adapter.fabric.gravity.mixin.BoatPlanetGravityMixin	both	Boat	no	keep	-	Gravity on Luna and Mars for boats
+dev.voidcraft.adapter.fabric.gravity.mixin.DriftingEntityPlanetGravityMixin	both	ExperienceOrb, FishingHook	no	keep	-	Gravity on Luna and Mars for experience orbs and fishing hooks
+dev.voidcraft.adapter.fabric.gravity.mixin.EntityDeckFrameAccessor	both	Entity	no	keep	3	Honey, slime, soul sand and cobwebs aboard act on held crew, asked in the ship's frame; the blocks come from the new engine
+dev.voidcraft.adapter.fabric.gravity.mixin.FallingEntityPlanetGravityMixin	both	ItemEntity, FallingBlockEntity, PrimedTnt, ShulkerBullet	no	keep	-	Gravity on Luna and Mars for dropped items, falling blocks, lit TNT and spent shulker bullets
 dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin	both	LivingEntity	no	keep	-	Gravity on Luna and Mars for living things
+dev.voidcraft.adapter.fabric.gravity.mixin.LlamaSpitPlanetGravityMixin	both	LlamaSpit	no	keep	-	Gravity on Luna and Mars for a llama's spit
+dev.voidcraft.adapter.fabric.gravity.mixin.PlayerHeldCrewTravelMixin	both	Player	no	keep	3	Crew walk and look in the ship's frame; the ship's position comes from the new engine
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin	both	ServerGamePacketListenerImpl	partly	keep	3	Tells held crew when the server moves them; loses its Valkyrien Skies teleport case
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin	both	ServerGamePacketListenerImpl	partly	keep	3	A player just put aboard a moved ship is not swept through her hull; reads the new engine's ship frame then
+dev.voidcraft.adapter.fabric.gravity.mixin.ServerPlayerDeckHurtMixin	both	ServerPlayer	no	keep	3	Crew a block aboard hurts are hurt where they are in the world, not where the block is stored
+dev.voidcraft.adapter.fabric.gravity.mixin.SquidPlanetGravityMixin	both	Squid	no	keep	-	Gravity on Luna and Mars for a squid out of water
+dev.voidcraft.adapter.fabric.gravity.mixin.ThrowableProjectilePlanetGravityMixin	both	ThrowableProjectile	no	keep	-	Gravity on Luna and Mars for everything thrown
 dev.voidcraft.adapter.fabric.match.mixin.BlockItemPlaceMixin	both	BlockItem	no	keep	-	Match rule: nobody builds or pours in the arena
 dev.voidcraft.adapter.fabric.match.mixin.BucketItemEmptyMixin	both	BucketItem	no	keep	-	Match rule: nobody builds or pours in the arena
 dev.voidcraft.adapter.fabric.match.mixin.ChunkMapInvoker	both	ChunkMap	yes	drop	-	Only the purge of a deleted ship's saved chunks uses it; a ship becomes one file
@@ -92,16 +103,24 @@ dev.voidcraft.adapter.vs.client.mixin.ParticleEngineHideMixin	client	ParticleEng
 dev.voidcraft.adapter.vs.client.mixin.RaycastRenderBoundsMixin	client	org.valkyrienskies.mod.common.world.RaycastUtilsKt	yes	drop	-	Repairs which ship box Valkyrien Skies aims at; our own aiming uses the drawn ship from the start
 dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin	client	org.valkyrienskies.core.impl.shadow.Eg	yes	drop	-	Stops Valkyrien Skies sliding a ship across a jump; our own smoothing must snap on a jump
 dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin	client	SoundEngine	partly	keep	4	Sounds on or in a cloaked ship stay silent outside her; the position test moves to the new engine
+dev.voidcraft.adapter.vs.mixin.AbstractArrowShotPathMixin	both	AbstractArrow	partly	keep	4	A moving ship's walls do not step over an arrow; the ship's movement in a tick comes from the new engine
 dev.voidcraft.adapter.vs.mixin.AssemblerAttributionMixin	both	Item	yes	drop	-	Works out who used the Valkyrien Skies assembler; our own assembler knows
 dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckInvoker	both	ChunkMap	yes	drop	-	Lets the spawn-check shortcut ask the game's own list of players close enough; goes with it
 dev.voidcraft.adapter.vs.mixin.ChunkMapSpawnCheckMixin	both	ChunkMap	yes	drop	-	Answers the spawning check without Valkyrien Skies' shipyard conversion; with no shipyard there is nothing to skip
 dev.voidcraft.adapter.vs.mixin.ChunkMapUnloadPaceMixin	both	ChunkMap	partly	keep	4	Spreads the saving of chunks nobody holds; a hull's own chunks go with Valkyrien Skies, a released match arena's do not; measure again then
 dev.voidcraft.adapter.vs.mixin.LevelBlockChangeMixin	both	Level	yes	drop	-	Hears hull edits by watching the world; hull edits will go through the engine, which reports them
 dev.voidcraft.adapter.vs.mixin.LevelRainHeightMixin	both	Level	partly	keep	6	Check rain at the actual height of a deck using the frozen ship view
+dev.voidcraft.adapter.vs.mixin.LevelShipObstructionMixin	both	Level	partly	keep	4	Nobody builds a block into somebody aboard; asked where the new ship view places the block
 dev.voidcraft.adapter.vs.mixin.LevelWeatherColumnMixin	both	Level	yes	drop	-	Keeps Valkyrien Skies' snow check from waiting for a world chunk under a ship; that check goes with it
 dev.voidcraft.adapter.vs.mixin.MinecraftPlayerIdentityMixin	both	MinecraftPlayer	yes	drop	-	Keeps one Valkyrien Skies identity per player across a respawn
+dev.voidcraft.adapter.vs.mixin.MinecraftServerShipsMovedMixin	both	MinecraftServer	yes	drop	-	Finds the moment after Valkyrien Skies has moved its ships; our own engine says so itself
+dev.voidcraft.adapter.vs.mixin.PlayerHeldCrewDropMixin	both	Player	partly	keep	4	What crew drop moves on with the ship; the new engine carries it
+dev.voidcraft.adapter.vs.mixin.ProjectileHeldCrewMixin	both	Projectile	partly	keep	4	What crew shoot or throw starts with the ship's velocity; that velocity comes from the new engine
+dev.voidcraft.adapter.vs.mixin.ProjectileUtilShotPathMixin	both	ProjectileUtil	partly	keep	4	A moving ship's walls do not step over what is thrown; the ship's movement in a tick comes from the new engine
+dev.voidcraft.adapter.vs.mixin.ServerLevelCrossingHoldMixin	both	ServerLevel	yes	drop	-	Stops a hull's chunks ticking while a planet crossing holds her; our hulls have no chunks
 dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor	both	ServerLevel	no	keep	-	Bounded search for things near a breach or a closing door; moves out of the adapter
 dev.voidcraft.adapter.vs.mixin.ServerLevelWeatherHeightMixin	both	ServerLevel	partly	keep	6	Prevent snow and cauldron filling above the clouds using the deck's world height
+dev.voidcraft.adapter.vs.mixin.ServerPlayerDeckPositionMixin	both	ServerPlayer	partly	keep	3	Crew are saved by their place on the deck and come back to it; loses the Valkyrien Skies tags it writes into
 dev.voidcraft.adapter.vs.mixin.ServerPlayerHeldUseReachMixin	both	ServerGamePacketListenerImpl	yes	keep	3	Reach is still measured on the deck, against the frozen ship view
 dev.voidcraft.adapter.vs.mixin.ServerPlayerVsIdentityMixin	both	ServerPlayer	yes	drop	-	Keeps one Valkyrien Skies identity per player across a respawn
 dev.voidcraft.adapter.vs.mixin.VsActiveChunksSerializationMixin	both	org.valkyrienskies.core.impl.util.serialization.VSJacksonUtil	yes	drop	-	Repairs what Valkyrien Skies sends about a ship

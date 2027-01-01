@@ -25,7 +25,8 @@ public abstract class GameRendererFlakKickMixin {
         return !dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponAnimation.axInHand();
     }
 
-    @Inject(method = "bobHurt", at = @At("TAIL"))
+    // Vanilla returns early when the player is unhurt. Each exit runs exactly once.
+    @Inject(method = "bobHurt", at = @At("RETURN"))
     private void voidcraft$flakKick(PoseStack pose, float partialTick, CallbackInfo info) {
         dev.voidcraft.adapter.fabric.client.personal.AxEffects.shake(pose, partialTick);
         FlakTurretClient.applyCameraKick(pose, partialTick);

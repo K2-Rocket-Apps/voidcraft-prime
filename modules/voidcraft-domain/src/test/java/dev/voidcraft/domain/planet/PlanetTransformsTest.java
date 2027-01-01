@@ -45,6 +45,25 @@ class PlanetTransformsTest {
         return body(0, WorldPoint.ORIGIN, Rotation.IDENTITY);
     }
 
+    /** The fallback arrival of a crossing, for a hull that gained a block after it was recorded. */
+    @Test
+    void aRecordedArrivalIsAnchoredAtHerCentreOfMassAsItIsNow() {
+        Rotation turned = Rotation.ofAxisAngle(0, 0, 1, Math.PI / 2);
+        Motion recorded = motion(new WorldPoint(10, 400, -30), new WorldVector(0, -20, 5), turned);
+        ModelPoint heavier = new ModelPoint(ANCHOR.x() + 0.25, ANCHOR.y() + 0.5, ANCHOR.z());
+
+        Motion arrival = PlanetTransforms.anchoredAt(recorded, heavier);
+
+        assertEquals(heavier, arrival.frame().modelAnchor());
+        ModelPoint bow = new ModelPoint(ANCHOR.x() + 9, ANCHOR.y() - 2, ANCHOR.z() + 4);
+        assertEquals(0, arrival.frame().toWorld(bow).minus(recorded.frame().toWorld(bow)).length(), EPS,
+                "every block of hers arrives where it was going to");
+        assertEquals(turned, arrival.frame().rotation());
+        assertEquals(recorded.linearVelocity(), arrival.linearVelocity());
+        assertEquals(recorded.angularVelocity(), arrival.angularVelocity());
+        assertEquals(recorded, PlanetTransforms.anchoredAt(recorded, ANCHOR), "an unchanged hull arrives as recorded");
+    }
+
     @Test
     void everyFaceHasItsOwnCentreAndProperUnscaledBasis() {
         // Independent table in texture order: columns are chart +X, +Y (normal), +Z in body axes.

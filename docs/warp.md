@@ -146,7 +146,9 @@ off late is shown her going from a moment that is always at least 1.2 s before h
 glides forward through her whole spin-up), so the picture can run up to that much behind the spin-up's sound. Her hull
 stays loaded for those who watched her go for 5 s after her going is announced (`VsDepartureWatch`).
 
-A player who disconnects in transit is put aboard on rejoining; one who dies respawns at their own spawn.
+A player who disconnects in transit returns to the ship in her current dimension. The last accepted position of
+their feet on deck, or their seat, decides where they stand. A new planet placement, a later teleport or death
+cancels an older return. Someone who dies respawns at their own spawn.
 
 ## Hull visibility on arrival
 
@@ -595,6 +597,8 @@ sounds only a drive armed that moment.
 
 ## Checking it live
 
+- [The bridge witness](../verification/warp-crew/README.md) follows a player's position on a real client through
+  a normal arrival and an aborted jump.
 - `python3 verification/issue-43-warp/live/warp_live.py [hull]`: a dedicated server warps the hull Sol to Alpha
   Centauri and checks every step from the server's own log.
 - `python3 verification/issue-43-warp/live/warp_crash.py [hull] [spinup corridor-intent corridor arrival]`: kills the

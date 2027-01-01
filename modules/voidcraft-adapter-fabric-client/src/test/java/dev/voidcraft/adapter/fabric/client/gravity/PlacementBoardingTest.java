@@ -66,6 +66,72 @@ class PlacementBoardingTest {
     }
 
     @Test
+    void staleWarpCannotCarryThePlayerBeforeTheNewDeckLoads() {
+        placed();
+        assertEquals(true, pending.waitForShip(HERS));
+        assertEquals(false, PlacementBoarding.canCarry(JUMPED));
+        waitFor(6);
+        assertEquals(true, PlacementBoarding.canCarry(THERE));
+        assertEquals(Step.BOARD, pending.tick(THERE));
+        assertEquals(true, pending.waitForDeck(HERS, false));
+        assertEquals(Optional.of(FEET), pending.carried(HERS));
+        assertEquals(false, pending.waitForDeck(HERS, true));
+        pending.spent();
+        assertEquals(Optional.empty(), pending.carried(HERS));
+    }
+
+    @Test
+    void anIncompleteDeckIsNeverBoardedEvenAfterTheWaitExpires() {
+        ModelPoint edge = new ModelPoint(15.9, 16, 8.5);
+        for (int tick = 0; tick < 650; tick++) {
+            pending.onPayload(true, HERS, Optional.of(edge));
+            assertEquals(tick < 600 ? Step.WAIT : Step.GIVE_UP, pending.deck(HERS, false));
+        }
+        pending.spent();
+        assertEquals(Step.GIVE_UP, pending.deck(HERS, false));
+        assertEquals(Step.BOARD, pending.deck(HERS, true));
+    }
+
+    @Test
+    void refreshingAWarpPlacementDoesNotRestartTheDeckWait() {
+        placed();
+        for (int tick = 0; tick < 600; tick++) {
+            assertEquals(true, pending.waitForDeck(HERS, false));
+            pending.onPayload(false, 0, Optional.empty());
+            placed();
+        }
+        assertEquals(false, pending.waitForDeck(HERS, false));
+        assertEquals(Optional.empty(), pending.carried(HERS));
+        pending.forget();
+        placed();
+        assertEquals(true, pending.waitForDeck(HERS, false));
+    }
+
+    @Test
+    void correctingAStaleTransformCannotHoldSomeoneForever() {
+        placed();
+        for (int tick = 0; tick < 600; tick++) {
+            if (tick % 10 == 0) {
+                pending.onTeleport();
+                placed();
+            }
+            switch (tick % 3) {
+                case 0 -> assertEquals(true, pending.waitForShip(HERS));
+                case 1 -> assertEquals(Step.WAIT, pending.tick(JUMPED));
+                default -> {
+                    assertEquals(Step.BOARD, pending.tick(THERE));
+                    assertEquals(true, pending.waitForDeck(HERS, false));
+                }
+            }
+        }
+        pending.onTeleport();
+        placed();
+        assertEquals(Step.GIVE_UP, pending.tick(JUMPED));
+        assertEquals(Optional.empty(), pending.carried(HERS));
+        assertEquals(Optional.empty(), pending.on(HERS));
+    }
+
+    @Test
     void aMoveOrAReleaseForgetsIt() {
         placed();
         waitFor(3);

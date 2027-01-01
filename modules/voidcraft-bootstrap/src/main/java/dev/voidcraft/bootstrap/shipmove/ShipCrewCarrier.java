@@ -4,8 +4,10 @@ import dev.voidcraft.adapter.fabric.gravity.PlacementSettle;
 import dev.voidcraft.bootstrap.engine.CrewCarry;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -72,6 +74,25 @@ public final class ShipCrewCarrier {
         player.setDeltaMovement(0, 0, 0);
     }
 
+    /** Facing after a move, in Minecraft degrees. */
+    public record Look(float yaw, float pitch) {
+    }
+
+    /** Rotate a passenger's facing by the same change of frame as the deck. */
+    public static Look carriedLook(Rotation from, Rotation to, float yaw, float pitch) {
+        if (from.equals(to)) {
+            return new Look(yaw, pitch);
+        }
+        double heading = Math.toRadians(yaw);
+        double angle = Math.toRadians(pitch);
+        double flat = Math.cos(angle);
+        WorldVector was = new WorldVector(-Math.sin(heading) * flat, -Math.sin(angle), Math.cos(heading) * flat);
+        WorldVector now = to.rotate(from.unrotate(was));
+        double horizontal = Math.hypot(now.x(), now.z());
+        float facing = horizontal < 1e-10 ? yaw : (float) Math.toDegrees(Math.atan2(-now.x(), now.z()));
+        return new Look(facing, (float) Math.toDegrees(Math.atan2(-now.y(), horizontal)));
+    }
+
     /**
      * Puts a player with her feet at a ship-local point of a ship's frame in {@code level}, at rest, keeping her
      * facing. Her eye is put her eye height above those feet along the ship's own up, and her position her eye height
@@ -89,9 +110,19 @@ public final class ShipCrewCarrier {
      * the move turns her crew with her.
      */
     public void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, float yaw) {
+        place(player, level, frame, local, new Look(yaw, player.getXRot()));
+    }
+
+    /** A long move has no client drag to turn the player's gaze with the deck. */
+    public void placeAfterTurn(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local,
+            Rotation before) {
+        place(player, level, frame, local, carriedLook(before, frame.rotation(), player.getYRot(), player.getXRot()));
+    }
+
+    private void place(ServerPlayer player, ServerLevel level, ShipFrame frame, ModelPoint local, Look look) {
         WorldPoint at = standingAt(frame, local, player.getEyeHeight());
         carry.forgetCarrier(player);
-        player.teleportTo(level, at.x(), at.y(), at.z(), net.minecraft.util.Mth.wrapDegrees(yaw), player.getXRot());
+        player.teleportTo(level, at.x(), at.y(), at.z(), net.minecraft.util.Mth.wrapDegrees(look.yaw()), look.pitch());
         player.setDeltaMovement(0, 0, 0);
         carry.forgetCarrier(player);
         settling.put(player.getUUID(), SETTLE_TICKS);

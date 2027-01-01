@@ -264,4 +264,29 @@ class ViewscreenPassSchedulerTest {
         }
         return passes;
     }
+
+    @Test
+    void aJumpAndADropEachInvalidateBothPicturesOnceEvenWhenTheGpuIsBusy() {
+        for (boolean live : new boolean[] {false, true}) {
+            ViewscreenPassScheduler scheduler = new ViewscreenPassScheduler();
+            for (int pass = 0; pass < 2 * ViewscreenPassScheduler.WINDOW; pass++) {
+                scheduler.rendered(pass % 2, pass, pass * 10 * MS, 60 * MS);
+            }
+            scheduler.setLive(live);
+            long frame = 2 * ViewscreenPassScheduler.WINDOW;
+            long now = frame * 10 * MS;
+            assertEquals(ViewscreenPassScheduler.NONE, scheduler.pick(frame, now, true, FAR, true, NEAR));
+            for (boolean warp : new boolean[] {true, false}) {
+                scheduler.warpSky(warp);
+                assertEquals(1, scheduler.pick(frame, now, true, FAR, true, NEAR));
+                scheduler.rendered(1, frame++, now, 60 * MS);
+                scheduler.warpSky(warp);
+                assertEquals(0, scheduler.pick(frame, now + MS, true, FAR, true, NEAR));
+                scheduler.rendered(0, frame++, now + MS, 60 * MS);
+                now += 2 * MS;
+                scheduler.warpSky(warp);
+                assertEquals(ViewscreenPassScheduler.NONE, scheduler.pick(frame, now, true, FAR, true, NEAR));
+            }
+        }
+    }
 }
