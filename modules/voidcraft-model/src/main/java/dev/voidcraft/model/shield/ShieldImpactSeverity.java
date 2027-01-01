@@ -14,7 +14,9 @@ public enum ShieldImpactSeverity {
     /**
      * No energy reached the shield: a full bypass, or a zero-energy stimulus. A region with
      * nothing left to give that is still hit by non-bypassed energy reports {@link #OVERLOAD},
-     * not this — the energy still overflowed, it just had nothing to absorb it.
+     * not this — the energy still overflowed, it just had nothing to absorb it. The exception is a
+     * face with no emitter and no charge ({@link ShieldFrequencyMath#nothingToBreak}): there is no
+     * shield there at all, so its hit is this, not an overload or a collapse.
      */
     NONE,
 
