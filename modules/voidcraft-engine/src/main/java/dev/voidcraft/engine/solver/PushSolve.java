@@ -346,20 +346,20 @@ final class PushSolve {
         if (first != null) {
             slope(a, first, f);
             if (t != null) {
-                shape(a, first, a, first, t);
+                shape(bowl, size, a, first, a, first, t);
             }
         }
         if (second != null) {
             slope(b, second, f);
             if (t != null) {
-                shape(b, second, b, second, t);
+                shape(bowl, size, b, second, b, second, t);
             }
         }
         if (t != null && first != null && second != null) {
             if (a > b) {
-                shape(a, first, b, second, t);
+                shape(bowl, size, a, first, b, second, t);
             } else {
-                shape(b, second, a, first, t);
+                shape(bowl, size, b, second, a, first, t);
             }
         }
     }
@@ -388,17 +388,40 @@ final class PushSolve {
         }
     }
 
-    private void shape(int rowAt, double[] rows, int columnAt, double[] columns, double[] t) {
-        for (int i = 0; i < 6; i++) {
-            double x = rows[i] * t[0] + rows[6 + i] * t[3] + rows[12 + i] * t[6];
-            double y = rows[i] * t[1] + rows[6 + i] * t[4] + rows[12 + i] * t[7];
-            double z = rows[i] * t[2] + rows[6 + i] * t[5] + rows[12 + i] * t[8];
-            int row = (rowAt + i) * size + columnAt;
-            // Cholesky factorisation reads only the lower triangle.
-            int end = rowAt == columnAt ? i + 1 : 6;
-            for (int j = 0; j < end; j++) {
-                bowl[row + j] += x * columns[j] + y * columns[6 + j] + z * columns[12 + j];
-            }
+    /** Apply R^T T C in the order of the dense product, skipping structural zeros in the two levers. */
+    static void shape(double[] bowl, int size, int rowAt, double[] r, int columnAt, double[] c, double[] t) {
+        int row = rowAt * size + columnAt;
+        boolean full = rowAt != columnAt;
+        // The translations are signed unit vectors. Only the lower triangle of a diagonal block is read.
+        double s = r[0];
+        put(bowl, row, c, full ? 6 : 1, s * t[0], s * t[1], s * t[2]);
+        put(bowl, row + size, c, full ? 6 : 2, s * t[3], s * t[4], s * t[5]);
+        put(bowl, row + 2 * size, c, full ? 6 : 3, s * t[6], s * t[7], s * t[8]);
+        // Spin about one axis affects only the other two components of the velocity at a point.
+        put(bowl, row + 3 * size, c, full ? 6 : 4, r[9] * t[3] + r[15] * t[6],
+                r[9] * t[4] + r[15] * t[7], r[9] * t[5] + r[15] * t[8]);
+        put(bowl, row + 4 * size, c, full ? 6 : 5, r[4] * t[0] + r[16] * t[6],
+                r[4] * t[1] + r[16] * t[7], r[4] * t[2] + r[16] * t[8]);
+        put(bowl, row + 5 * size, c, 6, r[5] * t[0] + r[11] * t[3],
+                r[5] * t[1] + r[11] * t[4], r[5] * t[2] + r[11] * t[5]);
+    }
+
+    private static void put(double[] bowl, int row, double[] c, int end, double x, double y, double z) {
+        bowl[row] += x * c[0];
+        if (end >= 2) {
+            bowl[row + 1] += y * c[7];
+        }
+        if (end >= 3) {
+            bowl[row + 2] += z * c[14];
+        }
+        if (end >= 4) {
+            bowl[row + 3] += y * c[9] + z * c[15];
+        }
+        if (end >= 5) {
+            bowl[row + 4] += x * c[4] + z * c[16];
+        }
+        if (end == 6) {
+            bowl[row + 5] += x * c[5] + y * c[11];
         }
     }
 
