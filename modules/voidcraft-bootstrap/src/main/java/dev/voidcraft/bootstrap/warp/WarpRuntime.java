@@ -5336,10 +5336,10 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return remaining;
     }
 
-    private static long lastPlaced(WarpJournal journal) {
+    static long lastPlaced(WarpJournal journal) {
         // Writing the intent reserves the next number. The rider has not made that move yet.
         return switch (journal.stage()) {
-            case CORRIDOR_INTENT, PLACE_INTENT -> Math.max(0, journal.moveGeneration() - 1);
+            case CORRIDOR_INTENT, PLACE_INTENT, JOIN_INTENT -> Math.max(0, journal.moveGeneration() - 1);
             case NONE, IN_CORRIDOR -> journal.moveGeneration();
         };
     }

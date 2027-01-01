@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
 import dev.voidcraft.adapter.fabric.space.SpaceDimension;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
+import dev.voidcraft.domain.warp.BubbleSlots;
+import dev.voidcraft.domain.warp.SlipstreamJoin;
 import dev.voidcraft.domain.warp.WarpJournal;
+import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
@@ -36,6 +39,18 @@ class WarpCrewReturnTest {
     private static final ShipKey SHIP = new ShipKey(8);
     private static final ShipKey OTHER = new ShipKey(9);
     private static final BlockRegion DECK = BlockRegion.of(new BlockCell(7, 10, -2));
+
+    @Test
+    void aCrewMemberLeavingDuringAJoinHasNotYetMadeTheMoveIntoTheBubble() {
+        WorldPoint own = new WorldPoint(5_660_000.5, 128.5, 5_600_000.5);
+        WarpJournal flying = new WarpJournal(SHIP, 4, WarpJournal.Stage.IN_CORRIDOR, 3, Optional.of(own), 2);
+        WarpRecord.Bubble bubble = new WarpRecord.Bubble(OTHER, 7, BubbleSlots.Side.BEHIND, 0, 0, 0, 455);
+        WarpJournal join = SlipstreamJoin.intent(flying, bubble,
+                new WorldPoint(5_620_000.5, 128.5, 5_599_545.5));
+        assertEquals(2, WarpRuntime.lastPlaced(flying));
+        assertEquals(2, WarpRuntime.lastPlaced(join));
+        assertEquals(3, WarpRuntime.lastPlaced(SlipstreamJoin.joined(join, 1)));
+    }
 
     @Test
     void bothWarpHopsKeepTheFeetOfSomeoneOnARolledDeck() {
