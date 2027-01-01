@@ -21,10 +21,21 @@ import java.util.Map;
 /** One instance per locked world. Writes are serialized on its package writer, outside the server tick. */
 public final class FileShipPackages {
 
+    @FunctionalInterface
+    interface Replace {
+        void atomically(Path source, Path target) throws IOException;
+    }
+
     private final Path root;
+    private final Replace replace;
 
     public FileShipPackages(Path world) {
+        this(world, FileReplace::atomically);
+    }
+
+    FileShipPackages(Path world, Replace replace) {
         root = world.toAbsolutePath().normalize().resolve("voidcraft/engine");
+        this.replace = replace;
     }
 
     private Path ships() {
@@ -175,17 +186,17 @@ public final class FileShipPackages {
                 alreadySaved(pending, replacement);
                 alreadySaved(replacement, ship);
                 forceFile(next);
-                FileReplace.atomically(next, staging);
+                replace.atomically(next, staging);
                 pending = replacement;
             }
             if (alreadySaved(pending, ship)) {
                 forceFile(staging);
             } else {
                 writeNew(next, ship);
-                FileReplace.atomically(next, staging);
+                replace.atomically(next, staging);
             }
         }
-        FileReplace.atomically(staging, target);
+        replace.atomically(staging, target);
     }
 
     private static void writeNew(Path staging, ShipPackage ship) throws IOException {

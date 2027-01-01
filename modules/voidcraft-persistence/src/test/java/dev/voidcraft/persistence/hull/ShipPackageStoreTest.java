@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.persistence.io.FileReplace;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -152,6 +154,40 @@ final class ShipPackageStoreTest {
         assertEquals(400, saved.size());
         assertEquals(TimeUnit.SECONDS.toNanos(14), nanos.get());
         assertTrue(warnings.isEmpty());
+    }
+
+    @Test
+    void aPermanentlyBlockedRenameLeavesTheLastGoodShipAndRecoverableStagingFile(@TempDir Path world)
+            throws IOException {
+        var before = ship(21, 1, 1);
+        var after = ship(21, 1, 2);
+        var files = new FileShipPackages(world);
+        files.save(List.of(before));
+        var denied = new FileShipPackages(world, (source, target) -> {
+            if (target.getFileName().toString().endsWith(".vship")) {
+                throw new AccessDeniedException(target.toString());
+            }
+            FileReplace.atomically(source, target);
+        });
+        var store = new ShipPackageStore(denied::writeBatch, nanos::get, warnings::add);
+        store.submit(after);
+        store.beginStop();
+        for (int i = 0; i < 10; i++) {
+            store.writeReady();
+            assertFalse(store.finished());
+            advance(1000);
+        }
+        assertTrue(store.finished());
+        assertTrue(store.dirty(after.header().id()));
+        assertEquals(2, warnings.size());
+        assertEquals(before, files.load(before.header().id()));
+        var temp = world.resolve("voidcraft/engine/ships").resolve(before.header().id() + ".vship.tmp");
+        try (var in = Files.newInputStream(temp)) {
+            assertEquals(after, ShipPackageCodec.read(in));
+        }
+        files.save(List.of(after));
+        assertEquals(after, files.load(before.header().id()));
+        assertFalse(Files.exists(temp));
     }
 
     @Test
