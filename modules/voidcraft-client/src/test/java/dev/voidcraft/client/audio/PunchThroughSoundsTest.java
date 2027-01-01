@@ -14,34 +14,46 @@ import org.junit.jupiter.api.Test;
 class PunchThroughSoundsTest {
 
     @Test
-    @DisplayName("it is heard when the jet reaches the hull: never in the tick the round's own explosion takes")
-    void heardWhenTheJetArrives() {
-        assertEquals(1, PunchThroughSounds.delayTicks(3.0), "a small ship's: the very next tick");
-        assertEquals(1, PunchThroughSounds.delayTicks(0.0), "never the same tick");
-        assertEquals(3, PunchThroughSounds.delayTicks(135.0), "0.15 s at 900 m/s");
-        assertEquals(4, PunchThroughSounds.delayTicks(5_000.0), "a giant's is held to 0.22 s");
-        assertEquals(1, PunchThroughSounds.delayTicks(Double.NaN), "an unreadable distance is at once");
+    @DisplayName("it waits as long as the picture's jet: 900 m/s, held to 0.05 to 0.22 s")
+    void waitsAsTheJetTravels() {
+        assertEquals(0.05, PunchThroughSounds.travelSeconds(3.0), 1e-12, "a small ship's: one tick's worth");
+        assertEquals(0.05, PunchThroughSounds.travelSeconds(0.0), 1e-12);
+        assertEquals(0.15, PunchThroughSounds.travelSeconds(135.0), 1e-12, "0.15 s at 900 m/s");
+        assertEquals(0.22, PunchThroughSounds.travelSeconds(5_000.0), 1e-12, "a giant's is held to 0.22 s");
+        assertEquals(0.05, PunchThroughSounds.travelSeconds(Double.NaN), 1e-12, "an unreadable distance is at once");
+    }
+
+    @Test
+    @DisplayName("never in the client tick it was told, whatever the clock says")
+    void neverInTheToldTick() {
+        PunchThroughSounds sounds = new PunchThroughSounds();
+        sounds.queue(9L, 7.5, 8.5, 7.5, 0.75, 100L, 5.0, 0.0);
+        List<PunchThroughSounds.Due> played = new ArrayList<>();
+        sounds.due(100L, 99.0, played::add);
+        assertTrue(played.isEmpty(), "the round's own explosion has this tick");
+        sounds.due(101L, 5.01, played::add);
+        assertEquals(1, played.size());
     }
 
     @Test
     @DisplayName("each one is played once, at its hull point, with its share, and then forgotten")
     void playedOnce() {
         PunchThroughSounds sounds = new PunchThroughSounds();
-        sounds.queue(9L, 7.5, 8.5, 7.5, 0.75, 100L, 1);
-        sounds.queue(8L, 1.5, 2.5, 3.5, 0.25, 100L, 3);
+        sounds.queue(9L, 7.5, 8.5, 7.5, 0.75, 100L, seconds(100L), 0.05);
+        sounds.queue(8L, 1.5, 2.5, 3.5, 0.25, 100L, seconds(100L), 0.15);
 
         List<PunchThroughSounds.Due> played = new ArrayList<>();
-        sounds.due(100L, played::add);
+        sounds.due(100L, until(100L), played::add);
         assertTrue(played.isEmpty(), "not in the tick it was told");
-        sounds.due(101L, played::add);
+        sounds.due(101L, until(101L), played::add);
         assertEquals(List.of(new PunchThroughSounds.Due(9L, 7.5, 8.5, 7.5, 0.75)), played);
         played.clear();
-        sounds.due(102L, played::add);
+        sounds.due(102L, until(102L), played::add);
         assertTrue(played.isEmpty(), "the second waits its three ticks");
-        sounds.due(103L, played::add);
+        sounds.due(103L, until(103L), played::add);
         assertEquals(List.of(new PunchThroughSounds.Due(8L, 1.5, 2.5, 3.5, 0.25)), played);
         played.clear();
-        sounds.due(200L, played::add);
+        sounds.due(200L, until(200L), played::add);
         assertTrue(played.isEmpty(), "each once");
     }
 
@@ -50,17 +62,17 @@ class PunchThroughSoundsTest {
     void boundedAndCleared() {
         PunchThroughSounds sounds = new PunchThroughSounds();
         for (int i = 0; i < 9; i++) {
-            sounds.queue(i, 0, 0, 0, 1.0, 100L, 1);
+            sounds.queue(i, 0, 0, 0, 1.0, 100L, seconds(100L), 0.05);
         }
         List<PunchThroughSounds.Due> played = new ArrayList<>();
-        sounds.due(101L, played::add);
+        sounds.due(101L, until(101L), played::add);
         assertEquals(8, played.size());
         assertEquals(1L, played.get(0).ship(), "the oldest gave way");
 
-        sounds.queue(9L, 0, 0, 0, 1.0, 100L, 1);
+        sounds.queue(9L, 0, 0, 0, 1.0, 100L, seconds(100L), 0.05);
         sounds.clear();
         played.clear();
-        sounds.due(101L, played::add);
+        sounds.due(101L, until(101L), played::add);
         assertTrue(played.isEmpty());
     }
 
@@ -88,24 +100,24 @@ class PunchThroughSoundsTest {
     void aHeldKnockPlaysUnlessTheExplosionDoes() {
         PunchThroughSounds sounds = new PunchThroughSounds();
         List<String> knocked = new ArrayList<>();
-        sounds.queue(9L, 7.5, 8.5, 7.5, 0.75, 100L, 1);
-        sounds.queue(9L, 40.5, 8.5, 7.5, 0.75, 100L, 1);
+        sounds.queue(9L, 7.5, 8.5, 7.5, 0.75, 100L, seconds(100L), 0.05);
+        sounds.queue(9L, 40.5, 8.5, 7.5, 0.75, 100L, seconds(100L), 0.05);
         assertTrue(sounds.knock(9L, 8.5, 8.5, 9.5, 100L, () -> knocked.add("played")), "held on the first");
         assertTrue(sounds.knock(9L, 41.5, 8.5, 7.5, 100L, () -> knocked.add("refused")), "held on the second");
         assertFalse(sounds.knock(8L, 7.5, 8.5, 7.5, 100L, () -> knocked.add("x")), "another ship plays it now");
         assertFalse(sounds.knock(9L, 7.5, 8.5, 30.5, 100L, () -> knocked.add("x")), "a far cell plays it now");
 
-        sounds.due(101L, due -> due.x() < 20.0);
+        sounds.due(101L, until(101L), due -> due.x() < 20.0);
         assertEquals(List.of("refused"), knocked, "only the refused one's knock played");
         assertTrue(sounds.knock(9L, 7.5, 8.5, 7.5, 102L, () -> knocked.add("late")), "a late knock gives way");
         assertFalse(sounds.knock(9L, 40.5, 8.5, 7.5, 102L, () -> knocked.add("late")),
                 "but not to one that was refused");
 
         knocked.clear();
-        sounds.queue(9L, 0.5, 0.5, 0.5, 1.0, 200L, 1);
+        sounds.queue(9L, 0.5, 0.5, 0.5, 1.0, 200L, seconds(200L), 0.05);
         sounds.knock(9L, 0.5, 0.5, 0.5, 200L, () -> knocked.add("pushed out"));
         for (int i = 1; i <= PunchThroughSounds.MOST; i++) {
-            sounds.queue(9L, 100.0 * i, 0.5, 0.5, 1.0, 200L, 1);
+            sounds.queue(9L, 100.0 * i, 0.5, 0.5, 1.0, 200L, seconds(200L), 0.05);
         }
         assertEquals(List.of("pushed out"), knocked, "its explosion will never play, so its knock did");
     }
@@ -123,7 +135,8 @@ class PunchThroughSoundsTest {
                 double x = 20.0 * hit;
                 if (lands[hit] == tick) {
                     limiter.tryAcquire(CombatCue.EXPLOSION, tick);
-                    sounds.queue(9L, x, 8.5, 7.5, 0.75, tick, PunchThroughSounds.delayTicks(metres[hit]));
+                    sounds.queue(9L, x, 8.5, 7.5, 0.75, tick, seconds(tick),
+                            PunchThroughSounds.travelSeconds(metres[hit]));
                 }
                 if (lands[hit] + lag == tick) {
                     int which = hit;
@@ -137,7 +150,7 @@ class PunchThroughSoundsTest {
                     }
                 }
             }
-            sounds.due(tick, due -> {
+            sounds.due(tick, until(tick), due -> {
                 boolean played = limiter.tryAcquire(CombatCue.EXPLOSION, now[0]);
                 if (played) {
                     heard[(int) Math.round(due.x() / 20.0)]++;
@@ -146,5 +159,15 @@ class PunchThroughSoundsTest {
             });
         }
         return heard;
+    }
+
+    /** The picture's clock as a punch-through told in this tick starts, in normal time: where the next frames begin. */
+    private static double seconds(long tick) {
+        return (tick + 1) / 20.0;
+    }
+
+    /** The picture's clock at the end of the frames after this tick, in normal time. */
+    private static double until(long tick) {
+        return (tick + 2) / 20.0;
     }
 }

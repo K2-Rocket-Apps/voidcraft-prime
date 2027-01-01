@@ -25,8 +25,9 @@ import org.joml.Vector3d;
  *
  * <p>The sound is the round's own explosion ({@link CombatAudio#punchThrough}), once, at the hull point through the
  * struck ship's transform, quieter the less was left. It is held ({@link PunchThroughSounds}) until the jet reaches
- * the hull, one to four ticks, so it follows the round's own explosion on the bubble rather than being refused that
- * cue's one-a-tick budget. The hull impact the server sends just after, for the same hit, hands its knock to
+ * the hull, one to four ticks at normal speed, counted on the picture's own clock from the picture's own start, so
+ * that it bursts with the picture under {@code /voidcraftdev timescale} too. So it follows the round's own explosion
+ * on the bubble rather than being refused that cue's one-a-tick budget. The hull impact the server sends just after, for the same hit, hands its knock to
  * {@link #knock}: it gives way only to an explosion that really plays, and plays when that one is refused, so a
  * carried hit is never silent at her hull.
  */
@@ -82,7 +83,7 @@ public final class PunchThroughClientNetworking {
         if (client.level == null) {
             return;
         }
-        WAITING.due(HullImpactClientState.tick(), due -> ClientShips.engine()
+        WAITING.due(HullImpactClientState.tick(), heardBy(), due -> ClientShips.engine()
                 // A ship this client is not drawing has no place to sound from, so it is silent, as her hull
                 // impacts are.
                 .renderShipToWorld(client.level, due.ship())
@@ -90,6 +91,28 @@ public final class PunchThroughClientNetworking {
                         CombatAudio.punchThrough(due.share(), AccessibilityHolder.get()),
                         transform.transformPosition(new Vector3d(due.x(), due.y(), due.z()))))
                 .orElse(false));
+    }
+
+    /**
+     * The picture's clock as a punch-through is told, in the tick's tasks: where the frames after this tick begin.
+     * The picture and the sound both start from it.
+     *
+     * @return seconds
+     */
+    static double told() {
+        return PunchThroughRenderer.seconds(1.0f);
+    }
+
+    /**
+     * The picture's clock at the end of the frames that follow this tick, asked at the end of the tick before the
+     * clocks advance (this receiver registers before the client bootstrap's clock handler): where they begin plus one
+     * client tick at the simulation's timescale (ADR-0059). A burst that falls before it is drawn by those frames, so
+     * its sound is played now.
+     *
+     * @return seconds
+     */
+    static double heardBy() {
+        return told() + ProjectileClientState.timescaleThousandths() / 20_000.0;
     }
 
     /**
@@ -120,10 +143,10 @@ public final class PunchThroughClientNetworking {
         }
         Vector3d strike = new Vector3d(payload.strikeX(), payload.strikeY(), payload.strikeZ());
         Vector3d hull = new Vector3d(payload.hullX(), payload.hullY(), payload.hullZ());
+        double start = told();
         PunchThroughRenderer.live().accept(payload.shipId(), strike, hull, payload.share(), source.get(),
-                payload.hitId(), PunchThroughRenderer.seconds(1.0f));
-        long tick = HullImpactClientState.tick();
-        WAITING.queue(payload.shipId(), hull.x, hull.y, hull.z, payload.share(), tick,
-                PunchThroughSounds.delayTicks(strike.distance(hull)));
+                payload.hitId(), start);
+        WAITING.queue(payload.shipId(), hull.x, hull.y, hull.z, payload.share(), HullImpactClientState.tick(), start,
+                PunchThroughSounds.travelSeconds(strike.distance(hull)));
     }
 }

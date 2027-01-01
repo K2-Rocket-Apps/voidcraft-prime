@@ -169,7 +169,9 @@ conditions:
 Nothing is sent when nothing carried, when the commit was refused or rolled back, or for another source. The client
 decides nothing. `PunchThroughClientNetworking` drops non-finite points, shares outside 0 to 1 and other sources. It
 hands the rest to `PunchThroughRenderer` and plays the round's own `EXPLOSION` at the hull point, 0.35 to 1.0 of its
-weight by the share, once, when the jet reaches the hull (one to four ticks). The hull impact's own at-impact sound
+weight by the share, once, when the jet reaches the hull (one to four ticks at normal speed), counted on the
+picture's own clock from the picture's own start, so the two agree under `/voidcraftdev timescale` as well
+(`PunchThroughSoundClockTest`). The hull impact's own at-impact sound
 beside it gives way to it only if that explosion really plays: it is held on the waiting explosion and played in its
 place when the cue's budget (one a tick, three voices of 48 ticks) refuses it, or it is out of earshot, silenced or
 has no ship to sound from, so a carried hit is never silent at her hull (`PunchThroughSounds`; a six-torpedo salvo as
