@@ -55,10 +55,17 @@ public final class ShipPackageStore implements AutoCloseable {
 
     public static ShipPackageStore start(FileShipPackages files, Consumer<String> log) {
         var store = new ShipPackageStore(files::writeBatch, System::nanoTime, log);
-        store.worker = new Thread(store::run, "Voidcraft ship packages");
-        store.worker.setDaemon(true);
-        store.worker.start();
+        store.startWriter();
         return store;
+    }
+
+    synchronized void startWriter() {
+        if (worker != null || stopping) {
+            throw new IllegalStateException("ship package writer already started or stopped");
+        }
+        worker = new Thread(this::run, "Voidcraft ship packages");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Replacing a waiting snapshot retains its retry deadline, even if the ship changes every tick. */
