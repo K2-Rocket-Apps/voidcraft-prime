@@ -151,7 +151,8 @@ class ChaseScenarioTest {
             int f = factor.getOrDefault(ship.value(), 0);
             return new Warp.Progress(p.request(), p.state(), p.refusal(), p.dropCause(), p.fromName(), p.toName(),
                     p.chargePermille(), p.coilHeatPermille(), (int) Math.min(1000, along.getOrDefault(ship.value(),
-                            0.0)), p.etaTicks(), p.confirmed(), 0f, 0f, p.checks(), false, 0, 0, Warp.Refusal.NONE,
+                            0.0)), p.etaTicks(), p.confirmed(), 0f, 0f, p.checks(), p.emergency(), 0, 0,
+                    Warp.Refusal.NONE,
                     List.of(), 0, p.kind(), factorInWarp > 0 && p.state().inWarp() ? factorInWarp : f == 0 ? 3 : f,
                     3, 1);
         }
@@ -891,6 +892,7 @@ class ChaseScenarioTest {
             lines.add(ChaseStaging.aboardHelm(ship, 9));
         }
         lines.add(ChaseStaging.WATCH_YOUR_WARP);
+        lines.add(ChaseScenario.Fly.CREW_ENGAGES);
         for (Warp.Refusal why : Warp.Refusal.values()) {
             lines.add(five.get(4) + "'s chase came to nothing: " + why.text() + ".");
             lines.add("Your chase came to nothing: " + why.text() + ". Order SLIPSTREAM on her again.");
@@ -1332,6 +1334,113 @@ class ChaseScenarioTest {
                 .orders.size());
         assertTrue(after.stream().allMatch(o -> o.equals("confirm")), () -> "only his Engineering's sign-off: "
                 + after);
+    }
+
+    // ------------------------------------------------------------------------------- his crew engages for him
+
+    /** When chase-fly's test saw his drive ready to engage, -1 before. */
+    private long hisReadyAt = -1;
+
+    /**
+     * chase-fly as the owner flew it on 1 January 2027: he orders SLIPSTREAM himself (and, {@code emergency}, the
+     * emergency override while it charges), and then, {@code after} ticks once his drive is ready, gives {@code act};
+     * a null {@code act} gives nothing, as when his ENGAGE never reached the drive.
+     */
+    private ChaseScenario.Fly slipped(Chase chase, boolean emergency, String act, int after) {
+        flyBoardedAt = -1;
+        hisReadyAt = -1;
+        chase.readsWake = true;
+        chase.readAfter = Integer.MAX_VALUE;
+        ChaseScenario.Fly fly = new ChaseScenario.Fly(chase, Warp.Kind.NORMAL, "Endeavour");
+        boolean slip = false;
+        boolean urgent = false;
+        boolean acted = false;
+        for (long now = 0; now < 30_000 && !fly.over(); now++) {
+            chase.tick(now);
+            fly.tick(new ShipKey(KESTREL), HIS, now, beats::add, notes::add, coached::add);
+            if (fly.readyToBoard(now) && flyBoardedAt < 0) {
+                aboard = fly.boarded(now);
+                flyBoardedAt = now;
+            }
+            if (flyBoardedAt < 0) {
+                continue;
+            }
+            Warp.Progress his = chase.progress(HIS);
+            if (!slip && now == flyBoardedAt + 40) {
+                chase.drive(HIS.value() + " slipstream 40 behind");
+                slip = true;
+            } else if (emergency && !urgent && his.state() == Warp.State.CHARGING) {
+                chase.drive(HIS.value() + " emergency");
+                urgent = true;
+            }
+            if (hisReadyAt < 0 && his.state() == Warp.State.READY && (his.confirmed() || his.emergency())) {
+                hisReadyAt = now;
+            }
+            if (act != null && !acted && hisReadyAt >= 0 && now == hisReadyAt + after) {
+                chase.drive(HIS.value() + " " + act);
+                acted = true;
+            }
+        }
+        return fly;
+    }
+
+    /**
+     * The owner, 1 January 2027: he ordered the chase, his drive was ready and signed off, and his ENGAGE never
+     * reached it; she arrived with him still at READY. His crew engages it for him a few seconds after it is ready,
+     * says so, and he catches her.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void hisDriveReadyAndNotEngagedHisCrewEngagesIt(boolean emergency) {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = slipped(chase, emergency, null, 0);
+        assertTrue(hisReadyAt >= 0, beats::toString);
+        assertFalse(fly.crewTook(), "he ordered the chase: his crew did not take it");
+        assertTrue(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+        assertEquals(1, chase.drives.get(HIS.value()).count("engage"), chase.drives.get(HIS.value()).orders::toString);
+        assertEquals(hisReadyAt + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()),
+                "his crew engages once his grace is over, and the drive takes it on the next tick");
+        assertTrue(fly.over() && fly.failure().isEmpty(), () -> fly.failure() + " " + beats);
+        assertEquals(List.of("slipstream 40 behind"), chase.slipstreams.get(HIS.value()), "his own chase order only");
+        // = is told once, when his drive starts charging: there is his warp to watch from then.
+        assertEquals(1, beats.stream().filter(ChaseStaging.WATCH_YOUR_WARP::equals).count(), beats::toString);
+    }
+
+    /** He engages inside his grace: his crew gives no order. */
+    @Test
+    void heEngagesInTimeAndHisCrewDoesNothing() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = slipped(chase, false, "engage", 20);
+        assertEquals(1, chase.drives.get(HIS.value()).count("engage"), chase.drives.get(HIS.value()).orders::toString);
+        assertFalse(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+        assertTrue(fly.over() && fly.failure().isEmpty(), () -> fly.failure() + " " + beats);
+    }
+
+    /** He calls his drive off, or sets a factor, once it is ready: hands off, his crew engages nothing. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"abort", "factor 2"})
+    void anAbortOrAFactorOfHisOnceReadyIsHandsOff(String act) {
+        Chase chase = new Chase(1);
+        slipped(chase, false, act, 10);
+        assertEquals(0, chase.drives.get(HIS.value()).count("engage"), chase.drives.get(HIS.value()).orders::toString);
+        assertFalse(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-ENGAGE") && n.contains("hands off")),
+                notes::toString);
+    }
+
+    /**
+     * When his crew engages: his grace after the drive is ready, never later than a second before the last tick
+     * that still catches her, and at once when that is already past.
+     */
+    @Test
+    void hisCrewEngagesAfterHisGraceAndNeverTooLate() {
+        long grace = ChaseScenario.Fly.ENGAGE_GRACE_TICKS;
+        long margin = ChaseScenario.Fly.ENGAGE_MARGIN_TICKS;
+        assertEquals(1_000 + grace, ChaseScenario.Fly.crewEngagesAt(1_000, java.util.OptionalLong.empty()));
+        assertEquals(1_000 + grace, ChaseScenario.Fly.crewEngagesAt(1_000, java.util.OptionalLong.of(5_000)));
+        assertEquals(1_030 - margin, ChaseScenario.Fly.crewEngagesAt(1_000, java.util.OptionalLong.of(1_030)));
+        assertEquals(1_000, ChaseScenario.Fly.crewEngagesAt(1_000, java.util.OptionalLong.of(1_005)));
+        assertTrue(grace >= 40 && grace <= 100, "a few seconds");
     }
 
     /** "Contact in 17 s" stood still as a title: it is the line under one, which his client counts down. */

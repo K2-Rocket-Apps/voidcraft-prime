@@ -1344,6 +1344,32 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
         /** What his crew says when it takes the chase. */
         static final String CREW_TAKES = "You gave no order, so your crew is taking the chase.";
+        /** What his crew says when it engages the drive he readied for the chase he ordered. */
+        static final String CREW_ENGAGES = "Your drive is ready and the chase cannot wait, so your crew engages it.";
+        /**
+         * How long his drive, charged and signed off for the chase he ordered, is left for him to engage, ticks: 3 s.
+         * On 1 January 2027 the owner pressed ENGAGE within a second of READY, over and over, and no press reached the
+         * drive; 3 s is time for a press of his to land, and costs a chase of 20 s or more nothing.
+         */
+        static final int ENGAGE_GRACE_TICKS = 60;
+        /** How long before the last tick that still catches her his crew engages at the latest, ticks: 1 s. */
+        static final int ENGAGE_MARGIN_TICKS = 20;
+
+        /**
+         * When his crew engages his drive: once his grace is over, but never later than {@link #ENGAGE_MARGIN_TICKS}
+         * before the last tick that still catches her, and at once when that is already past.
+         *
+         * @param readySince the tick his drive was first seen ready to engage
+         * @param by the last tick it may be engaged on and still catch her; empty when this server's pace is not known
+         * @return the tick
+         */
+        static long crewEngagesAt(long readySince, java.util.OptionalLong by) {
+            long graceOver = readySince + ENGAGE_GRACE_TICKS;
+            if (by.isEmpty()) {
+                return graceOver;
+            }
+            return Math.max(readySince, Math.min(graceOver, by.getAsLong() - ENGAGE_MARGIN_TICKS));
+        }
         /** How long a step's caption stands; it is told again before it goes while the step is still his. */
         static final int STEP_HOLD_TICKS = 120;
         /** How often a step's caption is told again with its seconds, ticks. */
@@ -1401,6 +1427,15 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean slipstreamed;
         /** Whether he has been told the Movie key: once, when his drive starts charging. */
         private boolean movieTold;
+        /** His drive went to arm after he came to the Helm: a return to IDLE with no refusal is his abort. */
+        private boolean armedSince;
+        /** When his drive was first seen ready to engage for his chase, -1 before. */
+        private long readySince = -1;
+        private int readyFactor;
+        private long crewEngagesAt;
+        private boolean crewEngaged;
+        /** He called his drive off or set a factor once it was ready: his crew engages nothing for him. */
+        private boolean engageHandsOff;
         private long myTransitAt = -1;
         private long myOutAt = -1;
         /** The last reason his chase was outrun or came to nothing, for the end's words. */
@@ -1661,6 +1696,7 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (crewTook && !handsOff) {
                 return;
             }
+            engageForHim(his, hers, mine, join, now, beat, note);
             Step step = next(orders.helmAttended(his), join, faster(mine.factor(), hers.factor(), kind),
                     mine.state());
             if (step == Step.NONE || !hers.state().inWarp()) {
@@ -1711,6 +1747,48 @@ public final class ChaseScenario implements ScenarioDefinition {
                 });
             }
             crew.tick(his, mine, now, line -> { }, line -> note.accept("his crew: " + line));
+        }
+
+        /**
+         * The chase he ordered himself, his drive charged and signed off (or under the emergency override), and not
+         * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a factor
+         * he sets once it is ready, is hands off. A chase his crew took is flown by {@link #flyForHim} instead.
+         */
+        private void engageForHim(ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
+                long now, Consumer<String> beat, Consumer<String> note) {
+            if (crewTook || crewEngaged || engageHandsOff) {
+                return;
+            }
+            if (mine.state() != Warp.State.IDLE) {
+                armedSince = true;
+            } else if (armedSince && myTransitAt < 0 && mine.refusal() == Warp.Refusal.NONE) {
+                engageHandsOff = true;
+                note.accept("CHASE-ENGAGE he called his drive off: hands off, his crew engages nothing");
+                return;
+            }
+            boolean engageable = mine.state() == Warp.State.READY && (mine.confirmed() || mine.emergency());
+            if (!engageable || join != Warp.ChaseJoin.PURSUING || !hers.state().inWarp()) {
+                return;
+            }
+            if (readySince < 0) {
+                readySince = now;
+                readyFactor = mine.factor();
+                crewEngagesAt = crewEngagesAt(now, engageByAt(hers, mine.factor(), now));
+                note.accept("CHASE-ENGAGE his drive is ready at tick " + now + (mine.emergency() ? " (emergency)" : "")
+                        + ": his crew engages it at " + crewEngagesAt + " unless he does");
+            }
+            if (mine.factor() != readyFactor) {
+                engageHandsOff = true;
+                note.accept("CHASE-ENGAGE he set factor " + mine.factor() + ": hands off, his crew engages nothing");
+                return;
+            }
+            if (now < crewEngagesAt) {
+                return;
+            }
+            crewEngaged = true;
+            beat.accept(CREW_ENGAGES);
+            note.accept("CHASE-ENGAGE his crew engages " + (now - readySince) + " ticks after his drive was ready: "
+                    + String.join(" / ", orders.drive(his.value() + " engage")));
         }
 
         /** While he is in warp after her: how close, and the one time she goes faster. */
@@ -1802,8 +1880,13 @@ public final class ChaseScenario implements ScenarioDefinition {
 
         /** @return the last tick his drive may be engaged on and still catch her at his best factor */
         private java.util.OptionalLong engageBy(Warp.Progress hers, Warp.Progress mine, long now) {
+            return engageByAt(hers, Math.max(mine.topFactor(), mine.factor()), now);
+        }
+
+        /** @return the last tick his drive may be engaged on and still catch her at {@code factor} */
+        private java.util.OptionalLong engageByAt(Warp.Progress hers, int factor, long now) {
             java.util.OptionalDouble rh = rate(hers.factor());
-            java.util.OptionalDouble rc = rate(Math.max(mine.topFactor(), mine.factor()));
+            java.util.OptionalDouble rc = rate(factor);
             if (rh.isEmpty() || rc.isEmpty()) {
                 return java.util.OptionalLong.empty();
             }
