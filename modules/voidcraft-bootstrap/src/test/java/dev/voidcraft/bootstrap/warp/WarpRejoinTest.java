@@ -202,7 +202,8 @@ class WarpRejoinTest {
     private void assertAlignment(double degrees, boolean engaging, float addedYaw) throws Exception {
         Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
         weightless = true;
-        Rotation after = Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(degrees));
+        // FakeShipWorld puts the plate at +90 degrees. Turn relative to that pose.
+        Rotation after = Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2 + Math.toRadians(degrees));
         turned = new ShipFrame(SPACE, deck.modelAnchor(), deck.worldAnchor(), after, deck.scale());
         Class<?> alignment = Class.forName(WarpRuntime.class.getName() + "$Aligning");
         var make = alignment.getDeclaredConstructor(ShipHandle.class, Rotation.class, int[].class);
