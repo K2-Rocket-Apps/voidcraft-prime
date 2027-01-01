@@ -30,7 +30,10 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
 import dev.voidcraft.model.tractor.TractorBehaviour;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
+import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
@@ -314,6 +317,7 @@ public final class CaptureScenario implements ScenarioDefinition {
                 r -> dorsalUp(r.context(), bastion),
                 r -> new ScenarioReadouts(r.context().systems()).shieldSummary(bastion.ship(r.context()).key())));
         steps.add(towLength("tow-lengths", endeavour, fit));
+        steps.add(arm("arm-capitals", endeavour, fit));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "where", "say where to watch from", r -> {
             WorldPoint at = new ScenarioReadouts(r.context().systems()).frame(endeavour.ship(r.context()))
                     .map(ShipFrame::worldAnchor).orElse(WorldPoint.ORIGIN);
@@ -677,6 +681,57 @@ public final class CaptureScenario implements ScenarioDefinition {
                         + r.context().crew().drainReport(press.value));
     }
 
+    /**
+     * Tractor v2: the gunner arms both capital beams before the run, so each waits READY and a catch needs only the
+     * charge. A capital beam from cold takes four seconds, and a running corvette is gone by then.
+     */
+    static ScenarioStep arm(String label, CrewedShip side, CapturerFit fit) {
+        ScenarioBuild.Holder<List<CrewAction>> presses = new ScenarioBuild.Holder<>();
+        return ScenarioStep.of(ScenarioLifecycle.SETUP, label,
+                side + "'s gunner to set her tractors to Manual, arm both capital beams and see them READY", 400,
+                r -> {
+                    ScenarioContext ctx = r.context();
+                    presses.value = new ArrayList<>();
+                    // Tractor v2: this scene is played key by key. At Auto group her armed capitals would answer
+                    // the light beam's strain by themselves, and the light beam's break is the scene's first beat.
+                    CrewAction manual = ctx.crew().tractorAutoLevel(side.gunner(), TractorAutoLevel.MANUAL);
+                    if (manual.refusedLocally().isPresent()) {
+                        throw new ScenarioException(manual.describe());
+                    }
+                    presses.value.add(manual);
+                    for (BlockCell cell : List.of(fit.capital(), fit.secondCapital())) {
+                        CrewAction press = ctx.crew().tractorSwitch(side.gunner(), TowScenario.slotOf(ctx, side, cell),
+                                TractorEmitterSwitch.ARM, true);
+                        if (press.refusedLocally().isPresent()) {
+                            throw new ScenarioException(press.describe());
+                        }
+                        presses.value.add(press);
+                    }
+                },
+                r -> {
+                    ScenarioContext ctx = r.context();
+                    for (CrewAction press : presses.value) {
+                        Optional<CommandAcknowledgement> drained = ctx.crew().drainOf(press);
+                        if (drained.isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                        if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                            return StepOutcome.fail(press.describe() + " -> " + drained.orElseThrow().status());
+                        }
+                    }
+                    for (BlockCell cell : List.of(fit.capital(), fit.secondCapital())) {
+                        if (TowScenario.emitter(ctx, side, cell).map(TractorViews.Emitter::phase)
+                                .filter(TractorEmitterPhase.READY::equals).isEmpty()) {
+                            return StepOutcome.CONTINUE;
+                        }
+                    }
+                    r.beat(side + ": gunner sets her tractors to Manual and arms both capital beams; they wait READY");
+                    return StepOutcome.DONE;
+                },
+                r -> presses.value == null ? "no press was made" : presses.value.stream()
+                        .map(press -> r.context().crew().drainReport(press)).toList().toString());
+    }
+
     /** The Endeavour's gunner sets both capital emitters' tow length, and the step waits for both to carry it. */
     static ScenarioStep towLength(String label, CrewedShip side, CapturerFit fit) {
         ScenarioBuild.Holder<List<CrewAction>> presses = new ScenarioBuild.Holder<>();
@@ -911,7 +966,31 @@ public final class CaptureScenario implements ScenarioDefinition {
                     return StepOutcome.CONTINUE;
                 },
                 r -> TowScenario.describe(r.context(), side, cell) + " after " + presses.value + " presses; "
+                        + whereFrom(r.context(), side, cell, target) + "; "
                         + r.context().crew().drainReport(press.value));
+    }
+
+    /** How far the target is from an emitter, and how far off its axis: why a press finds nothing on its line. */
+    static String whereFrom(ScenarioContext ctx, CrewedShip side, BlockCell cell, CrewedShip target) {
+        ScenarioReadouts readouts = new ScenarioReadouts(ctx.systems());
+        Optional<ShipFrame> from = readouts.frame(side.ship(ctx));
+        Optional<ShipFrame> to = readouts.frame(target.ship(ctx));
+        Optional<TractorViews.Emitter> emitter = TowScenario.emitter(ctx, side, cell);
+        if (from.isEmpty() || to.isEmpty() || emitter.isEmpty()) {
+            return "no frame";
+        }
+        // Where the ship's other beam holds it, or else its model origin: shipyard models sit far from it.
+        Optional<WorldPoint> held = ctx.systems().tractors().emittersOf(side.ship(ctx).key()).stream()
+                .flatMap(other -> other.link().stream())
+                .filter(link -> link.target().equals(target.ship(ctx).key()))
+                .findFirst()
+                .map(link -> to.get().toWorld(link.attachmentCell().centreInModel()));
+        WorldPoint at = from.get().toWorld(cell.centreInModel());
+        WorldVector axis = from.get().toWorld(emitter.get().forward());
+        WorldVector off = held.orElse(to.get().worldAnchor()).minus(at);
+        double cos = off.dot(axis) / Math.max(1e-9, off.length() * axis.length());
+        return String.format(Locale.ROOT, "the %s is %.1f m from it, %.0f degrees off its axis", target,
+                off.length(), Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cos)))));
     }
 
     /**

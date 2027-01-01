@@ -36,26 +36,31 @@ sound system beside it.
 
 ### The tractor beam's cues
 
-Issue #274 (ADR-0072) registered three more members one change before their call site; issue #277
-(ADR-0073) is that call site. They play from the `voidcraft:tractor_beam` packet's receiver, which
-hands each ship's authoritative beam set to `TractorBeamEffects` and plays only the transitions it
-reports: a beam this client was not drawing that now holds, and a held beam that arrives `BROKEN`.
-Each sounds at the point on the beam nearest the listener, through `CombatAudioClient` like every
-one-shot.
+Fifteen cues, rendered with the approved page's own sound code by `tools/tractor/render_sounds.py`, in place of the
+three of ADR-0072. All of them carry 48 blocks. The five that hold are loops cut so that they end where they begin.
 
-| Cue (`CombatCue`) | Event | Played when | Where |
-|---|---|---|---|
-| `TRACTOR_ENGAGE` | `voidcraft:combat.tractor_engage` | a beam this client was not drawing now holds (`CombatAudio.tractorEngage`) | nearest point on the beam |
-| `TRACTOR_LOOP` | `voidcraft:combat.tractor_loop` | a held beam is drawn: one hum per emitter, at most `TractorLoopController.MAX_LOOPS` (**4**), pitch 0.9 + 0.1 per strain band | nearest point on the beam, every tick |
-| `TRACTOR_BREAK` | `voidcraft:combat.tractor_break` | a beam this client was drawing arrives `BROKEN` — never `RELEASED` (a crew's own release or a push that carried its target clear) (`CombatAudio.tractorEnd`) | nearest point on the beam |
+| Cue (`CombatCue`) | Played when |
+|---|---|
+| `TRACTOR_BOOT` | an emitter begins to open |
+| `TRACTOR_CHARGE`, `TRACTOR_CHARGE_QUICK` | it begins to charge; the first is slowed or hurried so that it ends as the beam fires (`CombatAudio.tractorCharge`) |
+| `TRACTOR_FIRE` | its beam leaves it |
+| `TRACTOR_LATCH` | a beam lands on a hull (`CombatAudio.tractorEngage`) |
+| `TRACTOR_HUM` (loop) | a beam holds: at most `TractorLoopController.MAX_LOOPS` (**4**), pitch 0.9 + 0.1 per strain band |
+| `TRACTOR_PUSH`, `TRACTOR_REEL` (loops) | a beam pushes, or reels a hull in |
+| `TRACTOR_STRAIN` | a beam passes half of what it can bear |
+| `TRACTOR_SNAP`, `TRACTOR_RELEASE` | a beam breaks, or its crew lets go (`CombatAudio.tractorEnd`) |
+| `TRACTOR_TRIP`, `TRACTOR_POWER_DOWN`, `TRACTOR_CLOSE` | an emitter overheats, loses its power, or folds shut |
+| `TRACTOR_DOCK_CLAMP` | dock clamps close on a hull |
+| `TRACTOR_SEEK`, `TRACTOR_LOCK` | a crew marks a hull for the beam, and it is locked on |
+| `TRACTOR_HOT` | an emitter is close to tripping |
+| `TRACTOR_ALARM` | after a snap |
+| `TRACTOR_COUGH`, `TRACTOR_SURGE` | a held ship's engine catches, and pulls against the beam |
+| `TRACTOR_LAMPS` | her lamps come back on |
+| `TRACTOR_HUM_SECOND`, `TRACTOR_TOW` (loops) | a second beam holds the same hull, or a ship tows |
 
 One limitation, recorded in ADR-0073 D3: a watcher who comes within range of a tow already in
 progress hears the latch once, when the keep-alive first reaches it, because to that client the beam
 is new.
-
-`tractorEnd` is silent for a deliberate end for the reason Issue #182 stopped raising
-`LockCue.LOCK_LOST` for a crew's own undesignation: an alarm that also sounds for what the crew just
-chose to do is one they learn to ignore.
 
 *(Classic sound set only since the recorded set gave the spinal mount its own cue.)* Beam and spinal discharges
 share `BEAM_DISCHARGE` and are told apart the way `WeaponKind` tells them
@@ -366,12 +371,13 @@ torpedo that hits during a point-defense barrage and is refused its `EXPLOSION` 
 | `PROJECTILE_IMPACT` | 2 | 3 | 12 |
 | `EXPLOSION` | 1 | 3 | 48 |
 | `PHASER_FIRE` | 3 | 5 | 14 |
-| `TRACTOR_ENGAGE` | 1 | 2 | 16 |
-| `TRACTOR_BREAK` | 1 | 2 | 20 |
+| `TRACTOR_BOOT` / `_CHARGE` / `_CHARGE_QUICK` / `_FIRE` / `_LATCH` | 1 | 2 | 68 / 145 / 33 / 49 / 45 |
+| `TRACTOR_SNAP` / `_TRIP` / `_POWER_DOWN` / `_CLOSE` / `_RELEASE` | 1 | 2 | 61 / 73 / 81 / 41 / 61 |
+| `TRACTOR_STRAIN`, `TRACTOR_DOCK_CLAMP` | 1 | 1 | 69, 61 |
 
-The worst case for the cues in this table is therefore the sum of the concurrent column, **31 one-shots**,
+The worst case for the cues in this table is therefore the sum of the concurrent column, **49 one-shots**,
 plus at most `EngineSoundController.MAX_LOOPS` (**12**, [ADR-0189](decisions/0189-engine-sounds-by-sort.md); it
-was six engine loops before) engine loops and `TractorLoopController.MAX_LOOPS` (**4**) tractor hums: **47
+was six engine loops before) engine loops and `TractorLoopController.MAX_LOOPS` (**4**) tractor hums: **65
 voices**, however hard the server is pushing. The engine one-shots' own budgets are in `CombatCueProfile`. The Issue #168 cues alone were 22
 one-shots and 28 voices. `CueRateLimiterTest.sustainedFireHoldsConcurrencyAtTheBudget` exercises it:
 sixty plays per tick of every one-shot at once for 400 ticks, and the peak is held at the budget
@@ -449,19 +455,8 @@ The `CombatCue` assets live under `modules/voidcraft-client/src/main/resources/a
   pans only mono samples in 3D. Three high-rate cues have two variants so sustained fire does not
   machine-gun.
 
-Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The tractor
-cues add 37 971 bytes (`tractor_engage` 9 384, `tractor_loop` 18 222, `tractor_break` 10 365), for
-**149 661 bytes** (146 KiB) in all. The cap at that point was 256 KiB.
-
-The tractor hum is built like the first engine loop was (exactly 88 200 samples, every component a whole
-number of cycles in 2 s) but higher and more tonal: spectral centroid about 1.4 kHz against the
-engine's 0.5 kHz. Its shimmer makes every sample step larger, so `--verify`'s seam ratio reads about
-1.5 rather than the engine's 0.2; measured on the decoded file, the wrap step is an ordinary step
-(the 86th percentile of the loop's own steps, half its 99th), so there is no click.
-
-Only the three tractor files were rendered for Issue #274. Re-running the script on this machine's
-numpy re-rendered the eight Issue #168 samples a few bytes differently (the provenance note below
-says why), so those were restored from the repository and left untouched.
+Total added: **111 690 bytes** of samples (109 KiB) and 1 372 bytes of `sounds.json`. The tractor's
+fifteen add about 365 KiB. The gate caps the samples; its comment says what raised it and when.
 
 ### Provenance
 

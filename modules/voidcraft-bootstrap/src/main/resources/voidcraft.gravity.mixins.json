@@ -5,6 +5,7 @@
   "mixins": [
     "EntityDeckFrameAccessor",
     "ServerGamePacketListenerGravityMixin",
+    "ServerGamePacketListenerPlacementMixin",
     "LivingEntityPlanetGravityMixin",
     "FallingEntityPlanetGravityMixin",
     "DriftingEntityPlanetGravityMixin",

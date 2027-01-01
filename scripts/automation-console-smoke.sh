@@ -266,7 +266,7 @@ require_in "${report_dir}/automation-console-smoke-boot2-a.log" "Return Fire is 
 require_in "${report_dir}/automation-console-smoke-boot2-b.log" "the restored rule is pressed and applied again" \
     "journal t[0-9]+ Hull breach: all stop: press ALL STOP: done"
 require_in "${report_dir}/automation-console-smoke-boot2-b.log" "deleting it and switching Return Fire on applied" \
-    "automation switch applied to ship#${ship}: revision 5, 0 rule\(s\), switches off \[\]"
+    "automation switch applied to ship#${ship}: revision 5, 0 rule\(s\), switches changed \[\]"
 test "${file_after_second}" -eq 0 || fail "a ship nobody has touched still has a file at ${automation_file}"
 echo "ok   a ship back to every switch on and no rules has no file" | tee -a "${summary_file}"
 

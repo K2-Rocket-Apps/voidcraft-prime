@@ -1,0 +1,817 @@
+# Tactical comparison log
+
+Owner approval is pending. An item is checked only after its result has been observed in the real client.
+
+## Comparison setup
+
+- [x] Start isolated Fabric clients without changing the player's saved options or worlds.
+- [x] Stage an Endeavour and the actual powered USS Strake, select her by reported position and wait for DEEP.
+- [x] Compare ten elapsed times in the Strake reveal, plus stills of all six pages.
+- [x] Record the full game framebuffer with presentation timestamps and a game-only audio track.
+- [x] Record the demo with the same console viewport and action sequence. Check playback at 1× and 0.25×.
+- [x] Compare equal poses, crop, scale and scan state. Keep telemetry differences visible and explained.
+- [x] Repeat on the smaller layout, check reduced motion and flash, and validate observer isolation and bandwidth.
+
+The dated runs below preserve open questions as they arose. Later results supersede
+earlier ones. The handover list tracks the current decision.
+
+The first 1600 × 900 run captured 1,770 frames over 38.59 seconds with stereo OpenAL audio.
+Both shots hit. The test changed ships before firing and the demo opened the network tab without
+selecting a network. These recordings establish those mismatches and cannot verify combat parity.
+
+## Visible differences under review
+
+| Area | Evidence still needed |
+|---|---|
+| All pages | Exact glyph sizes, atlas icons, panel gradients, command bar, focus, press, hover, boot and staggered transitions |
+| TARGET | Detailed ship silhouette and material palette. Compare the initial scan, completed scan, bubble, cut stroke, tags, lock transfer and cinders. |
+| MAP | Legible ship miniatures, correct relation marks, distance, altitude, scan state and camera controls |
+| GUNS | System colours and positions, live readiness, firing arcs, volleys, point defence, chase and Nullstar |
+| SHIELDS | Fitted surface, cell scale, correct face tags, selected region, window and live impact response |
+| CAMERA | Follow, hit, chase and bridge views. Compare the real scene to the demo's battle framing. |
+| FLEET | Real authorization and acceptance for linking, fleet fire, orders and formations, with live status |
+| Combat | Follow actual server results through the next part, disabled systems and ship damage. Check timing, shape and intensity together. |
+| Sound | Game-only and demo recordings with aligned events, quiet levels, silent navigation and no cue duplication |
+
+The second run kept the Strake designated for all six pages and selected Power in SYSTEM. The third
+run captured 1,668 frames. Strake changed from 990 to 8,290 mesh faces using the same observer,
+2 KiB packet cap and disclosed exterior. The game registered a hit. Single-shot fire, the fixed
+hex grid and incorrect pick framing were still visible. Chapter playback covered all eight segments
+at both speeds with under 10 ms of playhead drift. Matched image content remains under review.
+That recording showed at most 16 exact component cells. The demo shows a much larger set.
+The observer must never receive undisclosed component locations.
+
+Run 8 confirmed three bank discharges with three hit acknowledgements, followed by HOLD.
+The scene still showed the overworld. Run 9 exposed stellar heat interfering with staging.
+Run 10 moved the isolated encounter farther from the star, filmed 1,779 frames in space and
+confirmed two hits. The Power cue measured -43.9 dB RMS against -45.1 in the demo. The firing
+inset leaked over the table and the subject filled too much of CAMERA. Recheck both after
+clipping and reframing. The bank report confirms a hit but omits the struck face and contact.
+Never use its count as proof that the selected subsystem was damaged.
+
+The new voxel pass uses the table scissor, a depth prepass and the demo's cell reveal.
+Check the brightness at grazing angles, the cut interior, and front and rear component contrast
+in the real client. Verify a launch cue once per confirmed bank result and the later impact
+for single rounds whose outcome changed on the same sequence.
+
+Run 11 verified the two-pass hull reveal. Timed comparisons still show a difference in the
+contrast of the rising ring and the illuminated blocks. Run 12 verified the own-ship table
+reset, animated card and two torpedo launch cues for two confirmed bank fires. The broad
+hull on the camera page was the player's own bow and the blue rectangles were setup pads.
+Run 13 verified the front and back shield passes, selected face tags, and the two separate
+hit entries. The fire report marked both phasers and both beams outside their arcs.
+Recheck a mixed volley after relocating one existing light array on the Tactical test refit.
+Check the orbital setup without ground pads, optics and map effects from published tracks.
+
+Run 15 showed both a confirmed phaser and a torpedo strike and verified the elevated
+sightline in space. The first volley then stopped. Log the actual stop condition in run 16.
+Check area selection, cut and restore in the new viewport. Verify that the fleet and map
+labels avoid one another when viewing the larger formation. The packed radius of component
+cubes is still half the demo value and their depth lighting needs separate passes.
+The demo shield collapse tail exceeds the seat's 1.2 s limit. Check its fade in the new
+16 kHz mono bank (81,708 bytes) against the original audio.
+
+Run 16 recorded all six pages, dragged the cut to 58% and restored 100%. The bank that
+stopped automatic fire reported COOLING with the other mounts outside their arcs. A new
+screenshot callback count replaces the hard-coded total that prevented client shutdown.
+Run 17 completed with 1,874 frames, 12 real shots, 11 confirmed hits and manual HOLD.
+The new edge pass traces merged convex and concave folds. Compare the remaining brightness
+and camera differences during the opening ring, especially 0.8 and 1.6 seconds. The firing
+inset still needs a matching aspect and crop. The power and shot audio segments measured
+about 1 and 1.4 dB louder than the reference. Missing impact cues trace to the bank totals.
+Verify the optional named strike, flash, face response, collapse cue and damage chips.
+
+Run 18 completed with 1,736 frames and 12 shots. Shield and hull cues appeared against
+real bank shots. A collapse in the same volley as a hit lost its sound to the ordinary
+impact cooldown. World explosions and collapses were still at full gain. The table
+continued to say it was breaking the shield after hull damage. The partial bank lost
+all six face tags. Check the new sparse charge readings, collapse banner, shortened
+history and firing title on another real combat pass. Recheck cue priority, level and
+3D motion of debris on actual observed health transitions.
+
+Run 19 paired the 1600 x 900 Strake DEEP sequence with the fourth browser capture. Playback
+covered the six pages, Power, Fire, cut and restore at normal and quarter speed. The largest
+measured difference between the video clocks was 7.2 ms. This measures playback, not animation
+agreement. The server reported nine shots and eight hits. The collapse cue fired. One face
+collapsed and five other face readings stayed visible. The target held 8,290 faces and 48 extra surveyed cells.
+The extras disappeared on POWER because the selectable list still ended at sixteen.
+
+- [ ] Recheck the rising rim and sparks against the original additive line shader at 0.55,
+      0.90 and 1.20 seconds. Compare the glass material and lit parts at 1.99 and 4.20 seconds.
+- [ ] Recheck POWER selection, labels and the optical inset with the expanded map. Exercise
+      page picks and mixed selections, including reordering and observer loss.
+- [ ] The first reveal, Power and fire intervals measured -58.5, -44.4 and -35.1 dBFS RMS
+      against -46.8, -45.2 and -30.7 in the demo. Compare actual cue onsets, since the game
+      earned lock and deep analysis before the return from GUNS. Do not amplify navigation.
+- [ ] Match the own ship angles and shield brightness. The optical view has a darker background
+      and reversed heading. MAP and FLEET have overlapping badges on the live eleven-contact plot.
+      The battle still differs in range, enemy count, armour and observed damage.
+
+## Runs 20 through 24
+
+- [x] In run 20, nine of ten power parts were selectable. Run 21 included the breaker
+      alongside six reactors and three storage blocks. It completed 12 shots with 11 hits.
+      All eight system groups were available. A real click selected the 17th part.
+- [x] In runs 22 and 23, use BLOCK and ALL LIKE to pick the six observed reactors. Verify
+      selection on the server. Recheck the field shader after the overly bright run 22.
+      Run 23 showed separate battery labels, a dark field and the new optical pass on real imagery.
+- [x] Repeat the six-page recording at both playback speeds. In run 23 two shots hit
+      before the report expired. In run 24 eight shots hit before manual HOLD, followed by
+      the part and ALL LIKE checks. Both used the real DEEP Strake, 16 initial parts plus
+      48 further survey readings and an exterior with 8,290 faces. Video playhead skew
+      stayed below 10 ms. This measures playback synchronization only.
+- [x] Recheck the rising rim and block front at 0.55, 0.90, 1.20 and 1.99 seconds.
+      The scan now dims hull materials by system. Compare the lower density of glowing
+      internal blocks, especially in front of and below the power cluster.
+- [ ] Run 24 reveal, Power and fire segments measured -49.5, -49.0 and -36.0 dBFS RMS.
+      The 17 seat cues occupy 80,829 bytes, including CUT. Eight navigation and scan
+      samples use 12 kHz mono, combat samples remain 16 kHz. Recheck cue onset separately
+      from background battle sounds. The two recordings have different actual shot counts.
+- [ ] Check the independent GUNS, TARGET and chart camera positions across page switches.
+      Exercise direct PHASERS fire, selection highlights and the Shift-click mount controls.
+      Confirm the two-step Nullstar control cannot carry over to another target.
+- [ ] Check subsequent reveals by changing the designated contact. Page changes alone
+      should preserve the view. Recheck the inset crop, heading and shot tracking.
+- [ ] Live contacts, friendly orders and link consent still need a multiplayer comparison.
+      Preserve non-disclosure of unearned names, integrity, internal parts and threat data.
+
+## Follow-up captures
+
+- [x] Run 25 recorded nine shots and eight hits. Run 26 recorded 1,502 frames and nine
+      hits in nine shots. Both exercised the direct PHASERS key and received a BOW response.
+      The paired tour still shows fewer lit parts on Strake, a different view of its bow and
+      missing motion on the gun table. The demo has 142 parts. The first game map held 64.
+- [x] Run 27 recorded 1,952 frames. The paired review at 1x and 0.25x covered all six
+      pages plus POWER, FIRE, CUT and RESTORE. At 1.99 s the demo already shows the internals.
+      The game had applied a second reveal delay. Start the part clock on discovery.
+      The reveal and POWER intervals measured -33.4 and -30.1 dBFS, with WARNING playing
+      over both. Compare again with the revised warning and turret levels.
+- [x] Run 27 failed in game despite a successful Gradle exit. The disclosed extra rows
+      oscillated between 96, 48 and zero. The server confirmed marker 60, then the
+      designation disappeared before ALL LIKE returned. The gun card never received a
+      reply. Verify an uninterrupted selection beyond index 63 and all matching parts.
+      Check observer-specific progress, 64-record scan budget and 200-tick analysis expiry.
+- [x] 435 focused tests passed at d0f87d7e2. Format, architecture and pin checks passed.
+- [ ] Compare the revised camera transition, manual rotation, FIRE and HOLD on CAMERA,
+      optical hit tracking and the red name tag during a real volley. Do not assume that
+      a visible beam names its victim. Use only the resolved contact from the firing seat.
+- [ ] Verify mount lights and shot paths against own-ship block centres, observe a real
+      shield charge drop and review the target bearing on the projection table.
+- [ ] Verify the FLEET link request, acceptance, target assignment and withdrawal from
+      two active Tactical seats. Test when the second seat lacks its own contact.
+
+## Runs 29 through 32
+
+- [x] After the observer-specific progress fix the same 16 initial parts and 127 extra
+      parts remained stable on the six pages. Run 29 selected marker 142, expanded ALL LIKE,
+      got a matching designation and fired PHASERS. The demo lists 142 total, the live
+      build 143. Verify the physical block causing that difference before changing a count.
+- [x] Run 29 recorded 1,520 frames, seven shots and six hits. Internals are visible at
+      1.99 s. Review at normal and quarter speed covered the six pages and the cut.
+- [x] Run 30 recorded 1,895 frames and nine hits from nine shots. C cycled the lenses,
+      R cleared the pick with the contact still locked, E started automatic fire and SPACE
+      stopped it. The forward preset exposed an unusable view. Run 31 verified the new
+      bridge feed, 2,657 frames, 12 shots, ten hits, and no automatic fire after HOLD.
+- [x] Run 32 on 6c2008d14 fired 12 shots and scored 11 hits. The repeated HOLD stayed
+      off and the FLEET drag changed the designation from 3 to 1 with a fresh ACQUIRING
+      response. Screenshot 15 and logs cover the drag. Video reached its 2,700-frame
+      safety limit during ENGAGE. The next capture allows 3,600 frames.
+- [x] 436 focused tests passed including the distinct stop command. Format, architecture
+      and pin checks passed. Run 32 reveal, POWER and fire measured -43.9, -46.6 and
+      -33.6 dBFS against -46.8, -45.2 and -30.7 for the reference.
+- [ ] Compare the newly recorded desk boot against the game trace, labels, slide, bottom
+      key geometry and hints. Check actual vessel naming. Recheck sustained volleys with
+      multiple shield impacts, the shield brightness and the hero composition on CAMERA.
+- [ ] Match the test formation to the demo where permitted by real scanner and weapon
+      ranges. Keep the actual distances, affiliation, hull knowledge and incoming fire.
+      Current run has 11 echoes including decoys and a much closer Strake than the demo.
+
+## Runs 33 through 35
+
+- [x] Run 33 recorded 2,290 frames, 12 shots and 11 hits. The entire drag through
+      FLEET_REPLY is present. The boot review exposed two errors. The veil covered
+      both command bars and the first expensive frame skipped most of the trace.
+- [x] Run 34 captured 2,264 frames. The two bars remain visible through startup and
+      the own vessel name types in from the menu. The demo comparison now uses 132
+      timestamped images because the browser encoder skipped frames during the switch.
+      The first client frame can still stall on loading. The visual clock advances no
+      more than 100 ms per frame, as in game.js.
+- [x] Six overlapping shield impacts can coexist on the new shader. The client loaded
+      the shader, fired 12 shots and scored ten hits. Isolate a burst against one face
+      to verify the changing wave shape and the real impact position.
+- [x] Run 35 on 492ad57c0 captured 2,335 frames and 11 hits in 12 shots. The server
+      accepted the pick of network A at revision 1 and its release. Review at 1x and
+      0.25x covered all pages, plus FIRE, POWER, CUT and RESTORE.
+- [ ] Network A on live Strake showed only two reactors. The reference highlights ten
+      parts and calls seven of them reactors. The blueprint has six generator blocks,
+      three storage blocks and a breaker. Check the full scan, labels, framing, camera,
+      selection and cable lights. Keep rated capacity distinct from generated watts.
+- [x] The extra member packet measured 1,837 bytes at 128 extra rows with all selection
+      words, under the 2 KiB cap. 442 focused tests passed at d3be34b44. The three
+      power disclosure tests at 1e7dd4d46 passed independently. Removing a cable that
+      only changes the extended membership revoked the old aim while retaining all
+      primary slots. The other seat received no extra label.
+
+## Runs 36 through 39
+
+- [x] Run 36 fired 12 shots and hit 12 times. Network A includes ten parts when
+      the extended scan arrives. Six generate power, three store it and one is
+      the breaker. The demo counts that breaker as a seventh reactor. The game
+      reports the actual six and distinguishes rated power from live output.
+- [x] Run 37 recorded 80.77 seconds including eight shots and seven hits. Both
+      power tab images show the actual 172 cable runs, 127 extended parts and
+      correct battery labels. Replayed the six pages and CUT at 1x and 0.25x.
+      POWER measured -45.4 dBFS against the demo's -45.2. The fight measured
+      -35.0 against -30.7. Check the timing and level again with the capital gun.
+- [x] At 49714f3cc, 447 focused tests passed. The biggest wiring packet is
+      1,850 bytes. The seat spends one map slot a second across both transfers.
+- [x] Run 38 reached DEEP at 1280 by 720 and failed on an incorrectly scaled
+      harness click. Run 39 used the deck's native coordinates. It completed
+      all six pages, nine shots, eight hits, POWER, HOLD, block, bank and fleet
+      checks under reduced motion, shake and flash settings.
+- [ ] Compare the alternate five-contact formation with the Strake broadside at
+      360 m. Verify map fit, contact visibility, real weapon reach, HER framing,
+      own shield average, collapsed faces and lock changes. The near scenario
+      still tests extra contacts and decoys.
+- [ ] Record the extended engagement with VOIDCRAFT_TACTICAL_ENDURANCE=1.
+      Check the result of each actual impact, cinders, handoffs and the stop state.
+
+## Runs 40 through 42
+
+- [x] Run 40 received five contacts and tracked Strake at 350 m. Nine shots fired,
+      seven hit. A 26-chunk renderer did not load the ship in the optical feed.
+      The server ship loading limit was 128 m. This formation now has a private
+      server config in its fresh playtest directory. The normal server is unchanged.
+- [x] Run 41 showed the real broadside at the correct width. A corvette was in the
+      foreground. The first volley fired both a phaser and a torpedo. A 3.2 s server
+      stall expired the held report. Firing stopped even though both rounds hit.
+      Runs 40 and 41 were compared at normal and quarter speed across all pages.
+- [x] Run 42 used a smaller simulation distance and the real 480 m array. Recorded
+      103.45 s including an 80 s sustained fight, 58 shots, 47 hits and no lock loss.
+      The first current target was BREAKER as in the demo. The shell changed from
+      8,290 to 12,094 faces during damage. Visible wire runs fluctuated between
+      zero and 169 as the shell changed. The inset also framed her too far away.
+- [x] Two isolated tests now pass for replacing the cable map on the last packet,
+      switching targets and invalidating an interrupted or superseded transfer.
+- [ ] Check the 48 degree inset and revised wire refresh in a live fight after
+      integration with develop. Verify actual loss of a chosen component, the next
+      lock and debris. A hit on an unrelated block is not a successful handoff.
+
+## Run 43 and formation checks
+
+- [x] After integrating develop, 598 focused tests passed with no formatting or
+      architecture findings. The 38.28 s capture showed 172 wire runs still present
+      after two hits. The optical inset still frames a smaller ship than the demo.
+- [x] The 4.4 s server stall exceeded the 40 tick limit. The POWER volley stopped
+      while LOCKED. The same full-health breaker returned on the next fresh report.
+      Retain the stale-report safety limit. Repeat on a server keeping pace.
+- [x] A second Tactical session could not see Endeavour without a search array.
+      With power and a dish it still could not see Strake through Capital. Moving
+      Escort clear let both crews resolve Strake through independent sensor plots.
+      The second seat rejected the first player's credentials.
+- [ ] Repeat the tour with the revised formation and test consenting crew orders
+      with two live players. Verify the inset during a sustained fight.
+
+## Run 44
+
+- [x] Reviewed the 77.65 s recording of the five-contact fight and all six pages at
+      normal and quarter speed, including the cut and restore. Ten shots fired, seven
+      hit. Strake had 172 visible wire runs during the salvo and 169 after damage.
+      The command sequence held POWER on the breaker until the operator stopped.
+- [x] The comparison caught the missing Fleet direction, count on the wrong side,
+      compressed map rows and the missing link to the sensor plot. Restored those
+      controls. The local plot uses only the Tactical seat's existing scan grades.
+- [ ] Exercise both map switch buttons and recheck heights, the shot inset, the
+      local scan plot and the battle. The demo's wider astronomy view, per-contact
+      names and health bars still need corresponding authorized data.
+- [ ] Confirm a handoff on the moving target in Minecraft. A static scenario unit
+      test used discovery order because the fixture omitted the production frame
+      lookup. Test the same selection as the game before inferring hit accuracy.
+
+## Runs 45–47
+
+- [x] Use the production frame lookup in the scenario regression. Verify both
+      crews see Strake and her pilot moves the actual ship once hit.
+- [x] Run 45 lost the solution as Strake crossed behind the corvette. Run 46
+      kept the lock but the turn hid her broadside. Run 47 used port thrust and
+      all stop through the helm. CAMERA kept the broadside visible. Both runs
+      46 and 47 completed ALL LIKE, the map round trip and Fleet drag, with
+      eleven shots and eight hits apiece. MAP rows now fit five contacts.
+- [ ] Check assembly timing from the actual selection event. Check the glow
+      under GUNS, still brighter than the reference, and CAMERA inclination.
+      Observed names, hull condition and weapon classes still differ.
+- [ ] Check sustained fire for a confirmed handoff. Test Fleet consent in two
+      game clients in addition to the scenario regression.
+
+## Runs 48–51
+
+- [x] Run 48 sustained POWER for 80 seconds, 60 shots and 49 hits. The server
+      changed the seat's solution from breaker 22 to reactor 14 at tick 1522.
+      The recording shows the moving sight and new label at 99 seconds. The
+      first label partly overlapped the assessment card.
+- [x] Compare the assembly from the time of the pick at 1× and 0.25×. Credit
+      a short round trip only on an actual new disclosure. Run 49 converged
+      by the block fill. The old contact can remain until the first reply.
+      Run 50's stills now wait for the right mesh as well as the solution.
+- [x] Run 50 confirmed the full breaker label and closer optical framing. The
+      bright ring in GUNS appears on impact and fades as the wave travels.
+- [x] Run 51 confirmed the combat recount reached the hull meters on TARGET
+      and MAP. Tactical saw the top of sixteen bands. Other seats retain the
+      previous scan. The expanded build passed 683 tests and the static gates.
+- [ ] Recheck the weapon families and breakdown of working vs lost mounts.
+      Keep generic launch systems distinct from confirmed torpedo tubes.
+- [ ] Compare the entire handoff against the faster reference. Real shots
+      spend time piercing the hull. No component can be marked lost on a timer.
+
+## Runs 52–54 and the two-crew test
+
+- [x] Run 52 identified the gun families. Run 53 failed to compile after
+      the disabled-hull lighting change. Run 54 fixed the miniature draw
+      call and showed one beam, three phasers, one tube and one defense
+      gun. Only real launchers count as tubes. Run 54 recorded eleven
+      shots and eight hits. The focused build passed 755 tests.
+- [x] In the first connected pair the server refused Escort with NOT_CREW.
+      The regression now checks both scenario crew assignments and cleanup.
+      In pair 3 the real clients occupied different ships. The flagship
+      selected contact 5. Escort had four contacts and no target through
+      the focus proposal, then acquired local contact 4 after ACCEPT.
+      The flagship saw Escort acknowledge FOCUS on its own contact 5.
+- [ ] Check map separation in a wider formation, CAMERA elevation, the
+      disabled transition and the remaining unknown readings. Keep the
+      sensor limits on identity, orientation and hull precision.
+
+## Runs 55–57 and Fleet withdrawal
+
+- [x] Compared six pages, the reveal and fire in each capture at normal
+      and quarter speed. Runs 55 and 56 each recorded eleven shots and
+      eight hits. Run 57 recorded ten shots and seven hits.
+- [x] Widened the formation and checked the sightline. The chase camera
+      now has a 0.30 radian elevation and a brighter broadside. The hull
+      gauge reports the disclosed range. The build passed 760 checks.
+- [x] At 150 ms the old silhouette is gone. Compared the block fill, rim
+      and shield at 550, 900, 1200, 1990 and 4200 ms. The incoming header
+      was still missing in the first frame. The prior hit label did not
+      provide a shield direction before firing.
+- [x] Pair 5 confirmed withdrawal. The flagship retained its lock on
+      local contact 5 and Escort retained its lock on local contact 4.
+- [ ] Recheck the incoming header, fresh shield sector, outline and expanded
+      card. Check the end of a whole-ship Disable without using a timer
+      to decide the outcome. Repeat the reduced-motion tour.
+
+## Runs 58–59
+
+- [x] Run 58 completed all six pages, eleven shots and eight hits. Normal
+      and quarter-speed comparisons show the incoming identity at 150 ms
+      and LEFT 100% in both assessment rows before firing. A direct DEEP
+      reading added 30 B/s across three contacts in the saturated patrol
+      test. Settled report plus map and reserve cost 12,267 of 12,288 B/s.
+- [x] Matched the segmented control spring and right-hand shield cell
+      dimensions in code. Added an independent reduced-motion test.
+- [ ] Run 59 failed whole-ship Disable after 9,600 ticks. The server
+      registered 367 shots and 316 hits. Confirmed hull hits included
+      strikes with no block or component change. Trace the damage path.
+- [ ] In run 59 the same cell moved from slot 21 to 20 to 18. At tick
+      2308 a different cell briefly took the label before the solution
+      caught up. The first genuine change of reactor came at tick 3274.
+      Verify the versioned solution on the moving ship. All 887 automated
+      checks passed with the versioned report and cell-based mark.
+
+## Runs 60–61
+
+- [x] Run 60 traced real damage in a local diagnostic build. Hull
+      polarization could absorb all 500 energy after a shield fell.
+      The single array eventually achieved Disable after 288 shots and
+      247 hits. The trace was removed from the diagnostic worktree.
+- [x] Run 61 used two powered forward arrays on the Tactical range ship
+      only. The old mount failed the reach regression. Both new mounts
+      fired on the first press. The real desk followed three reactor
+      cells and stopped on the confirmed loss of combat capability at
+      58 s, with lock held, 79 shots and 70 hits. Survey changes no
+      longer flashed unrelated part labels.
+- [x] The direct polarization setting and compact sensor readings passed
+      898 tests and the static gates. The patrol report with the map and
+      reserve measures 12,255 B/s. Its budget is 12,288 B/s.
+- [ ] Verify the end card after the hardware labels change. Compare
+      the whole-ship order separately from POWER. Check live sound and
+      the earlier handoff, then recheck the smaller layout.
+
+## Runs 62–66
+
+- [x] Run 62 recorded all six pages at 1600 by 900. Compare against
+      the fourth demo take for SYSTEM and POWER. The server counted
+      19 shots and 16 hits. Playback completed at normal and quarter
+      speed including cut, restore and the transitions.
+- [x] Run 63 recorded the whole-ship order against the fifth demo take.
+      The server stopped the volley after 44 shots and 38 hits. The
+      first badge landed behind the left assessment card and the ship
+      stayed brightly lit after the stop. Moving the badge and easing
+      the system lights with the hull corrected these in run 65.
+- [x] Run 64 completed the 1280 by 720 reduced-motion tour through
+      the weapon card, camera lenses, network selection and fleet reply.
+      A short assessment card hides the last pair of lines together.
+- [x] Run 65 retained lock through 86 shots and 76 hits. With the
+      camera inset given time to close, the end card showed the
+      remaining charge on five faces and a collapsed left face.
+      The first green action appeared 63.73 s after FIRE in Minecraft
+      and 2.90 s after FIRE in the demo. DISABLE aligns that event
+      separately for review. FIRE preserves the original fight times.
+      Firing segments measured -32.3 and -31.3 dBFS RMS respectively.
+      The unused pickship cue no longer plays on a tab change.
+- [x] The target panel no longer reuses the previous contact's readings
+      underneath a pending name. The network counter and volley now
+      follow current primary and detailed survey membership together.
+      The regression failed before implementation. 899 tests passed
+      afterward. Run 66 covered all six pages with 14 shots and 12 hits.
+- [x] Recheck the smaller brackets on dense picks and the last gold
+      frame, which holds for 1.6 s and fades for 0.6 s. Recheck the
+      integrated build against develop after the profiler merge.
+
+## Runs 67–70
+
+- [x] The whole-ship order finished with lock held in three successive
+      fights. Runs 67, 68 and 69 recorded 58 hits from 66 shots, 46 from
+      53 and 44 from 51. The closing label stays clear of the banner.
+      The live combat-loss action appeared 41.59 s after FIRE in run 69.
+      The demo took 2.90 s. The DISABLE chapter aligns those actions
+      separately and keeps each recording at its original speed.
+- [x] Run 69 showed contact 5 disabled in both the MAP roster and plot.
+      Three other hostiles remained active in the range. The mark relies
+      on fresh combat status, never a guess from a depleted shield.
+- [x] The integrated branch passed 947 selected tests, five registry
+      tests, formatting and both architecture checks. This includes the
+      profiler timing and AX-07 regressions reproduced on develop.
+- [x] Run 70 reached all six pages but lost fresh scan data after three
+      shots. The server logged a 40-tick delay. The old test passed on
+      any recorded hit or shot. Require a volley that is still firing
+      when HOLD is pressed or a confirmed exhaustion of its targets.
+      Keep the stale-scan stop in the game.
+
+## Run 71
+
+- [x] With other builds idle, the fresh DEEP assessment showed polarization
+      and the facing shield. The POWER volley stayed locked through 16 shots
+      and 14 hits. HOLD cancelled it. All six pages, the network picker and
+      the later fleet input completed.
+- [x] The full CAMERA broadside measured approximately 279 pixels across
+      in a 775-pixel preview, versus 248 in the reference. Keep the near
+      size estimate for close-ups and use the middle of the disclosed size
+      interval for the full-ship view. Check the result at the same scale.
+
+## Runs 72–73
+
+- [x] In run 72 the ship stopped fighting after 84 shots and 75 hits.
+      Lock held and the disabled label sat below contact 5 on the plot,
+      clear of its nameplate. The roster also showed it disabled and
+      counted the other three hostile ships. Five faces retained charge.
+- [x] Run 73 used the midpoint for the full-ship camera. At the same
+      preview scale the hull now spans about 244 pixels versus 248
+      in the demo. The real chase orbit, ship pose and damage vary.
+      The range has different mount positions and effective firing arcs.
+- [x] Compared TARGET, MAP, GUNS, SHIELDS, CAMERA and FLEET in the
+      same 1600 by 900 viewport. POWER registered 17 shots and 14 hits
+      and continued until HOLD. The CAM view still has a valid target
+      and a FIRE key in this run. The demo's target is already disabled.
+      The gold DISABLE outcome in Minecraft uses VIEW HER because a
+      Tactical officer has no repair authority over a hostile ship.
+- [x] While waiting for a new designation the projector clears the prior
+      ship. The header can read SCANNING HER before a fresh contact is
+      available. Deck assembly credits up to 250 ms of the round trip.
+      No undisclosed ship, system or shield data is filled in during it.
+
+## First handover after run 74
+
+The normal and quarter-speed passes covered the reveal, POWER, FIRE,
+all six pages and cut/restore. The live FIRE interval averaged −32.5 dBFS
+RMS and the reference −30.7. Later audio follows the timing of real
+impacts and shield changes. The review includes the MAP after a separate
+Disable as well as the six views from the same POWER run.
+
+The final camera build passed 365 targeted tests and the format, architecture
+and version checks. The interactive launch confirmed DEEP, LOCKED, five
+contacts and a focused 1600 by 900 window at (480, 246) on the primary
+display. Automation ended without firing. This result does not establish
+pixel identity or identical battle timing.
+
+## Transition review and runs 75–77
+
+- [x] In run 73 the GUNS icons and charge bars arrived ahead of their
+      keys. The first 200 ms also lacked the horizontal page sweep and
+      FIGHT ALL was still fading in after 420 ms. Tests for the timing
+      and both accessibility switches failed before implementation.
+- [x] Follow the control groups in Tac, Plot, Guns and FleetTac. Each
+      group starts after 30 ms plus 45 ms per group, eases upward by
+      16 layout units over 300 ms and fades as a single layer. Headings,
+      persistent actions and readings stay out of the row animation.
+      The cyan band crosses only the projection over 380 ms.
+- [x] Run 75 completed all six pages with 17 shots and 14 hits. Compared
+      GUNS at 50, 120, 200, 290, 420 and 540 ms. The charge bars and
+      icons now stay inside the keys. FIGHT ALL is visible immediately.
+- [x] Run 76 repeated the tour with additive camera interference and
+      a fresh sweep on Tactical's sensor-map switch. Reviewed the first
+      400 ms, the settled pages, both map actions and the separate
+      boot capture. A live POWER order fired 19 shots with 16 hits.
+      Firing intervals measured −30.7 dBFS in the demo and −32.3 dBFS
+      in the game. The motion and sound checks ran at 1× and 0.25×.
+      All 405 targeted tests passed with zero format or architecture
+      findings. The test selection includes the four previous CI failures.
+- [x] The extra boot comparison starts at the first Tactical frame of
+      the original timestamped demo capture. The demo has a preselected
+      target. The game waits for an authorized contact. The next-part
+      comparison shows a breaker-to-reactor switch in the demo and two
+      successive reactor cells in run 69. It aligns events separately
+      from the full FIRE sequence.
+- [x] Run 77 stopped automation with the 1600 by 900 client focused
+      on the primary display at (480, 246), five contacts and DEEP lock
+      on contact 5. No fire order was issued during handover.
+
+## Selection and HOLD checks
+
+- [x] Runs 78 and 79 compared the transition from a set to its first
+      firing cell. Tac keeps the position and size springs moving while
+      Tags draws the group. The first live cell now inherits that frame.
+      The server confirmed 14 hits from 17 POWER shots and 64 from 73
+      shots in the separate Disable run. HOLD used to keep the firing
+      marks for up to 1.6 seconds after the last reply.
+- [x] A separate recording of Space during the demo's POWER volley showed
+      the battery tags and a closing inset together. Run 78 restored the
+      tags but the inset stayed open for four seconds. Run 80 verified
+      that the inset now closes at the demo's exponential rate on HOLD.
+      The four seconds apply only to a confirmed completion. The smoke
+      tour remains on TARGET for 36 ticks after HOLD before opening MAP.
+- [x] Run 80 fired 10 shots with 8 hits and finished the six pages.
+      Checked the HOLD transition at normal and quarter speed. FIRE measured
+      −34.1 dBFS RMS over 11.5 seconds in the game and −30.7 in the demo.
+      The recordings contain the actual reloads, impact counts and cues.
+      The demo used an earlier HOLD for the separate comparison so that
+      its target could still fight when the pilot released the guns.
+- [x] A zero-health cell can still be the server's last focused cell.
+      While a slot is unresolved no lock frame is drawn. A retained
+      endpoint expires after 350 ms or immediately on loss of disclosure
+      or lock. Reduced motion snaps to the current solution.
+- [x] Run 81 fell 42 ticks behind. The client cancelled on scan_expired
+      and the Disable test failed as intended. No stale-data fallback or
+      automatic resumption was added.
+
+The new timing and disclosure tests failed before implementation. The
+final local run passed 410 tests with zero skips, format findings or
+architecture violations. From the repository root on Java 17, the exact
+PowerShell commands for these gates and the recorded tours are below.
+
+```powershell
+.\gradlew.bat --daemon --console=plain --max-workers=3 :test --tests "*TacticalSegmentTest" `
+  --tests "*Tactical*Test" --tests "*Holo*Test" --tests "*ConsoleStatusWidthTest" `
+  --tests "*ConsoleScreenLiteralsTest" --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
+  checkFormat checkArchitectureSources checkArchitectureBytecode
+$env:VOIDCRAFT_TACTICAL_RANGE = '1'
+$env:VOIDCRAFT_TACTICAL_CAPTURE = '1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+$env:VOIDCRAFT_TACTICAL_ENDURANCE = '1'
+$env:VOIDCRAFT_TACTICAL_DISABLE = '1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+```
+
+## Latest recordings and playable client
+
+- [x] Run 82 handed the primary display back to the player at (480, 246)
+      in a 1600 by 900 window. It reached DONE at DEEP, quality 896,
+      LOCKED on contact 5 with no active volley. Launched in a fresh
+      PowerShell with only VOIDCRAFT_TACTICAL_RANGE set to 1 using
+      the command from PLAYTEST.md without -Smoke.
+- [x] The isolated run 83 recorded 1,679 frames with original timestamps.
+      At tick 332 of the volley the server reported zero health on
+      reactor 19. At 334 it selected reactor 14. The NEXT PART review
+      aligns that switch with the demo's breaker-to-reactor switch.
+      The 11.5-second FIRE samples measured −32.8 dBFS RMS for Minecraft
+      and −31.3 for the demo.
+- [x] The Disable retry ended with 89 shots and 80 hits, LOCKED and
+      stopped on cant_fight_now. The first green action appeared 71.35 s
+      after FIRE in the game and 2.90 s after FIRE in the demo. Some
+      systems still have physically intact hardware in the live report.
+      The four-second view and gold completion frame faded before MAP.
+- [x] Verified the 12 viewer entries, including the six page pairs, the
+      new HOLD capture, the disabled map, boot and both orders. The
+      47.4-second side-by-side export cuts between events at original
+      speed. The viewer links both full game captures. The exported
+      tracks are Minecraft first and the bridge demo second. The game
+      camera, contact names, system readings, reloads and number of hits
+      reflect the live simulation. Exact identity is unproven.
+
+## Observer mark and orbit
+
+- [x] Tac places YOU at radius 1.24 on the table. The seat receives
+      a shield aspect, without the exact local azimuth used by the demo.
+      Use the middle of a disclosed horizontal face. Hide the mark at
+      the top, bottom, outside the table margins or without a reading.
+      Tested all six faces and a missing return. No extra network fields.
+- [x] Run 84 passed the POWER tour, 17 shots and 14 hits through HOLD,
+      the page switches, cut and restore. Reviewed the first three seconds
+      of assembly at 1× and ¼× and exported the six pairs at 1600 by 900
+      per side. The first visible blocks can trail the demo while the
+      client waits for the shell. The 11.5-second FIRE window measured
+      −32.5 dBFS RMS in the game and −30.7 in the demo. Each track has its
+      own impact and reload sequence. The separate Disable clip is run 83.
+- [x] Run 85 exposed a drift. Releasing a drag between render frames
+      let the automatic orbit keep running. The camera now records manual
+      input on the event itself. Drag and zoom cancel the slow entrance.
+      Pan follows the same exponential step as rotation, including a
+      reduced-motion snap. Reset clears the offset for a different ship.
+      The quick Orbit test uses the same drag in both recordings. See
+      PLAYTEST.md for reproduction.
+- [x] Run 87 recorded 1,886 frames. The POWER tour fired 17 shots with
+      14 hits. The server confirmed marker 142 after the orbit, the fleet
+      drag selected contact 1, and repeated HOLD stayed off. Rechecked
+      all 13 viewer entries and played Orbit at normal and quarter speed.
+      The 413 selected tests passed without skips. Formatting and both
+      architecture checks passed.
+- [x] To check for continued rotation, sample the red nose blocks at
+      20 Hz from 0.60 to 1.35 seconds after the drag. In the 300 by 252
+      crop starting at (580, 400), take the median coordinates where
+      red exceeds 130, green by 46 and blue by 38. Compare medians of
+      the first and last three samples. At 1600 by 900 the demo moved
+      (+1, −1) pixels, run 85 (+10, −10) and run 87 (0, +1).
+      This measures drift only. The idle orbit before the drag, vertical
+      bob and observer azimuth still differ between the two recordings.
+
+## Table, hull and CUT comparison
+
+- [x] Run 89 restored the 26 lights in Tac.cone and the hull arc in
+      hTable. The lights share the depth of the blocks. The rim uses
+      the same disclosed bands as the card. No hidden integrity value
+      is inferred. The game fired 17 shots with 14 hits. The 415 tests
+      and both architecture checks passed.
+- [x] A separate demo capture lowered and restored CUT before POWER.
+      The fitted bubble remained visible. The old game overlay filled
+      the whole bounding rectangle and hid the shield. The game now
+      uses the amber falloff on exposed hull fragments and retains a
+      raised shield at full radius. See the early CUT option in PLAYTEST.md.
+- [x] The demo uses MAX blending on folds when supported. The previous
+      screen blend made overlapping hull lines too bright. Count pixels
+      above 185 on all three channels in the 500 by 310 crop at (412, 250)
+      of the 1600 by 900 locked view. The demo had 957, run 89 had 1,754
+      and run 90 had 957. This compares brightness only. The demo can
+      modulate tint by each material's albedo. A contact's exterior shell
+      and disclosed system markers do not include that palette.
+- [x] Run 90 captured 1,108 frames, both CUT cycles, the six pages, HOLD
+      and 14 hits from 17 shots. Compared 13 chapters at normal and
+      quarter speed. Maximum player clock difference was under 3 ms.
+      That measures playback sync, independent of the game events.
+      The 11.5-second FIRE interval measured −32.3 dBFS RMS in Minecraft
+      and −30.7 in the demo. Live alarms and shot timings vary.
+      Checked all 14 viewer entries and decoded the 2,987-frame two-track
+      export. The separate Disable and orbit recordings are runs 83 and 87.
+- [x] The first shader contract check on run 90 still required screen
+      blending for folds. It now checks MAX on folds, additive blending
+      on rays and motes, and the existing screen blend on shields and
+      rear parts. The corrected test passed in isolation.
+
+## Seated ship material and lighting comparison
+
+- [x] Compared all 890 entries from the supplied ship palettes, covering
+      238 block IDs and 134 distinct colours. The cockpit reads only
+      occupied blocks in the seated ship's completed scan. Contacts retain
+      a single plating tone plus the marks the server has disclosed.
+      There is no change to the sensor payload or the other stations.
+- [x] Run 92 recorded 1,185 frames at 1600 by 900. POWER registered
+      19 shots and 16 hits before HOLD. The GUNS close-up showed four
+      pink defence markers in the same positions as the reference.
+      Run 90 showed only one. The range's two forward arrays still
+      differ from the mounts on the demo ship.
+- [x] Checked SHIELDS in a 420 by 220 crop at (250, 500), every 100 ms.
+      The reference between 1.2 and 1.6 seconds averaged 145–150 on a
+      0–255 scale. Run 92 averaged 146–151 there. Its peaks of 175 and
+      182 came with incoming hits. The bright ring travels and fades.
+- [x] Run 92 still lacked the purple sensors and green thrusters on
+      GUNS. Traced this to the base glow in Holo.base, applied when
+      Guns.own has no active emitter layer. Added a regression for all
+      eight system families and the transition to emitter-only lighting.
+
+## Current handover
+
+- [x] Run 108 opened build 31478ff66 in a new playable range. The
+      focused 1600 × 900 window reported (480, 246) on the primary
+      monitor. At DONE the seat held contact 1 at quality 896, DEEP
+      and LOCKED with five contacts, no volley and no engagement.
+      The paired video for run 107 decodes with both audio tracks.
+      The six new page comparisons put the demo on the left.
+
+- [x] Run 105 matched all 95 font masks and checked the inset rims,
+      shadow and status badge. A 1,595 ms server stall coincided with
+      the focus becoming unavailable at tick 42. The volley disarmed.
+      Kept the lock and scan checks unchanged. All 451 selected tests
+      passed with zero skips, formatting findings or boundary violations.
+- [x] Run 107 recorded a single Minecraft instance after the previous
+      test world saved. Contact 1 reached DEEP at quality 896. The
+      battery hit zero at tick 96 and the reactor took focus at tick 98.
+      The run showed 12 shots, 9 confirmed hits and HOLD. Compared all
+      six pages and two cuts. The 11.5 s FIRE window averaged −35.1 dBFS
+      versus −30.7 in the demo. Separate Disable and orbit evidence still
+      comes from the earlier runs.
+- [x] Compared the TARGET readout crop in the three second assembly
+      clips, scaled to 488 × 360 per view, x 0–209 and y 151–344.
+      Mean absolute channel error on a 0–255 scale for the first 0.5 s
+      and final 1.5 s was 24.3 / 36.6 in run 100, 27.3 / 16.7 in run 102,
+      and 14.0 / 16.5 in run 107. This includes changing game data.
+- [ ] Check real presentation speed independently of the recorder.
+      Run 107 stored 1,067 samples, averaging 19.2 per second during
+      the reveal and 12.9 during firing. The test skips intervals under
+      22 ms and copies a full image synchronously. A 60 fps export
+      repeats samples and cannot prove smooth gameplay.
+
+- [x] Run 102 recorded 1,224 frames, 17 shots and 14 hits. Verified
+      both mode selectors and the sliding readout with actual contact
+      rows. The 450-test suite passed, including the 35 ms stagger.
+      All three static checks were clean. The loudest 50 ms of FIRE
+      reached −20.7 dBFS in each recording. Across the entire sample
+      Minecraft averaged −33.7 and the demo −30.7 dBFS.
+
+- [x] Run 96 exposed the forward corvette masking the Strake. In the
+      dedicated range, move that ship to the port beam and keep the
+      original Endeavour phaser stations at (±8, 4, 2). Ordinary Fleet
+      and Tactical scenarios keep their stations. Run 97 confirmed both
+      beams hit, then stopped at the reactor because only one gun could
+      clear the hull. Count those obstructions when waiting for cooling.
+- [x] Run 98 stopped on an expired scan during heavy stalls. The log
+      included a warning of 903 ticks behind. Keep the fail-closed rule.
+      The 448-test run including Fleet and ScenarioFramework passed with
+      no skips, format findings or source or bytecode violations.
+- [x] Run 100 filmed 1,187 frames with a DEEP lock on contact 1. At
+      tick 124 the battery was unresolved. At 128 the reactor appeared.
+      A clear array continued firing while its sibling was obstructed.
+      The HOLD sample reported 11 shots and 9 hits. The phaser centroids
+      in the 1600 × 900 GUNS comparison were (397, 421) and (598, 445)
+      versus (396, 418) and (598, 442) in the demo. The old bow cluster
+      was at (377, 537). Reviewed 13 chapters at 1× and 0.25×. The FIRE
+      window measured −35.3 dBFS RMS versus −30.7 in the demo.
+
+- [x] Run 94 confirmed the side sensor blocks, thrusters, engines and
+      four pink defence marks on GUNS. On SHIELDS the general glow
+      cleared and the hit ring travelled across the active sector.
+      The recording includes both CUT cycles, 17 shots, 14 hits and
+      HOLD. There were 1,244 presented frames. Checked 13 chapters at
+      normal and quarter speed, all 14 viewer entries and both audio
+      tracks in the 2,987-frame export. The 11.5 s FIRE sample was
+      −32.3 dBFS RMS in Minecraft and −30.7 in the demo.
+- [x] Run 95 saved the previous world, then opened the interactive
+      1600 by 900 range on the primary display at (480, 246). At DONE,
+      contact 5 had a DEEP lock at quality 896. There were five contacts
+      and no firing or engagement order. The playable build is 6379cdc06.
+      The 419-test pre-merge run passed, with zero format findings and
+      zero source and bytecode architecture violations.
+- [x] Integrated develop through #1077 after launch. Checked the 4,437
+      English strings for duplicates and compared them with the union
+      of the Tactical strings and the five upstream AX-07 updates.
+- [x] The merged tree passed all 528 selected tests with no skips.
+      A 121-character comment in EngineFires from develop failed format.
+      Shortened only that comment and reran the three static checks below.
+      All three passed with zero findings or violations.
+- [ ] Verify the live appearance with the owner. The enemy shell has no
+      material IDs. Its marks use disclosed functions. Direction uses a
+      reported shield sector. The range's formation, camera angle,
+      contact identities, reactions and time to disable differ from the
+      demo. The viewer includes the separate Disable and orbit runs.
+
+Reproduction from a clean PowerShell session
+
+```powershell
+$env:VOIDCRAFT_TACTICAL_RANGE='1'
+$env:VOIDCRAFT_TACTICAL_CAPTURE='1'
+$env:VOIDCRAFT_TACTICAL_EARLY_CUT='1'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1 -Smoke
+$env:VOIDCRAFT_TACTICAL_CAPTURE=$null
+$env:VOIDCRAFT_TACTICAL_EARLY_CUT=$null
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\verification\tactical-holo\playtest.ps1
+```
+
+The range checks use Fleet and ScenarioFramework. For the broader
+merged-tree check replace those two filters with the AX-07 and
+propulsion selectors below. Run separately from the interactive client.
+
+```powershell
+.\gradlew.bat --daemon --console=plain --max-workers=3 :test `
+    --tests "*TacticalSegmentTest" --tests "*Tactical*Test" --tests "*Holo*Test" `
+    --tests "*ConsoleStatusWidthTest" --tests "*ConsoleScreenLiteralsTest" `
+    --tests "*TargetAimStripTest" --tests "*ContactPlotPanelTest" `
+    --tests "*Fleet*Test" --tests "*ScenarioFrameworkTest" `
+    checkFormat checkArchitectureSources checkArchitectureBytecode
+# Additional merged-tree filters
+# --tests "*AxEventTest" --tests "*PersonalWeaponSystemTest" --tests "*ThrusterPlume*Test"
+# --tests "*EngineFiresTest" --tests "*ThrusterTrailHistoryTest"
+.\gradlew.bat --daemon --console=plain --max-workers=3 checkFormat checkArchitectureSources checkArchitectureBytecode
+```
+
+## Earlier playable builds
+
+- [x] Run 91 replaced run 88 after its normal save. The new window
+      reached DONE at (480, 246), 1600 by 900 with primary focus. The
+      player has five contacts and a confirmed lock on contact 5 at
+      quality 896 with a DEEP scan. No volley or engagement was started.
+      Rerunning the targeted suite on the same sources passed all 416
+      tests with no skips, formatting findings or architecture violations.
+      Full visual identity and owner acceptance remain unverified.
+- [x] Run 88 reached DONE in the focused 1600 by 900 window on the
+      primary monitor at (480, 246). Contact 5 had a DEEP return of
+      quality 896 and a confirmed lock. Five contacts were present.
+      Automation stopped with no firing or engagement order.
+- [x] Review visual, audio and functional differences in the paired recordings.
+- [x] Publish local review links and bring the playable scenario to the primary display.
+- [ ] Obtain the owner's acceptance.

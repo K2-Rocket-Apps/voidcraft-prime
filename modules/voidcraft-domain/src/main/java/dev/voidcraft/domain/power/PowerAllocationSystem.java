@@ -8,6 +8,7 @@ import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.ewar.EwarTypes;
 import dev.voidcraft.domain.sensor.SensorTypes;
+import dev.voidcraft.domain.survey.SurveyInstrumentTypes;
 import dev.voidcraft.domain.propulsion.ThrusterExtension;
 import dev.voidcraft.domain.propulsion.ThrusterTypes;
 import dev.voidcraft.domain.shield.ShieldEmitterTypes;
@@ -135,6 +136,37 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     private final Map<ShipKey, PowerAllocationPersistState> pendingInstall = new LinkedHashMap<>();
     private Optional<GenerationGovernor> governor = Optional.empty();
     private PowerDistributionLookup distribution = PowerDistributionLookup.BALANCED;
+    private TractorStandby tractorStandby = TractorStandby.ALWAYS;
+
+    /**
+     * Tractor v2: whether a cold tractor emitter with nothing reserved stands by on its 5% (it does unless the crew
+     * switched it off, or it is tripped or browned out). Kept in the tractor system; read here as a port.
+     */
+    @FunctionalInterface
+    public interface TractorStandby {
+        /** Every emitter stands by: the default until the tractor system is wired. */
+        TractorStandby ALWAYS = (ship, emitter) -> true;
+
+        /**
+         * @param ship the ship
+         * @param emitter the emitter
+         * @return whether it draws its standby share
+         */
+        boolean standsBy(ShipKey ship, ComponentKey emitter);
+    }
+
+    /** Off only in the differential test that proves the memo changes nothing. */
+    private boolean memoize = true;
+    /** How many times {@link #solve} ran the allocator's main solve, for that test. */
+    private long solves;
+    /** How many times {@link #solve} built a ship's loads from her records, for that test. */
+    private long loadBuilds;
+    /** Each ship's last main solve: its every input, and its answer. */
+    private final Map<ShipKey, Solved> solvedMemo = new java.util.HashMap<>();
+    /** Each ship's last loads, with everything they were built from. */
+    private final Map<ShipKey, Loads> loadsMemo = new java.util.HashMap<>();
+    /** Each ship's last actuator writes, and her registry's change stamp after them. */
+    private final Map<ShipKey, Written> writtenMemo = new java.util.HashMap<>();
 
     /**
      * @param components the registry actuators and consumers live in
@@ -170,6 +202,16 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
     }
 
     /**
+     * Tractor v2: which cold emitters stand by on their 5% (see {@link TractorStandby}). A composition-root activity,
+     * before the first tick.
+     *
+     * @param standby the tractor system's answer
+     */
+    public void useTractorStandby(TractorStandby standby) {
+        this.tractorStandby = Objects.requireNonNull(standby, "standby");
+    }
+
+    /**
      * Installs the ADR-0017 generation governor whose ramped ceilings bound each solve.
      *
      * @param generationGovernor the reactor system, or {@code null} to run ungoverned
@@ -196,8 +238,9 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         Optional<PowerPublishedView> publishedView = topology.published(ship.ship());
         PowerPublishedView published = publishedView.orElseGet(() -> PowerPublishedView.empty(ship.ship(), 0L));
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship.ship(), Map.of());
-        ActuatorLoads actuators = actuatorLoads(ship.ship());
-        List<PowerAttachedLoad> baseLoads = attachedLoads(ship.ship(), actuators);
+        Loads loads = loadsOf(ship.ship(), extra);
+        ActuatorLoads actuators = loads.actuators();
+        List<PowerAttachedLoad> baseLoads = loads.attached();
         List<PowerAttachedLoad> attached =
                 topology.emergency().mode(ship.ship()) == dev.voidcraft.model.power.EmergencyPowerMode.COMBAT
                         ? combatPriorities(ship.ship(), baseLoads) : baseLoads;
@@ -211,8 +254,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         }
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship.ship(), Map.of());
         Map<PowerNodeId, Integer> ceilings = governor.map(g -> g.generationCeilings(ship.ship())).orElse(Map.of());
-        PowerAllocationView view = PowerAllocator.allocate(
-                published, index, previousStored, ranks, extra, attached, ceilings);
+        PowerAllocationView view = allocate(ship.ship(), published, index, previousStored, ranks, extra, attached,
+                ceilings);
         Set<dev.voidcraft.model.power.PowerNetworkId> lock = Set.of();
         if (view.solvable() && lifeSupportLock.hasBatteries(published)) {
             List<PowerAttachedLoad> lockLoads = withIdleLifeSupport(ship.ship(), attached);
@@ -592,7 +635,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
         return result;
     }
 
-    private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators) {
+    private List<PowerAttachedLoad> attachedLoads(ShipKey ship, ActuatorLoads actuators,
+            List<StandbyAnswer> asked) {
         List<PowerAttachedLoad> loads = new ArrayList<>();
         Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
         Map<PowerNodeId, Integer> extra = transients.getOrDefault(ship, Map.of());
@@ -773,6 +817,37 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     tuning.get().powerDrawWatts() + extra.getOrDefault(node, 0),
                     ranks.getOrDefault(node, PowerPriority.NORMAL)));
         }
+        // ADR-0186: a warp scanner listens all the time, so it draws continuously as an array does, its class's draw,
+        // and a brown-out blinds it.
+        for (ComponentRecord record
+                : components.byCapability(ship, dev.voidcraft.domain.sensor.WarpScannerTypes.CAPABILITY)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(
+                    record.key(),
+                    record.placement().cell(),
+                    dev.voidcraft.model.warp.WarpScannerClasses.drawWatts(record.grade())
+                            + extra.getOrDefault(node, 0),
+                    ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
+        // A survey instrument (plan 8.4) is a continuous load like an array: running or not.
+        for (ComponentRecord record
+                : components.byCapability(ship, SurveyInstrumentTypes.SURVEY_INSTRUMENT)) {
+            if (record.operatingState() == ComponentOperatingState.INOPERATIVE
+                    || record.operatingState() == ComponentOperatingState.DESTROYED) {
+                continue;
+            }
+            int rated = SurveyInstrumentTypes.rowOf(record).map(row -> row.tuning().powerDrawWatts()).orElse(0);
+            if (rated == 0) {
+                continue;
+            }
+            PowerNodeId node = PowerNodeId.ofComponent(record.key());
+            loads.add(new PowerAttachedLoad(record.key(), record.placement().cell(),
+                    rated + extra.getOrDefault(node, 0), ranks.getOrDefault(node, PowerPriority.NORMAL)));
+        }
         // A hull camera is a continuous presentation instrument like a sensor array: it must be
         // served on the authority that selected it, not inferred from what this client can see.
         // Keeping it an attached load means the camera shares topology with the installed power
@@ -796,17 +871,32 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                     demand,
                     ranks.getOrDefault(PowerNodeId.ofComponent(record.key()), PowerPriority.NORMAL)));
         }
-        // Tractor emitters draw only what ADR-0072 reserved this tick for an engaged or engaging beam,
-        // the same same-tick transient idiom weapon mounts use: an idle emitter is not a load and does
-        // not churn generation. NORMAL by default, with shields and sensors and below the guns and
-        // thrusters; Engineering can raise it with power.set_priority, since isLoad knows the type.
-        for (ComponentRecord record : reserving(ship, TractorTypes.TRACTOR_EMITTER, extra)) {
+        // Tractor emitters draw what ADR-0072 reserved this tick for a beam or (tractor v2) a phase of the cycle, the
+        // same-tick transient idiom weapon mounts use. Tractor v2: a cold emitter with nothing reserved stands by on
+        // 5% of its draw (TractorTuning.COLD_DRAW_PERMILLE), a continuous load like a sensor's, unless its crew
+        // switched it off or it is tripped or browned out (tractorStandby). A reservation already holds the standby
+        // share, so it replaces it. NORMAL by default, with shields and sensors and below the guns and thrusters;
+        // Engineering can raise it with power.set_priority, since isLoad knows the type.
+        for (ComponentRecord record : components.byCapability(ship, TractorTypes.TRACTOR_EMITTER)) {
             if (record.operatingState() == ComponentOperatingState.INOPERATIVE
                     || record.operatingState() == ComponentOperatingState.DESTROYED) {
                 continue;
             }
             PowerNodeId node = PowerNodeId.ofComponent(record.key());
             int demand = extra.getOrDefault(node, 0);
+            if (demand <= 0) {
+                int strength = record.extension()
+                        .filter(dev.voidcraft.model.tractor.TractorEmitterExtension.class::isInstance)
+                        .map(extension -> ((dev.voidcraft.model.tractor.TractorEmitterExtension) extension)
+                                .strengthPermille())
+                        .orElse(dev.voidcraft.model.tractor.TractorEmitterExtension.MAX_STRENGTH_PERMILLE);
+                boolean standing = tractorStandby.standsBy(ship, record.key());
+                asked.add(new StandbyAnswer(record.key(), standing));
+                demand = standing
+                        ? TractorTypes.tuningOf(record).map(tuning -> tuning.phaseDrawWatts(
+                                dev.voidcraft.model.tractor.TractorEmitterPhase.COLD, strength)).orElse(0)
+                        : 0;
+            }
             if (demand == 0) {
                 continue;
             }
@@ -1047,11 +1137,24 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             PowerAllocationView view,
             List<ComponentRecord> unpowerable,
             TickStamp tick) {
+        // After a pass every actuator it names holds its fraction to within FRACTION_EPSILON, or has no thruster
+        // record. If the next pass names the same fractions (the same view) and the same unpowerable actuators, and
+        // no record of the ship was written since (her change stamp), every write of it would be skipped: so skip it.
+        List<ComponentKey> unpowered = new ArrayList<>(unpowerable.size());
+        unpowerable.forEach(record -> unpowered.add(record.key()));
+        Written last = memoize ? writtenMemo.get(ship) : null;
+        if (last != null && last.view() == view && last.unpowerable().equals(unpowered)
+                && last.stamp() == components.changeStamp(ship)) {
+            return;
+        }
         for (Map.Entry<ComponentKey, PowerConsumerShare> entry : view.attached().entrySet()) {
             writeActuatorFraction(ship, entry.getKey(), entry.getValue().fraction(), tick);
         }
         for (ComponentRecord record : unpowerable) {
             writeActuatorFraction(ship, record.key(), 0.0, tick);
+        }
+        if (memoize) {
+            writtenMemo.put(ship, new Written(view, unpowered, components.changeStamp(ship)));
         }
     }
 
@@ -1134,12 +1237,134 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 severity));
     }
 
+    void memoize(boolean on) {
+        memoize = on;
+        solvedMemo.clear();
+        loadsMemo.clear();
+        writtenMemo.clear();
+    }
+
+    /**
+     * The ship's actuator split and attached loads, or the ones built last tick when nothing they are built from has
+     * changed. {@link #actuatorLoads} and {@link #attachedLoads} read her component records (every write of which
+     * moves her registry's change stamp), this tick's reservations, her manual priorities, the Helm's engine share
+     * and, for each cold tractor emitter with nothing reserved, the tractor system's standby answer
+     * ({@link TractorStandby}), which no record holds: the crew's switch, a trip or a brownout changes it with no
+     * write. The type rules they apply are functions of a record. So the same stamp, the same three inputs and the
+     * same standby answers give equal loads, in the same order. Which emitters are asked is itself a function of the
+     * records and reservations, so the same emitters are asked again, in the order they were; a ship with no emitter
+     * asks nothing and pays nothing for it.
+     */
+    private Loads loadsOf(ShipKey ship, Map<PowerNodeId, Integer> extra) {
+        long stamp = components.changeStamp(ship);
+        Map<PowerNodeId, PowerPriority> ranks = priorities.getOrDefault(ship, Map.of());
+        double engines = distribution.distributionOf(ship).factor(PowerFamily.ENGINES);
+        Loads last = memoize ? loadsMemo.get(ship) : null;
+        if (last != null && last.stamp() == stamp && Double.compare(last.engines(), engines) == 0
+                && same(last.extra(), extra) && same(last.ranks(), ranks) && standingAsBefore(ship, last.standby())) {
+            return last;
+        }
+        loadBuilds++;
+        ActuatorLoads actuators = actuatorLoads(ship);
+        List<StandbyAnswer> asked = new ArrayList<>();
+        List<PowerAttachedLoad> attached = List.copyOf(attachedLoads(ship, actuators, asked));
+        Loads built = new Loads(stamp, frozen(extra), frozen(ranks), engines, List.copyOf(asked),
+                new ActuatorLoads(List.copyOf(actuators.drawing()), List.copyOf(actuators.unpowerable())),
+                attached);
+        if (memoize) {
+            loadsMemo.put(ship, built);
+        }
+        return built;
+    }
+
+    private boolean standingAsBefore(ShipKey ship, List<StandbyAnswer> answers) {
+        for (StandbyAnswer answer : answers) {
+            if (tractorStandby.standsBy(ship, answer.emitter()) != answer.standing()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record Loads(long stamp, List<Map.Entry<PowerNodeId, Integer>> extra,
+            List<Map.Entry<PowerNodeId, PowerPriority>> ranks, double engines, List<StandbyAnswer> standby,
+            ActuatorLoads actuators, List<PowerAttachedLoad> attached) {
+    }
+
+    /** What {@link TractorStandby} answered for one emitter when the loads were built. */
+    private record StandbyAnswer(ComponentKey emitter, boolean standing) {
+    }
+
+    /**
+     * {@link PowerAllocator#allocate}, or its answer last tick when every input is what it was. The allocator is a
+     * function of these inputs alone (a static method; its index is derived from the view, which is an immutable
+     * snapshot), so the same inputs give an equal view. The view and index are compared by identity, the maps entry
+     * by entry in their order and the loads in theirs, so even what the allocator iterates is the same.
+     */
+    private PowerAllocationView allocate(ShipKey ship, PowerPublishedView published, PowerAllocator.Index index,
+            Map<PowerNodeId, Integer> stored, Map<PowerNodeId, PowerPriority> ranks, Map<PowerNodeId, Integer> extra,
+            List<PowerAttachedLoad> attached, Map<PowerNodeId, Integer> ceilings) {
+        Solved last = memoize ? solvedMemo.get(ship) : null;
+        if (last != null && last.published() == published && last.index() == index && same(last.stored(), stored)
+                && same(last.ranks(), ranks) && same(last.extra(), extra) && same(last.ceilings(), ceilings)
+                && last.attached().equals(attached)) {
+            return last.view();
+        }
+        solves++;
+        PowerAllocationView view = PowerAllocator.allocate(published, index, stored, ranks, extra, attached, ceilings);
+        if (memoize) {
+            solvedMemo.put(ship, new Solved(published, index, frozen(stored), frozen(ranks), frozen(extra),
+                    List.copyOf(attached), frozen(ceilings), view));
+        }
+        return view;
+    }
+
+    private static <K, V> List<Map.Entry<K, V>> frozen(Map<K, V> map) {
+        List<Map.Entry<K, V>> entries = new ArrayList<>(map.size());
+        map.forEach((key, value) -> entries.add(Map.entry(key, value)));
+        return entries;
+    }
+
+    private static <K, V> boolean same(List<Map.Entry<K, V>> frozen, Map<K, V> map) {
+        if (frozen.size() != map.size()) {
+            return false;
+        }
+        java.util.Iterator<Map.Entry<K, V>> was = frozen.iterator();
+        for (Map.Entry<K, V> now : map.entrySet()) {
+            Map.Entry<K, V> then = was.next();
+            if (!then.getKey().equals(now.getKey()) || !then.getValue().equals(now.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private record Solved(PowerPublishedView published, PowerAllocator.Index index,
+            List<Map.Entry<PowerNodeId, Integer>> stored, List<Map.Entry<PowerNodeId, PowerPriority>> ranks,
+            List<Map.Entry<PowerNodeId, Integer>> extra, List<PowerAttachedLoad> attached,
+            List<Map.Entry<PowerNodeId, Integer>> ceilings, PowerAllocationView view) {
+    }
+
+    private record Written(PowerAllocationView view, List<ComponentKey> unpowerable, long stamp) {
+    }
+
+    long solves() {
+        return solves;
+    }
+
+    long loadBuilds() {
+        return loadBuilds;
+    }
+
     private void adopt(PowerAllocationPersistState state) {
         stored.put(state.ship(), new LinkedHashMap<>(state.storedEnergy()));
         priorities.put(state.ship(), new LinkedHashMap<>(state.priorities()));
     }
 
     private void drop(ShipKey ship) {
+        solvedMemo.remove(ship);
+        loadsMemo.remove(ship);
+        writtenMemo.remove(ship);
         indexes.remove(ship);
         stored.remove(ship);
         priorities.remove(ship);
@@ -1201,6 +1426,7 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || record.typeId().equals(PointDefenseTypes.MOUNT)
                 || record.typeId().equals(LauncherTypes.LAUNCHER_MOUNT)
                 || SensorTypes.tuningOf(record.typeId()).isPresent()
+                || SurveyInstrumentTypes.isInstrument(record.typeId())
                 || HullCameraTypes.tuningOf(record.typeId()).isPresent()
                 || GravityGeneratorTypes.tuningOf(record).isPresent()
                 || ComputerCoreTypes.isCore(record)
@@ -1211,7 +1437,8 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
                 || dev.voidcraft.domain.weapon.personal.ArmoryRackTypes.isRack(record)
                 || dev.voidcraft.domain.transporter.TransporterTypes.isPoweredType(record.typeId())
                 || dev.voidcraft.domain.warp.WarpCoilTypes.isCoil(record)
-                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent();
+                || dev.voidcraft.domain.warp.WarpDriveCoreTypes.kindOf(record).isPresent()
+                || dev.voidcraft.domain.sensor.WarpScannerTypes.isScanner(record);
     }
 
     private static PowerPriority defaultPriority(ComponentRecord record) {
@@ -1247,6 +1474,10 @@ public final class PowerAllocationSystem implements ComponentListener, ShipLifec
             // decision in every respect but which direction it points, and a crew whose reactor is
             // struggling should lose its jamming and its scanning together rather than discover
             // that one of the two quietly outranked the guns.
+            return PowerPriority.NORMAL;
+        }
+        if (SurveyInstrumentTypes.isInstrument(record.typeId())) {
+            // A survey instrument sheds with the arrays it works beside (plan 8.4).
             return PowerPriority.NORMAL;
         }
         if (SensorTypes.tuningOf(record.typeId()).isPresent()) {

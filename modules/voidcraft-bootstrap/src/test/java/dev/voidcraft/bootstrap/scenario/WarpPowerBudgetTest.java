@@ -7,6 +7,7 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.domain.launcher.LauncherTypes;
 import dev.voidcraft.domain.pointdefense.PointDefenseTypes;
 import dev.voidcraft.domain.power.PowerTypes;
+import dev.voidcraft.domain.sensor.WarpScannerTypes;
 import dev.voidcraft.domain.warp.WarpCoilTypes;
 import dev.voidcraft.domain.warp.WarpDriveCoreTypes;
 import dev.voidcraft.domain.weapon.WeaponTypes;
@@ -21,8 +22,8 @@ import dev.voidcraft.model.power.ReactorTuning;
 import dev.voidcraft.model.projectile.MunitionKind;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
-import dev.voidcraft.model.warp.Warp;
 import dev.voidcraft.model.warp.WarpDriveRatings;
+import dev.voidcraft.model.warp.WarpScannerClasses;
 import dev.voidcraft.model.weapon.WeaponTuning;
 import java.util.HashMap;
 import java.util.Map;
@@ -40,10 +41,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 class WarpPowerBudgetTest {
 
     /**
-     * Every gun bursting and every coil charging, then the same again with both cores and the scanner's allowance on
-     * top. The cores must take nothing any other load was served without them, and a ship whose plant carries the
-     * rest must carry it all, the cores in full. A ship whose plant cannot carry her guns and coils even without the
-     * cores may shed a core only as its coils already were, by priority. No hull is that short now: Endeavour 2's was
+     * Every gun bursting and every coil charging, then the same again with both cores on top, her warp scanner
+     * drawing its class's figure throughout. The cores must take nothing any other load was served without them, and
+     * a ship whose plant carries the rest must carry it all, the cores and the scanner in full. A ship whose plant
+     * cannot carry her guns and coils even without the cores may shed a core only as its coils already were, by
+     * priority. No hull is that short now: Endeavour 2's was
      * until her deck trunk was graded ({@link #endeavourTwoBurstsEveryGunWhileHerCoilsAndCoresCharge}).
      */
     @ParameterizedTest
@@ -55,6 +57,14 @@ class WarpPowerBudgetTest {
         long cores = after.rig.records().stream().filter(record -> WarpDriveCoreTypes.kindOf(record).isPresent())
                 .count();
         assertEquals(2, cores, id + " carries both cores");
+        var scanners = after.rig.records().stream().filter(WarpScannerTypes::isScanner).toList();
+        assertEquals(1, scanners.size(), id + " carries one warp scanner");
+        for (var scanner : scanners) {
+            var share = after.view.attached().get(scanner.key());
+            assertTrue(share != null, id + ": her scanner is on a network");
+            assertEquals(WarpScannerClasses.drawWatts(scanner.grade()), share.demand(), id + " scanner draw");
+            assertEquals(share.demand(), share.served(), id + ": her scanner is served in full " + share);
+        }
         assertEquals(PowerDegradeReason.NONE, after.view.degrade(), id);
         after.demands.forEach((key, watts) -> {
             var share = after.view.attached().get(key);
@@ -103,7 +113,7 @@ class WarpPowerBudgetTest {
     }
 
     /**
-     * The drive as it is flown: her guns quiet, every coil charging, both cores and the scanner's allowance, on every
+     * The drive as it is flown: her guns quiet, every coil charging, both cores and her warp scanner, on every
      * Endeavour and Resolution. Every one of those loads is served in full.
      */
     @ParameterizedTest
@@ -261,9 +271,8 @@ class WarpPowerBudgetTest {
     }
 
     /**
-     * Every gun's burst draw (as {@code EndeavourCapitalPowerTest} counts it), every coil charging, both cores, and,
-     * until PR B fits her warp scanner, its draw for her class (the logic plan's section 5: the cores' own figure)
-     * carried on the Transwarp core.
+     * Every gun's burst draw (as {@code EndeavourCapitalPowerTest} counts it), every coil charging and both cores. Her
+     * warp scanner (ADR-0186 B6) is not here: it is a continuous load and names its own draw to every solve.
      */
     private static Map<ComponentKey, Integer> demands(Rig rig, boolean withGuns, boolean withCores) {
         var demands = new HashMap<ComponentKey, Integer>();
@@ -287,9 +296,6 @@ class WarpPowerBudgetTest {
             var kind = WarpDriveCoreTypes.kindOf(record);
             if (kind.isPresent() && withCores) {
                 draw = WarpDriveRatings.coreWatts(record.grade());
-                if (kind.get() == Warp.Kind.TRANSWARP) {
-                    draw += WarpDriveRatings.coreWatts(record.grade()); // the scanner's allowance
-                }
             }
             if (draw > 0) {
                 demands.put(record.key(), draw);

@@ -91,6 +91,12 @@ class WeatherMixinRegistrationTest {
     }
 
     @Test
+    @DisplayName("a ship's chunk ticking never waits for the world's chunk under her to load")
+    void aShipsWeatherWaitsForNoChunk() throws Throwable {
+        ask("aShipsWeatherWaitsForNoChunk");
+    }
+
+    @Test
     @DisplayName("the Sun is two thirds as wide over Mars, and Earth's moon is over Earth only")
     void eachWorldsOwnSunAndMoon() throws Throwable {
         ask("eachWorldsOwnSunAndMoon");

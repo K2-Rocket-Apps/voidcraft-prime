@@ -61,6 +61,7 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -132,6 +133,8 @@ public final class RepairSystem implements
     private final Map<RepairTaskId, RepairActionKey> activeByTask = new LinkedHashMap<>();
     private final LinkedHashMap<RepairActionKey, RepairResult> results = new LinkedHashMap<>();
     private final Map<ShipKey, Long> taskVersions = new LinkedHashMap<>();
+    /** Per ship, the least region holding every cell her block work is at, as of a task version. */
+    private final Map<ShipKey, HeldCells> heldCells = new HashMap<>();
     private final Set<ShipKey> dirtyShips = new LinkedHashSet<>();
     private final Set<ShipKey> retiredShips = new LinkedHashSet<>();
     private final Set<ShipKey> installedShips = new LinkedHashSet<>();
@@ -616,6 +619,7 @@ public final class RepairSystem implements
     public void advance(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
         settle(tick);
+        holdTaskCellsResident();
         for (RepairActionKey key : List.copyOf(active.keySet())) {
             ActiveRepair work = active.get(key);
             if (work == null) {
@@ -856,6 +860,7 @@ public final class RepairSystem implements
         }
         nextTaskId = restoredNextTaskId;
         taskVersions.put(ship.ship(), snapshot.version());
+        heldCells.remove(ship.ship());
         dirtyShips.remove(ship.ship());
         retiredShips.remove(ship.ship());
         installedShips.add(ship.ship());
@@ -1223,6 +1228,50 @@ public final class RepairSystem implements
             case EMERGENCY_CABLE, MAINTAIN_EMERGENCY_CABLE ->
                     DamageControlTaskKind.MAINTAIN_EMERGENCY_CABLE;
         };
+    }
+
+    private record HeldCells(long version, BlockRegion region) { }
+
+    /**
+     * Keeps the cells her block work is at resident (ADR-0030's fifth amendment): a backend keeps only two chunks round
+     * a ship's blocks, and a destroyed end of a hull is beyond them once what was left of it is gone too. Every tick,
+     * so that a hold never lapses while the work is owed; the region is worked out again only when her tasks change.
+     */
+    private void holdTaskCellsResident() {
+        heldCells.keySet().retainAll(taskIdsByShip.keySet());
+        for (Map.Entry<ShipKey, LinkedHashSet<RepairTaskId>> entry : taskIdsByShip.entrySet()) {
+            ShipKey ship = entry.getKey();
+            ShipHandle handle = handles.get(ship);
+            if (handle == null) {
+                continue;
+            }
+            long version = taskVersions.getOrDefault(ship, 0L);
+            HeldCells held = heldCells.get(ship);
+            if (held == null || held.version() != version) {
+                held = new HeldCells(version, blockCellsOf(entry.getValue()));
+                heldCells.put(ship, held);
+            }
+            if (held.region() != null) {
+                blocks.holdResident(handle, held.region());
+            }
+        }
+    }
+
+    private BlockRegion blockCellsOf(Set<RepairTaskId> ids) {
+        BlockCell min = null;
+        BlockCell max = null;
+        for (RepairTaskId id : ids) {
+            RepairTask task = tasks.get(id);
+            if (task == null || !(task.target() instanceof RepairTarget.Block block)) {
+                continue;
+            }
+            BlockCell cell = block.cell();
+            min = min == null ? cell : new BlockCell(Math.min(min.x(), cell.x()), Math.min(min.y(), cell.y()),
+                    Math.min(min.z(), cell.z()));
+            max = max == null ? cell : new BlockCell(Math.max(max.x(), cell.x()), Math.max(max.y(), cell.y()),
+                    Math.max(max.z(), cell.z()));
+        }
+        return min == null ? null : BlockRegion.between(min, max);
     }
 
     private void bumpTaskVersion(ShipKey ship) {

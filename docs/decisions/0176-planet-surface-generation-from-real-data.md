@@ -234,3 +234,34 @@ already each biome's own and stay as they are, so Mars keeps its tan dust haze. 
 when its dimension type names its own effects, which `PlanetDataTest` checks.
 
 Not changed: snow layers already in a saved world stay until someone clears them, and Earth is not drawn in Luna's sky.
+
+## Amendment 2 (2026-12-30): a ship's weather waits for no chunk
+
+The Cosco crash (live, 2026-12-30 02:08 to 02:10): during her emergency warp's turn the server fell 41, then 210 ticks
+behind, stalled for 0.3 to 12.2 s at a time from 02:09:09, and the watchdog ended it at 02:10:07. Its last stack was
+`tickChunk` -> Valkyrien Skies' `occlude` -> `getHeightmapPos` -> `getChunk` waiting in `managedBlock`.
+
+**Why it waited.** For a ticked chunk of a ship, Valkyrien Skies' snow and ice check
+(`feature/world_weather/MixinServerLevel.occlude`) reads the height of the world column under the block that weather
+would fall on. `Level.getHeight` asks `hasChunk` before it reads, and on a server `ServerChunkCache.hasChunk` means "has
+a ticket to be whole", not "is loaded"; it then calls `getChunk`, which loads and waits. The world chunks under her are
+ticketed by her own physics residency the tick she reaches them (`VsShipAdapter.keepPhysicsResident`), and a 523 m hull
+swung 135 degrees reaches many. So the server thread waited on their loads, one read after another, about 35 reads a
+tick for the Cosco's 561 ticking shipyard chunks (2,209 before ADR-0030 Amendment 5, which cut how many there are but
+not whether one waits). On a machine at 98 to 100% CPU each wait took seconds.
+
+**Change.** While a `tickChunk`'s weather read runs (`ServerLevelWeatherHeightMixin` marks that call), a world column
+whose chunk is not loaded *now* answers as covered, at the build limit (`LevelWeatherColumnMixin`, `VsWeatherColumns`):
+Valkyrien Skies then returns its own "nothing falls here" position, so no snow or ice forms on that block that tick.
+Every loaded column is read as before; a ship above the build limit is still rained on, as the real read would answer.
+Each such answer is counted and told at most once a minute on `voidcraft/weather` (`WEATHER-COLUMNS`). Nothing else
+calls `getHeight` inside the mark, and on any other thread or call it is vanilla's.
+
+Proof: `WeatherMixinRegistrationTest.aShipsWeatherWaitsForNoChunk` ticks a shipyard chunk of a ship over a world chunk
+that is ticketed and not loaded; before the change the world's column was read once (`expected <0> but was <1>`), after
+it is not read until it has loaded. On the headless Cosco fleet warp (dedicated server, a protocol participant
+aboard, five corvettes) `WEATHER-COLUMNS` answered 16,147 such reads in two minutes without waiting, and from ARM to
+the end no tick reached 1 s (worst 777 ms) at 20.0 ticks a second; with one busy process per core besides (the
+machine at 100% for all 410 s sampled) 1,006 reads were answered in three minutes, the worst tick was 844 ms (the first after
+boot) and none reached 1 s, at 20.1 ticks a second from ARM to the end. The live run this answers had stalls of 0.3 to
+12.2 s and was ended by the watchdog in the same `getChunk`.

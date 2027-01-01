@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.voidcraft.model.sensor.ContactToken;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,26 @@ class HullSilhouetteCodecTest {
             }
         }
         return new HullSilhouetteProjection(new ContactToken(7), x, y, z, shell);
+    }
+
+    @Test
+    void designatedExteriorIsStillOneBoundedPacket() {
+        var strake = box(41, 15, 100);
+        assertTrue(codec.fits(strake));
+        byte[] good = codec.encode(strake);
+        assertTrue(good.length <= 2048);
+        assertEquals(strake, codec.decode(good));
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(Arrays.copyOf(good, good.length - 1)));
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(Arrays.copyOf(good, good.length + 1)));
+        byte[] altered = good.clone();
+        altered[12] = 1;
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(altered));
+        assertThrows(IllegalArgumentException.class, () -> box(100, 100, 100));
+        byte[] noise = new byte[10000];
+        new Random(12).nextBytes(noise);
+        var dense = new HullSilhouetteProjection(new ContactToken(8), 40, 20, 100, BitSet.valueOf(noise));
+        assertFalse(codec.fits(dense));
+        assertThrows(IllegalArgumentException.class, () -> codec.encode(dense));
     }
 
     @Test
@@ -73,6 +94,26 @@ class HullSilhouetteCodecTest {
         HullSilhouetteProjection sixteen = new HullSilhouetteProjection(new ContactToken(1), 16, 16, 16, coarse);
         assertTrue(codec.fits(sixteen));
         assertEquals(sixteen.shell(), codec.decode(codec.encode(sixteen)).shell());
+    }
+
+    @Test
+    void markersAreBoundedCanonicalAndStrictlyDecoded() {
+        HullSilhouetteProjection.Marker p = new HullSilhouetteProjection.Marker(10, 3, -23, .25f, -.2f, .5f);
+        HullSilhouetteProjection marked = new HullSilhouetteProjection(
+                new ContactToken(2), 16, 16, 16, bitsOf(0), List.of(p));
+        byte[] bytes = codec.encode(marked);
+        assertEquals(marked, codec.decode(bytes));
+        assertEquals(2, bytes[3]);
+        assertTrue(codec.fits(marked));
+        assertThrows(IllegalArgumentException.class, () -> new HullSilhouetteProjection(
+                marked.contact(), 16, 16, 16, bitsOf(0), List.of(p, p)));
+        assertThrows(IllegalArgumentException.class, () -> new HullSilhouetteProjection.Marker(
+                0, 1, 2, Float.NaN, 0, 0));
+        assertThrows(MalformedContactPayloadException.class,
+                () -> codec.decode(Arrays.copyOf(bytes, bytes.length - 1)));
+        byte[] badCount = bytes.clone();
+        badCount[16] = 100;
+        assertThrows(MalformedContactPayloadException.class, () -> codec.decode(badCount));
     }
 
     @Test

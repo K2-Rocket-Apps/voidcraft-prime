@@ -277,3 +277,7 @@ Exact commands and results are on the pull request. The tests:
   carrying a route round-trips.
 - `verification/issue-42-star-map/capture.sh`: the star map in a real development client under Xvfb, judged from the
   client's own view lines and the server's `nav plan here` reply: 19 of 19, three runs (frames in `captures/`).
+
+## Amendment (ADR-0184, 2026-12-27)
+
+A ship's working planet, far planet and solar system scanners survey from afar (rule change R7), and a capital-or-larger planet scanner resolves a destination, naming its `partial` features; `ChartLevel.RESOLVED` is appended after `SURVEYED` (rule change R8). See [ADR-0184](0184-scanning-in-space-survey-instruments-and-the-long-range-array.md) D5.

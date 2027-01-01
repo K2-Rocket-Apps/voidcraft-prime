@@ -8,15 +8,19 @@ import dev.voidcraft.model.sensor.Confidence;
 import dev.voidcraft.model.sensor.ContactEstimate;
 import dev.voidcraft.model.sensor.DecayPolicy;
 import dev.voidcraft.model.sensor.DisclosedValue;
+import dev.voidcraft.model.sensor.DisclosureMatrix;
+import dev.voidcraft.model.sensor.DisclosurePrecision;
 import dev.voidcraft.model.sensor.EmissionMath;
 import dev.voidcraft.model.sensor.EmissionTuning;
 import dev.voidcraft.model.sensor.IffRelation;
 import dev.voidcraft.model.sensor.KnowledgeField;
 import dev.voidcraft.model.sensor.ObservationInput;
+import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.sensor.Provenance;
 import dev.voidcraft.model.sensor.ScanProgression;
 import dev.voidcraft.model.sensor.ScanReturn;
 import dev.voidcraft.model.sensor.ScanThresholds;
+import dev.voidcraft.model.sensor.ScanFocusReadout;
 import dev.voidcraft.model.sensor.ScanTier;
 import dev.voidcraft.model.sensor.SensorArrayState;
 import dev.voidcraft.model.sensor.SensorCapability;
@@ -24,11 +28,14 @@ import dev.voidcraft.model.sensor.SensorContribution;
 import dev.voidcraft.model.sensor.SensorGeometry;
 import dev.voidcraft.model.sensor.SensorSuiteMath;
 import dev.voidcraft.model.sensor.SuiteAssessment;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import dev.voidcraft.model.station.CommandDomain;
+import dev.voidcraft.model.targeting.HullArea;
 import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -82,6 +89,15 @@ public final class SensorSweep {
     }
 
 
+    /**
+     * How long a tighter estimate is kept against a coarser look at the same tier (plan 6.3, the fire-control array).
+     *
+     * <p>Half a second: longer than a fire-control array's slowest revisit (8 ticks, {@code PASSIVE}), so while one
+     * holds the contact its estimate stands between its own looks, and short enough that a contact it has lost goes
+     * back to the search array's estimate within a few of the search array's own revisits.
+     */
+    static final int TIGHTER_ESTIMATE_HOLD_TICKS = 10;
+
     private final KnowledgeLedger ledger;
     private final SensorSuiteIndex suites;
     private final SensorWorldView world;
@@ -96,6 +112,20 @@ public final class SensorSweep {
     private final RelationSource relations;
     private final SensorArrayRuntime runtime = new SensorArrayRuntime();
 
+    private record Focus(ObserverId observer, ShipKey target, HullArea area, ScanFocusReadout.Phase phase) {
+    }
+
+    private final Map<ShipKey, Focus> focuses = new LinkedHashMap<>();
+
+    private record Hold(HullArea area, long since, long last) {
+    }
+
+    private record Look(Optional<SurveyRegion> region, int heldTicks) {
+        static final Look WHOLE = new Look(Optional.empty(), Integer.MAX_VALUE);
+        static final Look HIDDEN = new Look(Optional.empty(), 0);
+    }
+
+    private final Map<ShipKey, LinkedHashMap<ShipKey, Hold>> holds = new LinkedHashMap<>();
     private int shipCursor;
 
     /**
@@ -168,6 +198,52 @@ public final class SensorSweep {
         this.relations = Objects.requireNonNull(relations, "relations");
     }
 
+    /** A standing Science preference applies only to that observer's ship and an existing plotted target. */
+    public boolean setScanFocus(ObserverId observer, ShipKey target, Optional<HullArea> area) {
+        Optional<ObserverKnowledge> held = ledger.knowledgeOf(observer);
+        if (held.isEmpty() || !held.get().context().grants().contains(CommandDomain.SENSORS)) {
+            return false;
+        }
+        ShipKey ship = held.get().context().ship();
+        if (area.isEmpty()) {
+            Focus current = focuses.get(ship);
+            if (current != null && current.observer().equals(observer) && current.target().equals(target)) {
+                focuses.remove(ship);
+                return true;
+            }
+            return false;
+        }
+        if (held.get().of(target).filter(record -> record.state().plotted()).isEmpty()) {
+            return false;
+        }
+        focuses.put(ship, new Focus(observer, target, area.get(), ScanFocusReadout.Phase.WAITING));
+        return true;
+    }
+
+    /** Only the issuing observer may read the requested area and the result of the last look. */
+    public Optional<ScanFocusReadout> scanFocus(ObserverId observer, ShipKey ship) {
+        Focus order = focuses.get(ship);
+        if (order == null || !order.observer().equals(observer)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ScanFocusReadout(order.area(), order.phase()));
+    }
+
+    private void reportFocus(ShipKey ship, ShipKey target, ScanFocusReadout.Phase phase) {
+        Focus order = focuses.get(ship);
+        if (order != null && order.target().equals(target) && order.phase() != phase) {
+            focuses.put(ship, new Focus(order.observer(), target, order.area(), phase));
+        }
+    }
+
+    /** Lease revocation cancels only the issuing seat's preference, preserving any newer Science order. */
+    public void releaseScanFocus(ObserverId observer, ShipKey ship) {
+        Focus current = focuses.get(ship);
+        if (current != null && current.observer().equals(observer)) {
+            focuses.remove(ship);
+        }
+    }
+
     /** @return the live thermal and cadence state of the arrays this sweep drives */
     public SensorArrayRuntime runtime() {
         return runtime;
@@ -181,6 +257,13 @@ public final class SensorSweep {
      */
     public SensorSweepResult tick(TickStamp now) {
         Objects.requireNonNull(now, "now");
+        runtime.surveyLoans().refresh();
+        discovered.retainObservers(ledger);
+        focuses.entrySet().removeIf(entry -> ledger.knowledgeOf(entry.getValue().observer())
+                .filter(held -> held.context().ship().equals(entry.getKey()))
+                .filter(held -> held.context().grants().contains(CommandDomain.SENSORS))
+                .flatMap(held -> held.of(entry.getValue().target()))
+                .filter(record -> record.state().plotted()).isEmpty());
         List<ShipKey> crewed = crewedShips();
         if (crewed.isEmpty()) {
             return SensorSweepResult.IDLE;
@@ -212,6 +295,7 @@ public final class SensorSweep {
         for (ObserverKnowledge knowledge : ledger.all()) {
             distinct.add(knowledge.context().ship());
         }
+        holds.keySet().retainAll(distinct);
         List<ShipKey> ships = new ArrayList<>(distinct);
         ships.sort((left, right) -> Long.compare(left.value(), right.value()));
         return ships;
@@ -275,13 +359,14 @@ public final class SensorSweep {
             return;
         }
         tally.returnsProduced++;
+        Look look = surveyLook(ship, candidate.ship(), returns, now);
         Map<ObserverKnowledge, EarnedReturn> earned = new LinkedHashMap<>();
         ScanTier deepest = ScanTier.NONE;
         for (ObserverKnowledge knowledge : crew) {
             int heldTicks = knowledge.of(candidate.ship())
                     .map(ContactRecord::heldTicks)
                     .orElse(0);
-            EarnedReturn best = bestFor(returns, heldTicks);
+            EarnedReturn best = bestFor(returns, Math.min(heldTicks, look.heldTicks()));
             if (best == null) {
                 continue;
             }
@@ -291,12 +376,80 @@ public final class SensorSweep {
         if (earned.isEmpty()) {
             return;
         }
-        ShipTruth assembled = truth.assemble(candidate, deepest);
+        Optional<SurveyRegion> region = deepest == ScanTier.DEEP ? look.region() : Optional.empty();
+        boolean panel = deepest == ScanTier.DEEP && earned.entrySet().stream().allMatch(e ->
+                SurveyDetail.admits(e.getValue().returned().tier(), e.getKey().context().grants())
+                        && !e.getKey().context().grants().contains(CommandDomain.SENSORS));
+        // One bounded scan for this crew. A new seat starts on the next first page. Other ships
+        // surveying the same target have independent cursors, including when a return is refused.
+        var pass = panel ? discovered.nextPass(earned.keySet().iterator().next().context().id(),
+                candidate.ship(), now) : SurveyDetail.EMPTY;
+        Optional<ComponentTruthContributor.Scan> scan = deepest.atLeast(ScanTier.BETTER)
+                ? Optional.of(panel ? components.panelScan(candidate.ship(), region, pass)
+                        : components.scan(candidate.ship(), region)) : Optional.empty();
+        ShipTruth assembled = truth.assemble(candidate, deepest, scan);
         List<SubsystemIdentity> subsystems = deepest.atLeast(ScanTier.DEEP)
-                ? components.subsystemsOf(candidate.ship())
-                : List.of();
+                ? components.identities(scan.orElseThrow()) : List.of();
+        Optional<HullArea> area = region.map(SurveyRegion::area);
+        boolean detailed = earned.entrySet().stream().anyMatch(e -> SurveyDetail.admits(
+                e.getValue().returned().tier(), e.getKey().context().grants()));
+        var detail = detailed ? components.detail(scan.orElseThrow()) : SurveyDetail.EMPTY;
+        boolean gunner = panel || detailed && earned.entrySet().stream().anyMatch(e ->
+                SurveyDetail.admits(e.getValue().returned().tier(), e.getKey().context().grants())
+                        && !e.getKey().context().grants().contains(CommandDomain.SENSORS));
+        var aspect = gunner
+                ? truth.partitionOf(candidate.ship()).flatMap(box -> world.frameOf(candidate.ship())
+                        .filter(ShipFrame::isUnitScale)
+                        .flatMap(target -> box.toward(target.toModel(frame.worldAnchor()))))
+                : Optional.<ShieldRegion>empty();
         earned.forEach((knowledge, best) -> applyObservation(
-                knowledge, candidate, assembled, best, subsystems, now, tally));
+                knowledge, candidate, assembled, best, subsystems, area, detail, aspect, now, tally));
+    }
+
+    /**
+     * A survey array pays its deep hold against the face it can see. Changing face restarts that clock.
+     * The ordinary contact clock still limits each observer, and a hidden face still allows classification.
+     */
+    private Look surveyLook(ShipKey ship, ShipKey target, List<ArrayReturn> returns, TickStamp now) {
+        ArrayReturn array = null;
+        for (ArrayReturn candidate : returns) {
+            if (candidate.capability().bestTier() == ScanTier.DEEP
+                    && candidate.signalPermille() >= thresholds.deepFloorPermille()
+                    && (array == null || candidate.signalPermille() > array.signalPermille())) {
+                array = candidate;
+            }
+        }
+        if (array == null) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.WAITING);
+            return Look.WHOLE;
+        }
+        Optional<SurveyRegion.Partition> own = truth.partitionOf(ship);
+        Optional<SurveyRegion.Partition> hull = truth.partitionOf(target);
+        if (own.isEmpty() || hull.isEmpty() || hull.get().longest() <= 3 * own.get().longest()) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.WHOLE_HULL);
+            return Look.WHOLE;
+        }
+        Optional<HullArea> focus = Optional.ofNullable(focuses.get(ship))
+                .filter(order -> order.target().equals(target)).map(Focus::area);
+        Optional<ShipFrame> frame = world.frameOf(target);
+        Optional<SurveyRegion> region = frame.isEmpty() ? Optional.empty() : SurveyRegion.select(
+                hull.get(), frame.get(), array.origin(), array.facing(), array.capability(), focus);
+        LinkedHashMap<ShipKey, Hold> shipHolds = holds.computeIfAbsent(ship, ignored -> new LinkedHashMap<>());
+        Hold previous = shipHolds.remove(target);
+        if (region.isEmpty()) {
+            reportFocus(ship, target, ScanFocusReadout.Phase.OUT_OF_VIEW);
+            return Look.HIDDEN;
+        }
+        reportFocus(ship, target, ScanFocusReadout.Phase.SURVEYING);
+        long tick = now.tick();
+        HullArea area = region.get().area();
+        long since = previous != null && previous.area() == area
+                && tick - previous.last() < ledger.decayPolicy().staleAfterTicks() ? previous.since() : tick;
+        while (shipHolds.size() >= budget.analysedTargetsPerObserver()) {
+            shipHolds.remove(shipHolds.keySet().iterator().next());
+        }
+        shipHolds.put(target, new Hold(area, since, tick));
+        return new Look(region, (int) Math.max(0L, Math.min(Integer.MAX_VALUE, tick - since)));
     }
 
     /**
@@ -311,18 +464,21 @@ public final class SensorSweep {
      */
     private EarnedReturn bestFor(List<ArrayReturn> returns, int heldTicks) {
         EarnedReturn best = null;
+        double sigma = Double.MAX_VALUE;
         for (ArrayReturn candidate : returns) {
             Optional<ScanReturn> returned = ScanProgression.tierFor(
                     candidate.capability(), candidate.signalPermille(), heldTicks, thresholds);
             if (returned.isEmpty()) {
                 continue;
             }
-            EarnedReturn earned = new EarnedReturn(candidate, returned.get());
+            sigma = Math.min(sigma, uncertaintyOf(candidate.rangeMetres(), returned.get().confidence())
+                    * candidate.estimatePermille() / 1000.0);
+            EarnedReturn earned = new EarnedReturn(candidate, returned.get(), 0.0);
             if (best == null || deeperOrStronger(earned, best)) {
                 best = earned;
             }
         }
-        return best;
+        return best == null ? null : new EarnedReturn(best.array(), best.returned(), sigma);
     }
 
     private static boolean deeperOrStronger(EarnedReturn left, EarnedReturn right) {
@@ -338,6 +494,9 @@ public final class SensorSweep {
             ShipTruth assembled,
             EarnedReturn best,
             List<SubsystemIdentity> subsystems,
+            Optional<HullArea> area,
+            SurveyDetail detail,
+            Optional<ShieldRegion> aspect,
             TickStamp now,
             Tally tally) {
         ScanReturn returned = best.returned();
@@ -351,16 +510,40 @@ public final class SensorSweep {
             // array's analysis survived exactly one tick in thirty. Depth is shed by decay, on its
             // own schedule, which is the mechanism ADR-0031 gave it.
             refreshRelation(knowledge, held.get(), candidate.ship(), now);
+            refreshEstimate(knowledge, candidate, best, now);
             tally.observationsSkipped++;
             return;
         }
-        ContactEstimate estimate =
-                estimateOf(candidate, best.array().rangeMetres(), returned.confidence());
+        if (held.isPresent() && keepsTighterEstimate(held.get(), returned.tier(), best.sigmaMetres(), now)) {
+            // Plan 6.3: a fire-control array's estimate stands against a coarser look at the same tier while it is
+            // fresh. Otherwise the search array, sweeping between the fire-control array's own looks, put the wide
+            // estimate back every time it swept and the guns aimed at whichever array had looked last.
+            refreshRelation(knowledge, held.get(), candidate.ship(), now);
+            tally.observationsSkipped++;
+            return;
+        }
+        ContactEstimate estimate = estimateOf(candidate, best.sigmaMetres());
         ObservationGeometry geometry = new ObservationGeometry(
                 best.array().rangeMetres(), best.array().bearingDegrees(), underWay(candidate),
-                relations.relationOf(candidate.ship(), knowledge.context().ship()));
+                relations.relationOf(candidate.ship(), knowledge.context().ship()), aspect);
         List<BelievedField> believed = TruthReduction.reduce(
                 assembled, estimate, geometry, returned.tier(), knowledge.context().grants());
+        PowerNetworkSurvey networks = PowerNetworkSurvey.NONE;
+        if (returned.tier() == ScanTier.DEEP && DisclosureMatrix.INSTANCE.row(KnowledgeField.POWER_TOPOLOGY)
+                .admits(knowledge.context().grants())) {
+            var observer = knowledge.context().id();
+            var extra = SurveyDetail.admits(returned.tier(), knowledge.context().grants())
+                    ? discovered.preview(observer, candidate.ship(), subsystems, detail, now) : SurveyDetail.EMPTY;
+            networks = PowerNetworkSurvey.analyse(subsystems, components.publishedPower(candidate.ship()),
+                    discovered.networksOf(observer, candidate.ship()), extra);
+            if (!networks.readings().isEmpty()) {
+                believed = new ArrayList<>(believed);
+                for (var reading : networks.readings()) {
+                    believed.add(new BelievedField(KnowledgeField.POWER_TOPOLOGY,
+                            reading.encode(), DisclosurePrecision.EXACT));
+                }
+            }
+        }
         Observation observation = spoof.distort(knowledge.context().ship(), Observation.genuine(
                 candidate.ship(),
                 returned.tier(),
@@ -375,8 +558,11 @@ public final class SensorSweep {
             return;
         }
         tally.observationsApplied++;
-        if (!subsystems.isEmpty() && returned.tier().atLeast(ScanTier.DEEP)) {
-            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now);
+        if (returned.tier().atLeast(ScanTier.DEEP) && !observation.spoofed()
+                && knowledge.of(candidate.ship()).filter(record -> record.tier() == ScanTier.DEEP).isPresent()) {
+            var heldDetail = SurveyDetail.admits(returned.tier(), knowledge.context().grants())
+                    ? detail : SurveyDetail.EMPTY;
+            discovered.record(knowledge.context().id(), candidate.ship(), subsystems, now, area, networks, heldDetail);
             tally.analysesRecorded++;
         }
     }
@@ -400,6 +586,66 @@ public final class SensorSweep {
         DecayPolicy decay = ledger.decayPolicy();
         return held.provenance() != Provenance.OWN_SENSORS
                 && now.tick() - held.lastObserved().tick() >= decay.staleAfterTicks() - decay.degradeAfterTicks();
+    }
+
+    /**
+     * Whether the record already holds a tighter estimate than this look can make, taken recently enough to stand.
+     *
+     * <p>Only the observer's own reading at the same tier: a deeper look is never skipped for its estimate, a
+     * crewmate's shared reading gives way to the observer's own look as {@link #orphaned} says, and a stale tight
+     * estimate gives way to a fresh coarse one.
+     */
+    private static boolean keepsTighterEstimate(ContactRecord held, ScanTier tier, double sigmaMetres, TickStamp now) {
+        // Every real analysis refreshes depth. Discarding the survey dish's DEEP look because a
+        // tighter estimate arrived just before it can leave more than a decay interval between
+        // analyses. Once the hold resets, the shallower returns cannot renew that lost depth.
+        return tier != ScanTier.DEEP && held.tier() == tier
+                && held.provenance() == Provenance.OWN_SENSORS
+                && held.estimate().positionSigmaMetres() < sigmaMetres
+                && now.tick() - held.lastObserved().tick() < TIGHTER_ESTIMATE_HOLD_TICKS;
+    }
+
+    /**
+     * Gives a deeply held contact the tighter estimate a shallower look made (plan 6.3, the fire-control array).
+     *
+     * <p>The skip above keeps an analysis against a classification, which is right for its depth and was wrong for
+     * its estimate: a survey array's analysis kept its own, wider estimate while a fire-control array held the same
+     * contact at {@code BETTER} every four ticks. So the estimate, and the two kinematic fields reduced from it, are
+     * replaced in place when this look's is tighter; the tier, the confidence, the time of the last observation and
+     * every other field are the analysis's own, so depth still decays on its own schedule.
+     *
+     * <p>Never while an electronic-warfare effect holds the pair, and never over a spoofed reading: the overlay is the
+     * only thing that may decide what a jammed or decoyed contact's estimate is, and an in-place refresh would put the
+     * truth back past it.
+     */
+    private void refreshEstimate(
+            ObserverKnowledge knowledge, SensorCandidate candidate, EarnedReturn best, TickStamp now) {
+        Optional<ContactRecord> current = knowledge.of(candidate.ship());
+        if (current.isEmpty()) {
+            return;
+        }
+        ContactRecord held = current.get();
+        if (held.spoofed() || held.provenance() != Provenance.OWN_SENSORS
+                || best.sigmaMetres() >= held.estimate().positionSigmaMetres()
+                || spoof.effectOn(knowledge.context().ship(), candidate.ship(), now).isPresent()) {
+            return;
+        }
+        ContactEstimate estimate = estimateOf(candidate, best.sigmaMetres());
+        List<BelievedField> refreshed = new ArrayList<>(held.believed().size());
+        for (BelievedField field : held.believed()) {
+            if (field.field() == KnowledgeField.ESTIMATED_POSITION) {
+                refreshed.add(new BelievedField(field.field(), TruthReduction.quantised(estimate.position().x(),
+                        estimate.position().y(), estimate.position().z(), field.precision()), field.precision()));
+            } else if (field.field() == KnowledgeField.ESTIMATED_VELOCITY) {
+                refreshed.add(new BelievedField(field.field(), TruthReduction.quantised(estimate.velocity().x(),
+                        estimate.velocity().y(), estimate.velocity().z(), field.precision()), field.precision()));
+            } else {
+                refreshed.add(field);
+            }
+        }
+        knowledge.put(new ContactRecord(held.token(), held.target(), held.state(), held.tier(), held.observedTier(),
+                held.confidence(), held.lastObserved(), held.provenance(), held.share(), estimate, refreshed,
+                held.heldTicks(), held.spoofed()), now);
     }
 
     /**
@@ -460,6 +706,17 @@ public final class SensorSweep {
             }
             WorldPoint origin = frame.toWorld(centreOf(array));
             WorldVector boresight = frame.toWorld(array.placement().forward());
+            Optional<ContactRecord> focus = runtime.surveyLoans().focusOf(array.key());
+            if (focus.isPresent()) {
+                if (!focus.get().target().equals(candidate.ship())) {
+                    continue;
+                }
+                // Steer from the actual array to the seat's estimate. Bad intelligence can still miss.
+                WorldVector bearing = focus.get().estimate().position().minus(origin);
+                if (bearing.length() > 0.0) {
+                    boresight = bearing;
+                }
+            }
             double range = origin.distanceTo(candidate.position());
             double aspect = SensorGeometry.aspectDegrees(boresight, origin, candidate.position());
             ObservationInput input = new ObservationInput(
@@ -467,13 +724,17 @@ public final class SensorSweep {
             if (!input.withinEnvelope(capability.get())) {
                 continue;
             }
-            int signal = ScanProgression.signalPermille(
-                    capability.get(), SensorSuiteMath.arrayQualityPermille(array), input, thresholds);
+            int signal = array.listening()
+                    ? ScanProgression.listeningSignalPermille(
+                            capability.get(), SensorSuiteMath.arrayQualityPermille(array), input)
+                    : ScanProgression.signalPermille(
+                            capability.get(), SensorSuiteMath.arrayQualityPermille(array), input, thresholds);
             if (signal < thresholds.basicFloorPermille()) {
                 continue;
             }
             returns.add(new ArrayReturn(capability.get(), signal, range,
-                    SensorGeometry.bearingDegrees(origin, candidate.position())));
+                    SensorGeometry.bearingDegrees(origin, candidate.position()), array.tuning().estimatePermille(),
+                    origin, boresight));
         }
         return List.copyOf(returns);
     }
@@ -533,16 +794,24 @@ public final class SensorSweep {
      * metre-valued uncertainty derived from range would hand back the range that
      * {@code RANGE_BAND} exists to withhold.
      */
-    private static ContactEstimate estimateOf(
-            SensorCandidate candidate, double rangeMetres, Confidence confidence) {
-        double uncertainty = Math.max(1.0, rangeMetres / 100.0)
-                * (1.0 + (1000 - confidence.permille()) / 250.0);
+    private static ContactEstimate estimateOf(SensorCandidate candidate, double uncertainty) {
         return new ContactEstimate(
                 snap(candidate.position(), uncertainty),
                 snap(candidate.velocity(), uncertainty / 4.0),
                 uncertainty,
                 uncertainty / 4.0,
                 candidate.sizeMetres());
+    }
+
+    /**
+     * The uncertainty of one array's look, before its own estimate term: wider with range, narrower with the tier.
+     *
+     * @param rangeMetres how far the array is from the contact
+     * @param confidence the confidence the array's earned tier is disclosed at
+     * @return the position sigma, in metres, at least one
+     */
+    private static double uncertaintyOf(double rangeMetres, Confidence confidence) {
+        return Math.max(1.0, rangeMetres / 100.0) * (1.0 + (1000 - confidence.permille()) / 250.0);
     }
 
     private static WorldPoint snap(WorldPoint point, double quantumMetres) {
@@ -563,8 +832,8 @@ public final class SensorSweep {
      * One coordinate, reduced onto the quantum grid, with three guarantees.
      *
      * <p><strong>Bounded.</strong> The reduced value is the grid point nearest the truth, so over
-     * any coordinate and quantum this path can produce — a world coordinate, and a quantum between
-     * one and a hundred and eleven metres — the error never exceeds half a quantum on any axis and
+     * any coordinate and quantum this path can produce — a world coordinate, and a quantum between a
+     * sixteenth of a metre and a hundred and eleven metres — the error never exceeds half a quantum on any axis and
      * the displacement of the point never exceeds half a quantum times the square root of three.
      * Flooring bounded it at a whole quantum per axis and spent that budget in one direction.
      *
@@ -596,8 +865,8 @@ public final class SensorSweep {
      *
      * @param value the true coordinate, in metres
      * @param quantumMetres the grid the tier and range justify; the millimetre floor is unreachable
-     *     from {@code estimateOf}, whose smallest quantum is a quarter of a metre, and guards a
-     *     future caller rather than this one
+     *     from {@code estimateOf}, whose smallest quantum is a sixteenth of a metre (a fire-control
+     *     array's velocity), and guards a future caller rather than this one
      * @return the grid point nearest the truth
      */
     private static double snap(double value, double quantumMetres) {
@@ -688,12 +957,16 @@ public final class SensorSweep {
     }
 
     /** One array's return against one candidate, with its envelope and the geometry it was taken at. */
-    private record ArrayReturn(
-            SensorCapability capability, int signalPermille, double rangeMetres, double bearingDegrees) {
+    private record ArrayReturn(SensorCapability capability, int signalPermille, double rangeMetres,
+            double bearingDegrees, int estimatePermille, WorldPoint origin, WorldVector facing) {
     }
 
-    /** One observer's best return: which array produced it and what it earned them. */
-    private record EarnedReturn(ArrayReturn array, ScanReturn returned) {
+    /**
+     * One observer's best return: which array produced it, what it earned them, and the tightest position estimate
+     * any array that returned made (plan 6.3). The tier is the deepest array's; the estimate is the tightest's, because
+     * each is a fact about one instrument and neither is a sum of signal.
+     */
+    private record EarnedReturn(ArrayReturn array, ScanReturn returned, double sigmaMetres) {
     }
 
     /** Mutable per-tick counters, folded into an immutable result at the end. */

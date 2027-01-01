@@ -174,6 +174,27 @@ public final class ScanProgression {
     }
 
     /**
+     * How strongly a listening array hears a hull (plan 8.10, ADR-0184 D5): the target's own emission is the
+     * whole return, so a hull doing nothing a sensor can hear returns nothing however near, and concealment
+     * attenuates it as it does any return. There is no aspect loss: a listener hears all round.
+     *
+     * @param capability the array's envelope
+     * @param suiteQualityPermille the array's quality, 0 to 1000
+     * @param input the observer-relative facts about the candidate
+     * @return the signal strength in permille, 0 to 1000
+     */
+    public static int listeningSignalPermille(
+            SensorCapability capability, int suiteQualityPermille, ObservationInput input) {
+        Objects.requireNonNull(capability, "capability");
+        Objects.requireNonNull(input, "input");
+        long signal = suiteQualityPermille;
+        signal = signal * rangeFalloffPermille(capability, input) / 1000L;
+        signal = signal * (1000L - input.attenuationPermille()) / 1000L;
+        signal = signal * input.emissionPermille() / 1000L;
+        return (int) Math.max(0L, Math.min(1000L, signal));
+    }
+
+    /**
      * Signal falls linearly to nothing at the edge of the envelope, so the stated range is the
      * range at which the suite stops working rather than the range at which it starts struggling.
      */

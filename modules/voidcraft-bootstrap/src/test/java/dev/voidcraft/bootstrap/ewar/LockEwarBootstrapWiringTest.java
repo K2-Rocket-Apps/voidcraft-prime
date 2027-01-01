@@ -3,6 +3,7 @@ package dev.voidcraft.bootstrap.ewar;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.bootstrap.ProductionWiring;
 import dev.voidcraft.bootstrap.VoidcraftBootstrap;
 import dev.voidcraft.domain.atmosphere.AtmosphereTypes;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
@@ -62,9 +63,12 @@ class LockEwarBootstrapWiringTest {
     @Test
     @DisplayName("the composition root registers the emitter types, or nothing can be installed")
     void emitterTypesAreRegisteredInProduction() {
-        assertTrue(compositionRootSource().contains("EwarTypes.registerInto(componentTypes)"),
-                "without this the catalog refuses an emitter as UNKNOWN_TYPE and the fixture rig "
-                        + "cannot install one");
+        // c93293e5d: the types are in the one list the composition root composes from.
+        ProductionWiring.assertTheRootComposesFromTheOneList(compositionRootSource());
+        for (var type : java.util.List.of(EwarTypes.JAMMER_ARRAY, EwarTypes.DECOY_LAUNCHER)) {
+            ProductionWiring.assertRegistered(type, "without " + type + " the catalog refuses an emitter as"
+                    + " UNKNOWN_TYPE and the fixture rig cannot install one");
+        }
     }
 
     @Test

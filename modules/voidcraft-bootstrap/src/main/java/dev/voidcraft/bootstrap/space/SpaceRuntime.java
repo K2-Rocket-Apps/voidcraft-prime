@@ -256,6 +256,15 @@ public final class SpaceRuntime {
     }
 
     /**
+     * ADR-0194: which galaxy each player's sky names, by where they are.
+     *
+     * @param lookup which galaxy a point is in
+     */
+    public void useGalaxyAt(dev.voidcraft.replication.space.SkyProjector.GalaxyLookup lookup) {
+        service.useGalaxyAt(lookup);
+    }
+
+    /**
      * What the object-state writer says to the log: the first failed write with its stack trace, a one-line
      * count once a minute while it keeps failing, and the recovery. A full disk is not a stack trace every
      * two seconds.
@@ -941,6 +950,29 @@ public final class SpaceRuntime {
     public List<dev.voidcraft.model.content.SpaceObject> structuresNear(WorldPoint at, double rangeMetres,
             int limit) {
         return service.structuresNear(at, (int) Math.min(Integer.MAX_VALUE, Math.ceil(rangeMetres)), limit);
+    }
+
+    /**
+     * The space objects a ship's survey pass may read near her (plan 8.2).
+     *
+     * @param at where she is
+     * @param radiusMetres her instruments' farthest reach
+     * @param limit the most to return
+     * @return the objects, nearest first
+     */
+    public List<dev.voidcraft.model.content.SpaceObject> surveyCandidates(WorldPoint at, int radiusMetres,
+            int limit) {
+        return service.surveyCandidates(at, radiusMetres, limit);
+    }
+
+    /**
+     * A crew member learned of a hidden anomaly from their ship's space sensor (plan 8.9, Q5's default).
+     *
+     * @param player the crew member
+     * @param anomaly the anomaly
+     */
+    public void discoverBySensor(dev.voidcraft.model.actor.ActorKey player, CelestialKey anomaly) {
+        service.discoverBySensor(player, anomaly);
     }
 
     /**

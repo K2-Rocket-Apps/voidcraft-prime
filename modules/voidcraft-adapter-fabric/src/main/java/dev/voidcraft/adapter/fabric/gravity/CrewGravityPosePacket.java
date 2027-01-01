@@ -51,6 +51,61 @@ public final class CrewGravityPosePacket {
         }
     }
 
+    /**
+     * How often a held player's client reports (chasestage, 2026-12-30): every tick while their feet move in her frame
+     * or the world carries them (she is under way), at once on another ship or a server move, and otherwise every
+     * {@link #KEEP_TICKS} ticks, inside the server's freshness ({@code CrewGravityHook.POSE_FRESH_TICKS}, 4). Standing
+     * still on a ship at rest, the server's own reading of their world position finds the same feet, so nothing is
+     * lost; each report it takes in costs it a log line on its network thread.
+     */
+    public static final class Pace {
+
+        /** The longest a report waits while nothing moves, ticks. */
+        public static final int KEEP_TICKS = 3;
+        /** Less than this, metres, is standing still. */
+        static final double STILL_METRES = 1.0e-3;
+
+        private Pose last;
+        private double x;
+        private double y;
+        private double z;
+        private long tick;
+
+        /**
+         * @param pose this tick's report
+         * @param worldX their feet in the world, as the client has them
+         * @param worldY their feet in the world
+         * @param worldZ their feet in the world
+         * @param now the client's tick
+         * @return whether it is sent; when it is, it is the last sent
+         */
+        public boolean due(Pose pose, double worldX, double worldY, double worldZ, long now) {
+            Objects.requireNonNull(pose, "pose");
+            boolean due = last == null || last.shipId() != pose.shipId() || last.moves() != pose.moves()
+                    || now - tick >= KEEP_TICKS || now < tick
+                    || moved(last.feet().x() - pose.feet().x(), last.feet().y() - pose.feet().y(),
+                            last.feet().z() - pose.feet().z())
+                    || moved(x - worldX, y - worldY, z - worldZ);
+            if (due) {
+                last = pose;
+                x = worldX;
+                y = worldY;
+                z = worldZ;
+                tick = now;
+            }
+            return due;
+        }
+
+        private static boolean moved(double dx, double dy, double dz) {
+            return dx * dx + dy * dy + dz * dz > STILL_METRES * STILL_METRES;
+        }
+
+        /** The hold ended: the next report goes at once. */
+        public void reset() {
+            last = null;
+        }
+    }
+
     private CrewGravityPosePacket() {
     }
 

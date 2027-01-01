@@ -96,6 +96,12 @@ public final class CrewGravityClient {
     static final int DECK_SEARCH_CELLS = DeckSupport.SEARCH_CELLS;
 
     private static final CrewDeckEffects EFFECTS = new CrewDeckEffects();
+    /**
+     * Sends a held player's pose when it changed and otherwise every {@value CrewGravityPosePacket.Pace#KEEP_TICKS}
+     * ticks, inside the server's freshness window: every tick at rest was most of the custom packets the 2026-12-29
+     * chase's server received, each one a debug log line taken under the log's lock.
+     */
+    private static final CrewGravityPosePacket.Pace POSE_PACE = new CrewGravityPosePacket.Pace();
 
     private static long serverShip;
     private static boolean serverHeld;
@@ -170,6 +176,7 @@ public final class CrewGravityClient {
     private static void dropHold() {
         active = false;
         cameraPlaced = false;
+        POSE_PACE.reset();
     }
 
     /**
@@ -212,6 +219,7 @@ public final class CrewGravityClient {
         active = false;
         cameraPlaced = false;
         PLACEMENT.forget();
+        POSE_PACE.reset();
         positionPackets = 0L;
     }
 
@@ -284,9 +292,13 @@ public final class CrewGravityClient {
                 || !ClientPlayNetworking.canSend(CrewGravityPosePacket.CHANNEL)) {
             return;
         }
+        CrewGravityPosePacket.Pose pose = new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
+                feet.z()), positionPackets);
+        if (!POSE_PACE.due(pose, player.getX(), player.getY(), player.getZ(), player.tickCount)) {
+            return;
+        }
         net.minecraft.network.FriendlyByteBuf buf = PacketByteBufs.create();
-        CrewGravityPosePacket.write(buf, new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
-                feet.z()), positionPackets));
+        CrewGravityPosePacket.write(buf, pose);
         ClientPlayNetworking.send(CrewGravityPosePacket.CHANNEL, buf);
         posesSent++;
     }
@@ -634,6 +646,7 @@ public final class CrewGravityClient {
     private static void release(LocalPlayer player, String cause) {
         active = false;
         cameraPlaced = false;
+        POSE_PACE.reset();
         releases++;
         lastRelease = String.format(java.util.Locale.ROOT, "%s from ship %d at feet (%.2f, %.2f, %.2f)", cause, ship,
                 feet.x(), feet.y(), feet.z());

@@ -9,6 +9,7 @@ import dev.voidcraft.client.warp.WarpPanelLayout;
 import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.model.warp.Warp;
 import java.util.List;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -59,6 +60,9 @@ public final class WarpPanelScreen extends Screen {
     private WarpPanelLayout layout = WarpPanelLayout.of(300, WAYS.size(), 6);
     private int left;
     private int top;
+    private ConsoleButton scanner;
+    private ConsoleButton chase;
+    private ConsoleButton survey;
     private long holdStart = -1;
     private long sentAt = Long.MIN_VALUE;
 
@@ -104,6 +108,47 @@ public final class WarpPanelScreen extends Screen {
         Rect back = layout.back();
         addRenderableWidget(ConsoleButton.command(Component.translatable("voidcraft.warp.panel.close"), b -> onClose())
                 .bounds(left + back.x(), top + back.y(), back.width(), back.height()).accent(CYAN).build());
+        // ADR-0186: what her warp scanner reads, and INTERCEPT.
+        Rect scan = layout.scanner();
+        scanner = addRenderableWidget(ConsoleButton.command(scannerName(), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new WarpScannerScreen(this, flies()));
+            }
+        }).bounds(left + scan.x(), top + scan.y(), scan.width(), scan.height()).accent(CYAN)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.scanner.tooltip"))).build());
+        // ADR-0187: the ships in warp she could catch, and SLIPSTREAM, which only the Helm gives.
+        Rect hunt = layout.chase();
+        chase = addRenderableWidget(ConsoleButton.command(chaseName(), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new WarpChaseScreen(this, WarpChaseClient::chase, from == From.HELM, this::order));
+            }
+        }).bounds(left + hunt.x(), top + hunt.y(), hunt.width(), hunt.height()).accent(CYAN)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.chase.tooltip"))).build());
+        // ADR-0193: what her instruments read at the end of the lane while she is in warp.
+        Rect ahead = layout.survey();
+        survey = addRenderableWidget(ConsoleButton.command(WarpSurveyScreen.keyName(), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new WarpSurveyScreen(this));
+            }
+        }).bounds(left + ahead.x(), top + ahead.y(), ahead.width(), ahead.height()).accent(CYAN)
+                .tooltip(Tooltip.create(Component.translatable("voidcraft.warp.panel.survey.tooltip"))).build());
+    }
+
+    /** The chase's key says how it stands while there is one. */
+    private static Component chaseName() {
+        return Component.translatable(switch (WarpChaseClient.chase().join()) {
+            case NONE, FAILED -> "voidcraft.warp.panel.chase";
+            case PURSUING -> "voidcraft.warp.panel.chase.pursuing";
+            case BREAKING_IN -> "voidcraft.warp.panel.chase.breaking_in";
+            case IN_BUBBLE -> "voidcraft.warp.panel.chase.in_bubble";
+        });
+    }
+
+    /** The scanner's key says how many fields are forming near her, so a crew at this panel need not go and look. */
+    private static Component scannerName() {
+        int fields = WarpScanView.current().rows().size();
+        return fields == 0 ? Component.translatable("voidcraft.warp.panel.scanner")
+                : Component.translatable("voidcraft.warp.panel.scanner.fields", fields);
     }
 
     /** Engineering confirms or drops her out; which way and how fast she goes is the Helm's and the Captain's. */
@@ -154,8 +199,16 @@ public final class WarpPanelScreen extends Screen {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    /** One line of text at four fifths of its size, cut to fit. */
     private void small(GuiGraphics graphics, Component text, int x, int y, int wide, int argb) {
+        small(graphics, font, text, x, y, wide, argb);
+    }
+
+    private void wrapped(GuiGraphics graphics, Component text, int x, int y, int wide, int most, int argb) {
+        wrapped(graphics, font, text, x, y, wide, most, argb);
+    }
+
+    /** One line of text at four fifths of its size, cut to fit. */
+    static void small(GuiGraphics graphics, Font font, Component text, int x, int y, int wide, int argb) {
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0f);
         graphics.pose().scale(0.8f, 0.8f, 1.0f);
@@ -168,7 +221,8 @@ public final class WarpPanelScreen extends Screen {
         small(graphics, text, centre - shown / 2, y, wide, argb);
     }
 
-    private int wrapped(GuiGraphics graphics, Component text, int x, int y, int wide, int most, int argb) {
+    /** Text at four fifths of its size, on as many lines as it needs, up to the most. Tells how many it took. */
+    static int wrapped(GuiGraphics graphics, Font font, Component text, int x, int y, int wide, int most, int argb) {
         List<FormattedCharSequence> lines = font.split(text, wide * 5 / 4);
         graphics.pose().pushPose();
         graphics.pose().translate(x, y, 0.0f);
@@ -178,12 +232,15 @@ public final class WarpPanelScreen extends Screen {
             graphics.drawString(font, lines.get(i), 0, i * 11, argb, false);
         }
         graphics.pose().popPose();
-        return y + shown * 9;
+        return shown;
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
+        scanner.setMessage(scannerName());
+        chase.setMessage(chaseName());
+        survey.setMessage(WarpSurveyScreen.keyName());
         WarpVisuals visuals = WarpClient.visuals();
         Warp.Progress p = visuals.current();
         int hue = p.state() == Warp.State.DROPPING_OUT || p.refusal() != Warp.Refusal.NONE ? RED

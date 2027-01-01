@@ -90,6 +90,148 @@ public final class WarpScenario implements ScenarioDefinition {
         default Optional<WorldVector> lane(String from, String to) {
             return Optional.empty();
         }
+
+        /**
+         * ADR-0187: the handle a ship's own warp scanner showed another under in its latest pass, the row a crew
+         * would read off the screen.
+         *
+         * @param observer the reading ship
+         * @param target the ship read
+         * @return the handle; empty when her scanner did not read that ship in its latest pass
+         */
+        default java.util.OptionalInt scanHandle(ShipKey observer, ShipKey target) {
+            return java.util.OptionalInt.empty();
+        }
+
+        /**
+         * @param chaser a ship
+         * @return where her slipstream chase stands
+         */
+        default Warp.ChaseJoin chase(ShipKey chaser) {
+            return Warp.ChaseJoin.NONE;
+        }
+
+        /**
+         * @param chaser a ship
+         * @return why her chase failed, {@link Warp.Refusal#NONE} unless it did
+         */
+        default Warp.Refusal chaseWhy(ShipKey chaser) {
+            return Warp.Refusal.NONE;
+        }
+
+        /**
+         * ADR-0187: how long until a chaser tears into her quarry's bubble, as her crew is told it (CLOSING and
+         * BREAKING_IN carry it).
+         *
+         * @param chaser a ship
+         * @return ticks to her own tear; empty while her tear is not staged
+         */
+        default java.util.OptionalInt tearIn(ShipKey chaser) {
+            return java.util.OptionalInt.empty();
+        }
+
+        /**
+         * ADR-0187: what her pursuit's latest solve says while she still pursues and cannot catch her (she arrives
+         * too soon, or is as fast), the reason her crew is told when her warp ends without a break-in.
+         *
+         * @param chaser a ship
+         * @return that refusal; {@link Warp.Refusal#NONE} while she can catch her, or has no pursuit
+         */
+        default Warp.Refusal chaseOutrun(ShipKey chaser) {
+            return Warp.Refusal.NONE;
+        }
+
+        /**
+         * @param from a system
+         * @param to another
+         * @return the celestial metres a lane between them is flown; empty when it cannot be worked out
+         */
+        default java.util.OptionalDouble laneMetres(String from, String to) {
+            return java.util.OptionalDouble.empty();
+        }
+
+        /** @return this server's {@code seconds_per_light_year}; empty when it cannot be read */
+        default java.util.OptionalDouble secondsPerLightYear() {
+            return java.util.OptionalDouble.empty();
+        }
+
+        /**
+         * @param ship a ship
+         * @return where she is now, in the world; empty when her place cannot be read
+         */
+        default Optional<WorldPoint> where(ShipKey ship) {
+            return Optional.empty();
+        }
+
+        /**
+         * A scenario's own pace for one of its ships: her warps are reckoned at it until it is put back, and no other
+         * ship's are. Not saved: a restart flies her at the server's.
+         *
+         * @param ship a ship of the scenario's
+         * @param secondsPerLightYear her pace, seconds a light-year; empty for the server's again
+         */
+        default void flyAt(ShipKey ship, java.util.OptionalDouble secondsPerLightYear) {
+        }
+
+        /**
+         * @param ship a ship
+         * @return whether a player is at her Helm now (a console session of theirs open there, not a server seat):
+         *     what {@code chase-fly}'s coach reads to know whether "Right-click the Helm" is still the next step
+         */
+        default boolean helmAttended(ShipKey ship) {
+            return true;
+        }
+    }
+
+    /**
+     * Where a warp scenario goes from and to. {@link #CENTAURI} is every scenario's but these two (ADR-0194):
+     * {@link #ANDROMEDA}, {@code galaxy-crossing}, from Vael across the void to Ilith by Transwarp with her trip
+     * shortened for looking only, and {@link #ANDROMEDA_FULL}, {@code galaxy-crossing-full}, the same at its real
+     * length.
+     *
+     * @param name the scenario's own name; empty for the warp scenarios, which are named by their drive
+     * @param origin the system she is built in
+     * @param destination the system she is sent to
+     * @param far the far end's name, for the player
+     * @param centre where she is built, in {@code voidcraft:space}
+     * @param charts what her navigator is given before her route is planned, each to CHARTED
+     * @param tripPercent how much of her real charge and transit she is flown, 100 for all of it
+     */
+    public record Course(String name, String origin, String destination, String far, BlockCell centre,
+            List<String> charts, int tripPercent) {
+
+        /** Sol to Alpha Centauri, every warp scenario's. */
+        public static final Course CENTAURI = new Course("", "voidcraft:sol", "voidcraft:centauri",
+                "Alpha Centauri", new BlockCell(600, 64, 40_000), List.of(), 100);
+        /** How much of the crossing's real length {@code galaxy-crossing} flies: about a minute of 40 ly. */
+        static final int LOOKING_PERCENT = 10;
+        /**
+         * Vael to Ilith, in Andromeda, shortened. She is built as far from Vael (whose anchor sector is (-5, 0, -5)
+         * of the standard layout's 1,000 km sectors) as the warp scenario builds her from Sol.
+         */
+        public static final Course ANDROMEDA = new Course("galaxy-crossing", "voidcraft:vael",
+                "voidcraft:ilith", "Ilith, in Andromeda", new BlockCell(-5_000_000 + 600, 64, -5_000_000 + 40_000),
+                List.of("voidcraft:lane/vael-ilith", "voidcraft:ilith"), LOOKING_PERCENT);
+        /** The same crossing at its real length. */
+        public static final Course ANDROMEDA_FULL = new Course("galaxy-crossing-full", ANDROMEDA.origin,
+                ANDROMEDA.destination, ANDROMEDA.far, ANDROMEDA.centre, ANDROMEDA.charts, 100);
+
+        public Course {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(origin, "origin");
+            Objects.requireNonNull(destination, "destination");
+            Objects.requireNonNull(far, "far");
+            Objects.requireNonNull(centre, "centre");
+            charts = List.copyOf(charts);
+            if (tripPercent < 1 || tripPercent > 100) {
+                throw new IllegalArgumentException("tripPercent " + tripPercent);
+            }
+        }
+
+        /** @return the blocks she covers when she is built at {@link #centre} */
+        BlockRegion footprint() {
+            return BlockRegion.between(centre.offset(-14, 0, -22), centre.offset(14, 24, 34));
+        }
     }
 
     static final String SHIP = "Endeavour";
@@ -98,13 +240,13 @@ public final class WarpScenario implements ScenarioDefinition {
      * space matters, so a ship parked here moves her to the first clear place round it
      * ({@link ScenarioBuild#openSpaceArena}, at most a few hundred metres off) rather than refusing her.
      */
-    static final BlockCell CENTRE = new BlockCell(600, 64, 40_000);
+    static final BlockCell CENTRE = Course.CENTAURI.centre();
     /** The blocks she covers when she is built at {@link #CENTRE}. */
-    static final BlockRegion FOOTPRINT = BlockRegion.between(CENTRE.offset(-14, 0, -22), CENTRE.offset(14, 24, 34));
+    static final BlockRegion FOOTPRINT = Course.CENTAURI.footprint();
     /** The system she is built in. */
-    static final String ORIGIN = "voidcraft:sol";
+    static final String ORIGIN = Course.CENTAURI.origin();
     /** Where she is sent. */
-    static final String DESTINATION = "voidcraft:centauri";
+    static final String DESTINATION = Course.CENTAURI.destination();
     /** How many ships go together: the number after the scenario's name. */
     static final ScenarioSize SIZE = new ScenarioSize("ships", 1, WarpFormation.MAX_SHIPS, 1);
     /** How long the running step lasts before it renews itself. */
@@ -123,6 +265,7 @@ public final class WarpScenario implements ScenarioDefinition {
     private final boolean watch;
     private final Warp.Kind kind;
     private final Orders orders;
+    private final Course course;
 
     /**
      * @param watch whether the player watches from outside and she goes by herself
@@ -130,6 +273,17 @@ public final class WarpScenario implements ScenarioDefinition {
      * @param orders how she is ordered
      */
     public WarpScenario(boolean watch, Warp.Kind kind, Orders orders) {
+        this(watch, kind, orders, Course.CENTAURI);
+    }
+
+    /**
+     * @param watch whether the player watches from outside and she goes by herself
+     * @param kind how she travels
+     * @param orders how she is ordered
+     * @param course where she goes from and to
+     */
+    public WarpScenario(boolean watch, Warp.Kind kind, Orders orders, Course course) {
+        this.course = Objects.requireNonNull(course, "course");
         this.watch = watch;
         this.kind = Objects.requireNonNull(kind, "kind");
         this.orders = Objects.requireNonNull(orders, "orders");
@@ -137,7 +291,7 @@ public final class WarpScenario implements ScenarioDefinition {
 
     @Override
     public String id() {
-        return name() + (watch ? "-watch" : "");
+        return (course.name().isEmpty() ? name() : course.name()) + (watch ? "-watch" : "");
     }
 
     /** How far past her what she goes through is, metres: she is watched with it in the picture. */
@@ -155,14 +309,29 @@ public final class WarpScenario implements ScenarioDefinition {
 
     @Override
     public String title() {
-        return name().toUpperCase(Locale.ROOT) + (watch ? ", FROM OUTSIDE" : "");
+        if (course != Course.CENTAURI) {
+            return "GALAXY CROSSING TO ANDROMEDA BY " + kind.name() + (course.tripPercent() < 100 ? ", SHORTENED" : "")
+                    + (watch ? ", FROM OUTSIDE" : "");
+        }
+        // Not a chase (the owner, 2026-12-29): every ship goes together from here, and none chases another.
+        return "GROUP WARP" + (kind == Warp.Kind.NORMAL ? "" : " BY " + kind.name())
+                + (watch ? ", FROM OUTSIDE" : "");
     }
 
     @Override
     public String summary() {
         String by = kind == Warp.Kind.NORMAL ? "" : " by " + name();
-        return watch ? "watch the Endeavour come about, go" + by + " and arrive"
-                : "the Endeavour's bridge, her route set and her warp field charging: she goes" + by + " by herself";
+        if (course != Course.CENTAURI) {
+            return "the Endeavour at Vael, her route set across the void to " + course.far() + " and her"
+                    + " Transwarp field charging: she goes" + by + " by herself, " + (course.tripPercent() < 100
+                            ? "her charge and transit shortened to " + course.tripPercent() + "% for looking only"
+                            : "at the crossing's real length (about ten minutes in transit, after a charge of"
+                                    + " minutes)");
+        }
+        return watch ? "a group warp from outside: watch the Endeavour (and any with her) come about, go" + by
+                + " together and arrive"
+                : "a group warp from the Endeavour's bridge, her route set and her warp field charging: she (and any"
+                        + " with her) goes" + by + " together, by herself";
     }
 
     @Override
@@ -202,8 +371,9 @@ public final class WarpScenario implements ScenarioDefinition {
     /** She can only go to warp in space, so she is built there wherever the player stands. */
     @Override
     public ScenarioStartRequest settle(ScenarioStartRequest request) {
-        return new ScenarioStartRequest(SpaceDimension.KEY, new WorldPoint(CENTRE.x() + 0.5, CENTRE.y(),
-                CENTRE.z() + 0.5), 0, request.player(), request.size(), request.ship(), request.cast());
+        BlockCell centre = course.centre();
+        return new ScenarioStartRequest(SpaceDimension.KEY, new WorldPoint(centre.x() + 0.5, centre.y(),
+                centre.z() + 0.5), 0, request.player(), request.size(), request.ship(), request.cast());
     }
 
     /** How many ships this run sends. */
@@ -220,7 +390,7 @@ public final class WarpScenario implements ScenarioDefinition {
         List<BlockCell> places = new ArrayList<>();
         places.add(new BlockCell(0, 0, 0));
         if (count > 1) {
-            WorldVector lane = orders.lane(ORIGIN, DESTINATION).orElse(new WorldVector(0, 0, 1));
+            WorldVector lane = orders.lane(course.origin(), course.destination()).orElse(new WorldVector(0, 0, 1));
             for (int i = 1; i < count; i++) {
                 places.add(WarpFormation.cell(i, lane.x(), lane.z()));
             }
@@ -245,12 +415,13 @@ public final class WarpScenario implements ScenarioDefinition {
         for (int i = 0; i < places.size(); i++) {
             ships.add(new CrewedShip(shipName(i)));
             BlockCell at = places.get(i);
-            footprints.add(BlockRegion.between(FOOTPRINT.min().offset(at.x(), at.y(), at.z()),
-                    FOOTPRINT.max().offset(at.x(), at.y(), at.z())));
+            BlockRegion footprint = course.footprint();
+            footprints.add(BlockRegion.between(footprint.min().offset(at.x(), at.y(), at.z()),
+                    footprint.max().offset(at.x(), at.y(), at.z())));
         }
         List<ScenarioStep> steps = new ArrayList<>();
         // Her plate, and so everything read from her frame afterwards, is at the place the arena took.
-        steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, CENTRE, arena(run), footprints));
+        steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, course.centre(), arena(run), footprints));
         // No pad: nothing falls in space, and a slab hanging under her would be in every view of her.
         steps.addAll(SandboxScenario.endeavour(ships.get(0), "", 0, 0, BlockFacing.SOUTH, false));
         for (int i = 1; i < ships.size(); i++) {
@@ -276,7 +447,7 @@ public final class WarpScenario implements ScenarioDefinition {
     /** One run's trip: her one leg (or the group's), and the watcher's places. */
     private final class Trip {
         private final List<CrewedShip> ships;
-        private final Leg leg = new Leg(orders, watch, kind);
+        private final Leg leg = new Leg(orders, watch, kind, course);
         private final Convoy convoy;
         private boolean followed;
         private boolean placed;
@@ -289,7 +460,7 @@ public final class WarpScenario implements ScenarioDefinition {
             for (CrewedShip ship : ships) {
                 names.add(ship.name());
             }
-            this.convoy = ships.size() == 1 ? null : new Convoy(orders, watch, kind, names);
+            this.convoy = ships.size() == 1 ? null : new Convoy(orders, watch, kind, names, course);
         }
 
         void bring(ScenarioRun run) {
@@ -317,18 +488,20 @@ public final class WarpScenario implements ScenarioDefinition {
             });
             if (watch) {
                 ctx.stage().placeObserver(player, SpaceDimension.KEY, first, feet);
-                run.beat(convoy == null ? "Watch her: she charges, comes about onto her lane and goes by herself."
-                        : "Watch them: " + ships.size() + " ships charge, come about onto their lane and go together"
-                                + " by themselves.");
+                run.beat(convoy == null
+                        ? "GROUP WARP. Watch her: she charges, comes about onto her lane and goes by herself."
+                        : "GROUP WARP. Watch them: " + ships.size() + " ships charge, come about onto their lane and go"
+                                + " together by themselves.");
             } else if (convoy == null) {
-                run.beat("You have her bridge. Her warp field is charging for " + Leg.FAR + " and she is coming about."
-                        + " When she is READY she goes by herself, once: stay aboard, or fly out and watch. The = key"
-                        + " watches her from outside, " + WARP_CAMERA_KEYS + " change the angle.");
+                run.beat("GROUP WARP. You have her bridge. Her warp field is charging for " + course.far()
+                        + " and she is coming about. When she is READY she goes by herself, once: stay aboard, or"
+                        + " fly out and watch. The = key watches her from outside, " + WARP_CAMERA_KEYS
+                        + " change the angle.");
             } else {
-                run.beat("You have the Endeavour's bridge, at the back of " + ships.size() + " ships. Their warp fields"
-                        + " are charging for " + Leg.FAR + " and they are coming about. When every one is READY they"
-                        + " go together, once: stay aboard, or fly out and watch. The = key watches from outside, "
-                        + WARP_CAMERA_KEYS + " change the angle.");
+                run.beat("GROUP WARP. You have the Endeavour's bridge, at the back of " + ships.size() + " ships. Their"
+                        + " warp fields are charging for " + course.far() + " and they are coming about. When every"
+                        + " one is READY they go together, once: stay aboard, or fly out and watch. The = key watches"
+                        + " from outside, " + WARP_CAMERA_KEYS + " change the angle.");
             }
         }
 
@@ -417,7 +590,10 @@ public final class WarpScenario implements ScenarioDefinition {
         private final Orders orders;
         private final boolean watch;
         private final Warp.Kind kind;
+        private final Course course;
         private final WarpAutopilot pilot = new WarpAutopilot();
+        /** How she is armed, when it is not by her own route (ADR-0187: a chase arms her); null for her route. */
+        private final java.util.function.Function<ShipKey, List<String>> arm;
         private String answer = "";
         private boolean holdNoted;
 
@@ -427,9 +603,39 @@ public final class WarpScenario implements ScenarioDefinition {
          * @param kind how she is to travel
          */
         Leg(Orders orders, boolean watch, Warp.Kind kind) {
+            this(orders, watch, kind, Course.CENTAURI);
+        }
+
+        /**
+         * @param orders how she is ordered
+         * @param watch whether the player watches from outside
+         * @param kind how she is to travel
+         * @param course where she goes from and to
+         */
+        Leg(Orders orders, boolean watch, Warp.Kind kind, Course course) {
+            this(orders, watch, kind, null, course);
+        }
+
+        /**
+         * A leg armed some other way than by her own route: a chase's SLIPSTREAM, which plans the route to the end of
+         * the lane she pursues and arms her for it.
+         *
+         * @param orders how she is ordered
+         * @param watch whether the player watches from outside
+         * @param kind how she is to travel
+         * @param arm gives the order that arms her, and answers what she was told; null for her own route
+         */
+        Leg(Orders orders, boolean watch, Warp.Kind kind, java.util.function.Function<ShipKey, List<String>> arm) {
+            this(orders, watch, kind, arm, Course.CENTAURI);
+        }
+
+        private Leg(Orders orders, boolean watch, Warp.Kind kind,
+                java.util.function.Function<ShipKey, List<String>> arm, Course course) {
+            this.course = Objects.requireNonNull(course, "course");
             this.orders = Objects.requireNonNull(orders, "orders");
             this.watch = watch;
             this.kind = Objects.requireNonNull(kind, "kind");
+            this.arm = arm;
         }
 
         /**
@@ -455,12 +661,12 @@ public final class WarpScenario implements ScenarioDefinition {
             switch (pilot.news()) {
                 case READY -> {
                     if (!watch) {
-                        beat.accept("READY for " + FAR + ": she goes in a few seconds.");
+                        beat.accept("READY for " + course.far() + ": she goes in a few seconds.");
                     }
                 }
                 case ARRIVED -> beat.accept((progress.dropCause() == Warp.DropCause.NONE
-                        ? "She is out of warp at " + FAR + "."
-                        : "She dropped out of warp short of " + FAR + " (" + progress.dropCause() + ").")
+                        ? "She is out of warp at " + course.far() + "."
+                        : "She dropped out of warp short of " + course.far() + " (" + progress.dropCause() + ").")
                         + " She is yours now, and she will not go again by herself. " + AGAIN);
                 case CALLED_OFF -> beat.accept("The warp was called off, and it stays off: she is yours. " + AGAIN);
                 case GAVE_UP -> beat.accept(gaveUp(progress) + ", so she is left to you. " + AGAIN);
@@ -474,9 +680,20 @@ public final class WarpScenario implements ScenarioDefinition {
                 case WAY -> order(note, "warp", orders.drive(ship.value() + " " + kind.name().toLowerCase(
                         Locale.ROOT)));
                 case ARM -> {
-                    order(note, "nav", orders.navigation("plan " + ship.value() + " confirm " + DESTINATION
-                            + " fastest"));
-                    order(note, "warp", orders.drive(ship.value() + " arm"));
+                    if (arm != null) {
+                        order(note, "slipstream", arm.apply(ship));
+                    } else {
+                        // ADR-0194: what her navigator is given first, and her trip shortened for looking only.
+                        for (String chart : course.charts()) {
+                            order(note, "nav", orders.navigation("chart " + ship.value() + " " + chart + " charted"));
+                        }
+                        if (course.tripPercent() < 100) {
+                            order(note, "warp", orders.drive(ship.value() + " trip " + course.tripPercent()));
+                        }
+                        order(note, "nav", orders.navigation("plan " + ship.value() + " confirm "
+                                + course.destination() + " fastest"));
+                        order(note, "warp", orders.drive(ship.value() + " arm"));
+                    }
                 }
                 case CONFIRM -> order(note, "warp", orders.drive(ship.value() + " confirm"));
                 case ENGAGE -> order(note, "warp", orders.drive(ship.value() + " engage"));
@@ -581,6 +798,8 @@ public final class WarpScenario implements ScenarioDefinition {
         private final Orders orders;
         private final boolean watch;
         private final List<String> names;
+        /** The far end's name, for the player. */
+        private final String far;
         private final List<Leg> legs = new ArrayList<>();
         /** The ships left behind before the others went, and why. */
         private final Map<Integer, String> stayed = new LinkedHashMap<>();
@@ -601,11 +820,23 @@ public final class WarpScenario implements ScenarioDefinition {
          * @param names each ship's name, the player's own first
          */
         Convoy(Orders orders, boolean watch, Warp.Kind kind, List<String> names) {
+            this(orders, watch, kind, names, Course.CENTAURI);
+        }
+
+        /**
+         * @param orders how each ship is ordered
+         * @param watch whether the player watches from outside
+         * @param kind how they travel
+         * @param names each ship's name, the player's own first
+         * @param course where they go from and to
+         */
+        Convoy(Orders orders, boolean watch, Warp.Kind kind, List<String> names, Course course) {
+            this.far = course.far();
             this.orders = Objects.requireNonNull(orders, "orders");
             this.watch = watch;
             this.names = List.copyOf(names);
             for (int i = 0; i < names.size(); i++) {
-                Leg leg = new Leg(orders, watch, kind);
+                Leg leg = new Leg(orders, watch, kind, course);
                 leg.holdForTheOthers(true);
                 legs.add(leg);
             }
@@ -653,7 +884,7 @@ public final class WarpScenario implements ScenarioDefinition {
                     switch (news) {
                         case ARRIVED -> {
                             if (progress.dropCause() != Warp.DropCause.NONE) {
-                                trouble.put(i, names.get(i) + " dropped out of warp short of " + Leg.FAR + " ("
+                                trouble.put(i, names.get(i) + " dropped out of warp short of " + far + " ("
                                         + progress.dropCause() + ")");
                             }
                         }
@@ -718,7 +949,7 @@ public final class WarpScenario implements ScenarioDefinition {
             if (!watch) {
                 beat.accept((together == legs.size() ? "All " + legs.size() + " ships are"
                         : together + " of " + legs.size() + (together == 1 ? " ships is" : " ships are"))
-                        + " READY for " + Leg.FAR + ": " + (together == 1 ? "she goes" : "they go together")
+                        + " READY for " + far + ": " + (together == 1 ? "she goes" : "a GROUP WARP, together,")
                         + " in a few seconds.");
             }
             for (int i : poised) {
@@ -748,10 +979,10 @@ public final class WarpScenario implements ScenarioDefinition {
                 }
             }
             if (stayed.isEmpty() && trouble.isEmpty()) {
-                return "All " + legs.size() + " ships are out of warp at " + Leg.FAR + ".";
+                return "All " + legs.size() + " ships are out of warp at " + far + ".";
             }
             StringBuilder line = new StringBuilder(out + " of " + legs.size() + (out == 1 ? " ships is" : " ships are")
-                    + " out of warp at " + Leg.FAR);
+                    + " out of warp at " + far);
             if (!stayed.isEmpty()) {
                 List<String> who = new ArrayList<>();
                 stayed.keySet().forEach(i -> who.add(names.get(i)));
