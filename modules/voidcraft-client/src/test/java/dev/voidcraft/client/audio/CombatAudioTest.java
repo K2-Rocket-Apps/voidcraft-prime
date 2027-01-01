@@ -55,11 +55,31 @@ class CombatAudioTest {
         }
         plans.add(CombatAudio.projectileImpact(config));
         plans.add(CombatAudio.explosion(config));
+        plans.add(CombatAudio.punchThrough(1.0, config));
         plans.add(CombatAudio.tractorEngage(config));
         plans.add(CombatAudio.tractorEnd(true, config));
         List<CuePlay> present = new ArrayList<>();
         plans.forEach(plan -> plan.ifPresent(present::add));
         return present;
+    }
+
+    @Test
+    @DisplayName("torpedowire: a round's leftover on the hull is the round's own explosion, quieter with less left")
+    void aPunchThroughIsTheRoundsExplosionScaledByItsShare() {
+        CuePlay full = CombatAudio.punchThrough(1.0, FULL).orElseThrow();
+        CuePlay little = CombatAudio.punchThrough(0.1, FULL).orElseThrow();
+        CuePlay explosion = CombatAudio.explosion(FULL).orElseThrow();
+
+        assertEquals(CombatCue.EXPLOSION, full.cue(), "no new sound: the detonation a guided round already plays");
+        assertEquals(CombatCue.EXPLOSION, little.cue());
+        assertEquals(explosion.volume(), full.volume(), 1.0e-6, "all of it left is as loud as the round itself");
+        assertTrue(little.volume() < full.volume(), "a little left is quieter: " + little + " vs " + full);
+        assertTrue(little.volume() > 0.0f, "but still heard");
+        assertTrue(CombatAudio.punchThrough(0.0, FULL).isEmpty(), "nothing left is nothing heard");
+        assertTrue(CombatAudio.punchThrough(Double.NaN, FULL).isEmpty());
+        assertTrue(CombatAudio.punchThrough(1.0, volume(0.0)).isEmpty(), "a viewer who muted audio hears nothing");
+        assertTrue(CombatAudio.punchThrough(1.0, volume(0.5)).orElseThrow().volume() < full.volume(),
+                "and the viewer's volume scales it");
     }
 
     @Test

@@ -609,6 +609,26 @@ public final class CombatAudio {
     }
 
     /**
+     * What a torpedo or missile had left, going off on the hull behind the shield face it broke (ADR-0108 Amendment
+     * 2): the same detonation a round's own explosion plays, quieter the less of the round was left.
+     *
+     * @param share the fraction of the round's energy left at the hull, 0 to 1
+     * @param config the viewer's accessibility settings
+     * @return the detonation to play, or empty for nothing left or a viewer who has muted audio
+     */
+    public static Optional<CuePlay> punchThrough(double share, AccessibilityConfig config) {
+        Objects.requireNonNull(config, "config");
+        if (!(share > 0.0)) {
+            return Optional.empty();
+        }
+        return play(CombatCue.EXPLOSION, PUNCH_THROUGH_LEAST + (1.0 - PUNCH_THROUGH_LEAST) * Math.min(1.0, share),
+                NATURAL_PITCH, config);
+    }
+
+    /** How loud a punch-through with almost nothing left is, as a share of the round's own explosion. */
+    static final double PUNCH_THROUGH_LEAST = 0.35;
+
+    /**
      * A tractor beam latching onto a hull (ADR-0072).
      *
      * @param config the viewer's accessibility settings
