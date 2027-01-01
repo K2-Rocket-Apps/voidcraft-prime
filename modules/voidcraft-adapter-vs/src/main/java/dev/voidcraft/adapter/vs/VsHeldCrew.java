@@ -136,11 +136,16 @@ public final class VsHeldCrew {
      * @param tag their data
      */
     public static void save(ServerPlayer player, CompoundTag tag) {
-        Ship ship = shipHolding(player);
+        // Native dragging rules out a second shove on a projectile. A save still needs the accepted deck feet.
+        Optional<CrewFooting> hold = holding(player);
+        if (hold.isEmpty()) {
+            return;
+        }
+        Ship ship = ValkyrienSkies.getShipById(player.level(), hold.get().ship());
         if (ship == null) {
             return;
         }
-        Vector3d feet = feet(holding(player).orElseThrow(), ship, player);
+        Vector3d feet = feet(hold.get(), ship, player);
         tag.putLong(SHIP, ship.getId());
         tag.putDouble(X, feet.x);
         tag.putDouble(Y, feet.y);

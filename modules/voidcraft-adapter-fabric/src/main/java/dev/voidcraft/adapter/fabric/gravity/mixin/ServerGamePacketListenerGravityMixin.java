@@ -59,6 +59,8 @@ public abstract class ServerGamePacketListenerGravityMixin {
             CallbackInfo callback) {
         if (packet instanceof ClientboundPlayerPositionPacket) {
             CrewGravityServerMoves.moved(player, voidcraft$answering);
+            // Includes relative moves and commands which bypass teleport(DDDFF).
+            voidcraft$resetStep();
         }
     }
 
@@ -85,6 +87,11 @@ public abstract class ServerGamePacketListenerGravityMixin {
             to = CrewGravityServerMoves.standing(player).orElse(to);
         }
         teleport.call(to.x, to.y, to.z, yaw, pitch);
+        voidcraft$resetStep();
+    }
+
+    @Unique
+    private void voidcraft$resetStep() {
         if (CrewGravityServerMoves.holds(player)) {
             // The client may answer before the next tick, and vanilla's own pass over the blocks they are in then takes
             // the way here for a step.
@@ -104,7 +111,7 @@ public abstract class ServerGamePacketListenerGravityMixin {
         }
         Vec3 here = moved.position();
         Vec3 to = new Vec3(packet.getX(here.x), packet.getY(here.y), packet.getZ(here.z));
-        // A held jump has already run, or the player walked off an edge. Never also jump by world Y.
+        // A held jump is judged from the deck report following this packet. Never also jump by world Y.
         return !HeldCrewTravel.takeOff(moved, to.subtract(here));
     }
 

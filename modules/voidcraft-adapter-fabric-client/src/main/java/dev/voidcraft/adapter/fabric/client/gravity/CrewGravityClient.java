@@ -293,7 +293,7 @@ public final class CrewGravityClient {
             return;
         }
         CrewGravityPosePacket.Pose pose = new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
-                feet.z()), positionPackets);
+                feet.z()), positionPackets, onGround);
         if (!POSE_PACE.due(pose, player.getX(), player.getY(), player.getZ(), player.tickCount)) {
             return;
         }
@@ -560,9 +560,7 @@ public final class CrewGravityClient {
                     return Boarded.NO;
                 }
                 case BOARD -> {
-                    if (PLACEMENT.waitForDeck(serverShip, deckChunksPresent(player.level(), boarding))) {
-                        return Boarded.WAITING;
-                    }
+                    // Check the whole footprint below, including attempts without a placement.
                 }
             }
         } else {
@@ -570,8 +568,17 @@ public final class CrewGravityClient {
             Vector3d localEye = ShipSpaceMotion.toLocalPoint(shipToWorld, worldEye);
             boarding = new Vector3d(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
         }
-        PLACEMENT.spent();
         Level level = player.level();
+        switch (PLACEMENT.deck(serverShip, deckChunksPresent(level, boarding))) {
+            case WAIT -> {
+                return Boarded.WAITING;
+            }
+            case GIVE_UP -> {
+                PLACEMENT.spent();
+                return Boarded.NO;
+            }
+            case BOARD -> PLACEMENT.spent();
+        }
         for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
             if (level.noCollision(box(player, boarding.x(), boarding.y() + lift, boarding.z()))) {
                 boarding.y += lift;

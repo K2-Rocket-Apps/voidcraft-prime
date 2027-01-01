@@ -18,6 +18,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -288,6 +289,19 @@ class HeldCrewWiringTest {
             stage.call("teleport(DDDFF)V", GRAVITY_CONFIG, teleport, there.x, there.y, there.z, 0.0F, 0.0F);
             assertEquals(held ? there.x : 150_400.5, player.xOld, "held: " + held);
         }
+    }
+
+    @Test
+    void aPositionPacketFromAnyTeleportOverloadResetsTheirStep() throws ReflectiveOperationException {
+        ServerPlayer player = MixinStage.unmade(ServerPlayer.class);
+        Vec3 there = new Vec3(150_403.5, 105, 4_200.5);
+        MixinStage.set(player, "position", there);
+        MixinStage stage = stage(FABRIC + "mixin.ServerGamePacketListenerGravityMixin",
+                Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl")).with("player", player);
+        CrewGravityServerMoves.heldBy(one -> true);
+        stage.run("voidcraft$serverMovedThePlayer", MixinStage.unmade(ClientboundPlayerPositionPacket.class),
+                null, new CallbackInfo("send", false));
+        assertEquals(there, new Vec3(player.xOld, player.yOld, player.zOld));
     }
 
     @Test

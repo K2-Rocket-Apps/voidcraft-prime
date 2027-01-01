@@ -97,7 +97,28 @@ public final class CrewGravityHook implements HeldCrew {
     private final Set<UUID> owedRelease = new HashSet<>();
     private final Map<UUID, Report> reports = new HashMap<>();
     /** Where this hook last put each held player's server copy, to tell a client hitch from a client moving. */
-    private final Map<UUID, WorldPoint> lastPlaced = new HashMap<>();
+    private final Map<UUID, Standing> lastPlaced = new HashMap<>();
+
+    /** A server placement can bridge the gap until a report arrives, but it cannot grant interaction reach. */
+    record Standing(long ship, WorldPoint at, WorldPoint sent, long since) {
+
+        private static final int GRACE = EVALUATE_EVERY_TICKS * CrewHoldDecision.UNKNOWN_GRACE_EVALUATIONS;
+
+        static Standing placed(Standing before, long ship, WorldPoint at, long tick) {
+            // Repeated corrections while the client catches up must not renew the grace.
+            return new Standing(ship, at, at, before != null && before.ship == ship ? before.since : tick);
+        }
+
+        boolean waiting(long held, WorldPoint here, long tick) {
+            // Vanilla's teleport acknowledgment and automatic PosRot can both restore the exact point sent.
+            return ship == held && (at.equals(here) || sent.equals(here)) && tick >= since && tick - since < GRACE;
+        }
+
+        Standing carried(WorldPoint now) {
+            return new Standing(ship, now, sent, since);
+        }
+    }
+
     private final Map<UUID, Long> lastLogged = new HashMap<>();
     /**
      * When each player's last release was logged at INFO: apart from their refused reports, so a report refused after
@@ -118,7 +139,15 @@ public final class CrewGravityHook implements HeldCrew {
     private long ticks;
 
     /** A client's report of where its player's feet are in a ship's frame. */
-    private record Report(long ship, ModelPoint feet, long tick) {
+    private record Report(CrewGravityPosePacket.Pose pose, long tick) {
+
+        long ship() {
+            return pose.shipId();
+        }
+
+        ModelPoint feet() {
+            return pose.feet();
+        }
     }
 
     /**
@@ -171,6 +200,10 @@ public final class CrewGravityHook implements HeldCrew {
                         : withoutGrace(before, evaluated.evaluation());
                 if (outcome.graced()) {
                     graced++;
+                }
+                if (!before.equals(outcome.holding())) {
+                    lastPlaced.remove(id);
+                    reports.remove(id);
                 }
                 if (poses && !before.equals(outcome.holding()) && outcome.holding().isPresent()) {
                     interactionPoses.forget(id);
@@ -332,10 +365,15 @@ public final class CrewGravityHook implements HeldCrew {
         }
         UUID id = player.getUUID();
         Optional<Long> told = ledger.told(id);
-        if (told.isEmpty() || told.get() != pose.shipId() || !mayBeHeld(player)
-                || pose.moves() != moves.getOrDefault(id, 0L)) {
-            // A report for a hold this server has withdrawn, or never gave, or made before the client heard of the
-            // server's last move of them: it describes where they were, not where they are.
+        if (pose.moves() != moves.getOrDefault(id, 0L)) {
+            // An old packet cannot revoke a newer server placement.
+            ignored++;
+            reports.remove(id);
+            return;
+        }
+        lastPlaced.remove(id);
+        if (told.isEmpty() || told.get() != pose.shipId() || !mayBeHeld(player)) {
+            // A report for a hold this server has withdrawn or never gave.
             ignored++;
             reports.remove(id);
             return;
@@ -366,7 +404,8 @@ public final class CrewGravityHook implements HeldCrew {
             return;
         }
         accepted++;
-        reports.put(id, new Report(pose.shipId(), pose.feet(), ticks));
+        freshReport(player).ifPresent(before -> HeldCrewTravel.accepted(player, before.pose(), pose));
+        reports.put(id, new Report(pose, ticks));
         leaving.remember(player, Optional.of(new CrewFooting(pose.shipId(), Optional.of(pose.feet()))));
         returns.ended(id);
         placeFromReport(player);
@@ -392,6 +431,7 @@ public final class CrewGravityHook implements HeldCrew {
         }
         Optional<Long> told = ledger.told(player.getUUID()).or(() -> returning.map(CrewReturns.Place::ship));
         if (!poses || told.isEmpty()) {
+            lastPlaced.remove(player.getUUID());
             return;
         }
         Optional<ShipKey> key = ships.shipKeyForEngine(told.get());
@@ -410,6 +450,7 @@ public final class CrewGravityHook implements HeldCrew {
     }
 
     private void correctionFailed(ServerPlayer player) {
+        lastPlaced.remove(player.getUUID());
         returns.ended(player.getUUID());
         correctionFailed(ledger, decision, player.getUUID(), wire(player)).ifPresent(ship -> released(player, ship,
                 CrewHoldDecision.Release.UNREADABLE, new Evaluated(CrewHoldDecision.Evaluation.none(
@@ -449,6 +490,7 @@ public final class CrewGravityHook implements HeldCrew {
         Objects.requireNonNull(feet, "feet");
         reports.remove(player.getUUID());
         interactionPoses.forget(player.getUUID());
+        Standing before = lastPlaced.remove(player.getUUID());
         Optional<Long> engineId = ships.engineIdFor(ship);
         if (engineId.isEmpty()) {
             // The next evaluation tells them whatever holds them where they now are.
@@ -466,8 +508,10 @@ public final class CrewGravityHook implements HeldCrew {
             returns.ended(id);
         }
         if (poses && placement.held()) {
-            activeHere(player, engineId.get()).ifPresent(active ->
-                    interactionPoses.seed(id, active, feet, ticks));
+            activeHere(player, engineId.get()).ifPresent(active -> {
+                interactionPoses.seed(id, active, feet, ticks);
+                lastPlaced.put(id, Standing.placed(before, engineId.get(), position(player), ticks));
+            });
         }
         leaving.remember(player, carrying(player));
         // A placement that lets go is a release like any other, and is said (seen live 2026-12-28: a warp move let a
@@ -819,16 +863,22 @@ public final class CrewGravityHook implements HeldCrew {
             // to that client, the client lost her transform and let go, and a planet crossing's roster no longer
             // found them aboard. Their last server-accepted feet ride with her through her current transform until
             // a report comes or the hold's bounded grace ends; reach is still granted from fresh reports only.
-            // Only a real hitch: a report was accepted for this hold (not a hold just acquired, whose client has not
-            // yet been told), and no movement packet has moved them since this hook last placed them (a refused
-            // report after a knockback, or a client that let go by itself, still sends where it really is).
-            Optional<Long> held = ledger.told(player.getUUID());
-            Report last = reports.get(player.getUUID());
-            WorldPoint placedThere = lastPlaced.get(player.getUUID());
-            boolean hitch = held.isPresent() && last != null && last.ship() == held.get() && placedThere != null
-                    && placedThere.x() == player.getX() && placedThere.y() == player.getY()
-                    && placedThere.z() == player.getZ();
-            if (!hitch) {
+            // A correction also supplies trusted feet until the next report. A movement packet that
+            // changes the player's position ends this carry, even if they later return to the same point.
+            UUID id = player.getUUID();
+            Optional<Long> held = ledger.told(id);
+            Report last = reports.get(id);
+            Standing placed = lastPlaced.get(id);
+            if (held.isEmpty() || placed == null || placed.ship() != held.get()) {
+                lastPlaced.remove(id);
+                return false;
+            }
+            WorldPoint here = position(player);
+            boolean hitch = last != null && last.ship() == held.get();
+            if (hitch ? !placed.at().equals(here) : !placed.waiting(held.get(), here, ticks)) {
+                if (hitch || !placed.at().equals(here) && !placed.sent().equals(here)) {
+                    lastPlaced.remove(id);
+                }
                 return false;
             }
             handle = activeHere(player, held.get());
@@ -841,7 +891,13 @@ public final class CrewGravityHook implements HeldCrew {
         now.ifPresent(at -> {
             carry.forgetCarrier(player);
             player.setPos(at.x(), at.y(), at.z());
-            lastPlaced.put(player.getUUID(), new WorldPoint(player.getX(), player.getY(), player.getZ()));
+            UUID id = player.getUUID();
+            WorldPoint there = position(player);
+            if (report.isPresent()) {
+                lastPlaced.put(id, new Standing(report.get().ship(), there, there, report.get().tick()));
+            } else {
+                lastPlaced.computeIfPresent(id, (key, before) -> before.carried(there));
+            }
         });
         if (returning.isPresent() && ledger.held(player.getUUID())) {
             // Their client is on its way after her and sends no movement yet, which is what the chunks it needs
@@ -849,6 +905,10 @@ public final class CrewGravityHook implements HeldCrew {
             player.serverLevel().getChunkSource().move(player);
         }
         return now.isPresent();
+    }
+
+    private static WorldPoint position(ServerPlayer player) {
+        return new WorldPoint(player.getX(), player.getY(), player.getZ());
     }
 
     /** A ship, while she is active in the dimension a player is in. */

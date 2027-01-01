@@ -14,6 +14,7 @@ import dev.voidcraft.domain.power.PowerNetworkSystem;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.io.IOException;
 import java.io.InputStream;
@@ -77,6 +78,33 @@ class PlanetRuntimeStopTest {
     private Path world;
 
     @Test
+    void aCrouchingPlayerOnAnInvertedDeckReturnsToTheSameBlock() throws IOException {
+        FakeShipWorld fleet = new FakeShipWorld();
+        WorldPoint at = new WorldPoint(150_900, 100, 4_250);
+        ShipKey ship = fleet.addPlateShip(SPACE, at, 1.0);
+        fleet.reposition(ship, at, Rotation.ofAxisAngle(1, 0, 0, Math.PI));
+        ServerLevel space = unmade(ServerLevel.class);
+        set(Level.class, space, "dimension",
+                ResourceKey.create(Registries.DIMENSION, new ResourceLocation("voidcraft", "space")));
+        float crouched = 1.27F;
+        ServerPlayer member = player(ABOARD, space, ShipCrewCarrier.standingAt(fleet.frameOf(ship), FEET, crouched));
+        set(Entity.class, member, "eyeHeight", crouched);
+        PlayerList players = unmade(DedicatedPlayerList.class);
+        set(PlayerList.class, players, "players", List.of());
+        PlanetRuntime runtime = start(server(players), fleet);
+        runtime.onDisconnect(member);
+        set(Entity.class, member, "eyeHeight", 1.62F);
+        runtime.stop();
+
+        Properties crew = new Properties();
+        try (InputStream input = Files.newInputStream(world.resolve("voidcraft/planets/arrivals.properties"))) {
+            crew.load(input);
+        }
+        String[] written = crew.getProperty(ABOARD.toString()).split(",");
+        assertEquals(FEET.y(), Double.parseDouble(written[2]), 1e-6);
+    }
+
+    @Test
     void whoIsAboardWhenTheServerStopsIsWrittenDownAsHerCrew() throws IOException {
         FakeShipWorld fleet = new FakeShipWorld();
         ShipKey ship = fleet.addPlateShip(SPACE, new WorldPoint(150_900, 100, 4_250), 1.0);
@@ -121,6 +149,7 @@ class PlanetRuntimeStopTest {
         PlayerList players = unmade(DedicatedPlayerList.class);
         Returning returning = unmade(Returning.class);
         named(returning, ABOARD, space, new WorldPoint(177, 200, -2_453));
+        set(PlayerList.class, players, "players", List.of(returning));
         set(PlayerList.class, players, "playersByUUID", Map.of(ABOARD, returning));
         MinecraftServer server = server(players);
         set(MinecraftServer.class, server, "levels", Map.of(key, space));

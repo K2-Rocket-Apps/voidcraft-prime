@@ -94,6 +94,16 @@ class ShipSpaceFootingTest {
     }
 
     @Test
+    void jumpingPastAShortLipDoesNotLandOnIt() {
+        Walker walker = new Walker(List.of(ShipSpaceObstacles.Box.seenFrom(new Matrix4d(),
+                new Vector3d(0.31, 0, -0.5), new Vector3d(1.31, 0.125, 0.5))), new Vector3d());
+        ShipSpaceFooting.Moved moved = new ShipSpaceFooting((from, by, stood) -> walker.onDeck(from, by),
+                walker.rock, STEP_HEIGHT).move(walker.body(), new Vector3d(0.2, 0.42, 0), true);
+        assertFalse(moved.grounded());
+        assertEquals(0.42, moved.step().y(), 1e-5);
+    }
+
+    @Test
     void somebodyWedgedInANotchStandsThere() {
         for (Rock notch : NOTCHES) {
             Walker walker = new Walker(notch.boxes(), notch.trapped());

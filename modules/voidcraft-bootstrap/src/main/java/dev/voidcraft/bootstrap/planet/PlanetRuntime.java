@@ -564,7 +564,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /** Where a player was when she logged out, read once from her entity on the thread Fabric told us on. */
-    private record Departure(UUID player, String name, DimensionKey dimension, WorldPoint at) { }
+    private record Departure(UUID player, String name, DimensionKey dimension, WorldPoint at, double eyeHeight) { }
 
     private final java.util.concurrent.ConcurrentLinkedQueue<UUID> joins =
             new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -584,14 +584,14 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
     }
 
     /**
-     * Fabric reports a disconnect on a network thread: only her identity and last position are taken here, and P8
+     * Fabric reports a disconnect on a network thread: her identity, position and eye height are taken here, and P8
      * decides on the server thread whether she logged out aboard the watched ship.
      */
     public void onDisconnect(ServerPlayer player) {
         ResourceLocation id = player.level().dimension().location();
         departures.add(new Departure(player.getUUID(), player.getGameProfile().getName(),
                 new DimensionKey(id.getNamespace(), id.getPath()),
-                new WorldPoint(player.getX(), player.getY(), player.getZ())));
+                new WorldPoint(player.getX(), player.getY(), player.getZ()), player.getEyeHeight()));
     }
 
     private void handleDepartures() {
@@ -607,7 +607,7 @@ public final class PlanetRuntime implements PlanetTransferPorts, PlanetTransitio
                 Optional<ShipFrame> frame = ships.state().frameOf(handle).value();
                 Optional<BlockRegion> extent = ships.blocks().extentOf(handle).value();
                 if (frame.isEmpty() || extent.isEmpty()) { continue; }
-                ModelPoint local = ShipCrewCarrier.feetOf(frame.orElseThrow(), at, ShipCrewCarrier.STANDING_EYE_HEIGHT);
+                ModelPoint local = ShipCrewCarrier.feetOf(frame.orElseThrow(), at, departure.eyeHeight());
                 if (!inside(extent.orElseThrow(), local)) { continue; }
                 arrivals.remove(departure.player());
                 arrivals.put(departure.player(), new Arrival(departure.player(), handle.ship(), local,

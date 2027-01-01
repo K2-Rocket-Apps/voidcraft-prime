@@ -122,6 +122,14 @@ public final class PlacementBoarding {
             return feet.step(serverShip, true, ready) == PlacedFeet.Step.CARRY;
         }
 
+        /** Expiring the wait frees the player. It cannot make the missing half of a deck safe to stand on. */
+        Step deck(long serverShip, boolean ready) {
+            if (waitForDeck(serverShip, ready)) {
+                return Step.WAIT;
+            }
+            return ready ? Step.BOARD : Step.GIVE_UP;
+        }
+
         /** A login placement may need to be carried with a moving deck before its chunks arrive. */
         Optional<ModelPoint> carried(long serverShip) {
             return feet.carried(serverShip);

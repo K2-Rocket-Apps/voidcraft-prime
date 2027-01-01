@@ -120,21 +120,33 @@ public final class HeldCrewTravel {
     }
 
     /**
-     * A grounded player sent an airborne movement packet. Vanilla tests for rising world Y here.
+     * The world step includes however far the deck travelled since the client saw it. Defer a held
+     * player's jump until the local feet sent after this movement packet have been accepted.
      *
      * @param player the player leaving the ground
-     * @param step their move from the server's copy on the deck
-     * @return whether a deck supplied the jump decision
+     * @param step the world step from vanilla's movement handler
+     * @return whether the deck decides the jump
      */
     public static boolean takeOff(ServerPlayer player, Vec3 step) {
-        Optional<Footing> footing = footings.apply(player);
-        if (footing.isEmpty()) {
-            return false;
+        return footings.apply(player).isPresent() || CrewGravityServerMoves.holds(player);
+    }
+
+    /**
+     * Consecutive accepted reports in the same deck frame. Use the old footing while asking the block under
+     * their feet for its jump factor. Walking off an edge and stepping onto a slab are both ordinary steps.
+     *
+     * @param player the player whose report passed the server's position and movement checks
+     * @param before the preceding fresh report
+     * @param now the report just accepted
+     */
+    public static void accepted(ServerPlayer player, CrewGravityPosePacket.Pose before,
+            CrewGravityPosePacket.Pose now) {
+        if (before.shipId() != now.shipId() || before.moves() != now.moves() || !before.grounded()
+                || now.grounded() || now.feet().y() - before.feet().y() <= 1e-7 || player.getAbilities().flying) {
+            return;
         }
-        if (rises(step, footing.get().attitude())) {
-            jump(player, footing.get(), player::jumpFromGround);
-        }
-        return true;
+        footings.apply(player).filter(deck -> deck.ship() == before.shipId() && deck.moves() == before.moves())
+                .ifPresent(deck -> jump(player, deck, player::jumpFromGround));
     }
 
     static boolean rises(Vec3 step, Quaterniondc attitude) {
