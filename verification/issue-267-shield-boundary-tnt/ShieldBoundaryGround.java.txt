@@ -1,0 +1,121 @@
+package dev.voidcraft.adapter.fabric.client;
+
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.IntBinaryOperator;
+import java.util.function.LongPredicate;
+import java.util.function.Predicate;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Temporary live-evidence harness for Issue #267: which ground {@code ShieldBoundaryObserver} asks about before it
+ * calls its baseline finished. Installed beside the observer by the TNT smokes and removed with it; compiled and run by
+ * {@code ShieldBoundaryGroundTest} against the game's own frustum, without a client.
+ *
+ * <p>It asks only about ground the camera can see, by the test the game builds sections by. In 1.20.1,
+ * {@code LevelRenderer.setupRender} gives {@code applyFrustum} the culling frustum moved back to take in the camera's
+ * own 8-block cube ({@code new Frustum(frustum).offsetToFullyIncludeCameraCube(8)}); {@code applyFrustum} keeps only
+ * the sections whose cube {@code isVisible}, and {@code compileChunks} builds only those. A section outside that
+ * frustum is never built, however long one waits: in CI run 53026913708 chunk (2,2), behind the camera, held the
+ * baseline at {@code ground=13/14} for 60 s over a finished picture.
+ */
+public final class ShieldBoundaryGround {
+
+    /**
+     * The chunks considered: every one within this many chunks of the camera's and of the target's. The server's view
+     * distance in the smoke is 4 round the player, who stands over the target 25 m from the camera, so each of these
+     * and its neighbours is sent and can be built.
+     */
+    public static final int RADIUS_CHUNKS = 1;
+    /** {@code LevelRenderer.setupRender}'s argument to {@code Frustum.offsetToFullyIncludeCameraCube}. */
+    public static final int CAMERA_CUBE = 8;
+
+    private ShieldBoundaryGround() {
+    }
+
+    /**
+     * What the client has of the ground: chunks considered, present, asked about, built, and those left out as outside
+     * the view.
+     */
+    public record Ground(int near, int present, int asked, int built, Set<Long> outOfView) {
+        public boolean complete() {
+            return asked > 0 && built == asked;
+        }
+    }
+
+    /**
+     * The ground round the camera and the target. A chunk is asked about when the client does not have it (nothing
+     * says it is out of view), when the section holding its surface at its middle is in view, or when it is the
+     * target's own chunk, which the camera looks at. A chunk asked about counts as built when that section is.
+     *
+     * @param present whether the client's level has a chunk ({@link ChunkPos#asLong})
+     * @param surfaceY the y of the block to ask about at a world column, called only for chunks present
+     * @param built whether the section holding a block is built
+     * @param inView whether a section's cube is in view; {@link #asTheGameCulls} is the game's own test
+     */
+    public static Ground ground(Vec3 eye, Vec3 target, LongPredicate present, IntBinaryOperator surfaceY,
+            Predicate<BlockPos> built, Predicate<AABB> inView) {
+        long targetChunk = chunkOf(target);
+        Set<Long> near = new LinkedHashSet<>();
+        for (Vec3 centre : new Vec3[] {eye, target}) {
+            long middle = chunkOf(centre);
+            for (int dx = -RADIUS_CHUNKS; dx <= RADIUS_CHUNKS; dx++) {
+                for (int dz = -RADIUS_CHUNKS; dz <= RADIUS_CHUNKS; dz++) {
+                    near.add(ChunkPos.asLong(ChunkPos.getX(middle) + dx, ChunkPos.getZ(middle) + dz));
+                }
+            }
+        }
+        int presentCount = 0;
+        int asked = 0;
+        int builtCount = 0;
+        Set<Long> outOfView = new LinkedHashSet<>();
+        for (long packed : near) {
+            if (!present.test(packed)) {
+                asked++;
+                continue;
+            }
+            presentCount++;
+            int x = (ChunkPos.getX(packed) << 4) + 8;
+            int z = (ChunkPos.getZ(packed) << 4) + 8;
+            BlockPos surface = new BlockPos(x, surfaceY.applyAsInt(x, z), z);
+            if (packed != targetChunk && !inView.test(sectionCube(surface))) {
+                outOfView.add(packed);
+                continue;
+            }
+            asked++;
+            if (built.test(surface)) {
+                builtCount++;
+            }
+        }
+        return new Ground(near.size(), presentCount, asked, builtCount, Collections.unmodifiableSet(outOfView));
+    }
+
+    /**
+     * The game's test of whether it will build a section: {@code applyFrustum}'s, on the culling frustum moved back as
+     * {@code setupRender} moves it. With no frustum yet (no frame drawn) every section counts as in view.
+     */
+    public static Predicate<AABB> asTheGameCulls(Frustum culling) {
+        if (culling == null) {
+            return cube -> true;
+        }
+        Frustum moved = new Frustum(culling).offsetToFullyIncludeCameraCube(CAMERA_CUBE);
+        return moved::isVisible;
+    }
+
+    /** The 16-block cube of the section holding a block: {@code RenderChunk.getBoundingBox()}. */
+    public static AABB sectionCube(BlockPos pos) {
+        int x = pos.getX() & ~15;
+        int y = pos.getY() & ~15;
+        int z = pos.getZ() & ~15;
+        return new AABB(x, y, z, x + 16, y + 16, z + 16);
+    }
+
+    private static long chunkOf(Vec3 point) {
+        return ChunkPos.asLong((int) Math.floor(point.x) >> 4, (int) Math.floor(point.z) >> 4);
+    }
+}
