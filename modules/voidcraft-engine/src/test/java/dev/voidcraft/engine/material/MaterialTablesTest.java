@@ -117,6 +117,24 @@ class MaterialTablesTest {
     }
 
     @Test
+    void everyGradeOfTheNewSensorsHasAnExplicitHullMaterial() {
+        for (String family : List.of("fire_control_array", "long_range_array", "space_sensor", "structural_scanner",
+                "planet_scanner", "deep_planet_scanner", "stellar_scanner", "warp_scanner")) {
+            for (String grade : List.of("_light", "", "_capital", "_supercapital", "_strategic")) {
+                String block = "voidcraft:" + family + grade;
+                assertEquals(id(block), find(today, block, Place.HULL).block());
+                // The scanner for warp has no override in the game's weight file.
+                double mass = family.equals("warp_scanner") ? 1000 : switch (grade) {
+                    case "_supercapital" -> 4000;
+                    case "_strategic" -> 12000;
+                    default -> 1000;
+                };
+                weighs(today, block, mass);
+            }
+        }
+    }
+
+    @Test
     void namedRowsAreNeverTheDefault() {
         for (String name : List.of("breach_field", "emergency_cable", "helm_console", "tactical_console",
                 "pressure_door", "blast_door", "drone_bay_leaf", "landing_gear", "landing_pad")) {
