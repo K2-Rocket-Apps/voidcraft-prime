@@ -146,4 +146,26 @@ class TractorShotsTest {
             }
         }
     }
+
+    @Test
+    void theShotOfHerComingToRestStaysOnTheBeamHoweverSheTumbles() {
+        Vector3d lead = new Vector3d(0, 0, 0);
+        Vector3d held = new Vector3d(0, 0, 16);
+        for (int turn = 0; turn < 360; turn += 5) {
+            double a = Math.toRadians(turn);
+            Vector3d bow = new Vector3d(0, Math.sin(a), Math.abs(Math.cos(a)));
+            TractorShots.Scene scene = TractorShots.Scene.of(lead, null, new Vector3d(0, 0, 14), held, 7.0, bow,
+                    new Vector3d(0, 0, -8), 16.0, new Vector3d(0, 1, 0), new Vector3d(0, 0, 1), 4.0);
+            for (double age = 0.0; age <= 4.8; age += 0.6) {
+                TractorShots.View view = TractorShots.view(TractorShots.Shot.DIES, scene, age);
+                Vector3d way = new Vector3d(view.at()).sub(view.eye()).normalize();
+                Vector3d aside = new Vector3d(way).cross(Y).normalize();
+                Vector3d beam = new Vector3d(0, 0, 9).sub(view.eye());
+                double across = Math.toDegrees(Math.atan2(beam.dot(aside), beam.dot(way)));
+                double high = Math.toDegrees(Math.atan2(beam.dot(new Vector3d(aside).cross(way)), beam.dot(way)));
+                assertTrue(Math.abs(high) < 0.4 * view.fov() && Math.abs(across) < 0.8 * view.fov(),
+                        "turned " + turn + " after " + age + " s the beam is " + across + " aside, " + high + " up");
+            }
+        }
+    }
 }

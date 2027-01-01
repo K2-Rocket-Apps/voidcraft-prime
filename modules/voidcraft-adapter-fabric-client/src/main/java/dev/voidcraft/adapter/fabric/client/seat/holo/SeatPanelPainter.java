@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertDrawing;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
@@ -482,7 +485,7 @@ final class SeatPanelPainter {
                     }
                     y += 12;
                 }
-                line(g, font, Component.translatable("voidcraft.seat.holo.pips.keys"), y + 2, in);
+                line(g, font, Gamepad.prompt("voidcraft.seat.holo.pips.keys", Action.WHEEL), y + 2, in);
             }
             case SENSORS -> {
                 line(g, font, Component.translatable("voidcraft.seat.holo.contacts", in.target().contactsHeld()), y,

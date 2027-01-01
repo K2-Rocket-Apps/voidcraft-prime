@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewCaptainController;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking;
 import dev.voidcraft.adapter.fabric.client.ownership.CrewClientState;
@@ -520,6 +521,15 @@ final class CrewCaptainPage {
 
         void resize(int newHeight) {
             this.height = newHeight;
+        }
+    }
+
+    void controls(java.util.List<Focus> targets) {
+        for (Button key : buttons) {
+            Focus bounds = new Focus(key.x, key.y, key.width, key.height);
+            if (controlsClip.contains(bounds.cx(), bounds.cy()) || policyBounds.contains(bounds.cx(), bounds.cy())) {
+                targets.add(bounds);
+            }
         }
     }
 }

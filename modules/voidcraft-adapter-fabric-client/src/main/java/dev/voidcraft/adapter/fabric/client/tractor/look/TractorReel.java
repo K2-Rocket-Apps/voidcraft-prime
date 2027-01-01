@@ -2,7 +2,9 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
 import dev.voidcraft.model.tractor.TractorMode;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -74,6 +76,9 @@ final class TractorReel {
     private int beams;
     private int turn;
     private boolean follows;
+    /** The shots whose words were read since the last beat or order. */
+    private final Set<Shot> read = EnumSet.noneOf(Shot.class);
+    private boolean said;
 
     /** @param whole the whole movie, which always shows something; otherwise only the beats */
     TractorReel(boolean whole) {
@@ -103,7 +108,9 @@ final class TractorReel {
             if (from - asked > WAITS && from != Double.POSITIVE_INFINITY) {
                 waiting = null;
             } else if (from <= now) {
+                read.clear();
                 cut(waiting.shot, now);
+                read.add(Shot.FIRE);
                 beat = waiting;
                 waiting = null;
                 return new Now(shot, 0.0);
@@ -124,7 +131,16 @@ final class TractorReel {
         return new Now(shot, now - since);
     }
 
+    /** @return whether the shot has come round again while nothing new happened: its words have been read */
+    boolean saidBefore() {
+        return said;
+    }
+
     private double length(Told told) {
+        if ((beat == Beat.LATCH || beat == Beat.SYNC_LATCH) && waiting != null && told.mode() == null) {
+            // Let go again before its shot was over: what holds nothing is not called latched.
+            return FIRST;
+        }
         if (beat == Beat.CHARGE) {
             return CHARGES;
         }
@@ -135,6 +151,8 @@ final class TractorReel {
     }
 
     private void cut(Shot next, double now) {
+        // Each shot's words are read once for what the beam does; what happened to it is always said.
+        said = !read.add(next);
         shot = next;
         since = now;
         shown[next.ordinal()] = now;
@@ -171,6 +189,11 @@ final class TractorReel {
         mode = told.mode();
         beams = told.beams();
         List<Shot> shots = shots(mode, beams > 1);
+        if (other) {
+            read.clear();
+            // Latched is what happened, not what it does: its shot comes round without the word.
+            read.add(Shot.FIRE);
+        }
         cut(shots.get(turn % shots.size()), now);
     }
 

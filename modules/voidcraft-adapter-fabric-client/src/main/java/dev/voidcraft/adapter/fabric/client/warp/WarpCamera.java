@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
@@ -544,14 +547,15 @@ public final class WarpCamera {
         long now = System.nanoTime();
         if (on && WarpHelmPrompt.shown(WarpChaseClient.helmFree().since(), since, now)) {
             graphics.drawCenteredString(client.font, Component.translatable("voidcraft.warp_camera.fly",
-                    toggle.getTranslatedKeyMessage()), width / 2, height - 24, 0xFF7FE7FF);
+                    Gamepad.binding(Action.BACK, toggle)), width / 2, height - 24, 0xFF7FE7FF);
             return;
         }
         if (!on || System.nanoTime() - since > 8_000_000_000L) {
             return;
         }
-        Component text = Component.translatable("voidcraft.warp_camera.hint", previous.getTranslatedKeyMessage(),
-                next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage());
+        Component text = Component.translatable("voidcraft.warp_camera.hint",
+                Gamepad.binding(Action.PREVIOUS, previous), Gamepad.binding(Action.NEXT, next),
+                Gamepad.binding(Action.BACK, toggle));
         graphics.drawCenteredString(client.font, text, width / 2, height - 24, 0xFFD8E8F0);
     }
 }

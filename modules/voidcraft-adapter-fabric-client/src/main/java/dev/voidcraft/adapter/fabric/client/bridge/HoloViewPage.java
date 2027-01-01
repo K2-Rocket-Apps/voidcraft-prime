@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.hud.CameraViewPose;
 import dev.voidcraft.adapter.fabric.client.hud.OverlayLineOfSight;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
@@ -153,11 +156,12 @@ final class HoloViewPage {
                 pen.rect(x, y, x + 1.2, y + 0.8, HoloPen.INK, 0.3);
             }
         }
-        pen.caption(Component.translatable(switch (HoloExteriorView.showing()) {
+        pen.caption(Gamepad.prompt(switch (HoloExteriorView.showing()) {
             case EYES -> "voidcraft.tactical.holo.view.hint";
             case CHASE -> "voidcraft.tactical.holo.view.hint.chase";
             default -> "voidcraft.tactical.holo.view.hint.camera";
-        }), width / 2.0, bottom - 10, HoloPen.DIM, HoloPen.CENTRE);
+        }, Action.ZOOM_OUT, Action.ZOOM_IN, Action.TACTICAL_WHEEL),
+                width / 2.0, bottom - 10, HoloPen.DIM, HoloPen.CENTRE);
         if (hasGhost()) {
             pen.caption(Component.translatable(OverlayKeys.THROUGH_HULL), width / 2.0, bottom - 21, HoloPen.DIM,
                     HoloPen.CENTRE);

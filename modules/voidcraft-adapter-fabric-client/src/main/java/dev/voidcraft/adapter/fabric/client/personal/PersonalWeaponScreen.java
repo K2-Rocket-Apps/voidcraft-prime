@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.personal;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
 import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
@@ -24,7 +26,7 @@ import org.lwjgl.glfw.GLFW;
  * Amendment 2). Opened by sneak and right-click, or the rebindable settings key; a click or a number key selects, and
  * the server decides whether it takes. The game keeps running behind it.
  */
-public final class PersonalWeaponScreen extends Screen {
+public final class PersonalWeaponScreen extends Screen implements FocusSurface {
 
     private static final int WIDTH = 236;
     private static final int HEIGHT = 154;
@@ -174,5 +176,25 @@ public final class PersonalWeaponScreen extends Screen {
             }
         }
         return super.keyPressed(key, scanCode, modifiers);
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (minecraft.player == null || !(minecraft.player.getMainHandItem().getItem() instanceof PhaserItem gun)) {
+            return;
+        }
+        int x = (width - WIDTH) / 2;
+        int y = (height - HEIGHT) / 2;
+        int count = gun.tuning().settings().size();
+        int wide = (WIDTH - 16 - (count - 1) * 4) / Math.max(1, count);
+        for (int i = 0; i < count; ++i) {
+            targets.add(new Focus(x + 8 + i * (wide + 4), y + 22, wide, KEY_HEIGHT));
+        }
+        int[] h = holoKey(x, y);
+        targets.add(new Focus(h[0], h[1], h[2], h[3]));
+        if (gun.family() == PersonalWeaponFamily.RIFLE) {
+            int[] s = scopeKey(x, y);
+            targets.add(new Focus(s[0], s[1], s[2], s[3]));
+        }
     }
 }

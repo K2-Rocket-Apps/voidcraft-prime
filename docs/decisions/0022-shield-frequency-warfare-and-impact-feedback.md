@@ -218,3 +218,19 @@ export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ./gradlew checkFormat checkArchitectureSources checkArchitectureBytecode verifySelectedPins
 ./gradlew checkLifecycleEvidence checkForceEvidence
 ```
+
+## Amendment 1 (2026-12-31) — A face with no emitter and no charge has nothing to break
+
+D4 collapsed every enabled, not-yet-collapsed region a hit overflowed. A face with no emitter is such a
+region: it is enabled, not collapsed and, after the first power tick leaks the bank's initial 1.0, has
+charge 0. So a torpedo through the one unshielded face of a ship with emitters elsewhere (or through any face
+of a ship with none) was a COLLAPSE: the whole bubble drawn shattering, the collapse sound, a recovery
+countdown and a RECOVERY edge later, a `SHIELDS_COLLAPSED` alert, and a fire result reporting a collapse.
+
+`ShieldFrequencyMath.nothingToBreak(state)` is true for a face with no emitter and less than one whole unit of
+charge. `resolveImpact` leaves such a face's state exactly as it was, reports `collapsedThisImpact = false`
+and severity `NONE`, and splits the energy exactly as before (absorbed 0, the same bypass), so the hull is
+handed the same joules. `NONE` is never broadcast (D6's oracle rule) and raises no alert, so the hit is no
+shield event to the eye or the ear; it is still journalled and still reaches `lastImpact`. A face with
+emitters drained to 0 still collapses as D4 says, and an emitterless face that still carries charge still
+absorbs it and collapses as before. No tuning, wire or save format changed.

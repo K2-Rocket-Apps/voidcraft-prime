@@ -344,6 +344,48 @@ class DamageEngineIntegrationTest {
     }
 
     @Test
+    void aTorpedoThroughAFaceWithNoEmitterReachesTheHullAndBreaksNoShield() {
+        java.util.List<ShieldImpactEvent> impacts = new java.util.ArrayList<>();
+        ShieldFailureEffectHook hook = new ShieldFailureEffectHook() {
+            @Override
+            public void onShieldFailure(ShieldFailureEvent event) {
+            }
+
+            @Override
+            public void onShieldImpact(ShieldImpactEvent event) {
+                impacts.add(event);
+            }
+        };
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL, 32, Optional.of(hook));
+        double capacity = ShieldTuning.defaults().perEmitterCapacityWattTicks();
+        fixture.raiseDorsalShield(capacity);
+        // A new bank gives every face 1.0 of charge; in the game the first power tick leaks it from a face with no
+        // emitter, which is the state the film shows (charge 0). This fixture ticks no power, so set it.
+        var fresh = fixture.shields().snapshot(fixture.ship()).orElseThrow();
+        var starboard = fresh.region(ShieldRegion.STARBOARD);
+        assertTrue(starboard.emitters().isEmpty());
+        fixture.shields().replaceRegion(fixture.ship(), fresh.revision(), new ShieldRegionState(
+                ShieldRegion.STARBOARD, starboard.capacity(), 0.0, true, false, starboard.frequency(),
+                starboard.emitters())).orElseThrow();
+
+        fixture.submitPrimary(fixture.exteriorOrigin(ShieldRegion.STARBOARD), 20, DamageKind.BLAST, 1,
+                "test:torpedo", 1L).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.sampleTarget().solid(), "the torpedo goes off at the hull");
+        assertEquals(1, impacts.size());
+        assertEquals(ShieldRegion.STARBOARD, impacts.get(0).region());
+        assertEquals(dev.voidcraft.model.shield.ShieldImpactSeverity.NONE, impacts.get(0).severity(),
+                "no shield event to the eye or the ear");
+        assertFalse(impacts.get(0).collapsed());
+        assertEquals(0, impacts.get(0).absorbedEnergy());
+        var bank = fixture.shields().snapshot(fixture.ship()).orElseThrow();
+        assertFalse(bank.region(ShieldRegion.STARBOARD).collapsed());
+        assertEquals(0, bank.region(ShieldRegion.STARBOARD).recoveryTicksRemaining());
+        assertEquals(capacity, bank.region(ShieldRegion.DORSAL).charge(), 1.0e-9, "the Dorsal shield is untouched");
+    }
+
+    @Test
     void durableRequestPresentsItsServerResolvedAttackerToProtection() {
         DamageProvenance attacker = DamageProvenance.station(
                 new ActorKey(91L), new ShipKey(42L), new SessionKey(3L, 1L));

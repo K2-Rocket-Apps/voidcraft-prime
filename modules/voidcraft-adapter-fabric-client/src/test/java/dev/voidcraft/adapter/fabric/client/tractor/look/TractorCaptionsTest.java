@@ -44,12 +44,18 @@ class TractorCaptionsTest {
 
     @Test
     void theTitleIsTheFilmsForWhatTheBeamDoes() {
-        assertEquals("Tow line", EnglishWords.of(TractorCaptions.title(TractorMode.HOLD)));
-        assertEquals("Tow line", EnglishWords.of(TractorCaptions.title(null)));
-        assertEquals("Push off", EnglishWords.of(TractorCaptions.title(TractorMode.PUSH)));
-        assertEquals("Bringing her in", EnglishWords.of(TractorCaptions.title(TractorMode.DOCK)));
-        assertEquals(0.0, TractorCaptions.titleShows(0.0));
-        assertEquals(1.0, TractorCaptions.titleShows(2.5));
-        assertEquals(0.0, TractorCaptions.titleShows(5.2));
+        assertEquals("Tow line", EnglishWords.of(TractorCaptions.title(null, TractorMode.TOW)));
+        assertEquals("Push off", EnglishWords.of(TractorCaptions.title(null, TractorMode.PUSH)));
+        assertEquals("Bringing her in", EnglishWords.of(TractorCaptions.title(null, TractorMode.DOCK)));
+        // A hold is how all three films begin, so it says nothing about which one this is.
+        assertEquals("The tractor beam", EnglishWords.of(TractorCaptions.title(null, TractorMode.HOLD)));
+        assertEquals("The tractor beam", EnglishWords.of(TractorCaptions.title(null, null)));
+        assertEquals("Push off", EnglishWords.of(TractorCaptions.title(TractorFilmPicker.Film.PUSHOFF,
+                TractorMode.HOLD)), "the film the viewer started has its own title from its first shot on");
+        assertEquals(0.0, TractorCaptions.titleShows(0.0, -1.0));
+        assertEquals(1.0, TractorCaptions.titleShows(2.5, -1.0));
+        assertEquals(0.0, TractorCaptions.titleShows(5.2, -1.0));
+        assertEquals(1.0, TractorCaptions.titleShows(2.5, 0.0), "a beam breaks");
+        assertEquals(0.0, TractorCaptions.titleShows(2.9, 0.4), "and the title is out of its way");
     }
 }

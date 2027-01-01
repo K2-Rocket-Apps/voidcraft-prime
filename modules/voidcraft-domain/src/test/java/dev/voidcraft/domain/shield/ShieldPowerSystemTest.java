@@ -733,6 +733,44 @@ class ShieldPowerSystemTest {
     }
 
     @Test
+    @DisplayName("a hit on a face with no emitter is no shield event: no collapse, no countdown, no recovery")
+    void aHitOnAFaceWithNoEmitterBreaksNothing() {
+        ShipKey ship = readyShipWithForwardEmitter();
+
+        var outcome = shieldPower.applyTestImpact(handle(ship), ShieldRegion.AFT, 12, 900, stamp())
+                .orElseThrow();
+
+        assertFalse(outcome.collapsedThisImpact());
+        assertEquals(1, impacts.size(), "the impact is still journalled for the server's own readers");
+        assertEquals(dev.voidcraft.model.shield.ShieldImpactSeverity.NONE, impacts.get(0).severity());
+        assertFalse(impacts.get(0).collapsed());
+        assertFalse(bankRegion(ship, ShieldRegion.AFT).collapsed());
+        assertEquals(0, bankRegion(ship, ShieldRegion.AFT).recoveryTicksRemaining());
+        for (int i = 0; i < 40; i++) {
+            tickShip(ship);
+        }
+        assertTrue(failures.stream().noneMatch(event -> event.region() == ShieldRegion.AFT),
+                "no collapse or recovery edge for a face that never had a shield: " + failures);
+    }
+
+    @Test
+    @DisplayName("a ship with no emitters at all: a hit on any face breaks nothing")
+    void aShipWithNoEmittersBreaksNothing() {
+        ShipKey ship = admit(43);
+        registerPower(ship, PowerTypes.GENERATOR, cell(0), 64);
+        drain(ship);
+        tickShip(ship);
+
+        for (ShieldRegion region : ShieldRegion.values()) {
+            var outcome = shieldPower.applyTestImpact(handle(ship), region, 12, 900, stamp()).orElseThrow();
+            assertFalse(outcome.collapsedThisImpact(), region.toString());
+            assertEquals(dev.voidcraft.model.shield.ShieldImpactSeverity.NONE, outcome.severity(), region.toString());
+            assertFalse(bankRegion(ship, region).collapsed(), region.toString());
+        }
+        assertTrue(impacts.stream().noneMatch(ShieldImpactEvent::collapsed));
+    }
+
+    @Test
     @DisplayName("a test impact names no source")
     void aTestImpactNamesNoSource() {
         ShipKey ship = readyShipWithForwardEmitter();

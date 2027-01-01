@@ -187,8 +187,28 @@ public final class TractorDockMath {
      */
     public static Result solve(TractorSpringMath.Body source, TractorSpringMath.Body target, Link link,
             WorldVector loadIntegral, double forceCap, TractorBehaviour behaviour) {
+        return solve(source, target, link, loadIntegral, forceCap,
+                TractorSpringMath.accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()),
+                behaviour);
+    }
+
+    /**
+     * Solves one DOCK link of a group (tractor v2, plan 3.2): as the single beam's, clamped to the group's
+     * acceleration cap, the sum of its beams'.
+     *
+     * @param source the carrier's pinned body
+     * @param target the craft's pinned body
+     * @param link what the link holds
+     * @param loadIntegral {@code w} carried from the last tick, world axes; null at the start
+     * @param forceCap the group's derated cap, newtons
+     * @param accelerationCap the most the group may pull, newtons
+     * @param behaviour the shared behaviour
+     * @return the result; not {@link Result#finite()} if anything was not a number
+     */
+    public static Result solve(TractorSpringMath.Body source, TractorSpringMath.Body target, Link link,
+            WorldVector loadIntegral, double forceCap, double accelerationCap, TractorBehaviour behaviour) {
         try {
-            return solveChecked(source, target, link, loadIntegral, forceCap, behaviour);
+            return solveChecked(source, target, link, loadIntegral, forceCap, accelerationCap, behaviour);
         } catch (IllegalArgumentException overflowed) {
             // The coordinate types refuse a non-finite component: reported as a non-finite result, which the
             // caller drops as NUMERIC_FAULT, never an exception out of the server tick.
@@ -198,7 +218,7 @@ public final class TractorDockMath {
     }
 
     private static Result solveChecked(TractorSpringMath.Body source, TractorSpringMath.Body target, Link link,
-            WorldVector loadIntegral, double forceCap, TractorBehaviour behaviour) {
+            WorldVector loadIntegral, double forceCap, double accelerationCap, TractorBehaviour behaviour) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(link, "link");
@@ -225,8 +245,7 @@ public final class TractorDockMath {
         double zeta = behaviour.dampingRatio();
         double stiffness = mu * omega * omega;
         double damping = 2.0 * zeta * mu * omega;
-        double cap = Math.min(Math.max(0.0, forceCap),
-                TractorSpringMath.accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
+        double cap = Math.min(Math.max(0.0, forceCap), Math.max(0.0, accelerationCap));
 
         double[][] mobility = mobilityMatrix(source, link.emitter(), target, centre);
         // The observer's gain, scaled down as a hold's is (TractorSpringMath#observerRatio) so the loop stays

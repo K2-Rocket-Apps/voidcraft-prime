@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
@@ -119,7 +123,7 @@ public final class ViewerControlPanel {
         drawShip(graphics, layout.ship());
         Rect footer = layout.footer();
         Component footerText = hovered.flatMap(control -> reason(control, status))
-                .orElse(Component.translatable(ViewerKeys.HOTKEYS));
+                .orElse(Gamepad.prompt(ViewerKeys.HOTKEYS, Action.ACCEPT));
         graphics.drawString(font, fit(font, footerText, footer.width()), footer.x(), footer.y(), DIM, false);
     }
 
@@ -280,5 +284,9 @@ public final class ViewerControlPanel {
      */
     public static ConsoleText labelOf(ViewerControl control) {
         return ConsoleText.of(control.labelKey());
+    }
+
+    public void controls(java.util.List<Focus> targets) {
+        layout.keys().values().forEach(r -> targets.add(new Focus(r.x(), r.y(), r.width(), r.height())));
     }
 }

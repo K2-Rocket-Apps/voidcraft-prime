@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
 import dev.voidcraft.client.tactical.ShieldColourControl;
@@ -173,7 +176,7 @@ final class HoloDefensePage {
             }
         }
         pen.unclip();
-        pen.caption(Component.translatable("voidcraft.tactical.holo.defense.hint"), hero.x() + 7, hero.bottom() - 12,
+        pen.caption(Gamepad.prompt("voidcraft.tactical.holo.defense.hint"), hero.x() + 7, hero.bottom() - 12,
                 HoloPen.DIM, HoloPen.LEFT);
         panel(screen, f, beside, charge, shield, status);
     }

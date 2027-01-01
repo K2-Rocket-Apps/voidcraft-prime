@@ -33,6 +33,9 @@ final class ControlsPage implements MenuPage {
                 Component.translatable("screen.voidcraft.menu.controls.open.hint"), 0x38E1FF,
                 button -> Minecraft.getInstance().setScreen(new KeyBindsScreen(screen,
                         Minecraft.getInstance().options))));
+        form.wide(box -> MenuPage.key(box, Component.translatable("key.voidcraft.controller"),
+                Component.translatable("voidcraft.controller.setup"), 0x38E1FF, button -> Minecraft.getInstance()
+                        .setScreen(new dev.voidcraft.adapter.fabric.client.gamepad.Settings(screen))));
         Map<String, List<KeyMapping>> categories = new LinkedHashMap<>();
         for (KeyMapping mapping : Minecraft.getInstance().options.keyMappings) {
             if (mapping.getCategory().startsWith(CATEGORY)) {
