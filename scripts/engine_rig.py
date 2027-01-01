@@ -54,7 +54,21 @@ def mixins(jar, entries):
         env = entry.get("environment", "*")
         require(name in jar.NameToInfo and name not in configs, f"missing or duplicate mixin config {name}")
         config = decode(jar.read(name))
-        configs[name] = env, config
+        # Loom derives the refmap filename from the archive name. Verify the actual target
+        # before comparing the shared mixins, including which side of the game uses it.
+        reference = None
+        if "refmap" in config:
+            filename = config["refmap"]
+            require(isinstance(filename, str) and filename in jar.NameToInfo, f"missing refmap for {name}")
+            match = re.fullmatch(r"(client-)?voidcraft-prime(?:-own)?-refmap\.json", filename)
+            require(match, f"unexpected refmap {filename}")
+            raw = jar.read(filename)
+            mapped = decode(raw)
+            require(isinstance(mapped, dict) and isinstance(mapped.get("mappings"), dict),
+                    f"invalid refmap {filename}")
+            reference = match[1], raw
+            del config["refmap"]
+        configs[name] = env, config, reference
         for side in ("client", "mixins", "server"):
             for simple in config.get(side, []):
                 qualified = config["package"] + "." + simple
