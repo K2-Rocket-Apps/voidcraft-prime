@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.application.station.ConsoleSeatLeaves;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
@@ -943,16 +944,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when the interaction was handled (menu opening is a side effect)
      */
     public boolean onUse(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer)) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
             return false;
         }
-        // Opened again before the closed screen's seat was left: keep that seat.
-        leavesPending.remove(ActorKeys.fromUuid(player.getUUID()));
-        if (!seatOperator(serverPlayer).isSeated()) {
-            return false;
-        }
-        serverPlayer.openMenu(this);
-        return true;
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        // Opening the menu first closes the one the player has open, and when that is this console's own (a screen
+        // the client hid without closing it) its close is not a leave: it would leave, on the next tick, the seat
+        // this use has just given. Seated, or refused, with no screen of this console open, the seat is left as a
+        // closed screen's is (ConsoleSeatLeaves.use, which PhysicalStationBindingTest drives in this order).
+        return seatLeaves.use(actor, () -> seatOperator(serverPlayer).isSeated(),
+                () -> serverPlayer.openMenu(this).isPresent(), () -> host.sessionOf(actor).isPresent(),
+                serverLevel.getGameTime());
     }
 
     /**
@@ -1282,25 +1284,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // the press at the next tick's start: leaving now would close the session first and drop the press as
             // LIFECYCLE_INVALIDATED (a lone operator's ENERGIZE SELF, then Esc). So the seat is left on this
             // console's next tick, after that drain; opening the console again before then keeps the seat.
-            leavesPending.put(actor, serverLevel.getGameTime());
+            // A close reported while this console opens again for the same player is the screen being replaced, and
+            // no leave (ConsoleSeatLeaves).
+            seatLeaves.closed(actor, serverLevel.getGameTime());
             return;
         }
         leave(actor);
     }
 
-    /** The seats whose screens closed, by the level time they closed at, left on this console's next tick. */
-    private final java.util.Map<ActorKey, Long> leavesPending = new java.util.HashMap<>();
+    /** The seats whose screens closed, left on this console's next tick; and the reopen in hand, which is none. */
+    private final ConsoleSeatLeaves seatLeaves = new ConsoleSeatLeaves();
 
     private void leavePendingSeats(ServerLevel serverLevel, boolean all) {
-        if (leavesPending.isEmpty()) {
-            return;
-        }
-        long now = serverLevel.getGameTime();
-        for (ActorKey actor : java.util.List.copyOf(leavesPending.keySet())) {
-            if (all || now > leavesPending.get(actor)) {
-                leavesPending.remove(actor);
-                leave(actor);
-            }
+        for (ActorKey actor : seatLeaves.due(serverLevel.getGameTime(), all)) {
+            leave(actor);
         }
     }
 
@@ -1799,55 +1796,30 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
      *     {@code InterceptPayload}, sent as {@code nav.intercept} from the Helm or the Captain's chair, or (ADR-0187)
      *     a {@code SlipstreamPayload} or {@code SlipstreamCancelPayload}, sent as {@code nav.slipstream} from the same
-     * @return the submission's answer, empty when this console gives no warp orders or the player holds no session here
+     * @return the submission's answer, or why nothing was sent: this console gives no such order, the player holds no
+     *     seat here (their session is gone), or it is bound to no ship now
      */
-    public Optional<CommandAcknowledgement> submitWarp(Player player, CommandPayload payload) {
-        if (!(payload instanceof CommandPayload.WarpPayload)
-                && !(payload instanceof CommandPayload.WarpFactorPayload)
-                && !(payload instanceof CommandPayload.InterceptPayload)
-                && !(payload instanceof CommandPayload.SlipstreamPayload)
-                && !(payload instanceof CommandPayload.SlipstreamCancelPayload)) {
-            throw new IllegalArgumentException("not a warp order: " + payload);
-        }
-        StationCommandKind kind;
-        if (payload instanceof CommandPayload.InterceptPayload) {
-            // ADR-0186: INTERCEPT is the Helm's navigation order; the Captain's chair sends it too, and the pipeline
-            // decides it against the Captain's claim on the Helm (ADR-0132), as a key press.
-            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
-                return Optional.empty();
-            }
-            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_INTERCEPT;
-        } else if (payload instanceof CommandPayload.SlipstreamPayload
-                || payload instanceof CommandPayload.SlipstreamCancelPayload) {
-            // ADR-0187: SLIPSTREAM is the Helm's navigation order, from the Captain's chair too, as INTERCEPT is.
-            if (!role.equals(StationRoles.HELM) && !role.equals(StationRoles.CAPTAIN)) {
-                return Optional.empty();
-            }
-            kind = dev.voidcraft.model.station.StationCommandKinds.NAV_SLIPSTREAM;
-        } else if (role.equals(StationRoles.HELM)) {
-            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_HELM;
-        } else if (role.equals(StationRoles.ENGINEERING)) {
-            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_ENGINEERING;
-        } else if (role.equals(StationRoles.CAPTAIN)) {
-            kind = dev.voidcraft.model.station.StationCommandKinds.WARP_COMMAND;
-        } else {
-            return Optional.empty();
-        }
-        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty()) {
-            return Optional.empty();
+    public WarpOrderSubmission submitWarp(Player player, CommandPayload payload) {
+        Optional<StationCommandKind> kind = WarpOrderSubmission.kindFor(role, payload);
+        if (kind.isEmpty()) {
+            return WarpOrderSubmission.unsent(WarpOrderSubmission.Unsent.NO_WARP_ORDERS);
         }
         StationGateway gateway = BridgeStationBridge.gateway().orElse(null);
+        if (!(level instanceof ServerLevel serverLevel) || host.station().isEmpty() || gateway == null) {
+            return WarpOrderSubmission.unsent(WarpOrderSubmission.Unsent.NOT_BOUND);
+        }
         Optional<SessionKey> session = sessionOf(player);
-        if (gateway == null || session.isEmpty()) {
-            return Optional.empty();
+        if (session.isEmpty()) {
+            return WarpOrderSubmission.unsent(WarpOrderSubmission.Unsent.NOT_AT_CONTROLS);
         }
         Optional<ShipHandle> handle = host.shipHandle(gateway, dimensionOf(serverLevel), cellOf(worldPosition));
         if (handle.isEmpty()) {
-            return Optional.empty();
+            return WarpOrderSubmission.unsent(WarpOrderSubmission.Unsent.NOT_BOUND);
         }
-        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind, payload);
+        CommandAcknowledgement ack = submit(gateway, session.get(), handle.get(), tick(serverLevel), kind.get(),
+                payload);
         BridgeStationDiagnostics.reportCommand(role, serverLevel, worldPosition, ack);
-        return Optional.of(ack);
+        return WarpOrderSubmission.sent(ack);
     }
 
     /**
@@ -2769,7 +2741,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     @Override
     public void setRemoved() {
-        if (!leavesPending.isEmpty() && level instanceof ServerLevel serverLevel) {
+        if (!seatLeaves.isEmpty() && level instanceof ServerLevel serverLevel) {
             leavePendingSeats(serverLevel, true);
         }
         super.setRemoved();

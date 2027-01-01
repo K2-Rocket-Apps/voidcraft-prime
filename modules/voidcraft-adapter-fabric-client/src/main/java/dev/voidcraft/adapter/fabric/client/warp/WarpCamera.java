@@ -21,8 +21,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -65,6 +67,29 @@ public final class WarpCamera {
     /** Which way was ahead when the view opened, so that she is seen to turn in front of a camera that does not. */
     private static WarpHull opened;
     private static long ship = -1;
+    /** The console the player was at when a view opened, given back when it closes. */
+    private static final ConsoleAside<AbstractContainerMenu, Screen> ASIDE = new ConsoleAside<>();
+    private static final ConsoleAside.Hands<AbstractContainerMenu, Screen> HANDS = new ConsoleAside.Hands<>() {
+        @Override
+        public AbstractContainerMenu menu() {
+            return Minecraft.getInstance().player.containerMenu;
+        }
+
+        @Override
+        public Screen screen() {
+            return Minecraft.getInstance().screen;
+        }
+
+        @Override
+        public void show(Screen screen) {
+            Minecraft.getInstance().setScreen(screen);
+        }
+
+        @Override
+        public void leave() {
+            Minecraft.getInstance().player.closeContainer();
+        }
+    };
 
     private WarpCamera() {
     }
@@ -89,9 +114,18 @@ public final class WarpCamera {
         return on ? KEEPER.ship() : -1;
     }
 
-    /** @return whether a key press is the Warp camera's, for a screen that takes the keys */
-    static boolean isToggle(int keyCode, int scanCode) {
-        return toggle != null && toggle.matches(keyCode, scanCode);
+    /**
+     * For a screen, which takes the keys: the Warp camera's key opens the view from it, and it is back when the view
+     * closes.
+     *
+     * @return whether the key was the Warp camera's
+     */
+    public static boolean keyPressed(int keyCode, int scanCode) {
+        if (toggle == null || !toggle.matches(keyCode, scanCode)) {
+            return false;
+        }
+        toggle();
+        return true;
     }
 
     /** Opens the view, or closes it; says why when there is nothing to watch. */
@@ -113,7 +147,12 @@ public final class WarpCamera {
         LOGGER.info("WARP-CAMERA asked for: state={} hull={}", WarpClient.visuals().current().state(),
                 hull.isPresent());
         if (hull.isEmpty() || !WarpCameraKeeper.watchable(WarpClient.visuals().current().state())) {
-            if (TractorCamera.openIfWatchable()) {
+            // One aboard a ship asked to see her: the list of films is for one who is not (the owner's = at the Helm of
+            // a chase opened it over the chase, and the film he picked there was refused).
+            if (TractorCamera.openIfWatchable(aboard.isEmpty())) {
+                if (TractorCamera.on()) {
+                    ASIDE.put(HANDS);
+                }
                 return;
             }
             client.player.displayClientMessage(Component.translatable("voidcraft.warp_camera.nothing")
@@ -133,9 +172,7 @@ public final class WarpCamera {
         double k = WarpClient.visuals().snapClock(now);
         snapAt = WarpClient.visuals().current().state() == Warp.State.TRANSIT ? now - (long) (Math.max(SPACE_AFTER,
                 Double.isNaN(k) ? SPACE_AFTER : k) * 1e9) : 0;
-        if (client.screen instanceof WarpPanelScreen || client.screen instanceof WarpScannerScreen) {
-            client.setScreen(null);
-        }
+        ASIDE.put(HANDS);
     }
 
     /**
@@ -170,12 +207,20 @@ public final class WarpCamera {
             turn--;
         }
         helm();
+        if (client.player == null) {
+            ASIDE.forget();
+        } else {
+            ASIDE.tick(HANDS, on || TractorCamera.on());
+        }
         if (!on) {
             if (turn != 0 && TractorCamera.on()) {
                 TractorCamera.turn(turn);
             }
-            TractorCamera.tick(TractorCamera.on() && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
-                    && client.player != null && WarpHold.aboard(client.player).isPresent());
+            if (TractorCamera.tick(TractorCamera.on()
+                    && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
+                    && client.player != null && WarpHold.aboard(client.player).isPresent())) {
+                ASIDE.giveUp();
+            }
             return;
         }
         if (client.player == null || client.level == null) {
@@ -200,6 +245,9 @@ public final class WarpCamera {
         if (closed.isPresent()) {
             LOGGER.info("WARP-CAMERA closed: {} state={} ship={} past={} hearts={} of {}", closed.get(), state, mine,
                     String.format(java.util.Locale.ROOT, "%.1f", past), hearts, health);
+            if (!closed.get().backToConsole()) {
+                ASIDE.giveUp();
+            }
             off();
             return;
         }

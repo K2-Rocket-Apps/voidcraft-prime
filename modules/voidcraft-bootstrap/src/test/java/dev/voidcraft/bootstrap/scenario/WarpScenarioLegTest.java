@@ -41,6 +41,8 @@ class WarpScenarioLegTest {
         Warp.Kind kind = Warp.Kind.NORMAL;
         private Warp.Refusal refusal = Warp.Refusal.NONE;
         private boolean confirmed;
+        /** The Captain's emergency override (ADR-0171 Amendment 5): READY engages on it without a sign-off. */
+        private boolean emergency;
         private boolean refusedArm;
         private int inState;
         private long tick;
@@ -105,9 +107,11 @@ class WarpScenarioLegTest {
                     go(Warp.State.VALIDATING);
                 }
                 case "confirm" -> confirmed = state == Warp.State.READY;
+                // As the production drive: a warp being prepared is switched into emergency mode, and kept.
+                case "emergency" -> emergency = state == Warp.State.CHARGING || state == Warp.State.READY;
                 case "engage" -> {
                     engagedAt.add(tick);
-                    if (state == Warp.State.READY && confirmed) {
+                    if (state == Warp.State.READY && (confirmed || emergency)) {
                         go(Warp.State.ENGAGING);
                     }
                 }
@@ -123,6 +127,16 @@ class WarpScenarioLegTest {
             }
         }
 
+        /**
+         * Her field falls short of its charge now, as the production drive's does when it holds: back to CHARGING,
+         * its sign-off lost, READY again once it is full.
+         */
+        void holdBack() {
+            if (state == Warp.State.READY) {
+                go(Warp.State.CHARGING);
+            }
+        }
+
         /** She drops out of warp now: as a guest does when her host does (ADR-0187 D5). */
         void dropOut() {
             if (state == Warp.State.TRANSIT) {
@@ -135,6 +149,9 @@ class WarpScenarioLegTest {
             inState = 0;
             if (to != Warp.State.READY) {
                 confirmed = false;
+            }
+            if (to != Warp.State.CHARGING && to != Warp.State.READY) {
+                emergency = false;
             }
         }
 
@@ -189,7 +206,7 @@ class WarpScenarioLegTest {
 
         private Warp.Progress progress(List<Warp.Check> checks) {
             return new Warp.Progress(1, state, refusal, dropCause, "", "", 0, 0, 0, 0,
-                    confirmed && state == Warp.State.READY, 0f, 0f, checks, false, 0, 0, Warp.Refusal.NONE,
+                    confirmed && state == Warp.State.READY, 0f, 0f, checks, emergency, 0, 0, Warp.Refusal.NONE,
                     List.of(), 0, kind);
         }
 

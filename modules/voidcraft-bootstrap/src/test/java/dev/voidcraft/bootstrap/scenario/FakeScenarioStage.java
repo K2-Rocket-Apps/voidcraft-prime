@@ -690,6 +690,16 @@ final class FakeScenarioStage implements ScenarioStage {
         standing.put(player, at);
     }
 
+    @Override
+    public Optional<ObserverSnapshot> standing(UUID player) {
+        if (offline.contains(player)) {
+            return Optional.empty();
+        }
+        return Optional.of(new ObserverSnapshot(player, dimensionOf(player),
+                standing.getOrDefault(player, new WorldPoint(0.5, SURFACE_Y + 1, 0.5)), 0f, 0f,
+                gameModes.getOrDefault(player, "survival")));
+    }
+
     /**
      * The dimension each player is in, as the game would know it: the overworld until {@link #boardPlayerAcross}
      * carries them elsewhere, and back when {@link #returnPlayerAcross} returns them.

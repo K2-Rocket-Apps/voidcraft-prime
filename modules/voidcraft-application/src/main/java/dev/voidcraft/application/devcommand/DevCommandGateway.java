@@ -635,6 +635,18 @@ public interface DevCommandGateway {
     }
 
     /**
+     * Why a start of this scenario would be refused now, asked before a picker opens so a player is not shown one
+     * for a start that cannot happen. A finished scenario still holding the battlefield is no refusal: the start
+     * clears it.
+     *
+     * @param id the scenario's name
+     * @return the refusal, or empty when a start may go ahead
+     */
+    default Optional<String> scenarioStartRefusal(String id) {
+        return Optional.empty();
+    }
+
+    /**
      * Stops the running scenario and gives back everything it took from the world.
      *
      * @return the lines to show
