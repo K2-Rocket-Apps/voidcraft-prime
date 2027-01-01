@@ -13,7 +13,6 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,17 +108,20 @@ final class Notes {
             joules += work;
         }
 
-        void reclassify() {
+        void assign(boolean torn) {
             if (shares == null) {
-                transfer(first, joules);
+                assign(first, joules, torn);
             } else {
-                shares.forEach(Worked::transfer);
+                shares.forEach((spot, work) -> assign(spot, work, torn));
             }
         }
 
-        private static void transfer(Spot spot, double work) {
-            spot.crushing -= work;
-            spot.tearing += work;
+        private static void assign(Spot spot, double work, boolean torn) {
+            if (torn) {
+                spot.tearing += work;
+            } else {
+                spot.crushing += work;
+            }
         }
     }
 
@@ -128,7 +130,7 @@ final class Notes {
     private int splitPlanes;
     private double splitWork;
     private final Map<Side, Spot> spots = new LinkedHashMap<>();
-    private final Map<Cell, Worked> worked = new HashMap<>();
+    private final Map<Cell, Worked> worked = new LinkedHashMap<>();
     /** For each body, or the ground, the cells that were touched in this step, each by whom. */
     final Map<Mover, Map<BlockCell, Touching>> damaged = new LinkedHashMap<>();
     final List<Change> lost = new ArrayList<>();
@@ -151,7 +153,17 @@ final class Notes {
         splitWork += joules;
     }
 
+    /** Report only after the last loss. Classify each cell once instead of subtracting from a rounded sum. */
+    private void settleWork() {
+        for (Worked cell : worked.values()) {
+            cell.assign(false);
+            spend(EnergyLine.CRUSHING, cell.joules);
+        }
+        worked.clear();
+    }
+
     Map<EnergyLine, Double> spent() {
+        settleWork();
         return spent;
     }
 
@@ -179,8 +191,6 @@ final class Notes {
     }
 
     void crushed(Spot spot, Mover owner, int x, int y, int z, double joules) {
-        spend(EnergyLine.CRUSHING, joules);
-        spot.crushing += joules;
         Worked cell = worked.computeIfAbsent(new Cell(owner, owner.key(x, y, z)), missing -> new Worked());
         cell.record(spot, joules);
     }
@@ -204,9 +214,9 @@ final class Notes {
     void torn(Mover owner, int x, int y, int z) {
         Worked cell = worked.remove(new Cell(owner, owner.key(x, y, z)));
         if (cell != null) {
-            spend(EnergyLine.CRUSHING, -cell.joules);
+            spent.putIfAbsent(EnergyLine.CRUSHING, 0.0);
             spend(EnergyLine.TEARING, cell.joules);
-            cell.reclassify();
+            cell.assign(true);
         }
     }
 
@@ -244,6 +254,7 @@ final class Notes {
 
     /** The spots as patches, the one with the most work first, and the sum of those that are not in the list. */
     PatchSum patches(long step, int most, List<ContactPatch> out) {
+        settleWork();
         List<Spot> all = new ArrayList<>(spots.values());
         // The sort keeps the order of two that are the same, and that order follows from the bodies' state.
         all.sort((a, b) -> Double.compare(b.work(), a.work()));
