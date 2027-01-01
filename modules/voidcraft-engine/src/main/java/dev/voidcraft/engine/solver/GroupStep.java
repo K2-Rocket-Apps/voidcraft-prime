@@ -190,6 +190,10 @@ final class GroupStep {
 
     /** Contacts, and cells that came off or changed. */
     long work() {
+        if (changes == null) {
+            // An overfull attempt stopped before producing a change set. Its contacts were still solved.
+            return contacts;
+        }
         // Debris has one event per piece. Wreck events are emitted later, after they have body ids.
         long work = contacts + changes.size() - breakup.debris.size() + breakup.lost;
         for (Breakup.Piece piece : breakup.pieces) {
