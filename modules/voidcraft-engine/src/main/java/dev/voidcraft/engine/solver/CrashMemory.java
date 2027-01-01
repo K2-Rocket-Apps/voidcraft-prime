@@ -337,8 +337,16 @@ final class CrashMemory {
             int quarters = in.small("ground pushed in by quarters");
             CellDepth depth = CellDepth.of(facing(in.direction("ground pushed in from")), quarters);
             deeds.add(() -> ground.merge(cell, new GroundCells.Damage(gone, wear, depth, by, packed),
-                    RegionSolver::worse));
+                    CrashMemory::worse));
         }
+    }
+
+    /** Overlapping saved copies describe the same work. Keep the deeper edit without charging it again. */
+    private static GroundCells.Damage worse(GroundCells.Damage one, GroundCells.Damage other) {
+        if (one.gone() != other.gone()) {
+            return one.gone() ? one : other;
+        }
+        return one.wear() >= other.wear() ? one : other;
     }
 
     private static void write(MemoryWriter out, Joint joint) {
