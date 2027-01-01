@@ -250,7 +250,12 @@ final class BridgeTactical {
             String wheel = Gamepad.hint(Pad.Action.TACTICAL_WHEEL, "");
             String hint = switch (key) {
                 case "drag_to_orbit_wheel_to_zoom", "drag_to_look_around_scroll_to_zoom" ->
-                        "RIGHT STICK ORBIT   TRIGGERS ZOOM";
+                        "RIGHT STICK ORBIT   " + Gamepad.hint(Pad.Action.ZOOM_OUT, "") + "/"
+                                + Gamepad.hint(Pad.Action.ZOOM_IN, "") + " ZOOM";
+                case "pick_network" -> select + " SELECT A LETTER OR WIRE";
+                case "or_click_name" -> ", OR " + select + " SELECT A NAME";
+                case "click_a_key_or_click_her" -> select + " SELECT A KEY OR SHIP";
+                case "map_hint" -> select + " SELECT A SHIP   " + Gamepad.hint(Pad.Action.ZOOM_OUT, "") + " ZOOM OUT";
                 case "right_drag_to_pan" -> Gamepad.hint(Pad.Action.AIM, "") + " AIM   LEFT STICK MOVE";
                 case "click_a_part_or_drag_a_box" -> select + " PICK PART OR HOLD TO BOX";
                 case "1_6_pages_t_next_ship_r_let_go" -> wheel + " HOLD FOR TARGETS AND FLEET";
@@ -2424,7 +2429,7 @@ final class BridgeTactical {
     private void gunPress(WeaponFamily family, boolean available) {
         TacticalHoloScreen.family(family);
         gun = family;
-        if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
+        if (net.minecraft.client.gui.screens.Screen.hasShiftDown() || Gamepad.held(Pad.Action.SECONDARY)) {
             confirmUntil = 0;
             overlay = 4;
             return;
@@ -2490,7 +2495,7 @@ final class BridgeTactical {
             g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar, g.u(2), 0x02070b, .8);
             g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar * loaded[index], g.u(2), tint, 1);
             g.hit(at, () -> gunPress(family, available),
-                    Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
+                    Gamepad.prompt("voidcraft.tactical.bridge.shift_mounts", Pad.Action.SECONDARY, Pad.Action.ACCEPT));
         }
         y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
         g.row(1);

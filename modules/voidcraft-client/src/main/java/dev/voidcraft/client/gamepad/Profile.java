@@ -41,7 +41,8 @@ public final class Profile {
         double[] out = new double[6];
         for (int i = 0; i < out.length; ++i) {
             Tune tune = tunes[i];
-            if (i < 2 && navigating) {
+            // Preserve the deadzones and stick assignments, but keep menu steps and sliders reachable.
+            if (i < 4 && navigating) {
                 tune = new Tune(tune.inner(), tune.outer(), 1, false, Curve.LINEAR);
             }
             out[i] = tune.apply(raw[sources[i]]);
@@ -103,7 +104,13 @@ public final class Profile {
     }
 
     public String hint(Layout device, Action action, String keyboard) {
-        return device == null ? keyboard : (layout == null ? device : layout).label(button(action));
+        if (device == null) {
+            return keyboard;
+        }
+        // Digital trigger bits follow their assigned axis. Name the physical cap the player has to press.
+        int key = button(action);
+        int physical = key >= 15 ? 11 + sources[key - 11] : key;
+        return (layout == null ? device : layout).label(physical);
     }
 
     public void save(Path path) throws IOException {

@@ -15,10 +15,15 @@ These labels use Xbox positions. The bottom face button is Cross on PlayStation 
 | Menus and stations | Move with the D-pad or left stick. A activates the highlighted control. B backs out. X uses the alternate action. Use the bumpers to step through controls outside Tactical. Hold A where the screen asks for a hold. |
 | Text | Select a field or press LS. A types, X erases, Y shifts, B returns and Menu sends Enter. |
 | Holograms | Right stick rotates and triggers zoom. Press RS to aim at a specific block, then move with the left stick and press A. Hold A to drag. B returns to focus navigation. |
-| Tactical | Y opens Tablet and Menu opens Orders. The first controller visit lets each player choose Hold or Cruise. Hold LB and point the left stick for targets, torpedoes, Fleet and camera shortcuts. RB uses the current fire or hold command. |
+| Tactical | Y opens Tablet and Menu opens Orders. The first controller visit lets each player choose Hold or Cruise. Hold LB and point the left stick for targets, torpedoes, Fleet and camera shortcuts. RB uses the current fire or hold command. In focus mode, hold X and press A on a gun to inspect individual mounts. |
 | Command chair and Conn | Left stick pitches and yaws. Right stick strafes and rolls, or looks when configured. RT thrusts forward, LT reverses. Cruise integrates trigger pressure and retains the setting after release. RB climbs, LB descends. B stops, LS requests full forward thrust within the server throttle limit. |
 | Seat combat | A fires the selected group, X requests torpedoes, Y selects the next target, RS changes chase view. D-pad up opens the drive panel, right requests shields on, down selects Systems, left opens Orders. Hold View and point for targeting and power. While the wheel is open, tap LB or RB to lower or raise the ship’s throttle limit in 10% steps. To stand, open Orders, point down and confirm with A. |
-| Helm console VIEW | This console uses the same discrete manoeuvres as its keyboard shortcuts. A stops, Y returns to the panel, B leaves. For simultaneous analog axes use a chair. |
+| Orders pages | Press D-pad left again to cycle Orders, Panels, Crew and Shield focus. Point the left stick, then press A to confirm or B to cancel. On any Orders page, hold RS for one second to give up control or tap RS to request it back. |
+| Panels | Switch between Flight, Combat, Power, Sensors and Systems, change the exterior camera or its angle, or switch pilot mode. |
+| Crew | Request Helm, Tactical, Engineering or Science, or return all claimed stations. Fighter pilots can also toggle stabilization and damping or recenter. |
+| Shield focus | Select a shield face to raise its priority. The two zoom controls adjust the fighter chase view. |
+| Helm console | Focus each 5% step on the throttle bar or a power pip and press A to set it. In VIEW the sticks and triggers select the same discrete manoeuvres as the keyboard shortcuts. A stops, Y returns to the panel and B leaves. For simultaneous analog axes use a chair. |
+| Drive panel | Menu toggles the existing camera when it is available. LB and RB change angle, B returns to the bridge. |
 
 Station actions use the same live controls and server validation as the keyboard and mouse. A control that opens a detail view still requires a second selection to issue the order. No new network channels or simulation state are added. The server sets red alert from ship events. The pad does not manufacture an alert or extra thrust.
 

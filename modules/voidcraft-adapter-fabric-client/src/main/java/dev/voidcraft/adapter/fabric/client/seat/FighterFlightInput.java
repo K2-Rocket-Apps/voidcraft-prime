@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
 import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.adapter.fabric.client.gamepad.SeatWheel.Choice;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
@@ -159,7 +160,7 @@ public final class FighterFlightInput {
             needsNeutral = true;
             return;
         }
-        if (pressed("mode")) {
+        if (pressed("mode") || Gamepad.wheel().chose(Choice.PILOT_MODE)) {
             fighter = !fighter;
             clear();
             // The destination profile emits its own neutral, including that profile's assist semantics.
@@ -181,15 +182,15 @@ public final class FighterFlightInput {
             looking = freeLook;
         }
         cursor(client);
-        if (pressed("recenter")) {
+        if (pressed("recenter") || Gamepad.wheel().chose(Choice.RECENTER)) {
             resetSteering();
         }
         boolean changed = false;
-        if (pressed("stabilization")) {
+        if (pressed("stabilization") || Gamepad.wheel().chose(Choice.STABILIZATION)) {
             preferences = assists.toggleStabilization(preferences);
             changed = true;
         }
-        if (pressed("damping")) {
+        if (pressed("damping") || Gamepad.wheel().chose(Choice.DAMPING)) {
             preferences = assists.toggleDamping(preferences);
             changed = true;
         }
@@ -207,10 +208,10 @@ public final class FighterFlightInput {
             }
             announce(client);
         }
-        if (pressed("zoom_in")) {
+        if (pressed("zoom_in") || Gamepad.wheel().chose(Choice.ZOOM_IN)) {
             SeatChaseView.zoom(0.9);
         }
-        if (pressed("zoom_out")) {
+        if (pressed("zoom_out") || Gamepad.wheel().chose(Choice.ZOOM_OUT)) {
             SeatChaseView.zoom(1.0 / 0.9);
         }
     }

@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenConsoleMenu;
@@ -145,8 +148,9 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
             graphics.drawCenteredString(font, note, width / 2, y + pictureHeight / 2 - 4,
                     ConsolePalette.TEXT_PRIMARY);
         }
-        Component keys = ConsoleChrome.fit(font, Component.translatable(ViewerKeys.HOTKEYS).copy()
-                .append("  ·  ").append(Component.translatable(ViewerKeys.CONTROLS)), width - 8);
+        Component keys = ConsoleChrome.fit(font, Gamepad.active() ? Gamepad.prompt(ViewerKeys.CONTROLS, Action.BACK)
+                : Component.translatable(ViewerKeys.HOTKEYS).copy()
+                        .append("  ·  ").append(Component.translatable(ViewerKeys.CONTROLS)), width - 8);
         graphics.fill(0, height - 20, width, height, 0xC0081018);
         graphics.drawString(font, keys, 4, height - 14, ConsolePalette.TEXT_INFO, false);
     }

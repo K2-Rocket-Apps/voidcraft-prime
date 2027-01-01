@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.gamepad;
 import static dev.voidcraft.client.gamepad.Pad.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.voidcraft.adapter.fabric.client.bridge.HelmConsolePanel;
 import dev.voidcraft.adapter.fabric.seat.SeatService;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.gamepad.Pad;
@@ -60,6 +61,29 @@ class GamepadTest {
     }
 
     @Test
+    void helmFocusReachesEveryThrottleStepAndTheSelectablePowerPips() {
+        var targets = new java.util.ArrayList<Focus>();
+        HelmConsolePanel.instrumentControls(targets, 43, 17, HelmConsolePanel.Page.FLIGHT);
+        int index = 0;
+        for (int step = 0; step <= 20; ++step) {
+            Focus f = targets.get(index++);
+            assertEquals(step * 50, HelmConsolePanel.throttleAt(f.cx() - 43));
+        }
+        for (var family : dev.voidcraft.model.power.PowerFamily.values()) {
+            for (int pip = 2; pip <= 8; ++pip) {
+                Focus f = targets.get(index++);
+                var setting = HelmConsolePanel.powerAt(f.cx() - 43, f.cy() - 17).orElseThrow();
+                assertEquals(family, setting.family());
+                assertEquals(pip, setting.pips());
+            }
+        }
+        assertEquals(index, targets.size());
+        targets.clear();
+        HelmConsolePanel.instrumentControls(targets, 43, 17, HelmConsolePanel.Page.NAV);
+        assertEquals(21, targets.size());
+    }
+
+    @Test
     void promptsFollowDeviceAndRebindingsAreLocalAndRecoverable(@TempDir Path dir) throws Exception {
         var profile = new Profile();
         assertEquals("Enter", profile.hint(null, Action.ACCEPT, "Enter"));
@@ -99,7 +123,9 @@ class GamepadTest {
         assertTrue(sample.down(15));
         assertFalse(sample.down(16));
         assertEquals("×", loaded.hint(Layout.XBOX, Action.ATTACK, "Mouse"));
-        assertEquals("R2", loaded.hint(Layout.XBOX, Action.JUMP, "Space"));
+        assertEquals("L2", loaded.hint(Layout.XBOX, Action.JUMP, "Space"));
+        assertEquals("R2", loaded.hint(Layout.XBOX, Action.USE, "Use"));
+        assertTrue(loaded.sample(0, new double[] {0, 0, 0, 0, 1, 0}).down(loaded.button(Action.JUMP)));
         assertEquals(Layout.XBOX, Layout.detect("Xbox Wireless Controller", "Xbox Controller"));
         assertEquals(Layout.SWITCH, Layout.detect("Nintendo Switch Pro Controller", "Pro Controller"));
     }
@@ -204,12 +230,76 @@ class GamepadTest {
     }
 
     @Test
+    void flightTuningCannotDisableMenuSlidersOrReverseScrolling() {
+        Profile profile = new Profile();
+        profile.tunes[2] = new Tune(.2, 0, .1, true, Curve.LINEAR);
+        profile.tunes[3] = new Tune(.2, 0, .1, true, Curve.SMOOTH);
+        double[] full = {0, 0, 1, -1, 0, 0};
+        assertEquals(-.1, profile.sample(0, full).rx());
+        assertEquals(.1, profile.sample(0, full).ry());
+        assertEquals(1, profile.sample(0, full, true).rx());
+        assertEquals(-1, profile.sample(0, full, true).ry());
+        assertTrue(profile.sample(0, new double[] {0, 0, .15, -.15, 0, 0}, true).idle());
+    }
+
+    @Test
     void stopIsANewPhysicalInputEvenDuringCruise() {
         var handoff = new dev.voidcraft.client.seat.FighterHandoff();
         int cruise = Pad.flightKeys(new SeatCommand.Stick(0, 0, 80, 0, 0, 0), false);
         handoff.computerOrder(cruise);
         assertFalse(handoff.manual(true, cruise, false));
         assertTrue(handoff.manual(true, Pad.flightKeys(SeatCommand.Stick.CENTRED, true), false));
+    }
+
+    @Test
+    void ordersReachAllCrewAndShieldKeysWithoutCarryingASelectionBetweenPages() {
+        SeatWheel wheel = new SeatWheel();
+        wheel.commands();
+        wheel.point(0, 1);
+        assertEquals(SeatWheel.Choice.STAND, wheel.selected());
+        var choices = new java.util.HashSet<SeatWheel.Choice>();
+        for (int page = 0; page < 4; page++) {
+            for (int i = 0; i < 8; i++) {
+                double angle = i * Math.PI / 4;
+                wheel.point(Math.sin(angle), -Math.cos(angle));
+                assertTrue(choices.add(wheel.selected()));
+            }
+            wheel.commands();
+            assertNull(wheel.selected());
+        }
+        for (String key : List.of("helm", "tactical", "engineering", "science", "return")) {
+            assertTrue(choices.stream().anyMatch(c -> ("claim_" + key).equals(c.seatKey())));
+        }
+        for (var face : dev.voidcraft.model.shield.ShieldRegion.values()) {
+            String key = "shield_" + face.name().toLowerCase(java.util.Locale.ROOT);
+            assertTrue(choices.stream().anyMatch(c -> key.equals(c.seatKey())));
+        }
+        wheel.point(0, 1);
+        assertEquals(SeatWheel.Choice.STAND, wheel.selected());
+        wheel.reset();
+        assertFalse(wheel.open());
+        assertNull(wheel.take());
+    }
+
+    @Test
+    void givingUpControlRequiresAFullHoldAndCancellingDoesNotTakeItBack() {
+        SeatWheel wheel = new SeatWheel();
+        wheel.commands();
+        assertFalse(wheel.release(true));
+        wheel.reset();
+        assertFalse(wheel.release(false));
+        assertFalse(wheel.takeTapped());
+        wheel.commands();
+        assertFalse(wheel.release(true));
+        assertFalse(wheel.release(false));
+        assertTrue(wheel.takeTapped());
+        for (int i = 1; i < dev.voidcraft.adapter.fabric.client.seat.SeatInput.RELEASE_TICKS; i++) {
+            assertFalse(wheel.release(true));
+        }
+        assertTrue(wheel.release(true));
+        assertFalse(wheel.release(true));
+        assertFalse(wheel.release(false));
+        assertFalse(wheel.takeTapped());
     }
 
     @Test

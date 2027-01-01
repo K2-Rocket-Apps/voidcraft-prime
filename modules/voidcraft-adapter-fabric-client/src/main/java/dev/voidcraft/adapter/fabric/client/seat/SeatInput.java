@@ -18,6 +18,7 @@ import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.seat.HoldTimer;
 import dev.voidcraft.client.seat.ReticlePicker;
+import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.client.seat.StickComposer;
 import dev.voidcraft.contract.seat.SeatCommand;
 import dev.voidcraft.contract.seat.SeatPage;
@@ -142,6 +143,9 @@ public final class SeatInput {
 
     /** The two local camera controls, in the pilot's own bindings. */
     public static net.minecraft.network.chat.Component cameraHint() {
+        if (Gamepad.active()) {
+            return Gamepad.prompt("voidcraft.seat.camera.controls", Action.COMMANDS);
+        }
         return net.minecraft.network.chat.Component.translatable("voidcraft.seat.camera.controls",
                 exteriorFpv == null ? "?" : exteriorFpv.getTranslatedKeyMessage(),
                 cameraAngle == null ? "?" : cameraAngle.getTranslatedKeyMessage());
@@ -278,7 +282,12 @@ public final class SeatInput {
             return;
         }
         if (choice != null) {
+            if (choice.seatKey() != null) {
+                String name = "key.voidcraft.seat." + choice.seatKey();
+                ALL.stream().filter(key -> key.getName().equals(name)).findFirst().ifPresent(Gamepad::tap);
+            }
             switch (choice) {
+                case FLIGHT, COMBAT, POWER, SENSORS, SYSTEMS -> SeatClientState.mode(SeatMode.valueOf(choice.name()));
                 case RETICLE -> reticleTarget(player).ifPresent(token -> SeatNetworking.send(
                         new SeatCommand.Designate(token)));
                 case FIRE_GROUP -> SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
@@ -298,7 +307,7 @@ public final class SeatInput {
                 default -> { }
             }
         }
-        if (!Gamepad.wheel().open()) {
+        if (choice == null && !Gamepad.wheel().open()) {
             if (Gamepad.pressed(Action.CHASE)) {
                 SeatChaseView.toggle();
             }
@@ -309,14 +318,16 @@ public final class SeatInput {
                 tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_ON);
             }
             if (Gamepad.pressed(Action.ALERTS)) {
-                SeatClientState.mode(dev.voidcraft.client.seat.SeatMode.SYSTEMS);
+                SeatClientState.mode(SeatMode.SYSTEMS);
             }
         }
         boolean held = RELEASE.tick(release.isDown(), releasePressed);
-        if (held) {
+        boolean padHeld = Gamepad.wheel().release(Gamepad.held(Action.CHASE));
+        if (held || padHeld) {
             FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Release());
-        } else if (RELEASE.tapped() && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
+        } else if ((RELEASE.tapped() || Gamepad.wheel().takeTapped())
+                && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
             // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
             FighterFlightInput.retake();
@@ -551,6 +562,6 @@ public final class SeatInput {
 
     /** @return how far through the release hold the release key is, 0 to 1 */
     public static double releaseProgress() {
-        return RELEASE.progress();
+        return Math.max(RELEASE.progress(), Gamepad.wheel().releaseProgress());
     }
 }

@@ -564,11 +564,16 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
         }
     }
 
+    /** Same camera toggle as the keyboard shortcut while the panel is open. */
+    public void watch() {
+        WarpCamera.toggle();
+    }
+
     /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (WarpCamera.isToggle(keyCode, scanCode)) {
-            WarpCamera.toggle();
+            watch();
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

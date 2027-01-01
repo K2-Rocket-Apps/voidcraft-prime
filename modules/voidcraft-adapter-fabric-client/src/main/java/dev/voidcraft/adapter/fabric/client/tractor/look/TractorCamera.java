@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
@@ -243,8 +246,9 @@ public final class TractorCamera {
                 : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
                 TractorCaptions.shows(cut.shot(), cut.age()), read, charge, cut.shot() == Shot.ALARM,
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
-                Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
-                        next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));
+                Component.translatable("voidcraft.tractor_movie.hint", Gamepad.binding(Action.PREVIOUS, previous),
+                        Gamepad.binding(Action.NEXT, next), Gamepad.binding(Action.BACK, toggle)),
+                fades(now - opened, HINTS));
         Window window = Minecraft.getInstance().getWindow();
         TractorMovieCard.draw(TractorMovieCard.slate(graphics, Minecraft.getInstance().font, window.getGuiScale()),
                 window.getWidth(), window.getHeight(), view, now % 3600.0, calm);

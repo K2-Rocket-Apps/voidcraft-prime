@@ -75,6 +75,7 @@ try {
     if ($ControllerTour) {
         $log = Join-Path $game 'logs/latest.log'
         foreach ($expected in @('PADTEST tablet initial setup complete', 'PADTEST finished 12/12 stops',
+                'PADTEST Orders selected Power, verified 13 registered seat bindings',
                 'PADTEST disconnected', 'PADTEST flight token=OptionalInt[1]', 'submitted voidcraft:helm.set_intent')) {
             if (-not (Select-String -SimpleMatch -LiteralPath $log -Pattern $expected -Quiet)) {
                 throw "Controller tour missed $expected. See $log"

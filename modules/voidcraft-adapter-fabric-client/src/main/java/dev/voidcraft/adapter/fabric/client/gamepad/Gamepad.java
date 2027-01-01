@@ -2,7 +2,6 @@ package dev.voidcraft.adapter.fabric.client.gamepad;
 
 import static dev.voidcraft.client.gamepad.Pad.Action.*;
 
-import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
 import dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
@@ -26,6 +25,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWGamepadState;
 import org.lwjgl.system.MemoryStack;
@@ -85,6 +85,22 @@ public final class Gamepad {
 
     public static String hint(Action action, String keyboard) {
         return profile.hint(active ? layout : null, action, keyboard);
+    }
+
+    public static Component binding(Action action, KeyMapping key) {
+        return active ? Component.literal(hint(action, "")) : key.getTranslatedKeyMessage();
+    }
+
+    /** A translated keyboard hint with a controller variant that follows the current bindings. */
+    public static Component prompt(String key, Action... actions) {
+        if (!active) {
+            return Component.translatable(key);
+        }
+        Object[] labels = new Object[actions.length];
+        for (int i = 0; i < actions.length; ++i) {
+            labels[i] = hint(actions[i], "");
+        }
+        return Component.translatable(key + ".pad", labels);
     }
 
     public static dev.voidcraft.client.gamepad.Focus focus(Screen screen) {
@@ -187,9 +203,8 @@ public final class Gamepad {
             for (int i = 0; i <= GLFW.GLFW_GAMEPAD_BUTTON_LAST; i++) {
                 mask |= state.buttons(i) == GLFW.GLFW_PRESS ? 1 << i : 0;
             }
-            boolean navigating = client.screen != null
-                    ? !(client.screen instanceof HelmConsoleScreen helm && helm.flightActive())
-                    : WHEEL_MENU.open() || SeatClientState.seated() && (mask & 1 << profile.button(WHEEL)) != 0;
+            boolean navigating = client.screen != null || WHEEL_MENU.open()
+                    || SeatClientState.seated() && (mask & 1 << profile.button(WHEEL)) != 0;
             dispatch(client, id, profile.sample(mask, new double[] {state.axes(0), state.axes(1), state.axes(2),
                     state.axes(3), (state.axes(4) + 1) / 2, (state.axes(5) + 1) / 2}, navigating));
         }
@@ -249,6 +264,7 @@ public final class Gamepad {
             client.setScreen(new WarpPanelScreen(null, WarpPanelScreen.From.HELM));
             return;
         } else if (pressed(COMMANDS)) {
+            suspendFlight();
             WHEEL_MENU.commands();
             return;
         } else if (held(STOP)) {
@@ -322,7 +338,14 @@ public final class Gamepad {
     }
 
     private static void click(KeyMapping key, Action action) {
-        if (pressed(action) && !WarpInputGate.blocks(key)) {
+        if (pressed(action)) {
+            tap(key);
+        }
+    }
+
+    /** Feed a single press to the same registered mapping consumed by the keyboard path. */
+    public static void tap(KeyMapping key) {
+        if (active && !WarpInputGate.blocks(key)) {
             // A pad action names one mapping even when keyboard keys are shared or unbound.
             var mapping = (PadKeyAccessor) key;
             mapping.voidcraft$clicks(mapping.voidcraft$clicks() + 1);

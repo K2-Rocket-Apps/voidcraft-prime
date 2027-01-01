@@ -49,6 +49,7 @@ public final class ControllerTour {
     private int passed;
     private boolean flying;
     private boolean disconnected;
+    private boolean panels;
     private int samples;
     private boolean looked;
     private int waiting;
@@ -64,6 +65,13 @@ public final class ControllerTour {
             Gamepad.dispatch(client, 15, new Sample(0, -.25, .12, .45, 0, 0, .6));
             looked |= client.player.getYRot() != yaw && Gamepad.stick().translateX() == 0;
             samples++;
+        } else if (panels && SeatClientState.seated()) {
+            panels = false;
+            client.setWindowActive(true);
+            press(client, 14); // Orders
+            press(client, 14); // Panels
+            // Leave the selection for SeatInput to consume at the end of this tick.
+            Gamepad.dispatch(client, 15, new Sample(1, 1, 0, 0, 0, 0, 0));
         } else if (disconnected) {
             client.setWindowActive(true);
             Gamepad.dispatch(client, -1, Sample.IDLE);
@@ -275,6 +283,25 @@ public final class ControllerTour {
                 if (Gamepad.manual() || command == null || !command.stick().equals(SeatCommand.Stick.CENTRED)) {
                     throw new IllegalStateException("Disconnect left thrust active");
                 }
+                disconnected = false;
+                panels = true;
+            }
+            if (step == 65) {
+                if (panels || SeatClientState.mode() != dev.voidcraft.client.seat.SeatMode.POWER) {
+                    throw new IllegalStateException("Orders did not select the Power panel");
+                }
+                int verified = 0;
+                for (var choice : SeatWheel.Choice.values()) {
+                    if (choice.seatKey() == null) {
+                        continue;
+                    }
+                    String key = "key.voidcraft.seat." + choice.seatKey();
+                    if (java.util.Arrays.stream(c.options.keyMappings).noneMatch(k -> k.getName().equals(key))) {
+                        throw new IllegalStateException("Unregistered seat control " + key);
+                    }
+                    verified++;
+                }
+                LOG.info("PADTEST Orders selected Power, verified {} registered seat bindings", verified);
             }
         }
         return true;

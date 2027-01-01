@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.client.mixin.ContainerFocusAccessor;
 import dev.voidcraft.adapter.fabric.client.mixin.ListFocusAccessor;
+import dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.gamepad.Pad.Sample;
 import java.util.ArrayList;
@@ -171,6 +172,8 @@ final class Navigation {
         if (pressed(ORDERS) || pressed(TABLET)) {
             if (screen instanceof TacticalHoloScreen) {
                 key(screen, pressed(ORDERS) ? GLFW_KEY_O : GLFW_KEY_J);
+            } else if (screen instanceof WarpPanelScreen warp && pressed(ORDERS)) {
+                warp.watch();
             } else if (screen instanceof CaptainConsoleScreen) {
                 key(screen, pressed(ORDERS) ? GLFW_KEY_W : GLFW_KEY_M);
             } else {
@@ -246,7 +249,9 @@ final class Navigation {
                 }
             }
         }
-        if ((pressed(ACCEPT) || pressed(SECONDARY)) && heldAt == null) {
+        // In Tactical focus mode the alternate button modifies a gun selection to open individual mounts.
+        boolean alternate = pressed(SECONDARY) && (pointer || !(screen instanceof TacticalHoloScreen));
+        if ((pressed(ACCEPT) || alternate) && heldAt == null) {
             sound(client, .95f);
             if (focus == null) {
                 key(screen, GLFW_KEY_ENTER);
@@ -287,6 +292,8 @@ final class Navigation {
                     + hint(AIM, "") + (pointer ? " Focus" : " Aim");
             if (screen instanceof HelmConsoleScreen helm && helm.flightActive()) {
                 hint = hint(ACCEPT, "") + " Stop   " + hint(TABLET, "") + " Panel   Sticks / triggers  Presets";
+            } else if (screen instanceof WarpPanelScreen) {
+                hint += "   " + hint(ORDERS, "") + " Camera";
             } else if (screen instanceof Settings) {
                 hint += "   Right stick  Adjust";
             } else if (!(screen instanceof AbstractContainerScreen<?>)) {

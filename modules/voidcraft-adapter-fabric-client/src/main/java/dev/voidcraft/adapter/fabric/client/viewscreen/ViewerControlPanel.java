@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
@@ -120,7 +123,7 @@ public final class ViewerControlPanel {
         drawShip(graphics, layout.ship());
         Rect footer = layout.footer();
         Component footerText = hovered.flatMap(control -> reason(control, status))
-                .orElse(Component.translatable(ViewerKeys.HOTKEYS));
+                .orElse(Gamepad.prompt(ViewerKeys.HOTKEYS, Action.ACCEPT));
         graphics.drawString(font, fit(font, footerText, footer.width()), footer.x(), footer.y(), DIM, false);
     }
 
