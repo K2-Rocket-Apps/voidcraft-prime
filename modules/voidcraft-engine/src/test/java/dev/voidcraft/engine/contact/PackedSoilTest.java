@@ -17,12 +17,16 @@ import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
+import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.force.DragTable;
 import dev.voidcraft.engine.force.Gravity;
+import dev.voidcraft.engine.force.OutsideForce;
+import dev.voidcraft.engine.force.OutsideLoad;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Turn;
@@ -47,6 +51,47 @@ class PackedSoilTest {
 
     private static BodyMotion at(double height, double speed) {
         return BodyMotion.still(new WorldPoint(0, height, 0), Rotation.IDENTITY).moving(DOWN.scaled(speed));
+    }
+
+    private record Motor(double torque) implements OutsideForce {
+        @Override
+        public String name() {
+            return "motor";
+        }
+
+        @Override
+        public OutsideLoad on(BodyMotion motion, BodyMass mass) {
+            return new OutsideLoad(WorldVector.ZERO, new WorldVector(0, 0, torque), DragTable.NONE);
+        }
+    }
+
+    @Test
+    void aSteadyTorqueFromRestTurnsThroughHalfTheFinalSpeedTimesTime() {
+        var region = region(LabGround.soil(Small.TABLE), new Motor(2000));
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(1, 0));
+        var result = region.step(StepInput.NONE);
+        var body = result.view().bodies().get(ONE);
+        double angle = 2 * Math.asin(body.motion().rotation().z());
+        double spin = 2000 / body.mass().inertia().izz() / 60;
+        assertEquals(spin, body.motion().spin().z(), 1e-10);
+        assertEquals(spin / 120, angle, 1e-10);
+        assertEquals(2000 * angle, body.outside().get(0).joules(), 1e-7);
+        assertEquals(0, result.groups().get(0).ledger().energyResidual(), 1e-7);
+    }
+
+    @Test
+    void aMotorWorksThroughTheActualAngleDuringALateTouch() {
+        for (int torque : List.of(2000, -2000)) {
+            var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN, new Motor(torque));
+            add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(0.01, 1));
+            var result = region.step(StepInput.NONE);
+            var body = result.view().bodies().get(ONE);
+            double angle = 2 * Math.asin(body.motion().rotation().z());
+            var motor = body.outside().stream().filter(load -> load.force().equals("motor")).findFirst().orElseThrow();
+            assertTrue(result.changes().stream().anyMatch(Change.GroundDamaged.class::isInstance));
+            assertEquals(torque * angle, motor.joules(), 1e-7);
+            assertEquals(0, result.groups().get(0).ledger().energyResidual(), 1e-7);
+        }
     }
 
     @Test
