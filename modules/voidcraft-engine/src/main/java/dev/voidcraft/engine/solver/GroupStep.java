@@ -784,12 +784,42 @@ final class GroupStep {
         return patch.giver.holds ? grip : Math.min(grip, shear * patch.area * dt);
     }
 
+    /** One total per directed pair in the order its first patch reached the solver. */
+    private record Exchange(int mover, int other, double[] sum) {
+    }
+
+    private static final class Exchanges {
+        final List<Exchange> order = new ArrayList<>();
+        private final double[][][] sums;
+
+        Exchanges(int count) {
+            sums = new double[count][][];
+        }
+
+        double[] get(int from, int to) {
+            if (sums[from] == null) {
+                sums[from] = new double[sums.length][];
+            }
+            return sums[from][to];
+        }
+
+        double[] total(int from, int to) {
+            double[] sum = get(from, to);
+            if (sum == null) {
+                sum = new double[6];
+                sums[from][to] = sum;
+                order.add(new Exchange(from, to, sum));
+            }
+            return sum;
+        }
+    }
+
     /** Hands the pushes to the bodies. With the patches they are the last word on this part, and are written down. */
     private boolean push(Mover[] all, PushSolve solve, double[][] light, Patches patches, Hooks hooks,
             double dt) {
         boolean note = hooks != null;
         double[][] sums = new double[all.length][6];
-        Map<Long, double[]> between = new LinkedHashMap<>();
+        Exchanges between = new Exchanges(all.length);
         for (int patch = 0; patch < solve.count; patch++) {
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
             double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
@@ -799,13 +829,13 @@ final class GroupStep {
             add(sums[one], solve.armOne, patch, -x, -y, -z);
             add(sums[two], solve.armTwo, patch, x, y, z);
             if (note || !patches.list.isEmpty()) {
-                add(between.computeIfAbsent((long) one << 32 | two, missing -> new double[6]), solve.armOne, patch, -x,
-                        -y, -z);
-                add(between.computeIfAbsent((long) two << 32 | one, missing -> new double[6]), solve.armTwo, patch, x,
-                        y, z);
+                add(between.total(one, two), solve.armOne, patch, -x, -y, -z);
+                add(between.total(two, one), solve.armTwo, patch, x, y, z);
             }
         }
-        between.forEach((key, sum) -> faster(all[(int) (key >> 32)], light, sum));
+        for (Exchange pair : between.order) {
+            faster(all[pair.mover()], light, pair.sum());
+        }
         double[][] moves = new double[all.length][6];
         double[][] turns = new double[all.length][6];
         if (note) {
@@ -837,18 +867,18 @@ final class GroupStep {
             for (Patches.Patch patch : patches.list) {
                 int one = patch.holder.index;
                 int two = patch.owner.index;
-                changed |= patches.timeArms(patch, between.get((long) one << 32 | two),
-                        between.get((long) two << 32 | one), dt);
+                changed |= patches.timeArms(patch, between.get(one, two), between.get(two, one), dt);
             }
             return changed;
         }
-        between.forEach((key, sum) -> {
-            Mover mover = all[(int) (key >> 32)];
+        for (Exchange pair : between.order) {
+            double[] sum = pair.sum();
+            Mover mover = all[pair.mover()];
             if (!mover.still) {
-                mover.pushed(all[key.intValue()], new WorldVector(sum[0], sum[1], sum[2]),
+                mover.pushed(all[pair.other()], new WorldVector(sum[0], sum[1], sum[2]),
                         new WorldVector(sum[3], sum[4], sum[5]));
             }
-        });
+        }
         return false;
     }
 
@@ -874,13 +904,13 @@ final class GroupStep {
      *
      * @param between the speed and spin that each body got from each other one
      */
-    private static void when(PushSolve solve, Patches patches, Map<Long, double[]> between, double[][] moves,
+    private static void when(PushSolve solve, Patches patches, Exchanges between, double[][] moves,
             double[][] turns) {
         for (int patch = 0; patch < patches.list.size(); patch++) {
             int one = solve.one[patch];
             int two = solve.two[patch];
-            double[] a = between.get((long) one << 32 | two);
-            double[] b = between.get((long) two << 32 | one);
+            double[] a = between.get(one, two);
+            double[] b = between.get(two, one);
             double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
             double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];

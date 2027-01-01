@@ -551,8 +551,13 @@ final class PushSolve {
     /** How fast the first body's point moves away from the second's at a patch, for these speeds of the two. */
     double[] apart(int patch, double[] first, double[] second) {
         double[] speed = new double[3];
+        apart(patch, first, second, speed);
+        return speed;
+    }
+
+    void apart(int patch, double[] first, double[] second, double[] speed) {
+        Arrays.fill(speed, 0.0);
         pointSpeed(first, 0, armOne, patch, 1.0, speed);
         pointSpeed(second, 0, armTwo, patch, -1.0, speed);
-        return speed;
     }
 }
