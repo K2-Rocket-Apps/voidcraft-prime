@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fake;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.domain.ship.ShieldFieldLookup;
@@ -171,5 +172,38 @@ class TractorSeatRefusalTest {
                 TractorAim.DESIGNATED, Optional.of(SEAT), Optional.empty(), rig.world.tick()).isApplied());
         rig.ticks(START);
         assertEquals(Optional.of(Reason.OUT_OF_ARC), reason(rig));
+    }
+
+    @Test
+    @DisplayName("another seat's beam comes to hold her: the words were about a hull that is now held, and go")
+    void anotherSeatsBeamClearsIt() {
+        TractorWorld rig = rig(AIM);
+        rig.installEmitter(rig.source, new BlockCell(0, 1, 2), MINUS_X);
+        rig.tick();
+        group(rig, TractorMode.PULL);
+        assertEquals(Optional.of(Reason.OUT_OF_ARC), reason(rig));
+        rig.installEmitter(rig.source, TractorWorld.EMITTER_CELL, TractorWorld.PLUS_X);
+        rig.tick();
+        rig.tractors.requestGroup(TractorCommandOrigin.SERVER, rig.handle(rig.source), TractorMode.PULL,
+                Optional.of(OTHER_SEAT), Optional.empty(), rig.world.tick());
+        assertEquals(Optional.of(Reason.OUT_OF_ARC), reason(rig), "not yet: nothing holds her");
+        rig.ticks(START);
+        assertEquals(Optional.empty(), reason(rig), "the other seat's beam holds her now");
+    }
+
+    @Test
+    @DisplayName("the same refusal given again is told as new: its count moves on")
+    void theSameRefusalAgainIsNew() {
+        TractorWorld rig = rig(AIM);
+        rig.installEmitter(rig.source, new BlockCell(0, 1, 2), MINUS_X);
+        rig.tick();
+        group(rig, TractorMode.PULL);
+        TractorOrderRefusal first = told(rig, SEAT).orElseThrow();
+        rig.tick();
+        group(rig, TractorMode.PULL);
+        TractorOrderRefusal again = told(rig, SEAT).orElseThrow();
+        assertEquals(first.reason(), again.reason());
+        assertNotEquals(first.count(), again.count(), "the page flashes the line again");
+        assertNotEquals(first, again, "and the report changes, so it is sent");
     }
 }

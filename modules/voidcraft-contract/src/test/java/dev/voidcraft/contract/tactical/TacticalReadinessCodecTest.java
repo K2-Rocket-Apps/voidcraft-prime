@@ -562,7 +562,7 @@ class TacticalReadinessCodecTest {
     @Test
     @DisplayName("version 8: the strip ends with the seat's refusal: reason + 1, then metres and reach when it has one")
     void theSeatsRefusalEndsTheStrip() {
-        TractorOrderRefusal far = new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 155, 96);
+        TractorOrderRefusal far = new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 155, 96, 201);
         TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(
                 List.of(TacticalReadinessFixtures.idleTractor(1)), 0, 0,
                 new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(), Optional.of(far)));
@@ -572,7 +572,7 @@ class TacticalReadinessCodecTest {
                 + TacticalReadinessCodec.TRACTOR_CYCLE_BYTES;
         byte[] expected = {
             (byte) TractorAutoLevel.AUTO_GROUP.ordinal(), 0, 0,
-            (byte) (TractorOrderRefusal.Reason.OUT_OF_RANGE.ordinal() + 1), 0, (byte) 155, 0, 96,
+            (byte) (TractorOrderRefusal.Reason.OUT_OF_RANGE.ordinal() + 1), 0, (byte) 155, 0, 96, (byte) 201,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected),
                 java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, strip, encoded.length)));
@@ -583,7 +583,7 @@ class TacticalReadinessCodecTest {
         unknown[strip + 3] = (byte) (TractorOrderRefusal.Reason.values().length + 1);
         assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unknown), "no such reason");
         assertThrows(MalformedTacticalReadinessException.class,
-                () -> codec.decode(Arrays.copyOf(encoded, encoded.length - 1)), "the reach cut short");
+                () -> codec.decode(Arrays.copyOf(encoded, encoded.length - 1)), "the count cut short");
 
         // A refusal alone carries the section: a cold ship's seat is told why its order died.
         TacticalReadinessProjection cold = TacticalReadinessProjection.unarmed().withTractors(

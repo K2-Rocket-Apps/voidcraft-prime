@@ -129,6 +129,9 @@ public final class TractorSystem
 
     /** No more seats than this are told at once; past it, a new refusal waits for old words to lapse. */
     private static final int MAXIMUM_SEAT_REFUSALS = 1024;
+
+    /** How many refusals have been told, so the same refusal told again is new to its seat; not saved. */
+    private long refusalsTold;
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final List<TractorLinkHook> hooks = new ArrayList<>();
     private final List<TractorGroupHook> groupHooks = new ArrayList<>();
@@ -1717,7 +1720,7 @@ public final class TractorSystem
                 return;
             }
         }
-        seatRefusals.put(observer, new SeatRefusal(source, target, refusal, tick.tick()));
+        seatRefusals.put(observer, new SeatRefusal(source, target, refusal.numbered(++refusalsTold), tick.tick()));
     }
 
     /** A seat's refused order: its ship, the hull it designated then, why, and when. */
@@ -3455,6 +3458,10 @@ public final class TractorSystem
             state.linkId = link.id;
             events.add(event(TractorLinkHook.Kind.LATCHED, link, Optional.empty(), tick));
             groupEvents.add(groupEvent(TractorGroupEventKind.LATCH, link, Optional.empty(), tick));
+            // Whoever's order it was, one of her beams holds that hull now: a seat refused on her has nothing to fix.
+            ShipKey held = link.target.ship();
+            seatRefusals.values().removeIf(told -> told.source().equals(link.source.ship())
+                    && told.target().filter(held::equals).isPresent());
         }
         latching.clear();
         for (Link link : new ArrayList<>(links.values())) {

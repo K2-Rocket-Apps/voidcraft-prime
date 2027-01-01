@@ -10,8 +10,10 @@ import java.util.Objects;
  * @param reason why, in the console's words
  * @param metres for {@link Reason#OUT_OF_RANGE}, how far the nearest emitter is from her, whole metres; else 0
  * @param reachMetres for {@link Reason#OUT_OF_RANGE}, how far that emitter reaches, whole metres; else 0
+ * @param count which refusal this is, 0 to {@link #MAXIMUM_COUNT}, counting on and wrapping, so the same reason given
+ *     again for a new order is told as new
  */
-public record TractorOrderRefusal(Reason reason, int metres, int reachMetres) {
+public record TractorOrderRefusal(Reason reason, int metres, int reachMetres, int count) {
 
     /** How long a refusal is told, server ticks: ten seconds. */
     public static final int SHOWN_TICKS = 200;
@@ -19,11 +21,30 @@ public record TractorOrderRefusal(Reason reason, int metres, int reachMetres) {
     /** The largest distance the wire carries; a farther one is told as this. */
     public static final int MAXIMUM_METRES = 0xFFFF;
 
+    /** The largest count; the one after it is 0 (one byte on the wire). */
+    public static final int MAXIMUM_COUNT = 0xFF;
+
     public TractorOrderRefusal {
         Objects.requireNonNull(reason, "reason");
         if (metres < 0 || metres > MAXIMUM_METRES || reachMetres < 0 || reachMetres > MAXIMUM_METRES) {
             throw new IllegalArgumentException("metres out of range");
         }
+        if (count < 0 || count > MAXIMUM_COUNT) {
+            throw new IllegalArgumentException("count out of range");
+        }
+    }
+
+    /** The first refusal: count 0. */
+    public TractorOrderRefusal(Reason reason, int metres, int reachMetres) {
+        this(reason, metres, reachMetres, 0);
+    }
+
+    /**
+     * @param number the refusal's number; only its low byte is kept
+     * @return this refusal, as that one
+     */
+    public TractorOrderRefusal numbered(long number) {
+        return new TractorOrderRefusal(reason, metres, reachMetres, (int) (number & MAXIMUM_COUNT));
     }
 
     /**

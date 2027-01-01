@@ -568,12 +568,16 @@ hull and fit-out and was red on exactly that: three presses, three `T1 OUT_OF_AR
 - **The seat is told.** A refused order was a `StationFault` at stage 10, which no player sees, or a lamp on one
   row. `orderRefusalOf` keeps, for each seat, the reason its newest order on its designation was refused. That covers
   P3 refusals (a designation with no lock among them), the end of a lead's walk, and a Manual order every emitter
-  stood by for. It clears when an order reaches an emitter that takes it, when the seat gives a new order or
-  designates another hull, and after `TractorOrderRefusal.SHOWN_TICKS` (200). Out of range carries the nearest
-  emitter's distance and reach, measured when the order was refused. `TractorOrderRefusal.Reason` is its own enum
-  because `TractorFaultCode`'s five wire bits are full. It rides only on the Operations seat's readiness strip
-  (Tactical readiness v8, one byte, or five with a reason), so Tactical's channel stays the same size.
-  `TractorGroupLeadTest` and `TractorSeatRefusalTest` are the proofs.
+  stood by for. It clears when an order reaches an emitter that takes it, when any beam of her ship latches on that
+  hull (whoever ordered it), when the seat gives a new order or designates another hull, and after
+  `TractorOrderRefusal.SHOWN_TICKS` (200). Out of range carries the nearest emitter's distance and reach, measured
+  when the order was refused. Each refusal told carries a count (`TractorOrderRefusal.count`, one byte that wraps),
+  so the same refusal given again is new to the page. `TractorOrderRefusal.Reason` is its own enum because
+  `TractorFaultCode`'s five wire bits are full. It rides only on the Operations seat's readiness strip (Tactical
+  readiness v8, one byte, or six with a reason), so Tactical's channel stays the same size. The console shows it only
+  beside no group or the group on the designation (`TractorConsoleView.refusalIsForPicked`), and with a designation
+  no group holds it picks no group, so its keys ask for her. `TractorGroupLeadTest`, `TractorSeatRefusalTest` and
+  `TractorConsoleFeedTest` are the proofs.
 
 Forces, reach, cones, timing, power, heat, protection and consent are unchanged. Manual already sent every emitter in
 position, so it did not have this fault.
