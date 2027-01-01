@@ -32,7 +32,10 @@ def inspect(path, engine):
             name = entry if isinstance(entry, str) else entry["config"]
             config = json.loads(jar.read(name))
             require(name not in mixins, f"{path} activates {name} twice")
-            mixins[name] = (entry, config)
+            # Loom names the mapping file after the archive. Compare what it maps as well as the config.
+            refmap = config.get("refmap")
+            require(refmap in names, f"{path} missing refmap for {name}")
+            mixins[name] = (entry, {**config, "refmap": json.loads(jar.read(refmap))})
             for side in ("mixins", "server", "client"):
                 for simple in config.get(side, []):
                     source = (config["package"] + "." + simple).replace(".", "/") + ".class"
