@@ -44,6 +44,9 @@ final class WorkShares {
         int changed;
         /** Steps since anything of its crash changed. */
         int calm;
+        /** Ticks passed over for a whole unit. Priority only, never credit against a future budget. */
+        long missedWork;
+        long missedWrites;
     }
 
     private final RegionConfig config;
@@ -57,6 +60,7 @@ final class WorkShares {
     // For the length of one tick
     private long blocksLeft;
     private Share share = Share.all(0);
+    private Set<Long> skippedWriters = Set.of();
     private final SortedMap<BodyId, GroupTick> used = new TreeMap<>();
 
     /**
@@ -109,13 +113,13 @@ final class WorkShares {
 
     /** What a step may change before it is known whether it succeeds. */
     record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, Share share,
-            Map<BodyId, GroupTick> used) {
+            Set<Long> skippedWriters, Map<BodyId, GroupTick> used) {
     }
 
     Books books() {
         Map<Long, Long> toWrite = new TreeMap<>();
         accounts.forEach((body, account) -> toWrite.put(body, account.toWrite));
-        return new Books(toWrite, leftBehind, blocksLeft, share, new TreeMap<>(used));
+        return new Books(toWrite, leftBehind, blocksLeft, share, skippedWriters, new TreeMap<>(used));
     }
 
     /** Goes back to what the books said before a step that failed. */
@@ -125,6 +129,7 @@ final class WorkShares {
         leftBehind = before.leftBehind;
         blocksLeft = before.blocksLeft;
         share = before.share;
+        skippedWriters = before.skippedWriters;
         used.clear();
         used.putAll(before.used);
     }
@@ -145,13 +150,18 @@ final class WorkShares {
     void open() {
         blocksLeft = config.worldBlocksPerTick() * PARTS;
         share = Share.all(config.workPerGroupTick());
+        skippedWriters = Set.of();
         used.clear();
     }
 
     /** Ends a tick and tells what each crash used in it. */
     List<GroupTick> close() {
         accounts.forEach((body, account) -> {
-            if (share.covers(body)) {
+            // Count missed turns just once per tick, even across retries and multiple steps.
+            boolean served = share.covers(body);
+            account.missedWork = !served && used.containsKey(new BodyId(body)) ? account.missedWork + 1 : 0;
+            account.missedWrites = skippedWriters.contains(body) ? account.missedWrites + 1 : 0;
+            if (served) {
                 account.owed = Math.max(0, account.owed - share.units());
             }
         });
@@ -179,10 +189,11 @@ final class WorkShares {
         }
         long available = Math.max(1, config.workPerTick() - flying * config.stepsPerTick());
         if (share.everyone() && available < working.size()) {
-            // Do not round every fractional share up to one. Serve the least advanced groups
-            // first, with ties in body order. Keep those grants through every part of this tick.
+            // A ship waiting for terrain can stay at zero completed steps indefinitely.
+            // Give the longest wait priority, then the least progress, then the lowest body id.
             var served = new HashSet<Long>();
-            working.stream().sorted(Comparator.comparingLong(crash -> crash.completed)).limit(available)
+            working.stream().sorted(Comparator.comparingLong(this::missedWork).reversed()
+                    .thenComparingLong(crash -> crash.completed)).limit(available)
                     .forEach(crash -> crash.bodies.forEach(body -> served.add(body.value())));
             share = new Share(1, Set.copyOf(served));
         } else if (share.everyone()) {
@@ -203,7 +214,20 @@ final class WorkShares {
         long gone = Math.min(leftBehind, blocksLeft);
         leftBehind -= gone;
         blocksLeft -= gone;
+        if (blocksLeft == 0) {
+            return;
+        }
         List<Crash> waiting = working.stream().filter(crash -> toWrite(crash) > 0).toList();
+        if (waiting.size() > blocksLeft) {
+            // Even a thousandth cannot be split. Keep equal waits in the original body order.
+            waiting = waiting.stream().sorted(Comparator.comparingLong(this::missedWrites).reversed()).toList();
+            var skipped = new HashSet<Long>();
+            for (var crash : waiting.subList((int) blocksLeft, waiting.size())) {
+                crash.bodies.forEach(id -> skipped.add(id.value()));
+            }
+            skippedWriters = Set.copyOf(skipped);
+            waiting = waiting.subList(0, (int) blocksLeft);
+        }
         for (int at = 0; at < waiting.size(); at++) {
             long part = blocksLeft / (waiting.size() - at);
             for (BodyId id : waiting.get(at).bodies) {
@@ -216,6 +240,16 @@ final class WorkShares {
                 }
             }
         }
+    }
+
+    private long missedWork(Crash crash) {
+        return crash.bodies.stream().mapToLong(id -> accounts.containsKey(id.value())
+                ? accounts.get(id.value()).missedWork : 0).max().orElse(0);
+    }
+
+    private long missedWrites(Crash crash) {
+        return crash.bodies.stream().mapToLong(id -> accounts.containsKey(id.value())
+                ? accounts.get(id.value()).missedWrites : 0).max().orElse(0);
     }
 
     private long owed(Crash crash) {
@@ -291,7 +325,7 @@ final class WorkShares {
     }
 
     private static boolean over(Account account) {
-        return account.owed == 0 && account.toWrite == 0 && account.calm > OVER;
+        return account.owed == 0 && account.toWrite == 0 && account.missedWork == 0 && account.calm > OVER;
     }
 
     /** Forgets a body that is gone. What belonged to one crash through it still does. */
