@@ -578,10 +578,9 @@ public final class EngineBody implements CellGrid {
         }
         loads = kept;
         mass = null;
-        WorldVector arm = piece.recentre(before);
-        // What others gave her they gave to every block of her.
-        given.forEach((from, part) -> piece.given.put(from, new GivenSpeed(from,
-                part.velocity().plus(part.spin().cross(arm)), part.spin())));
+        // Each half starts with the same shares of motion at the original centre.
+        piece.given = given;
+        piece.recentre(before);
         recentre(before);
         return piece;
     }
@@ -655,16 +654,22 @@ public final class EngineBody implements CellGrid {
     }
 
     /**
-     * Tells the speed for the centre she has now, when it was told for the centre she had before. Returns the way from
-     * the one to the other.
+     * Transfer the actual motion and every contributor to the new centre. A change of mass alone
+     * must never turn a push from another body into speed under this body's own power.
      */
-    private WorldVector recentre(BodyMass before) {
+    private void recentre(BodyMass before) {
         ModelPoint from = before.centre();
         ModelPoint to = mass().centre();
         WorldVector arm = motion.rotation().rotate(new ModelVector(to.x() - from.x(), to.y() - from.y(),
                 to.z() - from.z()));
         motion = motion.moving(motion.velocity().plus(motion.spin().cross(arm)));
-        return arm;
+        if (!given.isEmpty() && (arm.x() != 0 || arm.y() != 0 || arm.z() != 0)) {
+            // A fork can still be reading this map at the previous centre.
+            var shifted = new TreeMap<BodyId, GivenSpeed>();
+            given.forEach((source, part) -> shifted.put(source, new GivenSpeed(source,
+                    part.velocity().plus(part.spin().cross(arm)), part.spin())));
+            given = shifted;
+        }
     }
 
     /** The section with this number, ready to be written to. */
