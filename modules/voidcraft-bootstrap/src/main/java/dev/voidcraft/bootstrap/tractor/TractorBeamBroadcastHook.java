@@ -77,6 +77,19 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
 
     private final java.util.function.Predicate<ShipKey> powered;
 
+    /** The ships an Operations seat is open on, whose emitter states are refreshed even all cold. */
+    private java.util.function.Supplier<java.util.Collection<ShipKey>> watched = List::of;
+
+    /**
+     * Keeps the emitter states of the ships a console watches fresh on its client, cold or not (the owner's Aeternum
+     * bug, 1 January 2027: a cold ship's Operations console lost every emitter, and with them its cones).
+     *
+     * @param ships the ships an Operations seat is open on, asked once a publish
+     */
+    public void watchFrom(java.util.function.Supplier<java.util.Collection<ShipKey>> ships) {
+        this.watched = Objects.requireNonNull(ships, "ships");
+    }
+
     /**
      * The cue flags of one group event: a RELEASE of a hull whose own power is on says so.
      *
@@ -115,7 +128,7 @@ public final class TractorBeamBroadcastHook implements TractorLinkHook, TractorG
         Objects.requireNonNull(tick, "tick");
         int beams = coordinator.publish(tractors.linkSources(), tick.tick(),
                 ship -> TractorBeamProjector.project(tractors.emittersOf(ship)), this::send);
-        emitterPublisher.publish(tractors.emitterShips(), tick.tick(),
+        emitterPublisher.publish(tractors.emitterShips(), watched.get(), tick.tick(),
                 ship -> tractors.emitterSamples(ship, tick), this::sendStates);
         for (TractorGroupEvent event : pendingCues) {
             sendCue(event);

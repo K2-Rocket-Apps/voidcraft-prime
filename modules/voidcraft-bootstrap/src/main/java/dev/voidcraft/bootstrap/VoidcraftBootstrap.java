@@ -3789,6 +3789,20 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         .anyMatch(flow -> flow.generation() + flow.storageDischarge() > 0)).orElse(false));
         tractors.addLinkHook(tractorBeams);
         tractors.addGroupHook(tractorBeams);
+        // The owner's Aeternum bug: an Operations console draws her emitters' cones from their states, which a client
+        // forgets when nothing refreshes them, as on a cold ship. A ship with an Operations seat open on her is kept
+        // fresh. Bounded by the active ships and their sessions.
+        tractorBeams.watchFrom(() -> {
+            List<ShipKey> watched = new java.util.ArrayList<>();
+            for (var handle : ships.directory().activeShips()) {
+                if (stationProtocol.sessionsOf(handle.ship()).stream().anyMatch(session -> !session.serverSeat()
+                        && session.state() == dev.voidcraft.model.station.SessionState.OPEN
+                        && session.role().equals(StationRoles.OPERATIONS))) {
+                    watched.add(handle.ship());
+                }
+            }
+            return watched;
+        });
 
         // Issue #35's outstanding gap: ScienceProjector and ContactProjector were built and
         // unit-tested with no production caller. That caller is below; this lookup is hoisted here

@@ -18,7 +18,8 @@ import java.util.Set;
  * tracked, so a client that drew an emitter open sees it fold. Mirrors {@link TractorBeamCoordinator}: it decides
  * <b>when</b>; the system decides <b>what</b>, and the sink where.
  *
- * <p>Work is bounded by the ships the tractor system tracks plus those it stopped tracking this tick.
+ * <p>Work is bounded by the ships the tractor system tracks and those a console watches, plus those it stopped
+ * tracking this tick.
  */
 public final class TractorEmitterPublisher {
 
@@ -55,18 +56,39 @@ public final class TractorEmitterPublisher {
      * @return how many ships were sent
      */
     public int publish(Collection<ShipKey> tracked, long tick, Source source, Sink sink) {
+        return publish(tracked, Set.of(), tick, source, sink);
+    }
+
+    /**
+     * Publishes one tick, refreshing the ships a console watches too (the owner's Aeternum bug, 1 January 2027): a
+     * client forgets a ship's emitters {@link TractorWire#EMITTER_STALE_TICKS} after her last set, so a ship whose
+     * emitters are all cold and unchanged, refreshed by nothing else, left her Operations console with no emitter to
+     * draw a cone for. A watched ship is sent when first watched and every {@link TractorWire#EMITTER_REFRESH_TICKS}.
+     *
+     * @param tracked the ships the tractor system tracks now
+     * @param watched the ships an Operations seat is open on now
+     * @param tick now
+     * @param source what each ship's emitters are
+     * @param sink where a due set goes
+     * @return how many ships were sent
+     */
+    public int publish(Collection<ShipKey> tracked, Collection<ShipKey> watched, long tick, Source source,
+            Sink sink) {
         Objects.requireNonNull(tracked, "tracked");
+        Objects.requireNonNull(watched, "watched");
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(sink, "sink");
         Set<ShipKey> due = new LinkedHashSet<>(tracked);
+        due.addAll(watched);
         due.addAll(last.keySet());
         int sent = 0;
         for (ShipKey ship : due) {
-            boolean stillTracked = tracked.contains(ship);
+            boolean seen = watched.contains(ship);
+            boolean stillTracked = seen || tracked.contains(ship);
             List<TractorEmitterSample> now = List.copyOf(source.samples(ship));
             Last previous = last.get(ship);
             boolean changed = previous == null || differs(previous.samples, now);
-            boolean refresh = previous != null && !allCold(now)
+            boolean refresh = previous != null && (seen || !allCold(now))
                     && tick - previous.sentAt >= TractorWire.EMITTER_REFRESH_TICKS;
             if (!stillTracked) {
                 if (previous != null && (changed || !allCold(previous.samples)) && sink.send(ship, now)) {
