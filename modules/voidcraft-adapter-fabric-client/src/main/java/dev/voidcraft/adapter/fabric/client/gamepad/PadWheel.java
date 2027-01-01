@@ -17,10 +17,21 @@ final class PadWheel {
     private static final int[] DOTS = {0xFFFFCC5E, 0xFF2F6F82};
 
     private final double[] lit = new double[KEYS];
+    private final String prompt;
     private double open;
     private double angle;
     private double push;
     private long last;
+
+    /** A wheel that follows either stick. */
+    PadWheel() {
+        this("voidcraft.pad.wheel.point");
+    }
+
+    /** @param prompt what its middle says while nothing is chosen */
+    PadWheel(String prompt) {
+        this.prompt = prompt;
+    }
 
     void reset() {
         open = 0;
@@ -101,7 +112,7 @@ final class PadWheel {
             double hub = radius * .385 * grown;
             PadArt.words(g, font, title, x, y - hub * .58, hub * 1.3, .75, PadArt.ACCENT);
             Component name = chosen >= 0 && keys.get(chosen).icon() != null ? keys.get(chosen).name()
-                    : Component.translatable("voidcraft.pad.wheel.point");
+                    : Component.translatable(prompt);
             PadArt.words(g, font, name, x, y, hub * 1.75, radius > 130 ? 1 : .8, chosen >= 0 ? PadArt.GOLD
                     : PadArt.FAINT);
             for (int i = 0; pages > 1 && i < pages; i++) {

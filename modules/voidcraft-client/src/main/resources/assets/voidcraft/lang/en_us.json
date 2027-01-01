@@ -4912,6 +4912,7 @@
   "voidcraft.pad.command.screenshot": "Screenshot",
   "voidcraft.pad.command.debug": "Debug screen",
   "voidcraft.pad.wheel.point": "Point a stick",
+  "voidcraft.pad.wheel.point_right": "Point the right stick",
   "voidcraft.pad.wheel.commands": "Commands",
   "voidcraft.pad.wheel.tactical": "Tactical",
   "voidcraft.pad.wheel.stays": "%s Choose    %s Close    %s %s Page",
@@ -5113,6 +5114,9 @@
   "voidcraft.pad.guide.seat.sticks": "Left stick turns the ship    Right stick rolls and strafes    Triggers are thrust",
   "voidcraft.pad.guide.menus.sticks": "Left stick moves the cursor, the D-pad jumps    Right stick scrolls, turns and slides",
   "voidcraft.pad.lab.none": "Board a ship to look at her hull",
+  "voidcraft.pad.lab.physical": "As she looks",
+  "voidcraft.pad.lab.technical": "Her systems",
+  "voidcraft.pad.lab.cutaway": "Cut open",
   "voidcraft.pad.lab.status": "%s    %s systems    %s damaged blocks",
   "voidcraft.pad.lab.waiting": "%s    Waiting for her systems report"
 }

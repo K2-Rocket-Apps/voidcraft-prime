@@ -2,7 +2,6 @@
 
 // One stick as it is: its dead zone, its rim, where it is pushed, and what the game gets from that.
 
-uniform vec2 Size;
 uniform vec2 Raw;
 uniform vec2 Out;
 uniform float Inner;

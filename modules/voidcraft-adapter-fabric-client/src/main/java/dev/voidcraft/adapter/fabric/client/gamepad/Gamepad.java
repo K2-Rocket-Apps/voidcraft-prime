@@ -26,6 +26,7 @@ import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
@@ -140,6 +141,17 @@ public final class Gamepad {
     /** A button's picture whether or not the pad is in use. */
     static String cap(Action action) {
         return String.valueOf((char) (GLYPHS + shownLayout().ordinal() * GLYPH_ROW + profile.physical(action)));
+    }
+
+    /** @return whether this character is a button's picture, which only the game's own font holds */
+    public static boolean picture(char c) {
+        return c >= GLYPHS && c < GLYPHS + Layout.values().length * GLYPH_ROW;
+    }
+
+    /** Draws such a character for a screen with a lettering of its own, round its middle. */
+    public static void picture(GuiGraphics graphics, char c, double x, double y, double size, double alpha) {
+        int at = c - GLYPHS;
+        PadArt.button(graphics, Layout.values()[at / GLYPH_ROW], at % GLYPH_ROW, x, y, size, alpha);
     }
 
     public static Component binding(Action action, KeyMapping key) {

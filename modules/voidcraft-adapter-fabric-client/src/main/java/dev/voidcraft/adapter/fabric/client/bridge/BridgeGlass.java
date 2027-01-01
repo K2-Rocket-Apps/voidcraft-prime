@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.client.tactical.holo.HoloLayout.Box;
 import net.minecraft.network.chat.Component;
 
@@ -277,6 +278,13 @@ final class BridgeGlass {
         }
     }
 
+    /** A button's picture among the letters: as wide as this many of their dots, with the gap behind it. */
+    private static final int PICTURE = 12;
+
+    private static int advance(char c) {
+        return Gamepad.picture(c) ? PICTURE : DOTS.charAt(glyph(c) + 8) - '0' + 1;
+    }
+
     private static int glyph(char c) {
         return (c >= 32 && c <= 126 ? c - 32 : 31) * 9;
     }
@@ -324,7 +332,7 @@ final class BridgeGlass {
     static int length(String s) {
         int n = 0;
         for (int i = 0; i < s.length(); i++) {
-            n += DOTS.charAt(glyph(s.charAt(i)) + 8) - '0' + 1;
+            n += advance(s.charAt(i));
         }
         return n;
     }
@@ -343,12 +351,18 @@ final class BridgeGlass {
 
     private void lettering(String s, double x, double y, double unit, int colour, double alpha) {
         for (int i = 0; i < s.length(); i++) {
-            int offset = glyph(s.charAt(i));
-            for (Stroke stroke : strokes(s.charAt(i))) {
-                fill(x + unit * stroke.x, y + unit * stroke.y,
-                        unit * stroke.width, unit * stroke.height, colour, alpha);
+            char c = s.charAt(i);
+            if (!Gamepad.picture(c)) {
+                for (Stroke stroke : strokes(c)) {
+                    fill(x + unit * stroke.x, y + unit * stroke.y,
+                            unit * stroke.width, unit * stroke.height, colour, alpha);
+                }
+            } else if (alpha == 1) {
+                p.flush();
+                Gamepad.picture(p.graphics, c, x + unit * (PICTURE - 1) / 2, y + unit * 3.5, unit * (PICTURE - 1),
+                        p.alpha);
             }
-            x += unit * (DOTS.charAt(offset + 8) - '0' + 1);
+            x += unit * advance(c);
         }
     }
 
@@ -529,10 +543,10 @@ final class BridgeGlass {
         f.keys.add(new TacticalHoloFrame.Key(b, action, hint));
     }
 
-    /** Desk.capped keeps the shortcut and its label together, dropping the icon first. */
+    /** Desk.capped keeps the shortcut and its label together, dropping the icon first. No shortcut, no cap. */
     void capped(Box box, String key, String name, BridgeIcon icon, int tint, boolean selected, Runnable action) {
         button(box, tint, selected, action != null);
-        double cap = length(key) + 3, width = box.w() / k;
+        double cap = key.isEmpty() ? -3 : length(key) + 3, width = box.w() / k;
         double image = icon != null && length(name) - 1 + cap + 16 < width - 5 ? 13 : 0;
         double room = width - cap - image - 8;
         if (length(name) - 1 > room) {
@@ -547,8 +561,10 @@ final class BridgeGlass {
         double active = action == null ? .45 : 1;
         double a = .9 * active;
         double top = y - 5 * k, bottom = top + 10 * k, right = x + cap * k;
-        fill(x, top, cap * k, 10 * k, 0x02070b, .75 * a);
-        p.outline(new double[] {x, top, right, top, right, bottom, x, bottom}, 4, tint, .6 * a, .7 * k);
+        if (!key.isEmpty() && !Gamepad.picture(key.charAt(0))) {
+            fill(x, top, cap * k, 10 * k, 0x02070b, .75 * a);
+            p.outline(new double[] {x, top, right, top, right, bottom, x, bottom}, 4, tint, .6 * a, .7 * k);
+        }
         double before = p.alpha;
         p.alpha *= active * .9;
         print(key, x + 2.5 * k, y, cap * k, 1, blend(tint, WHITE, .35), 0);

@@ -14,6 +14,7 @@ dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerTransitionMixin	cl
 dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerWarpLeaseMixin	client	ClientPacketListener	no	keep	6	Measure the warp follow lease against the server clock, including stalls
 dev.voidcraft.adapter.fabric.client.mixin.ConnectionServerHeardMixin	client	Connection	no	keep	-	Holds a warp's spin-up on screen only while the server is still heard from
 dev.voidcraft.adapter.fabric.client.mixin.ContainerFocusAccessor	client	AbstractContainerScreen	no	keep	-	Positions controller focus on inventory slots
+dev.voidcraft.adapter.fabric.client.mixin.CreativeTabAccessor	client	CreativeModeInventoryScreen	no	keep	-	The controller turns the creative tabs
 dev.voidcraft.adapter.fabric.client.mixin.EntityGravityPickingMixin	client	Entity	partly	keep	3	Aims from the deck camera; the second Valkyrien Skies aim goes
 dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherDissolveMixin	client	EntityRenderDispatcher	no	keep	-	Transporter effect
 dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin	client	EntityRenderDispatcher	no	keep	-	Transporter effect
@@ -56,6 +57,7 @@ dev.voidcraft.adapter.fabric.client.mixin.MinecraftProfilerAccessor	client	Minec
 dev.voidcraft.adapter.fabric.client.mixin.MinecraftSeatMixin	client	Minecraft	no	keep	-	Seated flight controls
 dev.voidcraft.adapter.fabric.client.mixin.MouseHandlerPersonalMixin	client	MouseHandler	no	keep	-	Handheld phasers
 dev.voidcraft.adapter.fabric.client.mixin.MouseHandlerSeatMixin	client	MouseHandler	no	keep	-	Seated flight controls
+dev.voidcraft.adapter.fabric.client.mixin.MousePointerAccessor	client	MouseHandler	no	keep	-	The controller's cursor is the pointer screens are drawn for
 dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor	client	KeyMapping	no	keep	-	Applies controller holds and presses to the intended key mapping
 dev.voidcraft.adapter.fabric.client.mixin.PlayerTravelGravityMixin	client	Player	no	keep	3	Crew walk and look in the ship's frame; the ship's position comes from the new engine
 dev.voidcraft.adapter.fabric.client.mixin.RebuildTaskAppearanceMixin	client	ChunkRenderDispatcher$RenderChunk$RebuildTask	partly	keep	3	Draws a block's chosen look; new ship drawing must ask for it too

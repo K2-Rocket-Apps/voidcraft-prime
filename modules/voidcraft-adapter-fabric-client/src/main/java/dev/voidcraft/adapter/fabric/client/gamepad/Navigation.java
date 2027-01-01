@@ -533,10 +533,11 @@ final class Navigation {
             keyboard.draw(screen, g, font);
         } else {
             if (!elsewhere(screen)) {
-                if (focus != null && focus.width() < screen.width * .8) {
+                boolean framed = focus != null && focus.width() < screen.width * .8;
+                if (framed) {
                     PadArt.frame(g, shown[0] - 1, shown[1] - 1, shown[2] + 2, shown[3] + 2, press);
                 }
-                PadArt.cursor(g, cursor.x(), cursor.y(), snap, press);
+                PadArt.cursor(g, cursor.x(), cursor.y(), snap, press, framed);
             }
             if (!(screen instanceof CaptainConsoleScreen)) {
                 PadArt.hints(g, font, hints(screen), screen.width, screen.height);

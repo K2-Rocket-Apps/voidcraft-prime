@@ -31,8 +31,8 @@ final class PadArt {
     private static final float[] RIGHT_STICK = {12.5f, 9, 24, -7};
     /** Each button's place on the picture, by its physical number; the D-pad's are from its own middle. */
     private static final float[][] PLACES = {{0, 6.2f}, {6.2f, 0}, {-6.2f, 0}, {0, -6.2f}, {-27, -18.4f}, {27, -18.4f},
-        {-7, -8.5f}, {7, -8.5f}, {0, -11}, {0, 0}, {0, 0}, {0, -4.4f}, {4.4f, 0}, {0, 4.4f}, {-4.4f, 0}, {-27, -26.5f},
-        {27, -26.5f}};
+        {-7, -8.5f}, {7, -8.5f}, {0, -11}, {0, 0}, {0, 0}, {0, -4.4f}, {4.4f, 0}, {0, 4.4f}, {-4.4f, 0}, {-27, -25},
+        {27, -25}};
 
     private static final ResourceLocation ICONS = new ResourceLocation("voidcraft", "textures/gui/pad/icons.png");
     private static final ResourceLocation BUTTONS = new ResourceLocation("voidcraft", "textures/gui/pad/buttons.png");
@@ -116,10 +116,11 @@ final class PadArt {
     }
 
     /** The pointer itself. */
-    static void cursor(GuiGraphics g, double x, double y, double snap, double pressed) {
+    static void cursor(GuiGraphics g, double x, double y, double snap, double pressed, boolean framed) {
         double size = 24;
         if (!piece(g, PadShaders.Part.CURSOR, x - size / 2, y - size / 2, size, size, shader -> {
             set(shader, "Snap", (float) snap);
+            set(shader, "Framed", framed ? 1 : 0);
             set(shader, "Pressed", (float) pressed);
         })) {
             g.fill((int) x - 4, (int) y, (int) x + 5, (int) y + 1, WHITE);
@@ -213,7 +214,12 @@ final class PadArt {
     }
 
     static void button(GuiGraphics g, Layout layout, int button, double x, double y, double size) {
-        sheet(g, BUTTONS, button, layout.ordinal(), BUTTON_COUNT, Layout.values().length, x, y, size, 0xFFFFFFFF);
+        button(g, layout, button, x, y, size, 1);
+    }
+
+    static void button(GuiGraphics g, Layout layout, int button, double x, double y, double size, double alpha) {
+        sheet(g, BUTTONS, button, layout.ordinal(), BUTTON_COUNT, Layout.values().length, x, y, size,
+                (int) Math.round(255 * Math.max(0, Math.min(1, alpha))) << 24 | 0xFFFFFF);
     }
 
     private static void sheet(GuiGraphics g, ResourceLocation texture, int column, int row, int across, int rows,

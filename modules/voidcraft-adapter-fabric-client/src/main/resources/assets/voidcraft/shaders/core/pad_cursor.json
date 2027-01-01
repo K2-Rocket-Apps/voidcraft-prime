@@ -11,6 +11,7 @@
         { "name": "Time", "type": "float", "count": 1, "values": [0.0] },
         { "name": "Snap", "type": "float", "count": 1, "values": [0.0] },
         { "name": "Pressed", "type": "float", "count": 1, "values": [0.0] },
+        { "name": "Framed", "type": "float", "count": 1, "values": [0.0] },
         { "name": "Accent", "type": "float", "count": 3, "values": [0.31, 0.88, 1.0] }
     ]
 }

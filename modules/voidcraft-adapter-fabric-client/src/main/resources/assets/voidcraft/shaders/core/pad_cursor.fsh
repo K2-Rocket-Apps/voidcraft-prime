@@ -6,6 +6,7 @@ uniform vec2 Size;
 uniform float Time;
 uniform float Snap;
 uniform float Pressed;
+uniform float Framed;
 uniform vec3 Accent;
 
 in vec2 uv;
@@ -30,6 +31,8 @@ void main() {
     vec3 color = mix(vec3(0.0, 0.02, 0.04), mix(tint, vec3(1.0), 0.55 * point + 0.25), light);
     color = mix(color, tint, (1.0 - light) * step(dark, glow));
     float alpha = max(light, max(dark, glow));
+    // Settled on a control, its frame shows the place and the words under the pointer stay readable.
+    alpha *= 1.0 - Framed * smoothstep(0.55, 0.95, Snap);
     if (alpha < 0.01) {
         discard;
     }

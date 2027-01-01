@@ -84,17 +84,20 @@ final class FieldGuide extends Screen implements FocusSurface, PadPages {
     }
 
     private void guide(GuiGraphics g) {
-        int across = Math.min(width - 24, 560);
+        int across = Math.min(width - 40, 740);
         double left = width / 2.0 - across / 2.0;
         double tall = height - 24 - TOP - 16;
         boolean wide = width >= WIDE;
         double column = wide ? across * .27 : across * .5 - 4;
-        double size = Math.min(across * .42, (tall - 6) / .72);
+        double size = Math.min(across * .46, (tall - 6) / .72);
         double px = width / 2.0;
         double py = TOP + tall / 2;
+        if (wide) {
+            PadArt.body(g, px - size / 2, py - size * .36, size, Gamepad.shownLayout(), Gamepad.live(), -1);
+        }
         for (int side = 0; side < 2; side++) {
             int[] buttons = side == 0 ? LEFT : RIGHT;
-            double pitch = Math.min(24, tall / buttons.length);
+            double pitch = Math.min(32, tall / buttons.length);
             double from = TOP + (tall - pitch * buttons.length) / 2 + pitch / 2;
             for (int i = 0; i < buttons.length; i++) {
                 Action action = doing(SCOPES[tab], buttons[i]);
@@ -105,17 +108,15 @@ final class FieldGuide extends Screen implements FocusSurface, PadPages {
                 double x = side == 0 ? left : left + across - column;
                 if (wide) {
                     float[] at = PadArt.place(Gamepad.shownLayout(), buttons[i]);
-                    line(g, side == 0 ? x + column + 2 : x - 2, y, px + at[0] * size / 100, py + at[1] * size / 100);
+                    callout(g, side == 0 ? x + column + 3 : x - 3, y, px + at[0] * size / 100,
+                            py + at[1] * size / 100);
                 }
-                double icon = Math.min(16, pitch - 2);
+                double icon = Math.min(20, pitch - 2);
                 double ix = side == 0 ? x + column - icon / 2 : x + icon / 2;
                 PadArt.button(g, Gamepad.shownLayout(), buttons[i], ix, y, icon);
                 PadArt.fitted(g, font, Settings.action(action), side == 0 ? ix - icon / 2 - 4 : ix + icon / 2 + 4,
                         y - 4, column - icon - 6, side == 0 ? 1 : -1, PadArt.WHITE);
             }
-        }
-        if (wide) {
-            PadArt.body(g, px - size / 2, py - size * .36, size, Gamepad.shownLayout(), Gamepad.live(), -1);
         }
         PadArt.words(g, font, Component.translatable("voidcraft.pad.guide." + TABS[tab] + ".sticks"), px,
                 height - 32, across, .85, PadArt.GOLD);
@@ -129,6 +130,15 @@ final class FieldGuide extends Screen implements FocusSurface, PadPages {
             }
         }
         return null;
+    }
+
+    /** Level out from the words, then straight to the button, where it ends in a point. */
+    private static void callout(GuiGraphics g, double x, double y, double toX, double toY) {
+        double bend = x + (toX - x) * .28;
+        line(g, x, y, bend, y);
+        line(g, bend, y, toX, toY);
+        g.fill((int) Math.round(toX) - 1, (int) Math.round(toY) - 1, (int) Math.round(toX) + 1,
+                (int) Math.round(toY) + 1, PadArt.WHITE);
     }
 
     private static void line(GuiGraphics g, double x0, double y0, double x1, double y1) {

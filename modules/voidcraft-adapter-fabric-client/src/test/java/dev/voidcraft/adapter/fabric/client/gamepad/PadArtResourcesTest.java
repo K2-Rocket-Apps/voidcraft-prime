@@ -1,17 +1,21 @@
 package dev.voidcraft.adapter.fabric.client.gamepad;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.voidcraft.client.gamepad.Pad.Action;
 import dev.voidcraft.client.gamepad.Pad.Layout;
+import dev.voidcraft.model.transporter.TransporterHoloMode;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
@@ -63,6 +67,25 @@ class PadArtResourcesTest {
             listed.put(uniform.get("name").getAsString(), uniform.get("count").getAsInt());
         }
         assertEquals(wanted, listed, part.file);
+    }
+
+    @Test
+    @DisplayName("every way the ship lab shows a hull has its words")
+    void labWords() throws IOException {
+        JsonObject words = JsonParser.parseString(read("/assets/voidcraft/lang/en_us.json")).getAsJsonObject();
+        for (TransporterHoloMode mode : TransporterHoloMode.values()) {
+            String key = "voidcraft.pad.lab." + mode.name().toLowerCase(Locale.ROOT);
+            assertTrue(words.has(key), key);
+        }
+    }
+
+    @Test
+    @DisplayName("a button's picture is known from a letter, for the consoles that draw their own letters")
+    void pictures() {
+        assertTrue(Gamepad.picture(Gamepad.cap(Action.ACCEPT).charAt(0)));
+        assertTrue(Gamepad.picture((char) (Gamepad.GLYPHS + Layout.values().length * Gamepad.GLYPH_ROW - 1)));
+        assertFalse(Gamepad.picture((char) (Gamepad.GLYPHS + Layout.values().length * Gamepad.GLYPH_ROW)));
+        assertFalse(Gamepad.picture('?'));
     }
 
     @Test

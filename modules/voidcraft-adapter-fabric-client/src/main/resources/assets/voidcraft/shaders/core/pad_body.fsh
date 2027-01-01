@@ -85,21 +85,22 @@ void main() {
     aa = fwidth(p.x) * 0.9 + 1e-4;
     vec2 m = vec2(abs(p.x), p.y);
 
-    // Triggers and bumpers stand behind the body.
-    for (int side = 0; side < 2; side++) {
-        float s = side == 0 ? -1.0 : 1.0;
-        vec2 t = p - vec2(s * 27.0, -26.5);
-        float trigger = box(t, vec2(8.0, 5.5), 3.6);
-        lay(vec3(0.030, 0.095, 0.135), 1.0 - smoothstep(-aa, aa, trigger));
-        float pull = side == 0 ? Pulls.x : Pulls.y;
-        float level = step(5.5 - 11.0 * max(pull, max(0.0, wanted(15 + side))), t.y);
-        lay(Accent * 0.9, (1.0 - smoothstep(-aa, aa, trigger + 0.9)) * level);
-        lay(mix(Accent * 0.75, vec3(1.0), pull * 0.6), 1.0 - smoothstep(0.35, 0.35 + aa, abs(trigger)));
-        key(box(p - vec2(s * 27.0, -18.4), vec2(12.0, 2.6), 2.2), 4 + side, Accent);
-    }
-
     float body = box(p - vec2(0.0, -3.0), vec2(33.0, 14.0), 11.0);
     body = join(body, capsule(m, vec2(30.0, -2.0), vec2(38.5, 23.0), 13.5, 7.5), 7.0);
+
+    // Triggers and bumpers stand behind the body and follow its shoulders: across, and out from its edge.
+    if (p.y < -4.0) {
+        int side = p.x < 0.0 ? 0 : 1;
+        float trigger = box(vec2(m.x - 27.0 + 0.10 * (body - 9.0), body - 9.2), vec2(7.6, 5.4), 4.2);
+        lay(mix(vec3(0.020, 0.070, 0.100), vec3(0.050, 0.150, 0.205), clamp((body - 4.0) / 10.0, 0.0, 1.0)),
+                1.0 - smoothstep(-aa, aa, trigger));
+        float pull = max(side == 0 ? Pulls.x : Pulls.y, wanted(15 + side));
+        float level = (1.0 - smoothstep(-aa, aa, body - 5.0 - 9.6 * pull)) * step(0.01, pull);
+        lay(Accent * 0.9, (1.0 - smoothstep(-aa, aa, trigger + 0.9)) * level);
+        lay(mix(Accent * 0.75, vec3(1.0), pull * 0.6), 1.0 - smoothstep(0.35, 0.35 + aa, abs(trigger)));
+        key(box(vec2(m.x - 27.5, body - 2.4), vec2(11.5, 2.2), 2.0), 4 + side, Accent);
+    }
+
     float in_ = 1.0 - smoothstep(-aa, aa, body);
     float lightFrom = clamp(0.5 - p.y / 50.0, 0.0, 1.0);
     vec3 shell = mix(vec3(0.010, 0.040, 0.065), vec3(0.045, 0.145, 0.200), lightFrom);
@@ -107,6 +108,8 @@ void main() {
     lay(shell, in_);
     lay(mix(Accent, vec3(1.0), 0.15), 1.0 - smoothstep(0.38, 0.38 + aa, abs(body)));
     float halo = exp(-max(body, 0.0) * 0.28) * 0.20 * step(0.0, body);
+    vec2 edge = min(uv, 1.0 - uv);
+    halo *= smoothstep(0.0, 0.07, min(edge.x, edge.y));
     color = mix(color, Accent, step(alpha, 0.001));
     alpha = max(alpha, halo);
 

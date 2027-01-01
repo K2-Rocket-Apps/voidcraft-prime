@@ -21,7 +21,7 @@ final class CommandWheel {
 
     private static final int TAP_TICKS = 5;
 
-    private final PadWheel face = new PadWheel();
+    private final PadWheel face = new PadWheel("voidcraft.pad.wheel.point_right");
     private boolean open;
     private boolean stays;
     private int ticks;
