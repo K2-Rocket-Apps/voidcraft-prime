@@ -80,11 +80,9 @@ public final class MoveJournal {
             PlanetJournalCodec.string(out, identity.world());
             out.writeInt(identity.block());
             out.writeInt(moves.size());
-            var numbers = new HashSet<Long>();
+            var active = new Participants();
             for (Move move : moves) {
-                if (!numbers.add(move.number())) {
-                    throw new IllegalArgumentException("duplicate move number");
-                }
+                active.add(move);
                 write(out, move);
                 if (out.size() > PlanetJournalCodec.MAX_FILE_BYTES - PlanetJournalCodec.HEADER_BYTES) {
                     throw new IllegalArgumentException("move journal exceeds the file limit");
@@ -101,16 +99,31 @@ public final class MoveJournal {
                 throw new IOException("Transfer journal belongs to another world");
             }
             List<Move> moves = new ArrayList<>();
-            var numbers = new HashSet<Long>();
+            var active = new Participants();
             for (int left = count(in); left > 0; left--) {
                 Move move = read(in);
-                if (!numbers.add(move.number())) {
-                    throw new IllegalArgumentException("duplicate move number");
-                }
+                active.add(move);
                 moves.add(move);
             }
             PlanetJournalCodec.end(in);
             return List.copyOf(moves);
+        }
+    }
+
+    /** An unfinished transfer owns each of its ships and people until its completion is durable. */
+    private static final class Participants {
+        private final HashSet<Long> numbers = new HashSet<>();
+        private final HashSet<ShipId> ships = new HashSet<>();
+        private final HashSet<UUID> people = new HashSet<>();
+
+        void add(Move move) {
+            if (!numbers.add(move.number())) {
+                throw new IllegalArgumentException("duplicate move number");
+            }
+            if (move.stage() != Stage.DONE && (move.ships().keySet().stream().anyMatch(id -> !ships.add(id))
+                    || move.people().keySet().stream().anyMatch(id -> !people.add(id)))) {
+                throw new IllegalArgumentException("a ship or person is in two active moves");
+            }
         }
     }
 

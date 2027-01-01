@@ -42,6 +42,8 @@ public final class EngineWorld {
     private final Path root;
     private final DurablePlanetFile marker;
     private final FilePlanetJournal journal;
+    private boolean initializing;
+    private boolean journalMissing;
 
     private EngineWorld(Path world) {
         root = world.toAbsolutePath().normalize();
@@ -61,26 +63,45 @@ public final class EngineWorld {
         }
     }
 
-    /** No conversion happens on this path. The empty journal protects the save from earlier readers first. */
+    /** Only a pending marker made here can authorize completing interrupted first-time creation. */
     public static Identity openOwn(Path world) throws IOException {
         try {
             EngineWorld files = new EngineWorld(world);
             Optional<Identity> found = files.read(Engine.OWN);
-            if (found.isPresent()) {
+            if (found.isPresent() && !files.initializing) {
                 return found.orElseThrow();
             }
-            SecureRandom random = new SecureRandom();
-            byte[] id = new byte[16];
-            random.nextBytes(id);
-            var identity = new Identity(HexFormat.of().formatHex(id), 1 + random.nextInt(BLOCK_LIMIT - 1), 0);
-            files.journal.write(MoveJournal.empty(identity));
-            String text = "version=" + FORMAT + "\nengine=own\nworld=" + identity.world()
-                    + "\nblock=" + identity.block() + "\ntime=" + identity.time() + "\n";
-            files.marker.compareAndWrite(Optional.empty(), new Bytes(text.getBytes(StandardCharsets.US_ASCII)),
-                    MAX_MARKER);
+            Identity identity = found.orElseGet(EngineWorld::newIdentity);
+            Bytes pending = marker(identity, true);
+            if (found.isEmpty()) {
+                files.marker.compareAndWrite(Optional.empty(), pending, MAX_MARKER);
+            }
+            if (files.journalMissing) {
+                files.journal.write(MoveJournal.empty(identity));
+            }
+            files.marker.compareAndWrite(Optional.of(pending), marker(identity, false), MAX_MARKER);
             return identity;
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid ship engine marker or transfer journal", invalid);
+        }
+    }
+
+    private static Identity newIdentity() {
+        SecureRandom random = new SecureRandom();
+        byte[] id = new byte[16];
+        random.nextBytes(id);
+        return new Identity(HexFormat.of().formatHex(id), 1 + random.nextInt(BLOCK_LIMIT - 1), 0);
+    }
+
+    private static Bytes marker(Identity identity, boolean pending) {
+        String text = "version=" + FORMAT + "\nengine=own\nworld=" + identity.world()
+                + "\nblock=" + identity.block() + "\ntime=" + identity.time() + "\n";
+        return new Bytes((pending ? text + "initializing=1\n" : text).getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private void requireNewWorld() throws IOException {
+        if (exists("voidcraft/ship-identity.bin") || exists("data/vs_ship_data.dat")) {
+            throw new Refusal("This world needs conversion before it can use this ship engine.");
         }
     }
 
@@ -88,10 +109,9 @@ public final class EngineWorld {
         Optional<Bytes> bytes = marker.read(MAX_MARKER);
         if (bytes.isEmpty()) {
             if (requested == Engine.OWN) {
-                if (exists("voidcraft/ship-identity.bin") || exists("data/vs_ship_data.dat")) {
-                    throw new Refusal("This world needs conversion before it can use this ship engine.");
-                }
-                if (journal.read().isPresent()) {
+                requireNewWorld();
+                journalMissing = journal.read().isEmpty();
+                if (!journalMissing) {
                     throw new Refusal("This world has a transfer journal but no ship engine identity.");
                 }
             }
@@ -116,8 +136,20 @@ public final class EngineWorld {
                     || converted && !values.get("source").matches("[0-9a-f]{64}")) {
                 throw new Refusal("This world has incomplete conversion information.");
             }
-            var file = journal.read().orElseThrow(() -> new Refusal("This world's transfer journal is missing."));
-            MoveJournal.requireEmpty(file, identity);
+            var file = journal.read();
+            if (values.containsKey("initializing")) {
+                requireNewWorld();
+                if (converted || identity.time() != 0 || !marker(identity, true).equals(bytes.orElseThrow())) {
+                    throw new Refusal("Invalid ship engine initialization record.");
+                }
+                initializing = true;
+                journalMissing = file.isEmpty();
+                if (journalMissing) {
+                    return Optional.of(identity);
+                }
+            }
+            MoveJournal.requireEmpty(file.orElseThrow(() ->
+                    new Refusal("This world's transfer journal is missing.")), identity);
         }
         return Optional.of(identity);
     }
