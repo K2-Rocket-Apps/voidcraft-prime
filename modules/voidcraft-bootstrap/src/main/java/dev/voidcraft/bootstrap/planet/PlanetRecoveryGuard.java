@@ -4,6 +4,7 @@ import dev.voidcraft.model.planet.PlanetTransfer.Fault;
 import dev.voidcraft.model.planet.PlanetTransfer.JournalState;
 import dev.voidcraft.model.planet.PlanetTransfer.Outcome;
 import dev.voidcraft.model.planet.PlanetTransfer.Stage;
+import dev.voidcraft.persistence.planet.EngineWorld;
 import dev.voidcraft.persistence.planet.FilePlanetJournal;
 import dev.voidcraft.persistence.planet.PlanetJournalCodec;
 import java.io.IOException;
@@ -40,6 +41,10 @@ public final class PlanetRecoveryGuard {
 
     /** Uses the selected save's root, never the process working directory or a different integrated-server world. */
     public static Inspection inspectSelectedWorld(Path selectedWorld) {
+        var engine = EngineWorld.inspect(selectedWorld, EngineWorld.Engine.OLD);
+        if (!engine.allowed()) {
+            return new Inspection(Startup.REFUSED, Optional.empty(), Fault.UNSUPPORTED_SCHEMA, engine.reason());
+        }
         Path file = Objects.requireNonNull(selectedWorld, "selectedWorld").toAbsolutePath().normalize()
                 .resolve("voidcraft/planets/journal.dat");
         try {
