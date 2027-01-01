@@ -30,6 +30,20 @@ folder. Recordings of capital ships are big. Do not commit them.
 - `CrashReport` is the verdict: when they met and how fast, how deep they drove into each other, how fast they came
   apart, how many blocks were lost and when, and every sum that did not close.
 
+## Reading the two debris percentages
+
+The first percentage divides the kinetic energy of debris by the reference used for the balance checks.
+That reference adds the relative energy of the planned pairs and positive outside work. In a pile it can
+be smaller than the debris energy. Two ships flying together at 60 m/s have no closing speed, but blocks
+broken off either ship can carry 60 m/s of forward motion.
+
+The second line compares quantities measured in the same frame. Start with the kinetic energy of all the
+bodies, add net outside work and subtract the motion of surviving bodies and of any bodies taken out by the
+caller. Of that loss, how much left with the debris? The line gives both quantities in MJ and a percentage
+when the loss is positive. For two 125 t ships, one at rest and one at 80 m/s, the reference is 200 MJ.
+If two 100 t wrecks continue at 40 m/s, they keep 160 of the original 400 MJ. Debris carrying 40 MJ accounts
+for 16.7% of the 240 MJ removed, or 20% of the pair reference. Neither percentage changes a pass mark.
+
 ## The judge
 
 `CrashJudge` shares no code with the solver. It gets the start, and after each step the view and the list of changes.

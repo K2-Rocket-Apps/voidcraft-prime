@@ -1109,7 +1109,8 @@ public final class CrashJudge {
         double all = damage + worn;
         // What thrown blocks took along did not slow anybody, and heat is no damage. The engine's own sum is not
         // trusted: no more can have been paid than the motion that is gone.
-        double slowed = motionAtStart + outsideWork - takenOut - motionNow - thrown;
+        double removed = motionAtStart + outsideWork - takenOut - motionNow;
+        double slowed = removed - thrown;
         // The same joule cannot break a joint and pay a second time for cell damage.
         double paid = Math.max(0.0, Math.min(slowed, paidForBreaking) - paidForCuts);
         double unpaidShare = all <= 0.0 ? 0.0 : Math.max(unpaid, all - paid) / all;
@@ -1148,7 +1149,7 @@ public final class CrashJudge {
         List<MeetingReport> meetings = watches.stream().map(CrashJudge::report).toList();
         return new CrashReport(scene.title(), table.label(), step, meetings, lost, lostByStep, ground.broken(),
                 Math.max(0.0, worstOverlap), mostMarked, stake, all, unpaidShare, stake <= 0.0 ? 0.0 : thrown / stake,
-                energyError, momentumError, faults);
+                thrown, removed, energyError, momentumError, faults);
     }
 
 }
