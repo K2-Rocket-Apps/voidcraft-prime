@@ -824,9 +824,8 @@ public final class DamagePipeline {
             geometryClipped = ExplosionVolume.ballCellCount(hit.blastRadiusCells()) > cells.size();
         } else {
             int scanLimit = Math.min(maxScan, hit.maxTravelCells());
-            // Ordinary hull fire retains the established cell-centred penetration path. When
-            // ordering personnel against solids, both must use the swept line through the face.
-            if (!hit.bodies().isEmpty() && !distanceOrigin.equals(origin) && direction.length() > 0) {
+            // A swept line must be identical with and without a screened candidate.
+            if (!distanceOrigin.equals(origin) && direction.length() > 0) {
                 origin = rayAnchor(distanceOrigin, direction.scaled(1 / direction.length()), origin);
             }
             cells = GridTraversal.walk(origin, direction, scanLimit);

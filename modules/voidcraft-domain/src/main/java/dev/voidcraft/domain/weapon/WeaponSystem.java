@@ -836,8 +836,13 @@ public final class WeaponSystem {
                     damage.mintRequestSequence(resolved.ship()),
                     fire.provenance())
                     // What struck, for the shield's presentation only (ADR-0063, 2026-12-28).
-                    .withShieldSource(ShieldHitSource.of(extension.kind()))
-                    .withRayEntry(frame.toWorld(endpointModel));
+                    .withShieldSource(ShieldHitSource.of(extension.kind()));
+            // Hull-only simulations have no personnel sweep and use the original cell anchor.
+            // When the adapter is installed, every ray continues along its physical line,
+            // including misses and shots whose only candidate is screened by a bulkhead.
+            if (entities != EntityImpactPort.none()) {
+                request = request.withRayEntry(frame.toWorld(endpointModel));
+            }
             DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
             submitted.add(result);
             notifyShot(new WeaponShotObserver.Shot(
