@@ -419,6 +419,35 @@ class LiveRegionTest {
     }
 
     @Test
+    void anUnrelatedLaterStepCannotLeaveADeniedCellOutOfTheEarlierHullView() {
+        var cell = new BlockCell(1, 0, 0);
+        var plate = LabTables.block("voidcraft:hull_plating");
+        var loss = new Change.CellLost(0, SHIP, cell, plate, LossCause.CRUSHED, Optional.empty(), Optional.empty());
+        var hit = new StepResult(region.view(), List.of(loss), List.of(), List.of());
+        var later = new StepResult(region.view(), List.of(), List.of(), List.of());
+        var tick = new TickResult(List.of(hit, later), List.of());
+        var writes = new DamageWrites(region.config().worldBlocksPerTick());
+        writes.enqueue(7, tick);
+        var delivery = new LiveRegion.Delivery(tick, live.clock(), live.clock());
+        var removed = new EngineRegion.LostCell(region.view().body(SHIP), cell, plate, CellDepth.NONE, 0,
+                Optional.empty(), List.of());
+        var snap = new LiveRegion.Snapshot(region.snapshot(), live.clock(), live.snapshot().deferred(),
+                Map.of(), 7, writes.snapshot(), Optional.of(delivery),
+                Map.of(new DamageBatch.Address(SHIP, cell), removed));
+        var loaded = snap.restore(region.table(), GroundSource.space(), List.of(), Runnable::run);
+        var accepted = loaded.openWorld(refuse(cell), batch -> assertEquals(1, batch.refused().size())).orElseThrow();
+        assertEquals(2, accepted.steps().size());
+        for (var step : accepted.steps()) {
+            var hull = step.view().body(SHIP);
+            assertEquals(2, hull.cells());
+            assertEquals(loaded.view().body(SHIP).mass().kilograms(), hull.mass().kilograms());
+            assertEquals(loaded.view().body(SHIP).mass().centre(), hull.mass().centre());
+            assertEquals(loaded.view().body(SHIP).mass().inertia().iyy(), hull.mass().inertia().iyy(), 1e-9);
+            assertTrue(step.changes().isEmpty());
+        }
+    }
+
+    @Test
     void aDeniedLossIsAddressedToTheParentButBelongsToTheSurvivingChild() {
         BodyId child = new BodyId(2);
         BlockCell lost = new BlockCell(1, 0, 0);
