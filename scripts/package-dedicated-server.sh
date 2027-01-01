@@ -9,7 +9,7 @@
 # writes eula.txt, because accepting the EULA is the operator's act.
 #
 # Usage: scripts/package-dedicated-server.sh [output-dir]
-#   default output: build/server-dist
+#   default output: build/server-dist (build/server-dist-own for VOIDCRAFT_ENGINE=own)
 # Then on the host:  cd server-dist && ./start.sh
 # VOIDCRAFT_JAR=<jar> packages that Voidcraft jar instead of building the remapped one: Issue #702's
 # protected jar is packaged this way, so what is tested is that exact file.
@@ -23,7 +23,13 @@ cd "${repository_root}"
 
 : "${JAVA_HOME:?set JAVA_HOME to a JDK 17 installation}"
 
-output="$(realpath -m "${1:-${repository_root}/build/server-dist}")"
+engine="${VOIDCRAFT_ENGINE:-old}"
+case "${engine}" in
+    old) suffix="" ;;
+    own) suffix="-own" ;;
+    *) echo "VOIDCRAFT_ENGINE must be old or own" >&2; exit 2 ;;
+esac
+output="$(realpath -m "${1:-${repository_root}/build/server-dist${suffix}}")"
 # The directory is deleted and rebuilt, so it must be one this script owns: anywhere under the
 # repository's build/ directory, or a directory that does not exist yet, or one a previous run of
 # this script made (it holds MANIFEST.txt). Anything else — the repository, a server directory with
@@ -66,10 +72,22 @@ if [ -n "${VOIDCRAFT_JAR:-}" ]; then
     echo "==> packaging the given Voidcraft jar ${voidcraft_jar}"
 else
     echo "==> building the remapped Voidcraft jar"
-    ./gradlew remapJar --no-daemon --console=plain -q
-    voidcraft_jar="build/libs/${archives_base_name}-${mod_version}.jar"
+    ./gradlew remapJar "-Pvoidcraft.engine=${engine}" --no-daemon --console=plain -q
+    voidcraft_jar="build/libs/${archives_base_name}${suffix}-${mod_version}.jar"
 fi
 [ -f "${voidcraft_jar}" ] || { echo "missing ${voidcraft_jar}" >&2; exit 1; }
+
+# Check an externally supplied jar before replacing any prior distribution.
+python3 - "${voidcraft_jar}" "${engine}" <<'PY'
+import json
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1]) as jar:
+    mod = json.loads(jar.read("fabric.mod.json"))
+    if mod.get("id") != "voidcraft" or mod.get("custom", {}).get("voidcraft:engine", "old") != sys.argv[2]:
+        raise SystemExit("the supplied jar does not match VOIDCRAFT_ENGINE")
+PY
 
 # The pinned jars Gradle already verified against gradle/verification-metadata.xml.
 # Taking them from the cache rather than re-downloading is what keeps the server on
@@ -79,10 +97,12 @@ find_jar() {
     find "${cache}/$1/$2/$3" -name "$2-$3.jar" 2>/dev/null | head -1 || true
 }
 fabric_api_jar="$(find_jar net.fabricmc.fabric-api fabric-api "${fabric_api_version}")"
-vs_jar="$(find_jar org.valkyrienskies valkyrienskies-120-fabric "${vs_version}")"
+if [ "${engine}" = old ]; then
+    vs_jar="$(find_jar org.valkyrienskies valkyrienskies-120-fabric "${vs_version}")"
+    [ -n "${vs_jar}" ] || { echo "valkyrienskies ${vs_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
+fi
 geckolib_jar="$(find_jar software.bernie.geckolib geckolib-fabric-1.20.1 "${geckolib_version}")"
 [ -n "${fabric_api_jar}" ] || { echo "fabric-api ${fabric_api_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
-[ -n "${vs_jar}" ] || { echo "valkyrienskies ${vs_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
 [ -n "${geckolib_jar}" ] || { echo "geckolib ${geckolib_version} is not in the Gradle cache; run ./gradlew build first" >&2; exit 1; }
 
 echo "==> assembling ${output}"
@@ -90,7 +110,9 @@ rm -rf "${output}"
 mkdir -p "${output}/mods"
 cp "${voidcraft_jar}" "${output}/mods/"
 cp "${fabric_api_jar}" "${output}/mods/"
-cp "${vs_jar}" "${output}/mods/"
+if [ "${engine}" = old ]; then
+    cp "${vs_jar}" "${output}/mods/"
+fi
 cp "${geckolib_jar}" "${output}/mods/"
 
 launcher_url="https://meta.fabricmc.net/v2/versions/loader/${minecraft_version}/${loader_version}/${installer_version}/server/jar"
@@ -125,6 +147,7 @@ START
 chmod +x "${output}/start.sh"
 
 {
+    echo "engine=${engine}"
     echo "minecraft=${minecraft_version}"
     echo "fabric-loader=${loader_version}"
     echo "fabric-installer=${installer_version}"

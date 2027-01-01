@@ -73,6 +73,8 @@ def main():
         check("fabric.mod.json" in names, "it holds fabric.mod.json")
         check("META-INF/LICENSE" in names, "it carries META-INF/LICENSE (ADR-0128)")
         meta = json.loads(jar.read("fabric.mod.json")) if "fabric.mod.json" in names else {}
+        check(meta.get("custom", {}).get("voidcraft:engine", "old") == "old"
+              and "valkyrienskies" in meta.get("depends", {}), "it uses the released ship engine")
         entrypoints = [e if isinstance(e, str) else e.get("value") for side in meta.get("entrypoints", {}).values()
                        for e in side]
         missing = [e for e in entrypoints if e.replace(".", "/") + ".class" not in names]

@@ -35,12 +35,17 @@
     "voidcraft.seat.mixins.json",
     "voidcraft.appearance.mixins.json",
     "voidcraft.gravity.mixins.json",
+    "voidcraft.crew-gravity.mixins.json",
     "voidcraft.unload-pace.mixins.json",
     "voidcraft.persist.mixins.json",
     "voidcraft.spawn-check.mixins.json",
     "voidcraft.save-phases.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
+      "environment": "client"
+    },
+    {
+      "config": "voidcraft.crew-gravity.client.mixins.json",
       "environment": "client"
     },
     {
@@ -55,5 +60,8 @@
     "fabric-api": "*",
     "valkyrienskies": ">=${vs_version}",
     "geckolib": ">=${geckolib_version}"
+  },
+  "custom": {
+    "voidcraft:engine": "old"
   }
 }

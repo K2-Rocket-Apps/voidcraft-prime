@@ -204,10 +204,7 @@ project(":voidcraft-adapter-fake") {
     }
 }
 
-// ADR-0183: Voidcraft's own ship engine. In Phase 2 only tests use it: it is not in `voidcraftBundle` below, so it is
-// in no jar a player gets. The crash lab beside it (`src/lab`) holds what its own tests and the root project's tests
-// share: it places two ships, runs the engine and judges the run. It is compiled into both test source sets and is in
-// no jar either.
+// Both engine choices ship the same production classes. The lab stays in the two test source sets.
 project(":voidcraft-engine") {
     dependencies { api project(":voidcraft-model") }
     sourceSets.test {
@@ -219,8 +216,14 @@ project(":voidcraft-engine") {
 // The Fabric platform project
 // ---------------------------------------------------------------------------
 
+def shipEngine = providers.gradleProperty("voidcraft.engine").getOrElse("old")
+if (!(shipEngine in ["old", "own"])) {
+    throw new GradleException("voidcraft.engine must be old or own")
+}
+def ownEngine = shipEngine == "own"
+
 base {
-    archivesName = project.archives_base_name
+    archivesName = project.archives_base_name + (ownEngine ? "-own" : "")
 }
 
 loom {
@@ -482,8 +485,7 @@ dependencies {
     voidcraftBundle project(":voidcraft-diagnostics")
     voidcraftBundle project(":voidcraft-adapter-fake")
 
-    // Tests only (ADR-0183): the game does not use our own ship engine yet.
-    testImplementation project(":voidcraft-engine")
+    voidcraftBundle project(":voidcraft-engine")
 
     testImplementation(platform("org.junit:junit-bom:5.10.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -512,8 +514,30 @@ processResources {
         geckolib_version      : project.geckolib_version
     ]
     inputs.properties(expansions)
+    inputs.property("shipEngine", shipEngine)
     filesMatching("fabric.mod.json") {
         expand(expansions)
+    }
+    if (ownEngine) {
+        def omitted = ["voidcraft.mixins.json", "voidcraft.crew-gravity.mixins.json",
+                       "voidcraft.vs.client.mixins.json", "voidcraft.crew-gravity.client.mixins.json"]
+        exclude(omitted)
+        doLast {
+            def descriptor = new File(destinationDir, "fabric.mod.json")
+            def mod = new groovy.json.JsonSlurper().parse(descriptor, "UTF-8")
+            mod.custom["voidcraft:engine"] = shipEngine
+            mod.description = "Voidcraft Prime ship engine prototype for isolated test worlds."
+            mod.depends.remove("valkyrienskies")
+            mod.breaks = (mod.breaks ?: [:]) + [valkyrienskies: "*"]
+            mod.mixins.removeAll { entry -> (entry instanceof Map ? entry.config : entry) in omitted }
+            descriptor.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(mod)), "UTF-8")
+        }
+    }
+}
+
+if (ownEngine) {
+    tasks.named("processClientResources") {
+        exclude("voidcraft.vs.client.mixins.json", "voidcraft.crew-gravity.client.mixins.json")
     }
 }
 
