@@ -19,13 +19,14 @@ The signature consists of the name and full JVM descriptor. Constructors and syn
 A call counts only when its receiver is a world type or inherits from one. Overriding a method on a subclass
 does not make the subclass a separate question.
 
-The ZIP describes the prototype scan but omits its original JSON. The reconstructed set uses the level
-interfaces declaring methods plus Level, ServerLevel and ClientLevel. This gives 7,436 class entries and
-337 signatures. The prototype also reported 6,410 call sites in 3,349 reader methods. Compare the generated
-totals with those figures before interpreting any difference.
+The scan covers the level interfaces declaring methods plus Level, ServerLevel and ClientLevel. On the
+mapped jars for 1.20.1 that gives 7,436 classes and 337 signatures. The 6,410 sites in 3,349 reader methods
+include 6,396 direct calls and 14 method references. Looking only for direct invocation instructions misses
+ten readers. For example, BlockGetter.getBlockStates uses a method reference to read each position in a
+stream. The compiler records the target of that reference in the bootstrap arguments of invokedynamic.
 
 `build/reports/ship-engine/world-readers.tsv` lists each reader and the distinct queries it invokes.
-`world-readers.txt` reports direct calls, reader count and missing or stale decisions. The report is
+`world-readers.txt` reports calls, references, reader count and missing or stale decisions. The report is
 advisory in Phase 3. A decision describes routing intent. It does not demonstrate that the implementation
 takes that path.
 

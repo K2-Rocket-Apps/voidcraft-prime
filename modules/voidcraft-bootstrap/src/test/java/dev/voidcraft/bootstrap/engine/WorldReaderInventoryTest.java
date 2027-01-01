@@ -1,6 +1,7 @@
 package dev.voidcraft.bootstrap.engine;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.JarURLConnection;
@@ -19,6 +20,7 @@ import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.Handle;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
@@ -42,7 +44,7 @@ final class WorldReaderInventoryTest {
         return Set.copyOf(types);
     }
 
-    private record Call(String reader, String receiver, String query) {
+    private record Call(String reader, String receiver, String query, boolean reference) {
     }
 
     private static Set<String> questions() throws IOException {
@@ -105,9 +107,25 @@ final class WorldReaderInventoryTest {
                         @Override
                         public void visitMethodInsn(int opcode, String receiver, String method, String descriptor,
                                 boolean isInterface) {
+                            recordCall(receiver, method, descriptor, false);
+                        }
+
+                        @Override
+                        public void visitInvokeDynamicInsn(String invokedName, String invokedType, Handle bootstrap,
+                                Object... arguments) {
+                            // A bound reference such as this::getBlockState is a bootstrap argument.
+                            // Lambda bodies compiled into separate methods already have their own call sites.
+                            for (Object argument : arguments) {
+                                if (argument instanceof Handle target && target.getTag() >= Opcodes.H_INVOKEVIRTUAL) {
+                                    recordCall(target.getOwner(), target.getName(), target.getDesc(), true);
+                                }
+                            }
+                        }
+
+                        private void recordCall(String owner, String method, String descriptor, boolean reference) {
                             String query = method + descriptor;
                             if (questions.contains(query)) {
-                                calls.add(new Call(type.getClassName() + "." + name + desc, receiver, query));
+                                calls.add(new Call(type.getClassName() + "." + name + desc, owner, query, reference));
                             }
                         }
                     };
@@ -158,6 +176,18 @@ final class WorldReaderInventoryTest {
     }
 
     @Test
+    void aStreamMappingPositionsThroughAWorldMethodReferenceIsAReader() throws IOException {
+        var scan = new Scan(questions());
+        String getter = LEVEL + "BlockGetter";
+        try (var input = WorldReaderInventoryTest.class.getResourceAsStream("/" + getter + ".class")) {
+            scan.inspect(new ClassReader(input));
+        }
+        assertTrue(scan.calls.stream().anyMatch(call -> call.reader().startsWith(getter + ".getBlockStates(")
+                && call.receiver().equals(getter) && call.query().startsWith("getBlockState(")),
+                "getBlockStates reads blocks through a method reference");
+    }
+
+    @Test
     void reportTheReadersAndEveryMissingDecision() throws IOException {
         var questions = questions();
         var planned = planned();
@@ -165,9 +195,13 @@ final class WorldReaderInventoryTest {
         inspectMinecraft(scan);
         var readers = new TreeMap<String, Set<String>>();
         int sites = 0;
+        int references = 0;
         for (var call : scan.calls) {
             if (scan.world(call.receiver())) {
                 sites++;
+                if (call.reference()) {
+                    references++;
+                }
                 readers.computeIfAbsent(call.reader(), ignored -> new TreeSet<>()).add(call.query());
             }
         }
@@ -186,7 +220,8 @@ final class WorldReaderInventoryTest {
         var stale = new TreeSet<>(planned.keySet());
         stale.removeAll(questions);
         var report = List.of("classes " + scan.parents.size(), "world questions " + questions.size(),
-                "direct call sites " + sites, "reader methods " + readers.size(), "missing decisions " + missing,
+                "call sites " + sites, "direct call sites " + (sites - references), "method references " + references,
+                "reader methods " + readers.size(), "missing decisions " + missing,
                 "stale decisions " + stale);
         Files.write(REPORTS.resolve("world-readers.txt"), report);
         report.forEach(System.out::println);
