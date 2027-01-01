@@ -516,7 +516,7 @@ class FarHullWarpsTest {
             Vector3d eye = new Vector3d(TURNED.transform(new Vector3d(1, 0, 0))).mul(9_000)
                     .add(HERE.x(), HERE.y(), HERE.z());
             double distance = centre.distance(eye);
-            float[] range = FarHullPass.depthRange(distance - sphere[3], distance + sphere[3]);
+            float[] range = FarHullPass.depthRange(distance - sphere[3], distance + sphere[3], 1);
             double length = 0;
             for (int corner = 0; corner < 8; corner++) {
                 Vector3d p = toWorld.transformPosition(new Vector3d(90 + (corner & 1) * 20,
