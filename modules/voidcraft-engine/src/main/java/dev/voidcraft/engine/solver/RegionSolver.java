@@ -875,14 +875,16 @@ public final class RegionSolver {
             one = group(input, share, true, giving, starts, group, earlier);
             one.run();
         }
-        if (one.rejectedLanding() != null) {
-            // Use the original body forks and ground so even a provisional cell loss can be undone.
+        while (one.rejectedLandings() != null) {
+            // Replay from the original forks. Each pass restores at least one more body and part,
+            // including all simultaneous ground stops in an island connected by a slack tow.
             var retry = group(input, share, careful, giving, starts, group, earlier);
-            if (retry.retryLanding(one.rejectedLanding())) {
-                starts.get(group).retryWork += one.work();
-                return retry;
+            if (!retry.retryLandings(one.rejectedLandings())) {
+                starts.get(group).retryWork += retry.work();
+                break;
             }
-            starts.get(group).retryWork += retry.work();
+            starts.get(group).retryWork += one.work();
+            one = retry;
         }
         return one;
     }

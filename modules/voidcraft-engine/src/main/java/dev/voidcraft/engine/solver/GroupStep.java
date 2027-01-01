@@ -69,17 +69,35 @@ final class GroupStep {
     }
 
     private int partNumber;
-    private LandingStop landing;
-    private LandingStop rejected;
-    private Mover stopped;
+    private List<LandingStop> landings = List.of();
+    private List<LandingStop> rejected;
+    private Set<Mover> stopped = Set.of();
+    private int restored;
 
-    LandingStop rejectedLanding() {
-        return rejected;
+    List<LandingStop> rejectedLandings() {
+        return rejected != null && rejected.size() > landings.size() ? rejected : null;
     }
 
-    boolean retryLanding(LandingStop retry) {
-        landing = retry;
-        return run() && stopped != null;
+    boolean retryLandings(List<LandingStop> retry) {
+        landings = retry;
+        return run() && restored == landings.size();
+    }
+
+    private void reject(Mover mover) {
+        // A replay can change the poses and timing of later parts. Collect only the first
+        // affected part and let the replay discover any later stops from the corrected poses.
+        if (rejected == null) {
+            rejected = new ArrayList<>(landings);
+        } else if (rejected.get(rejected.size() - 1).part() != partNumber) {
+            return;
+        }
+        long id = mover.number();
+        for (LandingStop stop : rejected) {
+            if (stop.part() == partNumber && stop.body() == id) {
+                return;
+            }
+        }
+        rejected.add(new LandingStop(partNumber, id, mover.body.motion()));
     }
 
     private final long step;
@@ -696,9 +714,10 @@ final class GroupStep {
         }
         shared.clear();
         partNumber++;
+        stopped = Set.of();
         work(solve, patches, hooks, faces, held, dt);
         for (Mover mover : all) {
-            if (!mover.still && !(landing != null && landing.part() == partNumber && mover == stopped)) {
+            if (!mover.still && !stopped.contains(mover)) {
                 move(mover);
             }
         }
@@ -728,7 +747,7 @@ final class GroupStep {
                 tear(pull);
             }
         }
-        if (landing != null && landing.part() == partNumber && stopped != null) {
+        if (!stopped.isEmpty()) {
             look();
         }
         settle();
@@ -1083,8 +1102,12 @@ final class GroupStep {
         if (keep == 0.0) {
             notes.spend(EnergyLine.HEAT, plus + minus);
         }
-        if (landing != null && landing.part() == partNumber && keep > 0) {
-            stopOnGround(patches, pressed, rubbed, keep);
+        if (!landings.isEmpty() && keep > 0) {
+            for (LandingStop landing : landings) {
+                if (landing.part() == partNumber) {
+                    stopOnGround(landing, patches, pressed, rubbed, keep);
+                }
+            }
         }
         for (int at = 0; at < count; at++) {
             Patches.Patch patch = patches.list.get(at);
@@ -1114,7 +1137,7 @@ final class GroupStep {
      * is worn, picked up or lost. Applying the whole difference to the first corner makes the other
      * columns pay for movement the solver has just cancelled.
      */
-    private void stopOnGround(Patches patches, double[] pressed, double[] rubbed, double keep) {
+    private void stopOnGround(LandingStop landing, Patches patches, double[] pressed, double[] rubbed, double keep) {
         Touching groundPair = null;
         double total = 0;
         for (int i = 0; i < pressed.length; i++) {
@@ -1127,11 +1150,16 @@ final class GroupStep {
         if (groundPair == null || total <= 0) {
             return;
         }
-        stopped = groundPair.one;
-        move(stopped);
-        var brake = Mover.brake(stopped, groundPair.other, Mover.left(stopped, groundPair.other));
+        Mover mover = groundPair.one;
+        if (stopped.isEmpty()) {
+            stopped = new HashSet<>();
+        }
+        stopped.add(mover);
+        restored++;
+        move(mover);
+        var brake = Mover.brake(mover, groundPair.other, Mover.left(mover, groundPair.other));
         notes.away = notes.away.minus(brake.push());
-        double change = brake.joules() + stopped.restore(landing.accepted());
+        double change = brake.joules() + mover.restore(landing.accepted());
         double available = keep * total + change;
         notes.unpaid += Math.max(0, -available);
         double fraction = Math.max(0, available) / (keep * total);
@@ -1651,8 +1679,9 @@ final class GroupStep {
         // Braking uses the actual momentum. The work of a load on the part of the move we
         // returned cannot crush the block, even if some of it was already spent by the push.
         double correction = Mover.putBack(pair.one, pair.other);
-        if (correction != 0 && pair.other.ground != null && rejected == null && pair.pressedIn == partNumber) {
-            rejected = new LandingStop(partNumber, pair.one.number(), pair.one.body.motion());
+        if (correction != 0 && pair.other.ground != null && pair.pressedIn == partNumber
+                && !stopped.contains(pair.one)) {
+            reject(pair.one);
         }
         paid += correction;
         if (paid < 0) {

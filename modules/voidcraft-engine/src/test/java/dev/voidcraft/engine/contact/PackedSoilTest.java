@@ -315,20 +315,29 @@ class PackedSoilTest {
         for (int width : List.of(2, 3, 5)) {
             var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
             var hull = box(Small.PLATE, width, 60, 1);
-            add(region, ONE, BodyKind.HULL, hull, at(0.02, 0));
-            add(region, TWO, BodyKind.HULL, hull, BodyMotion.still(new WorldPoint(16, 0.02, 0), Rotation.IDENTITY));
+            var untied = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+            var other = BodyMotion.still(new WorldPoint(16, 0.02, 0), Rotation.IDENTITY);
+            for (var scene : List.of(region, untied)) {
+                add(scene, ONE, BodyKind.HULL, hull, at(0.02, 0));
+                add(scene, TWO, BodyKind.HULL, hull, other);
+            }
             boolean stopped = false;
             for (int i = 0; i < 100; i++) {
                 var step = region.step(joined);
                 var when = "width " + width + ", step " + step.step();
+                var independent = untied.step(StepInput.NONE);
+                assertEquals(independent.changes(), step.changes(), when);
                 for (var group : step.groups()) {
                     var ledger = group.ledger();
                     assertEquals(0, ledger.energyResidual(), 1e-5, when);
                     assertEquals(0, ledger.unpaidDamage(), 1e-5, when);
                     if (ledger.motionBefore() > 1 && ledger.motionAfter() < 1e-6) {
                         stopped = true;
+                        // Check uniform pressure directly under the two plates. A turning corner can
+                        // also graze an adjacent cell, covered by the full comparison above.
                         var contacts = step.changes().stream().filter(Change.GroundDamaged.class::isInstance)
-                                .map(Change.GroundDamaged.class::cast).toList();
+                                .map(Change.GroundDamaged.class::cast)
+                                .filter(hit -> Math.floorMod(hit.cell().x(), 16) < width).toList();
                         assertEquals(2 * width, contacts.size(), when);
                         for (var contact : contacts) {
                             assertEquals(contacts.get(0).wear(), contact.wear(), 1e-6, when);
