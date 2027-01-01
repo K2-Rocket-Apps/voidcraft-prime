@@ -7,7 +7,6 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
-import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
@@ -247,9 +246,7 @@ public final class LiveRegion {
         if (result.refused().isEmpty() && result.stale().isEmpty()) {
             return;
         }
-        var discarded = new HashSet<Change>();
         var retained = new HashSet<BodyId>();
-        var skipped = new HashSet<DamageBatch.Address>();
         for (var edit : result.refused()) {
             var change = edit.change();
             if (change instanceof Change.CellLost || change instanceof Change.Debris) {
@@ -271,47 +268,17 @@ public final class LiveRegion {
                 }
             }
         }
+        var rejected = new RejectedWrites();
         for (var edits : List.of(result.refused(), result.stale())) {
             for (var edit : edits) {
                 if (edit.ground()) {
                     region.groundChanged(List.of(edit.cell()));
                 }
-                if (edit.change() instanceof Change.Debris debris) {
-                    skipped.add(new DamageBatch.Address(debris.body(), edit.cell()));
-                } else {
-                    discarded.add(edit.change());
-                }
+                rejected.add(edit);
             }
         }
-        var steps = new ArrayList<StepResult>();
-        for (var step : delivery.tick().steps()) {
-            List<Change> accepted = new ArrayList<>();
-            var origins = new HashMap<Integer, StepResult.Origin>();
-            for (int i = 0; i < step.changes().size(); i++) {
-                var change = step.changes().get(i);
-                if (discarded.contains(change)
-                        || change instanceof Change.Removed && retained.contains(change.body())) {
-                    continue;
-                }
-                if (change instanceof Change.Debris debris && !skipped.isEmpty()) {
-                    var kept = debris.cells().cells().stream().filter(cell ->
-                            !skipped.contains(new DamageBatch.Address(debris.body(), cell))).toList();
-                    if (kept.isEmpty()) {
-                        continue;
-                    }
-                    if (kept.size() != debris.cells().count()) {
-                        change = new Change.Debris(debris.step(), debris.body(), debris.brokenBy(),
-                                CellMask.of(kept), debris.velocity(), debris.spin());
-                    }
-                }
-                if (step.origins().containsKey(i)) {
-                    origins.put(accepted.size(), step.origins().get(i));
-                }
-                accepted.add(change);
-            }
-            steps.add(new StepResult(step.view(), accepted, step.groups(), step.faces(), step.unfinished(), origins));
-        }
-        delivery = new Delivery(new TickResult(steps, delivery.tick().work()), delivery.clock(), delivery.before());
+        var accepted = rejected.filter(delivery.tick(), retained);
+        delivery = new Delivery(accepted, delivery.clock(), delivery.before());
     }
 
     /** Synchronous consumers with no write backlog. World adapters must use openWorld. */

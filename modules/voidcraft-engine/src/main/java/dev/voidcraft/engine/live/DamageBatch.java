@@ -52,19 +52,38 @@ public record DamageBatch(List<Edit> edits, List<Address> cancelled) {
         return batch.finish();
     }
 
-    private static final class Builder {
+    /** Share the same mapping between the last-write pass and reconciliation of rejected writes. */
+    static final class Sealed {
         private final Map<BodyId, Change.Split> pieces = new HashMap<>();
+
+        void split(Change.Split split) {
+            pieces.put(split.child(), split);
+        }
+
+        Address address(BodyId body, BlockCell cell) {
+            // A split preserves local coordinates. Follow just the changed blocks back to the sealed hull.
+            Change.Split split = pieces.get(body);
+            while (split != null && split.cells().contains(cell)) {
+                body = split.parent();
+                split = pieces.get(body);
+            }
+            return new Address(body, cell);
+        }
+    }
+
+    private static final class Builder {
+        private final Sealed sealed = new Sealed();
         private final List<Address> cancelled = new ArrayList<>();
         private final Map<Address, Edit> hulls = new HashMap<>();
         private final Map<BlockCell, Edit> ground = new HashMap<>();
 
         void accept(Change change) {
             if (change instanceof Change.Split split) {
-                pieces.put(split.child(), split);
+                sealed.split(split);
             } else if (change instanceof Change.CellPlaced placed) {
-                cancel(address(placed.body(), placed.cell()));
+                cancel(sealed.address(placed.body(), placed.cell()));
             } else if (change instanceof Change.CellLost loss && loss.cause() == LossCause.TAKEN) {
-                cancel(address(loss.body(), loss.cell()));
+                cancel(sealed.address(loss.body(), loss.cell()));
             } else if (change instanceof Change.CellLost loss) {
                 hull(loss, loss.cell());
             } else if (change instanceof Change.CellDamaged damage) {
@@ -86,18 +105,8 @@ public record DamageBatch(List<Edit> edits, List<Address> cancelled) {
         }
 
         private void hull(Change change, BlockCell cell) {
-            Address address = address(change.body(), cell);
+            Address address = sealed.address(change.body(), cell);
             hulls.put(address, new Edit(address.body(), cell, change));
-        }
-
-        private Address address(BodyId body, BlockCell cell) {
-            // A split preserves local coordinates. Follow just the changed blocks back to the sealed hull.
-            Change.Split split = pieces.get(body);
-            while (split != null && split.cells().contains(cell)) {
-                body = split.parent();
-                split = pieces.get(body);
-            }
-            return new Address(body, cell);
         }
 
         DamageBatch finish() {
