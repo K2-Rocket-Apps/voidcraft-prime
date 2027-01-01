@@ -699,8 +699,7 @@ public final class WarpScannerScreen extends Screen {
     /** The Warp camera's key works from here too, as it does from the panel. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (WarpCamera.isToggle(keyCode, scanCode)) {
-            WarpCamera.toggle();
+        if (WarpCamera.keyPressed(keyCode, scanCode)) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);

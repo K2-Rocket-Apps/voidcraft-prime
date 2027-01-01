@@ -415,6 +415,11 @@ public final class WarpPanelScreen extends Screen {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            // The little picture alone is a few hundred dots.
+            HoloChrome.batch(graphics, () -> tile(graphics));
+        }
+
+        private void tile(GuiGraphics graphics) {
             Warp.Progress p = WarpClient.visuals().current();
             String standing = standing(p);
             boolean set = standing.equals("set");
@@ -523,6 +528,10 @@ public final class WarpPanelScreen extends Screen {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            HoloChrome.batch(graphics, () -> step(graphics));
+        }
+
+        private void step(GuiGraphics graphics) {
             Warp.Progress p = WarpClient.visuals().current();
             boolean reach = factor <= p.topFactor();
             active = flies() && reach && dials(p);
@@ -565,8 +574,7 @@ public final class WarpPanelScreen extends Screen {
     /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (WarpCamera.isToggle(keyCode, scanCode)) {
-            WarpCamera.toggle();
+        if (WarpCamera.keyPressed(keyCode, scanCode)) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
