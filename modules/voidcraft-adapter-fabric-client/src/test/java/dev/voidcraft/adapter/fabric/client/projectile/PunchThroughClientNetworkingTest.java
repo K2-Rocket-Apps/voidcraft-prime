@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 /** What a client draws of a punch-through it is told of, and what it drops. */
 class PunchThroughClientNetworkingTest {
 
-    private static PunchThroughPacket.Payload payload(double strikeY, double hullZ, float share, ShieldHitSource source) {
+    private static PunchThroughPacket.Payload payload(double strikeY, double hullZ, float share,
+            ShieldHitSource source) {
         return new PunchThroughPacket.Payload(42L, 0.5, strikeY, 0.5, 0.5, 8.5, hullZ, share, source.wireId() & 0xFF,
                 7L);
     }

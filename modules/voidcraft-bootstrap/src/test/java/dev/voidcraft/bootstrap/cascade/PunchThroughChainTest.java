@@ -14,12 +14,10 @@ import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
-import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import net.minecraft.network.FriendlyByteBuf;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -58,9 +56,8 @@ class PunchThroughChainTest {
 
             @Override
             public void send(ShipFrame frame, WorldPoint strike, WorldPoint hull, PunchThroughPacket.Payload sent) {
-                FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-                PunchThroughPacket.write(buf, sent);
-                told.add(new Told(PunchThroughPacket.read(buf), hull));
+                // The bytes themselves are PunchThroughPacketTest's; the composition root names no transport.
+                told.add(new Told(sent, hull));
             }
         });
 
