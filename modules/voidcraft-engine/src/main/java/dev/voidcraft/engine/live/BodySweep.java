@@ -6,7 +6,6 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
-import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,20 +25,20 @@ public final class BodySweep {
     private static final WorldVector Y = new WorldVector(0, 1, 0);
     private static final WorldVector Z = new WorldVector(0, 0, 1);
 
-    private record Axis(WorldVector direction, ModelVector local, double radius, double speed) {
+    private record Axis(WorldVector direction, ModelVector local, double radius, double speed, double rounding) {
     }
 
     private final ShipFrame ship;
     private final WorldVector centre;
     private final List<Axis> axes = new ArrayList<>(15);
-    private final double rounding;
+    private final WorldVector coordinateError;
 
     public BodySweep(WorldAabb box, WorldVector relativeMotion, ShipFrame ship) {
         this.ship = ship;
         WorldVector half = box.max().minus(box.min()).scaled(0.5);
         centre = box.min().minus(ship.worldAnchor()).plus(half);
-        double magnitude = Math.max(largest(box.min()), largest(box.max()));
-        rounding = 4 * Math.ulp(Math.max(1.0, magnitude));
+        coordinateError = new WorldVector(error(box.min().x(), box.max().x()), error(box.min().y(), box.max().y()),
+                error(box.min().z(), box.max().z()));
         if (!ship.dimension().equals(box.dimension())) {
             return;
         }
@@ -52,8 +51,12 @@ public final class BodySweep {
         edge(ship.toWorld(new ModelVector(0, 0, 1)), half, relativeMotion);
     }
 
-    private static double largest(WorldPoint point) {
-        return Math.max(Math.abs(point.x()), Math.max(Math.abs(point.y()), Math.abs(point.z())));
+    private static double error(double min, double max) {
+        return Math.ulp(Math.max(1, Math.max(Math.abs(min), Math.abs(max))));
+    }
+
+    private static double extent(WorldVector axis, WorldVector half) {
+        return Math.abs(axis.x()) * half.x() + Math.abs(axis.y()) * half.y() + Math.abs(axis.z()) * half.z();
     }
 
     private void edge(WorldVector direction, WorldVector half, WorldVector motion) {
@@ -69,9 +72,16 @@ public final class BodySweep {
             return;
         }
         WorldVector axis = direction.scaled(1 / length);
-        double radius = Math.abs(axis.x()) * half.x() + Math.abs(axis.y()) * half.y()
-                + Math.abs(axis.z()) * half.z();
-        axes.add(new Axis(axis, ship.toModel(axis), radius, axis.dot(motion)));
+        // Project coordinate precision too. Near the world border X must not widen a gap along Y.
+        double rounding = 4 * extent(axis, coordinateError);
+        // Rotating perpendicular vectors independently can leave a few ulps of cancelling products.
+        double speed = axis.dot(motion);
+        double magnitude = Math.abs(axis.x() * motion.x()) + Math.abs(axis.y() * motion.y())
+                + Math.abs(axis.z() * motion.z());
+        if (Math.abs(speed) <= 16 * Math.ulp(magnitude)) {
+            speed = 0;
+        }
+        axes.add(new Axis(axis, ship.toModel(axis), extent(axis, half), speed, rounding));
     }
 
     /** Sweep against one box of a cell. Motion along a surface or away from it is free. */
@@ -97,7 +107,7 @@ public final class BodySweep {
             ModelVector n = axis.local();
             double radius = axis.radius() + Math.abs(n.x()) * x + Math.abs(n.y()) * y + Math.abs(n.z()) * z;
             double distance = delta.dot(axis.direction());
-            if (Math.abs(Math.abs(distance) - radius) <= rounding) {
+            if (Math.abs(Math.abs(distance) - radius) <= axis.rounding()) {
                 distance = Math.copySign(radius, distance);
             }
             double overlap = radius - Math.abs(distance);
@@ -127,7 +137,7 @@ public final class BodySweep {
             return Optional.of(new Hit(0, separating, depth));
         }
         // Two edges meeting at just one instant exchange no volume.
-        if (entry == null || leave - enter <= 4 * Math.ulp(1.0)) {
+        if (entry == null || leave - enter <= 8 * Math.ulp(enter)) {
             return Optional.empty();
         }
         return Optional.of(new Hit(Math.max(0, enter), entry, 0));
