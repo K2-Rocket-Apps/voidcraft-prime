@@ -8,6 +8,7 @@ import dev.voidcraft.engine.contact.PatchSum;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** What one group did in one step, written down while it is solved. */
 final class Notes {
@@ -37,6 +39,7 @@ final class Notes {
         private double strongest = -1.0;
         private int giverRow;
         private int holderRow;
+        private ContactPatch.Impact impact;
         /** What was touched here, when that is more than a block. */
         PatchKind kind;
 
@@ -46,8 +49,8 @@ final class Notes {
         }
 
         /** @param nx the way the block that gives is pushed, and so on */
-        void push(double newtonSeconds, double x, double y, double z, double nx, double ny, double nz, double slides,
-                int giver, int holder) {
+        boolean push(double newtonSeconds, double x, double y, double z, double nx, double ny, double nz,
+                double slides, int giver, int holder) {
             weight += newtonSeconds;
             place[0] += newtonSeconds * x;
             place[1] += newtonSeconds * y;
@@ -60,7 +63,19 @@ final class Notes {
                 strongest = newtonSeconds;
                 giverRow = giver;
                 holderRow = holder;
+                impact = null;
+                return true;
             }
+            return false;
+        }
+
+        void witness(BlockCell cell, double x, double y, double z) {
+            double[] r = pair.first().r;
+            double sign = firstGives ? 1.0 : -1.0;
+            impact = new ContactPatch.Impact(cell, new ModelVector(
+                    sign * (r[0] * x + r[3] * y + r[6] * z),
+                    sign * (r[1] * x + r[4] * y + r[7] * z),
+                    sign * (r[2] * x + r[5] * y + r[8] * z)));
         }
 
         private double work() {
@@ -196,21 +211,29 @@ final class Notes {
     }
 
     void lost(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow, Change change) {
-        Spot spot = named(pair, owner, x, y, z, row, breaker, breakerRow);
+        Spot spot = named(pair, owner, x, y, z, row, breaker, breakerRow, null);
         spot.lost++;
         lost.add(change);
     }
 
     /** The spot of a block that goes or is held although no patch pushed it. */
-    Spot named(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow) {
+    Spot named(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow,
+            BlockCell witness) {
         Spot spot = spot(pair, owner, x, y, z);
         if (spot.weight == 0.0) {
             WorldPoint middle = owner.middle(x, y, z);
             WorldVector way = owner.speedAt(middle).minus(breaker.speedAt(middle));
             double size = way.length();
             // Told as a push too weak to matter, so that a spot always has a place, a direction and two blocks.
-            spot.push(1e-9, middle.x(), middle.y(), middle.z(), size > 0 ? -way.x() / size : 0,
-                    size > 0 ? -way.y() / size : 1, size > 0 ? -way.z() / size : 0, 0.0, row, breakerRow);
+            double nx = size > 0 ? -way.x() / size : 0;
+            double ny = size > 0 ? -way.y() / size : 1;
+            double nz = size > 0 ? -way.z() / size : 0;
+            spot.push(1e-9, middle.x(), middle.y(), middle.z(), nx, ny, nz, 0.0, row, breakerRow);
+            if (owner == pair.first()) {
+                spot.witness(new BlockCell(x, y, z), nx, ny, nz);
+            } else if (witness != null) {
+                spot.witness(witness, nx, ny, nz);
+            }
         }
         return spot;
     }
@@ -252,6 +275,7 @@ final class Notes {
         return new ContactPatch(step, contact.id, kind,
                 new WorldPoint(spot.place[0] / spot.weight, spot.place[1] / spot.weight, spot.place[2] / spot.weight),
                 way, spot.sliding / spot.weight, spot.crushing, spot.tearing, spot.rubbing,
-                spot.firstGives ? giver : holder, spot.firstGives ? holder : giver, spot.lost, contact.answer);
+                spot.firstGives ? giver : holder, spot.firstGives ? holder : giver, spot.lost,
+                Optional.ofNullable(spot.impact), contact.answer);
     }
 }

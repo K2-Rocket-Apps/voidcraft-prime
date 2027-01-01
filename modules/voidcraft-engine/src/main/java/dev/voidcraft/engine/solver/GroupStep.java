@@ -990,7 +990,7 @@ final class GroupStep {
                 BlockCell cell = pull.cell;
                 pull.hook.taken += pull.joules;
                 notes.paid(notes.named(pull.pair, pull.owner, cell.x(), cell.y(), cell.z(), pull.row,
-                        pull.pair.against(pull.owner), pull.otherRow), true, pull.joules);
+                        pull.pair.against(pull.owner), pull.otherRow, pull.hook.first), true, pull.joules);
             }
         }
     }
@@ -1018,8 +1018,13 @@ final class GroupStep {
                 + apart[2] * solve.normal[at + 2];
         double sliding = Math.sqrt(Math.max(0.0, apart[0] * apart[0] + apart[1] * apart[1] + apart[2] * apart[2]
                 - closing * closing));
-        spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
-                sliding, giver.row, patch.holderRow);
+        if (spot.push(push, patch.x, patch.y, patch.z, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2],
+                sliding, giver.row, patch.holderRow)) {
+            BlockCell cell = giver.owner == patch.pair.first()
+                    ? new BlockCell(giver.x, giver.y, giver.z)
+                    : new BlockCell(patch.holderX, patch.holderY, patch.holderZ);
+            spot.witness(cell, solve.normal[at], solve.normal[at + 1], solve.normal[at + 2]);
+        }
         notes.rubbed(spot, rubbed);
         if (onlyRubs) {
             return;
@@ -1445,8 +1450,9 @@ final class GroupStep {
             return;
         }
         int breakerRow = breaker.cells.materialAt(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]);
+        var witness = new BlockCell(pair.cells[from], pair.cells[from + 1], pair.cells[from + 2]);
+        Notes.Spot spot = notes.named(pair, cell.owner, cell.x, cell.y, cell.z, row, breaker, breakerRow, witness);
         if (owed > 0.0) {
-            Notes.Spot spot = notes.named(pair, cell.owner, cell.x, cell.y, cell.z, row, breaker, breakerRow);
             if (owed > Mover.left(pair.one, pair.other) && !pair.one.gone && !pair.other.gone) {
                 stop(pair, cell, spot, wear, strength.crush());
                 return;

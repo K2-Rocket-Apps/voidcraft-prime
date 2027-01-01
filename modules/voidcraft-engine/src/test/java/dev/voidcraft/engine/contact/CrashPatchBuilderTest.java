@@ -21,6 +21,7 @@ import dev.voidcraft.engine.rule.ContactAnswer;
 import dev.voidcraft.engine.rule.PairRule;
 import dev.voidcraft.model.hull.CrashPatch;
 import dev.voidcraft.model.hull.ShipId;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -37,6 +38,9 @@ class CrashPatchBuilderTest {
     private static final ShipId SECOND = new ShipId(33, 20);
     private static final Map<BodyId, ShipId> IDS = Map.of(ONE, FIRST, TWO, SECOND);
     private static final ModelVector UP = new ModelVector(0, 1, 0);
+
+    private static final CrashPatchBuilder.Grid GRID = new CrashPatchBuilder.Grid(new BlockCell(0, 0, 0));
+    private static final Map<BodyId, CrashPatchBuilder.Grid> GRIDS = Map.of(ONE, GRID, TWO, GRID);
 
     private static ContactPatch patch(int number, boolean ground) {
         ContactId contact = new ContactId(ONE, ground ? Optional.empty() : Optional.of(TWO), number);
@@ -109,12 +113,32 @@ class CrashPatchBuilderTest {
             Small.add(region, TWO, BodyKind.HULL, box(drives ? PLATE : Small.ARMOR, 4, 4, 8), second);
             var result = Small.run(region, StepInput.NONE, 5).stream().flatMap(step -> step.groups().stream())
                     .filter(group -> !group.patches().isEmpty()).findFirst().orElseThrow();
-            var hit = CrashPatchBuilder.build(result.patches().get(0).step(), result, IDS,
-                    CrashPatchBuilderTest::surface).patches().get(0);
+            var hit = CrashPatchBuilder.fromStep(result.patches().get(0).step(), result, IDS, GRIDS, (byte) 0)
+                    .patches().get(0);
             assertEquals(0, hit.sectionA());
             assertEquals(7, hit.cellA() >> 4 & 15);
             assertEquals(-1, hit.normal().z(), 1e-6);
             assertEquals(drives ? Small.ARMOR : PLATE, hit.materialA());
+        }
+    }
+
+    @Test
+    void aDeferredLossWithoutAValidCellGoesInTheTotals() {
+        var result = CrashPatchBuilder.fromStep(42, group(List.of(patch(3, true))), IDS, GRIDS, (byte) 0);
+        assertTrue(result.patches().isEmpty());
+        assertEquals(new CrashPatch.LeftOut(3, 13, 22, 33, 5), result.leftOut());
+    }
+
+    @Test
+    void aGridCannotWrapIntoAnotherSectionOrAcceptAnUnalignedOrigin() {
+        var grid = new CrashPatchBuilder.Grid(new BlockCell(-2048, -256, -2048));
+        var last = grid.locate(new ContactPatch.Impact(new BlockCell(2047, 255, 2047), UP), (byte) 2);
+        assertEquals((1 << 21) - 1, last.section());
+        assertEquals(4095, last.cell());
+        assertThrows(IllegalArgumentException.class, () -> new CrashPatchBuilder.Grid(new BlockCell(0, 1, 0)));
+        for (int x : List.of(2048, -2049, Integer.MAX_VALUE, Integer.MIN_VALUE)) {
+            var outside = new ContactPatch.Impact(new BlockCell(x, 0, 0), UP);
+            assertThrows(IllegalArgumentException.class, () -> grid.locate(outside, (byte) 2));
         }
     }
 
@@ -126,7 +150,7 @@ class CrashPatchBuilderTest {
         int seen = 0;
         for (var step : Small.run(region, StepInput.NONE, 30)) {
             for (var group : step.groups()) {
-                var report = CrashPatchBuilder.build(step.step(), group, IDS, CrashPatchBuilderTest::surface);
+                var report = CrashPatchBuilder.fromStep(step.step(), group, IDS, GRIDS, (byte) 0);
                 double crushed = report.leftOut().crushed();
                 double torn = report.leftOut().torn();
                 double rubbed = report.leftOut().rubbed();
