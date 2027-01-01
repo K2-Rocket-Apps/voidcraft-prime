@@ -512,6 +512,13 @@ tick hold her (before, both strained out), two at 10 % still give up, and the on
 whole load. `TractorEmitterClassesIntegrationTest` now finds light, standard and capital beams each pulling the
 same fraction of their own caps.
 
+In the same change three faults in calling help after a snap were fixed, and one rule added. The warm lead was
+offered to itself as its own helper; the group ended on the tick its lead snapped, so the call never ran; and a
+group with no beam left bound neither hull's view, so it had no aim and found no candidate. The rule: a lead torn
+off by strain (`OVERSTRAINED`) calls at least one helper, even when the load is under one beam's headroom, since
+one beam has just shown it cannot hold her. `TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheLeadItself`
+is the proof.
+
 ## Consequences and limits
 
 - Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the

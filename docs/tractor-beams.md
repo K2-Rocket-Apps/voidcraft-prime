@@ -219,6 +219,9 @@ most), brings every beam back on the same tick after a snap (the **sync latch**:
 second, `SYNC_HOLD`, for the beam charging beside it), hands a beam over to a cooler emitter when it passes
 heat 600, and keeps one emitter open as a **standby** when the hull is fighting the beam (its own engines
 pulling). It gives up after 10 s without a hold (`CANT_HOLD`). Six beams at most on one hull.
+A lead torn off by strain calls at least one helper even when one beam's headroom would cover the load, the lead
+itself is never its own helper, and the group lasts through the snap's tick, so the help it calls comes and the
+two latch together (`TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheLeadItself`).
 
 **Levels** (`tractor.set_auto_level`): **Manual** (each emitter is the crew's), **Auto group** (the default)
 and **Auto catch**. The Operations console's group keys (`tractor.group`) engage or release the seat's
