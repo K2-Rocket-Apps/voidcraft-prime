@@ -714,6 +714,40 @@ class HookMemoryTest {
     }
 
     @Test
+    void aGrowingPatchKeepsTheWorkThatEmbeddedTheNewPartOfTheFace() {
+        var pair = narrowBite();
+        pair.one.body.motion(BodyMotion.still(new WorldPoint(-0.89, 0, 0), Rotation.IDENTITY));
+        press(pair, 40_000);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        var bite = pair.contact.hooks.iterator().next();
+        // A 0.01 square metre bite was 0.1 m deep. 40 kJ on the whole face pays for 0.01 cubic metre.
+        assertEquals(0.11, bite.depth, 1e-9);
+        assertEquals(0.001 + 40_000.0 / 4e6, bite.area * bite.depth, 1e-9);
+    }
+
+    @Test
+    void aLightPressCannotGiveTheWholeFaceTheDepthOfAnEarlierSmallBite() {
+        var pair = narrowBite();
+        pair.one.body.motion(BodyMotion.still(new WorldPoint(-0.901, 0, 0), Rotation.IDENTITY));
+        press(pair, 40);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        var bite = pair.contact.hooks.iterator().next();
+        assertTrue(bite.depth >= 0.099 - 1e-9);
+        assertTrue(bite.area * bite.depth <= 0.001 + 40.0 / 4e6 + 1e-12, "volume " + bite.area * bite.depth);
+    }
+
+    private Touching narrowBite() {
+        var pair = toothPair();
+        press(pair, 400_000);
+        Hook bite = pair.contact.hooks.iterator().next();
+        bite.area = 0.01;
+        var u = new ModelVector(0, 0.025, 0);
+        var v = new ModelVector(0, 0, 0.025);
+        bite.span = new Hook.Span(u, v, u, v);
+        return pair;
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
