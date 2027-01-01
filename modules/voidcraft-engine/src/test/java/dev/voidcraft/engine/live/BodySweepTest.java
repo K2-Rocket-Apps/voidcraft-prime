@@ -118,4 +118,70 @@ final class BodySweepTest {
         var travel = new BodySweep(body, new WorldVector(20_000_000, 0, 0), FRAME);
         assertEquals((0.25 - 1e-9) / 20_000_000, travel.hit(CELL, foil).orElseThrow().fraction(), 1e-21);
     }
+
+    @Test
+    void exactLandingsCountButAStoppingGapDoesNot() {
+        for (int i = 1; i <= 100; i++) {
+            double y = 1 + 0.01 * i;
+            var landing = new BodySweep(player(y, 1.8), new WorldVector(0, 1 - y, 0), FRAME);
+            var shortFall = new BodySweep(player(y, 1.8), new WorldVector(0, 1 - y + 1e-9, 0), FRAME);
+            assertEquals(1, landing.hit(CELL, FULL).orElseThrow().fraction(), 1e-12);
+            assertTrue(shortFall.hit(CELL, FULL).isEmpty());
+        }
+    }
+
+    @Test
+    void passingACornerEarlyInTheMoveCannotClipOneAxis() {
+        for (int i = 1; i <= 100; i++) {
+            double at = 1 - i * 0.001;
+            var box = new WorldAabb(WORLD, new WorldPoint(at - 0.6, 0.2, at), new WorldPoint(at, 0.8, at + 0.6));
+            var move = new BodySweep(box, new WorldVector(1, 0, 1), FRAME);
+            assertTrue(move.hit(new BlockCell(1, 0, 0), FULL).isEmpty(), "graze " + i);
+        }
+    }
+
+    @Test
+    void walkingOverASeamSeventyThreeBlocksFromTheAnchorDoesNotCatchAnInternalFace() {
+        int x = ShipBand.ORIGIN_XZ;
+        int y = (int) ShipBand.PIVOT.y();
+        var frame = new ShipFrame(WORLD, ShipBand.PIVOT, new WorldPoint(-80, -8, 0),
+                Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(5)), 1);
+        var p = frame.toWorld(new ModelPoint(x + 72.875, y + 1, x + 0.5));
+        var body = new WorldAabb(WORLD, p.plus(new WorldVector(-0.6, 0, 0)), p.plus(new WorldVector(0, 1.8, 0.6)));
+        var move = new BodySweep(body, frame.toWorld(new ModelVector(0.25, 0, 0)), frame);
+        assertTrue(move.hit(new BlockCell(x + 72, y, x), FULL).isEmpty());
+        assertTrue(move.hit(new BlockCell(x + 73, y, x), FULL).isEmpty());
+    }
+
+    @Test
+    void translatingTheModelAnchorCannotBuryAPlayerStandingOnTheDeck() {
+        for (int i = 1; i < 180; i++) {
+            var rotation = Rotation.ofAxisAngle(1, 2, 3, Math.toRadians(i));
+            var up = rotation.rotate(new ModelVector(0, 1, 0));
+            var tangent = rotation.rotate(new ModelVector(1, 0, 0));
+            var anchor = WorldPoint.ORIGIN.plus(rotation.rotate(new ModelVector(-128.5, -1, -0.5)));
+            var frame = new ShipFrame(WORLD, ModelPoint.ORIGIN, anchor, rotation, 1);
+            var cell = new BlockCell(128, 0, 0);
+            double height = 0.1 * (Math.abs(up.x()) + Math.abs(up.y()) + Math.abs(up.z()));
+            var probe = WorldAabb.around(WORLD, WorldPoint.ORIGIN.plus(up.scaled(height)), 0.1);
+            assertTrue(new BodySweep(probe, tangent, frame).hit(cell, FULL).isEmpty(), "walk " + i);
+            assertTrue(new BodySweep(probe, up, frame).hit(cell, FULL).isEmpty(), "jump " + i);
+            var fall = new BodySweep(probe, up.scaled(-0.01), frame).hit(cell, FULL).orElseThrow();
+            assertEquals(0, fall.fraction(), 1e-12);
+            assertEquals(0, fall.penetration());
+        }
+    }
+
+    @Test
+    void nearlyAxisAlignedTangentDoesNotHitEitherSideOfTheSeam() {
+        int x = ShipBand.ORIGIN_XZ;
+        int y = (int) ShipBand.PIVOT.y();
+        var frame = new ShipFrame(WORLD, ShipBand.PIVOT, new WorldPoint(256, 64, 256),
+                Rotation.ofAxisAngle(1, 10, 1, Math.toRadians(270)), 1);
+        var p = frame.toWorld(new ModelPoint(x + 0.875, y + 1, x + 0.5));
+        var body = new WorldAabb(WORLD, p.plus(new WorldVector(0, 0, -0.6)), p.plus(new WorldVector(0.6, 1.8, 0)));
+        var move = new BodySweep(body, frame.toWorld(new ModelVector(0.25, 0, 0)), frame);
+        assertTrue(move.hit(new BlockCell(x, y, x), FULL).isEmpty());
+        assertTrue(move.hit(new BlockCell(x + 1, y, x), FULL).isEmpty());
+    }
 }
