@@ -8,6 +8,7 @@ import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.presentation.WarpCoilProjection;
 import dev.voidcraft.bootstrap.presentation.WarpCoreProjection;
+import dev.voidcraft.bootstrap.presentation.WarpScannerProjection;
 import dev.voidcraft.bootstrap.shipmove.ShipCrewCarrier;
 import dev.voidcraft.domain.combat.ShipCombatStatusSystem;
 import dev.voidcraft.domain.component.ComponentRegistry;
@@ -302,7 +303,8 @@ class WarpRejoinTest {
                     default -> null;
                 });
         WarpRuntime runtime = WarpRuntime.start(server, ships, unmade(WarpCoilProjection.class),
-                unmade(WarpCoreProjection.class), new WarpRuntime.Sources(unmade(ComponentRegistry.class),
+                unmade(WarpCoreProjection.class), unmade(WarpScannerProjection.class),
+                new WarpRuntime.Sources(unmade(ComponentRegistry.class),
                         unmade(PowerAllocationSystem.class), unmade(ReactorThermalSystem.class),
                         unmade(ShipConditionSystem.class), unmade(ShipCombatStatusSystem.class), Optional::empty,
                         unmade(HelmSystem.class), key -> List.of(), key -> false, key -> List.of(),
