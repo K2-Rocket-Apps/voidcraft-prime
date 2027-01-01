@@ -149,6 +149,50 @@ class HookMemoryTest {
     }
 
     @Test
+    void aSlidingPressSpreadsItsCrushWorkAcrossTheStillBuriedFace() {
+        checkSlide(38400, 0.1096);
+        checkSlide(40000, 0.11);
+        checkSlide(44000, 0.11);
+    }
+
+    private void checkSlide(double work, double expectedDepth) {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.04}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.9 + slide / 4, slide, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, slide == 0 ? 400000 : work);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        // The face moved in one centimetre while sliding four. The second contact covers
+        // 96% of the square metre. Only 40 kJ can drive the whole face in by that centimetre.
+        assertEquals(1, bite.area, 1e-9);
+        assertEquals(0.5, bite.place[1], 1e-9);
+        assertEquals(0.5, bite.deepest[1], 1e-9);
+        assertEquals(0.11, a.body.motion().pivot().x() + bite.place[0], 1e-9);
+        assertEquals(expectedDepth, bite.depth, 1e-9);
+        assertEquals(expectedDepth, bite.deepest[0], 1e-9);
+    }
+
+    @Test
     void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
