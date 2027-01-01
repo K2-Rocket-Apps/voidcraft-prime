@@ -33,6 +33,7 @@ final class TractorFilm {
     private Side side = Side.FILM;
     private TractorShots.View last;
     private TractorReel.Now cut;
+    private final TractorBreak trouble = new TractorBreak();
     private TractorReel.Told holds = new TractorReel.Told(null, 0, 0.0);
     private double metres;
 
@@ -94,6 +95,11 @@ final class TractorFilm {
         return reel.saidBefore();
     }
 
+    /** @return what the movie's words say of a beam in trouble */
+    TractorBreak trouble() {
+        return trouble;
+    }
+
     /** Starts over, with nothing seen yet. */
     void restart() {
         reel = new TractorReel(true);
@@ -109,6 +115,7 @@ final class TractorFilm {
         shot = null;
         cut = null;
         last = null;
+        trouble.rewind();
     }
 
     /** Something has happened to the beam between these two. */
@@ -154,6 +161,7 @@ final class TractorFilm {
         holds = pair == null ? new TractorReel.Told(null, 0, 0.0)
                 : new TractorReel.Told(pair.lead().sample().mode(), pair.beams(), pair.lead().strain());
         cut = reel.at(now, holds);
+        trouble.frame(cut.shot(), lives, track.source(), track.target(), now);
         Optional<TractorShots.Scene> ships = scene(level, track);
         if (ships.isPresent()) {
             TractorShots.Scene scene = ships.get();
