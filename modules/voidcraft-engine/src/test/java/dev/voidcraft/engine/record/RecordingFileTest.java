@@ -96,6 +96,7 @@ class RecordingFileTest {
         assertEquals(original.steps(), read.steps());
         var hit = read.steps().stream().filter(s -> !s.patches().isEmpty()).findFirst().orElseThrow();
         assertEquals(hit.patches().size(), hit.groups().get(0).count());
+        assertEquals(List.of(new BodyId(1), new BodyId(2)), hit.groups().get(0).members());
         assertTrue(hit.patches().get(0).impact().isPresent());
         assertTrue(hit.groups().get(0).rest().patches() > 0);
         assertTrue(hit.groups().get(0).rest().crushing() > 0);

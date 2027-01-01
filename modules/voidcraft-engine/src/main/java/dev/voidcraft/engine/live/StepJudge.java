@@ -12,7 +12,7 @@ import java.util.Set;
 public final class StepJudge {
 
     public enum Fault {
-        STEP, SHIP, POSE, CHANGES, EFFECT_TIME, PATCHES
+        STEP, SHIP, GROUP, POSE, CHANGES, EFFECT_TIME, PATCHES
     }
 
     private StepJudge() {
@@ -22,6 +22,9 @@ public final class StepJudge {
         var faults = EnumSet.noneOf(Fault.class);
         if (solved.step() != drawn.step()) {
             faults.add(Fault.STEP);
+        }
+        if (!solved.groupOf().equals(drawn.groupOf())) {
+            faults.add(Fault.GROUP);
         }
         if (!solved.poses().keySet().equals(drawn.poses().keySet())) {
             faults.add(Fault.SHIP);

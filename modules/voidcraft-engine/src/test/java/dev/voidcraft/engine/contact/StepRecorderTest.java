@@ -131,6 +131,8 @@ class StepRecorderTest {
         assertNotEquals(RecordedStep.of(ab), RecordedStep.of(ac));
         var recorder = new StepRecorder(Map.of(ONE, A, TWO, B, THREE, new ShipId(505, 606)),
                 Map.of(ONE, GRID, TWO, GRID, THREE, GRID), (byte) 0);
+        assertEquals(Map.of(A, A, B, A), recorder.capture(ab).groupOf());
+        rejects(Fault.GROUP, recorder.capture(ab), recorder.capture(ac));
         assertFalse(StepJudge.compare(recorder.capture(ab), recorder.capture(ac)).isEmpty());
     }
 

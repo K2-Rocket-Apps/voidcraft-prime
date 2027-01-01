@@ -22,8 +22,14 @@ public final class StepRecorder {
 
     /** Poses and effects use durable ship IDs. Changes retain the solver grid and body number of this recording. */
     public record Frame(long step, Map<ShipId, BodyMotion> poses, List<Change> changes,
-            Map<ShipId, CrashPatch.Group> effects) {
+            Map<ShipId, CrashPatch.Group> effects, Map<ShipId, ShipId> groupOf) {
+        public Frame(long step, Map<ShipId, BodyMotion> poses, List<Change> changes,
+                Map<ShipId, CrashPatch.Group> effects) {
+            this(step, poses, changes, effects, Map.of());
+        }
+
         public Frame {
+            groupOf = Map.copyOf(groupOf);
             poses.values().forEach(Objects::requireNonNull);
             effects.values().forEach(Objects::requireNonNull);
             poses = Collections.unmodifiableSortedMap(new TreeMap<>(poses));
@@ -60,19 +66,26 @@ public final class StepRecorder {
             throw new IllegalArgumentException("legacy recording lacks contact groups and surface cells");
         }
         Map<ShipId, CrashPatch.Group> effects = new TreeMap<>();
+        Map<ShipId, ShipId> groupOf = new TreeMap<>();
         int from = 0;
         for (RecordedStep.Group group : source.groups()) {
+            ShipId leader = ship(group.id());
+            for (BodyId member : group.members()) {
+                if (groupOf.put(ship(member), leader) != null) {
+                    throw new IllegalArgumentException("body belongs to two contact groups");
+                }
+            }
             int end = from + group.count();
             var range = source.patches().subList(from, end);
             var report = CrashPatchBuilder.fromPatches(source.step(), range, group.rest(), ships, grids, cause);
-            if (effects.put(ship(group.id()), report) != null) {
+            if (effects.put(leader, report) != null) {
                 throw new IllegalArgumentException("duplicate contact group");
             }
             from = end;
         }
         List<Change> changes = offset.equals(WorldVector.ZERO) ? source.changes()
                 : source.changes().stream().map(change -> shifted(change, offset)).toList();
-        return new Frame(source.step(), poses, changes, effects);
+        return new Frame(source.step(), poses, changes, effects, groupOf);
     }
 
     private ShipId ship(BodyId id) {

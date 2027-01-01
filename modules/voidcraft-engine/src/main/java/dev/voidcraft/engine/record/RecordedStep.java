@@ -21,10 +21,17 @@ public record RecordedStep(long step, SortedMap<BodyId, BodyMotion> poses, List<
         List<ContactPatch> patches, List<Group> groups) {
 
     /** Contiguous range in the patch list. Even a group whose entire damage is in the sum has a range. */
-    public record Group(BodyId id, int count, PatchSum rest) {
+    public record Group(BodyId id, int count, PatchSum rest, List<BodyId> members) {
         public Group {
             Objects.requireNonNull(id);
             Objects.requireNonNull(rest);
+            // An empty membership is only available from a version two recording.
+            members = List.copyOf(members);
+            for (int i = 0; i < members.size(); i++) {
+                if (i == 0 ? !id.equals(members.get(i)) : members.get(i - 1).compareTo(members.get(i)) >= 0) {
+                    throw new IllegalArgumentException("unsorted recording group");
+                }
+            }
             if (count < 0) {
                 throw new IllegalArgumentException("negative patch count");
             }
@@ -53,7 +60,7 @@ public record RecordedStep(long step, SortedMap<BodyId, BodyMotion> poses, List<
         List<ContactPatch> patches = new ArrayList<>();
         List<Group> groups = new ArrayList<>();
         for (ContactGroup group : result.groups()) {
-            groups.add(new Group(group.bodies().get(0), group.patches().size(), group.rest()));
+            groups.add(new Group(group.bodies().get(0), group.patches().size(), group.rest(), group.bodies()));
             patches.addAll(group.patches());
         }
         return new RecordedStep(result.step(), poses, result.changes(), patches, groups);

@@ -135,15 +135,15 @@ final class RecordCodec {
     static final class Reader {
 
         private final String[] words;
-        private final boolean legacy;
+        private final int version;
         private int next;
 
         Reader(String line) {
-            this(line, false);
+            this(line, 3);
         }
 
-        Reader(String line, boolean legacy) {
-            this.legacy = legacy;
+        Reader(String line, int version) {
+            this.version = version;
             this.words = line.split(" ");
         }
 
@@ -227,9 +227,12 @@ final class RecordCodec {
             Object[] values = new Object[parts.length];
             for (int index = 0; index < parts.length; index++) {
                 types[index] = parts[index].getType();
-                if (legacy && raw == ContactPatch.class && parts[index].getName().equals("impact")) {
+                if (version == 1 && raw == ContactPatch.class && parts[index].getName().equals("impact")) {
                     values[index] = Optional.empty();
-                } else if (legacy && raw == RecordedStep.class && parts[index].getName().equals("groups")) {
+                } else if (version == 1 && raw == RecordedStep.class && parts[index].getName().equals("groups")) {
+                    values[index] = List.of();
+                } else if (version == 2 && raw == RecordedStep.Group.class
+                        && parts[index].getName().equals("members")) {
                     values[index] = List.of();
                 } else {
                     values[index] = read(parts[index].getGenericType());
