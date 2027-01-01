@@ -207,12 +207,26 @@ also heats it, 5 a tick.
 armed**, **Auto re-latch** (on by default for Hold, Pull, Tow and Dock, off for Push, so a push never grabs
 the hull back) and **Power**.
 
-**Groups.** Every hull a ship holds is a group: its beams share one number on the wire.
+**Groups.** Every hull a ship holds is a group: its beams share one number on the wire, and its load. The beams on
+one hull in one mode pull together: the spring is solved once against the sum of their caps (force and the 20 m/s²
+acceleration cap alike, so N beams pull N times one, on a light hull too), and each beam pulls its share, its own cap
+over the sum (a capital beam beside a light one carries more, by what each can give). The strain is judged against
+the sum of the full caps, so it is the same on every beam. A beam still ramping in carries only what its ramp gives,
+and a beam that joins a hull already held starts where the others are, so a helper never lowers the pull. When a
+beam goes, the others are solved again without it on the same tick. When the group is pulled past its limit one beam
+goes, the weakest (then the one that latched last), and the others get their grace in the same tick, so they go one
+after another, not all together; beams that together cannot hold her give up (`CANT_HOLD`). Beams in another mode on
+the same hull (a HOLD beside a PUSH) are not shared with. A group is one spring of one beam's stiffness: its standing
+load, a dock's or a sagging hold's, winds up at one beam's rate. Before 31 December each beam judged the whole catch
+against its own cap, so two beams taking a running hull on one tick both strained out within three ticks.
 At an automatic level the group calls help when a beam's strain passes half its limit (one call a second at
 most), brings every beam back on the same tick after a snap (the **sync latch**: a warm beam waits up to a
 second, `SYNC_HOLD`, for the beam charging beside it), hands a beam over to a cooler emitter when it passes
 heat 600, and keeps one emitter open as a **standby** when the hull is fighting the beam (its own engines
 pulling). It gives up after 10 s without a hold (`CANT_HOLD`). Six beams at most on one hull.
+A lead torn off by strain calls at least one helper even when one beam's headroom would cover the load, the lead
+itself is never its own helper, and the group lasts through the snap's tick, so the help it calls comes and the
+two latch together (`TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheLeadItself`).
 
 **Levels** (`tractor.set_auto_level`): **Manual** (each emitter is the crew's), **Auto group** (the default)
 and **Auto catch**. The Operations console's group keys (`tractor.group`) engage or release the seat's
@@ -319,11 +333,19 @@ on the production systems (`TractorFilmScenario`), on a Tug given a second bow e
 both looking ahead, stacked over her spine a deck above the bow row, so that a hull reeled in close and swung to one
 side is neither hidden by the bow thrusters nor out of one beam's arc before the other's:
 
-- **towline**: the gunner sets E1 and E2 to 30 % strength (450 kN a beam) and E1 holds the Corvette ahead; her
-  pilot runs, asking about 520 kN of the beam, so one beam strains; the group calls E2 and the two hold her (any
-  snap between is followed by both latching on one tick). At full strength one standard beam holds her alone. She
-  cuts her engine; the crew reel her in to 30 m on both beams with the master Pull key, hold her there with
-  the master Hold key and let her go, and both go warm.
+- **towline**: the film's strain shot, set up by the crew's own settings. The gunner puts the tractors at Manual
+  (nobody is called), sets E1 to 10 % and E2 to 100 %, arms E2 (it opens and waits READY) and switches E1's auto
+  re-latch off. E1 holds the Corvette ahead; her pilot runs on her main engine, E1 strains, warns at 10 of 20 and
+  snaps (`OVERSTRAINED`) about 34 m off. Only then does the gunner set E1 to full, the tractors to Auto group and
+  E1's auto re-latch on: the group calls E2, and E1 and E2 latch on one tick (`SYNC_LATCH`) and hold her, sharing
+  her load. She cuts her engine; the crew reel her in to 30 m on both beams with the master Pull key, hold her there
+  with the master Hold key and let her go, and both go warm. The numbers are the engine's (Valkyrien Skies' masses,
+  her 219.5 t against the Tug's 330 t, on packed ice): her main engine pulls about 2.5 MN, more than the ice holds
+  of both hulls together (about 1.7 MN), so two beams hold the line while the pair slides, and no beam strength
+  stops them. The help takes its 20-tick quick charge and its latch ramp, so the catch comes 1.5 to 2 s after the
+  snap: E1 at 10 % snaps early enough that the two catch her at 16.5 m/s and hold with strain 2 of 20; at 20 % she
+  is caught at 18.8 m/s, 50 m off, where falloff has taken a third of each beam, and the group gives up
+  (`CANT_HOLD`), as it should.
 - **pushoff**: the dead Drone held, reeled in to the standoff and pushed clear (`PUSHED_CLEAR`); the beam is warm
   and does not grab her back, since auto re-latch is off for Push.
 - **bringin**: the Drone caught from cold, reeled in, carried under a Helm burn and let go; the beam goes warm,
@@ -331,7 +353,19 @@ side is neither hidden by the bow thrusters nor out of one beam's arc before the
 
 Every beat is read from the committed links and the emitters' samples, so the times are the game's, not the
 film's. The film's Cosco, Halcyon, bay dock and warp arrival are not in them (a Tug stands in, as in `scenario
-tow`). `TractorFilmScenarioIntegrationTest` runs all three in process.
+tow`). `TractorFilmScenarioIntegrationTest` runs all three in process. In `voidcraft:space` the films' Tug is built
+on `scenario tow`'s space Tug, with its twelve more maneuvering thrusters: without them nothing aboard her could stop
+a pitch or a roll after the carry's ALL STOP (live on 31 December she was still drifting at 3 m/s 65 s later);
+`TowInSpaceTest` runs all three there, and gives her that turn once. The tow line's Corvette is built in space as
+`TowScenario.spaceCorvette()`: on the engine's masses her main engine pushed 0.6 m above her centre of mass, which
+lies down in her plate, and it turned her over running free between the two catches (live on 31 December, CANT_HOLD
+at the surge; her first beam had latched on her Helm console, 1.6 m above it). Stone ballast over her deck lifts her
+centre of mass onto the engine's line, and she carries the space Tug's twelve thrusters and two more generators to
+feed them. The bow beams pull above the Tug's own centre of mass, so she still sags about 15 degrees while they hold,
+and at the end both pilots press ALL STOP until each is level and still. In Bringing her in the Tug carries the
+Drone ahead on her bow beam; in space her pilot opens the throttle to 25 % for that burn, since at full thrust (about
+15 m/s^2) she closed on the 167 t Drone faster than the beam could push her away and rammed her at 12 to 14 m/s in
+every live run, once cutting her own bow conduit row so that she could not stop.
 
 ## Trying it: `scenario capture`
 

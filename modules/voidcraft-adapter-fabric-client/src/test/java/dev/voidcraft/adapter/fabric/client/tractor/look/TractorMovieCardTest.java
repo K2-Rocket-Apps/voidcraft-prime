@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Emitter
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Read;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.View;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
@@ -90,7 +91,7 @@ class TractorMovieCardTest {
 
     private static View view(Shot shot, double title, Read read, Charge charge, boolean alarm) {
         TractorCaptions.Line line = TractorCaptions.of(shot, 12, 105.0);
-        return new View(TractorCaptions.title(null), title, line, 1.0, read, charge, alarm,
+        return new View(TractorCaptions.title(null, TractorMode.TOW), title, line, 1.0, read, charge, alarm,
                 Component.translatable("voidcraft.tractor_movie.view.second_emitter"), 1.0,
                 Component.translatable("voidcraft.tractor_movie.hint", "0", "-", "="), 1.0);
     }
@@ -143,6 +144,25 @@ class TractorMovieCardTest {
         Word keys = ink.words.stream().filter(word -> word.text().contains("change view")).findFirst().orElseThrow();
         assertTrue(keys.bottom() < bar, "the keys are on the upper one: " + keys);
         assertEquals(3, caption.size(), "about as large as the film's 21 pixels in 1280");
+    }
+
+    /** The chat's last line ended 40 of the window's own pixels above its foot, over the start of the caption. */
+    @Test
+    void theChatStandsAboveTheCaptionAndNoHigherThanItMust() {
+        for (int[] window : WINDOWS) {
+            double caption = Double.POSITIVE_INFINITY;
+            for (Shot shot : Shot.values()) {
+                caption = Math.min(caption, drawn(window, view(shot, 0.0, null, null, false), 1.0, false).words.stream()
+                        .mapToDouble(Word::y).filter(y -> y > window[1] / 2.0).min().orElse(window[1]));
+            }
+            for (int gui = 1; gui <= 4; gui++) {
+                int up = TractorMovieCard.chatUp(window[0], window[1], gui);
+                double foot = window[1] - (40 + up) * gui;
+                String where = window[0] + "x" + window[1] + " at " + gui + ": up " + up;
+                assertTrue(foot <= caption, where + " ends at " + foot + " over " + caption);
+                assertTrue(up == 0 || foot > caption - 0.06 * window[1] - gui, where + " is too high");
+            }
+        }
     }
 
     @Test

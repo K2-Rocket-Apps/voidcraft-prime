@@ -25,25 +25,46 @@ class TractorFilmScenarioIntegrationTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000530");
 
     @Test
-    @DisplayName("tow line: one beam holds the running corvette, the group calls the second, two hold her, reel, warm")
+    @DisplayName("tow line, as the engine weighs, steps and rubs it on the ice: one beam holds the running corvette,"
+            + " strains, warns and snaps before any help is called; the group calls the second, both latch on one tick"
+            + " and hold her; reel, warm")
     void towLine() {
-        Run run = run(TractorFilmScenario.Film.TOWLINE);
+        // Weighed, stepped and rubbed on the ice as the engine does it: this harness failed as the live run of 31
+        // December did (E1 and E2 latched on one tick and gave up, CANT_HOLD, three ticks later).
+        ScenarioHarness harness = TowOnTheGroundTest.onTheGround();
+        harness.blockMass = ScenarioHarness.VS_MASSES;
+        harness.world.turnOnGround(true);
+        assertTheFilmsTowLine(run(TractorFilmScenario.Film.TOWLINE, false, harness));
+    }
+
+    /** The film's order (owner, 31 December): hold, strain, warn, snap, she runs, two latch on one tick and hold. */
+    private static void assertTheFilmsTowLine(Run run) {
         DogfightScenarioIntegrationTest.assertBeats(run.stage, new String[] {
-            "tractors at AUTO GROUP",
+            "tractors at MANUAL",
+            "gunner arms E2; it waits READY",
+            "gunner switches E1's auto re-latch off",
             "E1 beam LATCHED Corvette",
             "pilot presses FORWARD",
+            "E1 STRAIN WARNING",
+            "E1 SNAPPED OVERSTRAINED",
+            "gunner sets E1 to full strength, the tractors to AUTO GROUP and E1's auto re-latch on",
             "the group calls E2 in to help",
-            "E1 and E2 HOLD Corvette together",
+            "E1 and E2 latch on one tick and HOLD Corvette together",
             "pilot cuts her engine",
             "2 beams reeled in to 30 m",
             "2 beams holding her close",
             "2 beams WARM",
         });
-        assertTrue(run.groups.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING),
-                "the strain that called help is a group event: " + run.groups);
-        assertTrue(run.groups.stream().filter(event -> event.kind() == TractorGroupEventKind.LATCH
-                || event.kind() == TractorGroupEventKind.SYNC_LATCH).count() >= 2,
-                "two beams latched on her: " + run.groups);
+        List<TractorGroupEventKind> order = run.groups.stream().map(TractorGroupEvent::kind)
+                .filter(kind -> kind == TractorGroupEventKind.STRAIN_WARNING || kind == TractorGroupEventKind.SNAP
+                        || kind == TractorGroupEventKind.SYNC_LATCH).distinct().toList();
+        assertEquals(List.of(TractorGroupEventKind.STRAIN_WARNING, TractorGroupEventKind.SNAP,
+                TractorGroupEventKind.SYNC_LATCH), order, "warned, snapped, then both latched together: " + run.groups);
+        TractorGroupEvent sync = run.groups.stream().filter(event -> event.kind() == TractorGroupEventKind.SYNC_LATCH)
+                .findFirst().orElseThrow();
+        assertEquals(2, sync.called().size(), "the sync latch names both beams: " + sync);
+        assertTrue(run.groups.stream().noneMatch(event -> event.reason().filter(TractorFaultCode.CANT_HOLD::equals)
+                .isPresent()), "the two beams held her; the group never gave up: " + run.groups);
     }
 
     @Test
@@ -98,6 +119,10 @@ class TractorFilmScenarioIntegrationTest {
     private static Run run(TractorFilmScenario.Film film, boolean watch) {
         ScenarioHarness harness = new ScenarioHarness();
         harness.blockInertia = true;
+        return run(film, watch, harness);
+    }
+
+    private static Run run(TractorFilmScenario.Film film, boolean watch, ScenarioHarness harness) {
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
         ScenarioManager manager = new ScenarioManager(
                 new ScenarioRegistry().register(new TractorFilmScenario(film, watch)), harness.systems, stage);

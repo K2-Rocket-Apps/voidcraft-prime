@@ -155,4 +155,39 @@ class TractorFilmPickerTest {
     private static double run(Film film) {
         return TractorFilmPicker.pulse(film, 0.3) - TractorFilmPicker.pulse(film, 0.2);
     }
+
+    @Test
+    void aStartedFilmIsKnownFromItsCommand() {
+        for (TractorFilmPicker.Film film : TractorFilmPicker.Film.values()) {
+            assertEquals(java.util.Optional.of(film), TractorFilmPicker.started(film.command()));
+        }
+        assertEquals(java.util.Optional.of(TractorFilmPicker.Film.PUSHOFF),
+                TractorFilmPicker.started("voidcraftdev scenario tractor pushoff"));
+        assertEquals(java.util.Optional.of(TractorFilmPicker.Film.BRINGIN),
+                TractorFilmPicker.started("voidcraftdev scenario bringin watch"), "the plain name starts it too");
+        assertEquals(java.util.Optional.empty(), TractorFilmPicker.started("voidcraftdev scenario tow"));
+        assertEquals(java.util.Optional.empty(),
+                TractorFilmPicker.started("say " + TractorFilmPicker.Film.PUSHOFF.command()));
+    }
+
+    @Test
+    void aFilmGivesItsTitleToItsOwnShipsOnly() {
+        TractorFilmPicker.Started started = new TractorFilmPicker.Started();
+        assertEquals(null, started.of(7L, 1.0, 100.0));
+        started.command("voidcraftdev scenario pushoff watch", 100.0);
+        assertEquals(null, started.of(7L, 30.0, 110.0), "a beam that already held when the film was started");
+        assertEquals(TractorFilmPicker.Film.PUSHOFF, started.of(8L, 2.0, 112.0));
+        assertEquals(TractorFilmPicker.Film.PUSHOFF, started.of(8L, 40.0, 150.0));
+        assertEquals(null, started.of(9L, 1.0, 151.0), "another ship's beam");
+        started.command("voidcraftdev scenario stop", 152.0);
+        assertEquals(null, started.of(8L, 1.0, 153.0));
+        started.command("voidcraftdev scenario tractor towline", 200.0);
+        assertEquals(null, started.of(10L, 1.0, 441.0), "too long ago");
+        started.command("voidcraftdev scenario tractor towline", 500.0);
+        started.forget();
+        assertEquals(null, started.of(10L, 1.0, 501.0), "another server");
+        started.command("voidcraftdev scenario tractor towline", 600.0);
+        started.command("help", 601.0);
+        assertEquals(TractorFilmPicker.Film.TOWLINE, started.of(10L, 1.0, 603.0));
+    }
 }

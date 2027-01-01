@@ -22,6 +22,7 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -326,5 +327,16 @@ class LightLayerTest {
         Matcher found = Pattern.compile("(?m)^package ([\\w.]+);").matcher(source);
         assertTrue(found.find());
         return found.group(1);
+    }
+
+    /** A film of the game once read its frames before this light was laid over them: there was no beam in it. */
+    @Test
+    void whatReadsTheFinishedPictureComesAfterEveryLight() {
+        List<String> order = new ArrayList<>();
+        LightLayer.finished(context -> order.add("film"));
+        LightLayer.drawsLast(context -> order.add("light"));
+        WorldRenderEvents.LAST.register(context -> order.add("world"));
+        WorldRenderEvents.LAST.invoker().onLast(null);
+        assertEquals(List.of("world", "light", "film"), order);
     }
 }
