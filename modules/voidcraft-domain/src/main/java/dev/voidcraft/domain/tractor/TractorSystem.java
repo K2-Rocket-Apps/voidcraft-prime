@@ -120,6 +120,8 @@ public final class TractorSystem
     private final List<TractorLinkHook.Event> events = new ArrayList<>();
     private final Map<ShipKey, ShipHandle> liveHandles = new LinkedHashMap<>();
     private final Map<ShipKey, ShipKinematics> views = new LinkedHashMap<>();
+    /** The view the last bind pinned, for a crew order at an automatic level on a ship nothing of hers is bound for. */
+    private ShipStatePort lastPinned;
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final List<TractorLinkHook> hooks = new ArrayList<>();
     private final List<TractorGroupHook> groupHooks = new ArrayList<>();
@@ -784,6 +786,7 @@ public final class TractorSystem
         Objects.requireNonNull(directory, "directory");
         Objects.requireNonNull(pinned, "pinned");
         views.clear();
+        lastPinned = pinned;
         for (ShipHandle ship : directory.activeShips()) {
             observeHandle(ship);
         }
@@ -948,9 +951,11 @@ public final class TractorSystem
      *   <li>Release lets go of every beam, charge and engage this ship has on that hull, and of no other;
      *   <li>an engage on a hull she already holds changes the mode of each beam on it;
      *   <li>otherwise, at {@link TractorAutoLevel#MANUAL}, it is the master order aimed at that hull
-     *       ({@link #requestModeAll} with {@link TractorAim#DESIGNATED}); at an automatic level one lead goes (warm on
-     *       the hull first, then READY, then booting, then cold; cooler first, then key order) and the group calls
-     *       help as the hull fights it.
+     *       ({@link #requestModeAll} with {@link TractorAim#DESIGNATED}); at an automatic level one lead goes, chosen
+     *       among the emitters that bear on the hull by range and engage cone (warm on the hull first, then READY,
+     *       then booting, then cold; cooler first, then key order), and the group calls help as the hull fights it.
+     *       A lead whose line turns out blocked hands the order on to the next that bears, each at most once; an order
+     *       none can bear on is refused at once, by the most useful reason ({@link #chooseLead}).
      * </ul>
      *
      * @param origin who asked; only {@link TractorCommandOrigin#SERVER} is honoured
@@ -1043,42 +1048,214 @@ public final class TractorSystem
         if (!autoLevelOf(ship.ship()).groups()) {
             return requestModeAll(origin, ship, mode, TractorAim.DESIGNATED, observer, principal, tick);
         }
+        // A seat's new order ends its last one that is still looking for an emitter that bears; another seat's stands.
+        for (EmitterState state : aboard) {
+            if (state.pending != null && state.pending.lead != null && state.pending.observer.equals(observer)) {
+                dropPending(state, tick);
+            }
+        }
+        LeadChoice choice = chooseLead(ship, target, resolution.aimPoint().orElseThrow(), Set.of(), tick);
+        if (choice.lead() == null) {
+            return TractorCommandResult.refused(choice.reason(), "no emitter bears on her");
+        }
+        LeadOrder order = new LeadOrder(target);
+        order.tried.add(choice.lead().id);
+        Pending pending = new Pending(mode, TractorAim.DESIGNATED, observer, principal, ship, tick);
+        pending.lead = order;
+        choice.lead().pending = pending;
+        return TractorCommandResult.applied();
+    }
+
+    /**
+     * The lead for one crew order at an automatic level (the owner's Aeternum bug, 1 January 2027): among the emitters
+     * aboard that are free and, by {@link #bearing}, can bear on the aim point now, the best by {@link #leadRank}. An
+     * emitter the order already tried is not asked again. With no frame of the ship yet known, where each emitter
+     * points cannot be told, and every free emitter is a candidate as before; the engage still decides.
+     *
+     * <p>When none can go, the reason is the most useful there is: an emitter that bears but cannot go says why
+     * (tripped, unpowered, busy); else out of arc when any is near enough, else out of range, with the nearest
+     * emitter's distance and reach; else why the emitters aboard do not work.
+     */
+    private LeadChoice chooseLead(ShipHandle handle, ShipKey target, WorldPoint aim, Set<EmitterId> tried,
+            TickStamp tick) {
+        ShipKey ship = handle.ship();
+        ShipKinematics view = views.get(ship);
+        if (view == null && lastPinned != null) {
+            // Nothing of hers is bound this tick (an idle ship): the same pinned view says where she is.
+            ShipResult<ShipKinematics> pinned = lastPinned.kinematicsOf(handle);
+            view = pinned.isAvailable() && pinned.orElseThrow().ship().equals(handle) ? pinned.orElseThrow() : null;
+        }
         EmitterState lead = null;
-        int leadRank = Integer.MAX_VALUE;
-        Optional<TractorFaultCode> why = Optional.empty();
-        List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship.ship(),
-                TractorTypes.TRACTOR_EMITTER));
+        int best = Integer.MAX_VALUE;
+        Optional<TractorFaultCode> broken = Optional.empty();
+        Optional<TractorFaultCode> bearsButCannot = Optional.empty();
+        boolean busy = false;
+        boolean near = false;
+        double shortfall = Double.POSITIVE_INFINITY;
+        double metres = 0.0;
+        double reach = 0.0;
+        List<ComponentRecord> records = new ArrayList<>(components.byCapability(ship, TractorTypes.TRACTOR_EMITTER));
         records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
         for (ComponentRecord record : records) {
-            Optional<TractorFaultCode> unusable = unusable(record.key(), ship.ship());
-            if (unusable.isPresent()) {
-                why = why.or(() -> unusable);
+            EmitterId id = new EmitterId(ship, record.key());
+            if (tried.contains(id)) {
                 continue;
             }
-            EmitterState state = stateOf(new EmitterId(ship.ship(), record.key()));
+            Optional<TractorFaultCode> unusable = unusable(record.key(), ship);
+            if (unusable.isPresent()) {
+                broken = broken.or(() -> unusable);
+                continue;
+            }
+            if (view != null) {
+                Bearing bears = bearing(record, view.frame(), aim);
+                if (bears.refusal().isPresent()) {
+                    if (bears.refusal().get() == TractorFaultCode.OUT_OF_RANGE) {
+                        if (bears.distance() - bears.range() < shortfall) {
+                            shortfall = bears.distance() - bears.range();
+                            metres = bears.distance();
+                            reach = bears.range();
+                        }
+                    } else {
+                        near = true;
+                    }
+                    continue;
+                }
+            }
+            EmitterState state = stateOf(id);
             if (state.pending != null || state.locked != null || state.linkId != null) {
+                busy = true;
                 continue;
             }
             if (state.tripped) {
-                why = why.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
+                bearsButCannot = bearsButCannot.or(() -> Optional.of(TractorFaultCode.EMITTER_OVERHEATED));
                 continue;
             }
             Optional<TractorFaultCode> cycle = cycleRefusal(state, tick);
             if (cycle.isPresent()) {
-                why = why.or(() -> cycle);
+                bearsButCannot = bearsButCannot.or(() -> cycle);
                 continue;
             }
             int rank = leadRank(state, target);
-            if (rank < leadRank) {
+            if (rank < best) {
                 lead = state;
-                leadRank = rank;
+                best = rank;
             }
         }
-        if (lead == null) {
-            return TractorCommandResult.refused(why.orElse(TractorFaultCode.NO_EMITTER), "no emitter is free");
+        if (lead != null) {
+            return new LeadChoice(lead, null, false, 0.0, 0.0);
         }
-        lead.pending = new Pending(mode, TractorAim.DESIGNATED, observer, principal, ship, tick);
-        return TractorCommandResult.applied();
+        if (bearsButCannot.isPresent()) {
+            return new LeadChoice(null, bearsButCannot.get(), false, 0.0, 0.0);
+        }
+        if (busy) {
+            // Every emitter that bears on her has something else to do; nothing aboard is broken for it.
+            return new LeadChoice(null, TractorFaultCode.NO_EMITTER, true, 0.0, 0.0);
+        }
+        if (near) {
+            return new LeadChoice(null, TractorFaultCode.OUT_OF_ARC, false, 0.0, 0.0);
+        }
+        if (Double.isFinite(shortfall)) {
+            return new LeadChoice(null, TractorFaultCode.OUT_OF_RANGE, false, metres, reach);
+        }
+        return new LeadChoice(null, broken.orElse(TractorFaultCode.NO_EMITTER), false, 0.0, 0.0);
+    }
+
+    /**
+     * What {@link #chooseLead} found.
+     *
+     * @param lead the emitter to go, or null when none can
+     * @param reason why none can, when none can
+     * @param busy whether the emitters that bear on her are all busy with something else
+     * @param metres for {@link TractorFaultCode#OUT_OF_RANGE}, the nearest emitter's distance to her
+     * @param reach for {@link TractorFaultCode#OUT_OF_RANGE}, that emitter's reach
+     */
+    private record LeadChoice(EmitterState lead, TractorFaultCode reason, boolean busy, double metres,
+            double reach) {
+    }
+
+    /**
+     * A lead refused because its own line is not clear, or because she moved out of its reach between the order and
+     * the engage, hands the same order to the next emitter that bears and has not tried it, while the seat still
+     * designates the hull the order was given for.
+     *
+     * @return whether another emitter took the order
+     */
+    private boolean handOn(Pending pending, TickStamp tick) {
+        LeadOrder order = pending.lead;
+        if (!pending.ship.equals(liveHandles.get(pending.ship.ship())) || pending.observer.isEmpty()) {
+            return false;
+        }
+        TractorDesignations.Resolution resolution = designations.resolve(pending.observer.get(), pending.ship, tick);
+        if (!resolution.target().filter(order.target::equals).isPresent()) {
+            return false;
+        }
+        LeadChoice next = chooseLead(pending.ship, order.target, resolution.aimPoint().orElseThrow(),
+                order.tried, tick);
+        if (next.lead() == null) {
+            return false;
+        }
+        order.tried.add(next.lead().id);
+        Pending handed = new Pending(pending.mode, TractorAim.DESIGNATED, pending.observer, pending.principal,
+                pending.ship, pending.requested);
+        handed.lead = order;
+        next.lead().pending = handed;
+        return true;
+    }
+
+    /** The refusals a lead hands its order on after: where it stands, not what is wrong with it. */
+    private static final Set<TractorFaultCode> HANDS_ON = java.util.EnumSet.of(
+            TractorFaultCode.OUT_OF_RANGE, TractorFaultCode.OUT_OF_ARC, TractorFaultCode.OWN_HULL_OCCLUDED,
+            TractorFaultCode.LINE_OCCLUDED, TractorFaultCode.NO_HULL_ON_LINE);
+
+    /**
+     * Of two reasons an order was refused for, the one that tells the crew more: anything an emitter that bore on her
+     * said (her line, her shield, its heat) before out of arc, and out of arc before out of range; else the first.
+     */
+    private static TractorFaultCode moreUseful(TractorFaultCode kept, TractorFaultCode next) {
+        if (kept == null) {
+            return next;
+        }
+        return usefulness(next) > usefulness(kept) ? next : kept;
+    }
+
+    private static int usefulness(TractorFaultCode code) {
+        return switch (code) {
+            case OUT_OF_RANGE -> 0;
+            case OUT_OF_ARC -> 1;
+            default -> 2;
+        };
+    }
+
+    /**
+     * Whether one emitter bears on a point now: within its reach, and inside its engage cone, in the geometry an engage
+     * is decided by. The one test the lead's choice, a group's call for help and the engage itself share, so the three
+     * can never disagree.
+     *
+     * @param record the emitter
+     * @param frame its ship's frame
+     * @param aim the point
+     * @return the refusal ({@code OUT_OF_RANGE}, {@code SELF_TARGET}, {@code OUT_OF_ARC}) or none, with the distance,
+     *     the reach and, when the point is not on the emitter, the unit direction to it in model axes
+     */
+    private static Bearing bearing(ComponentRecord record, ShipFrame frame, WorldPoint aim) {
+        TractorTuning tuning = tuningOf(record);
+        WorldVector to = aim.minus(frame.toWorld(record.placement().cell().centreInModel()));
+        double distance = to.length();
+        if (distance > tuning.rangeMetres()) {
+            return new Bearing(Optional.of(TractorFaultCode.OUT_OF_RANGE), distance, tuning.rangeMetres(), null);
+        }
+        if (!(distance > 0.0)) {
+            return new Bearing(Optional.of(TractorFaultCode.SELF_TARGET), distance, tuning.rangeMetres(), null);
+        }
+        ModelVector direction = frame.toModel(to.scaled(1.0 / distance));
+        if (angleDegrees(record.placement().forward(), direction) > tuning.behaviour().engageConeDegrees()) {
+            return new Bearing(Optional.of(TractorFaultCode.OUT_OF_ARC), distance, tuning.rangeMetres(), direction);
+        }
+        return new Bearing(Optional.empty(), distance, tuning.rangeMetres(), direction);
+    }
+
+    /** What {@link #bearing} answered. */
+    private record Bearing(Optional<TractorFaultCode> refusal, double distance, double range, ModelVector direction) {
     }
 
     /** A lead's order (lower first): warm on the hull, READY, booting, cold; then cooler; key order breaks ties. */
@@ -1882,17 +2059,13 @@ public final class TractorSystem
             if (heat >= TractorTuning.ROTATE_HEAT) {
                 continue;
             }
-            TractorTuning tuning = tuningOf(record);
-            WorldVector to = aim.get().minus(sourceView.frame().toWorld(record.placement().cell().centreInModel()));
-            double distance = to.length();
-            if (!(distance > 0.0) || distance > tuning.rangeMetres()
-                    || angleDegrees(sourceView.frame().toWorld(record.placement().forward()), to)
-                            > tuning.behaviour().engageConeDegrees()) {
+            Bearing bears = bearing(record, sourceView.frame(), aim.get());
+            if (bears.refusal().isPresent()) {
                 continue;
             }
             boolean warmOn = machine != null && machine.warmTarget().filter(group.key.target()::equals).isPresent();
-            found.add(new TractorGroupPlanner.Candidate(record.key().value(), phase, warmOn, distance, heat,
-                    tuning.maxForceNewtons()));
+            found.add(new TractorGroupPlanner.Candidate(record.key().value(), phase, warmOn, bears.distance(), heat,
+                    tuningOf(record).maxForceNewtons()));
         }
         if (found.isEmpty()) {
             group.lastEmptySearch = simulationTick;
@@ -3017,17 +3190,13 @@ public final class TractorSystem
                 refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
                 return false;
             }
-            WorldVector toHeld = joined.get().minus(frame.toWorld(emitter));
-            double distance = toHeld.length();
-            if (!(distance > 0.0) || distance > tuning.rangeMetres()) {
+            // A join reaches only a hull inside this emitter's reach and cone; anything else is no hull on its line.
+            Bearing bears = bearing(record, frame, joined.get());
+            if (bears.refusal().isPresent()) {
                 refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
                 return false;
             }
-            direction = frame.toModel(toHeld.scaled(1.0 / distance));
-            if (angleDegrees(forward, direction) > behaviour.engageConeDegrees()) {
-                refuse(state, TractorFaultCode.NO_HULL_ON_LINE, tick);
-                return false;
-            }
+            direction = bears.direction();
             designated = Optional.of(pending.join);
         } else if (pending.aim == TractorAim.DESIGNATED) {
             TractorDesignations.Resolution resolution = designations.resolve(
@@ -3036,21 +3205,17 @@ public final class TractorSystem
                 refuse(state, resolution.refusal().get(), tick);
                 return false;
             }
-            WorldVector toAim = resolution.aimPoint().orElseThrow().minus(frame.toWorld(emitter));
-            double distance = toAim.length();
-            if (distance > tuning.rangeMetres()) {
-                refuse(state, TractorFaultCode.OUT_OF_RANGE, tick);
+            if (pending.lead != null && !resolution.target().filter(pending.lead.target::equals).isPresent()) {
+                // The seat designated another hull since the crew's order: the order was for the one it named then.
+                dropPending(state, tick);
                 return false;
             }
-            if (!(distance > 0.0)) {
-                refuse(state, TractorFaultCode.SELF_TARGET, tick);
+            Bearing bears = bearing(record, frame, resolution.aimPoint().orElseThrow());
+            if (bears.refusal().isPresent()) {
+                refuse(state, bears.refusal().get(), tick);
                 return false;
             }
-            direction = frame.toModel(toAim.scaled(1.0 / distance));
-            if (angleDegrees(forward, direction) > behaviour.engageConeDegrees()) {
-                refuse(state, TractorFaultCode.OUT_OF_ARC, tick);
-                return false;
-            }
+            direction = bears.direction();
             designated = resolution.target();
         }
         TractorLineOfFire.Outcome outcome = lineOfFire.get().engage(
@@ -3776,6 +3941,18 @@ public final class TractorSystem
             }
             return;
         }
+        if (pending != null && pending.lead != null) {
+            // The crew's order at an automatic level: a lead that does not stand where its beam could reach her hands
+            // it on, and the order is refused only when no emitter that bears is left to try, by the most useful
+            // reason any of them gave.
+            LeadOrder order = pending.lead;
+            order.best = moreUseful(order.best, code);
+            if (HANDS_ON.contains(code) && handOn(pending, tick)) {
+                return;
+            }
+            recordFault(state, pending.mode, order.best, tick);
+            return;
+        }
         if (pending != null && pending.volley != null) {
             if (OUT_OF_POSITION.contains(code)) {
                 // Not in position for this order: it stands by, and says why only if nothing else latched.
@@ -3972,6 +4149,8 @@ public final class TractorSystem
         GroupKey called;
         /** The group opened this emitter as its standby; once it is ordered, it no longer waits open by itself. */
         boolean unarm;
+        /** The crew's order at an automatic level this engage carries for it, or null for any other engage. */
+        LeadOrder lead;
         int underPoweredTicks;
 
         Pending(TractorMode mode, TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal,
@@ -4013,6 +4192,21 @@ public final class TractorSystem
         int outstanding;
         boolean bore;
         final List<SatOut> satOut = new ArrayList<>();
+    }
+
+    /**
+     * The crew's order at an automatic level ({@link #requestGroup}), as it goes from emitter to emitter: the hull it
+     * was given for, every emitter it was handed to (each at most once, so it never hops for ever), and the most useful
+     * reason one of them refused it for.
+     */
+    private static final class LeadOrder {
+        final ShipKey target;
+        final Set<EmitterId> tried = new LinkedHashSet<>();
+        TractorFaultCode best;
+
+        LeadOrder(ShipKey target) {
+            this.target = target;
+        }
     }
 
     /** One emitter of a master order that was not in position, and why. */
