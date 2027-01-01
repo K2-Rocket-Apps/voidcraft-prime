@@ -58,6 +58,34 @@ class MoveJournalTest {
     }
 
     @Test
+    void aliasesAndDeviceNamesCannotEnterAFileManifest() {
+        Move one = move(1, Stage.INTENT);
+        for (String name : List.of("CON.txt", "prn", "AUX.backup", "com1.sav", "lpT9.dat", "NUL .txt",
+                "u?x", "a*b", "a|b", "a<b", "a>b", "x\\y", "a\tb", "a\"b")) {
+            assertThrows(IllegalArgumentException.class, () -> new Move(1, Stage.ALL_SAFE, one.ships(),
+                    one.people(), one.chunks(), Map.of("engine/" + name, HASH)), name);
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Move(1, Stage.DONE, one.ships(), one.people(),
+                one.chunks(), Map.of("region/r.1.0.mca", HASH, "REGION/R.1.0.MCA", "0".repeat(64))));
+    }
+
+    @Test
+    void validChecksumCannotHideTwoNamesForTheSameFile() throws IOException {
+        Move one = move(1, Stage.INTENT);
+        var first = new Move(1, Stage.ALL_SAFE, one.ships(), one.people(), one.chunks(),
+                Map.of("region/r.1.0.mca", HASH, "REGION/R.2.0.MCA", "0".repeat(64)));
+        var file = MoveJournal.encode(WORLD, List.of(first));
+        var payload = PlanetJournalCodec.unframe(PlanetJournalCodec.MAGIC, 2, file,
+                PlanetJournalCodec.MAX_FILE_BYTES);
+        var raw = payload.copy();
+        int offset = new String(raw, java.nio.charset.StandardCharsets.ISO_8859_1).indexOf("R.2.0.MCA");
+        raw[offset + 2] = '1';
+        var changed = PlanetJournalCodec.frame(PlanetJournalCodec.MAGIC, 2, new Bytes(raw));
+        var invalid = assertThrows(IllegalArgumentException.class, () -> MoveJournal.decode(changed, WORLD));
+        assertEquals("invalid or repeated move file", invalid.getMessage());
+    }
+
+    @Test
     void recordsOwnTheirMapsAndChunks() {
         Move one = move(1, Stage.INTENT);
         var people = new HashMap<>(one.people());

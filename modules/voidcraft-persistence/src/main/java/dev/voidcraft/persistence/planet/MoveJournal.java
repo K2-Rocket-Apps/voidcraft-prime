@@ -21,6 +21,19 @@ import java.util.UUID;
 /** Schema two. A single durable journal can name several independent moves in flight. */
 public final class MoveJournal {
 
+    private static final java.util.regex.Pattern DEVICE = java.util.regex.Pattern.compile(
+            "(?i)(?:CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(?:COM|LPT)[1-9\u00b9\u00b2\u00b3])");
+
+    private static boolean invalidPart(String part) {
+        if (part.isBlank() || part.endsWith(" ") || part.endsWith(".")
+                || part.chars().anyMatch(c -> c < 32 || "<>:\"\\|?*".indexOf(c) >= 0)) {
+            return true;
+        }
+        int dot = part.indexOf('.');
+        String base = dot < 0 ? part : part.substring(0, dot);
+        return DEVICE.matcher(base.stripTrailing()).matches();
+    }
+
     private static final int SCHEMA = 2;
 
     public enum Stage {
@@ -47,14 +60,14 @@ public final class MoveJournal {
                     || new HashSet<>(chunks).size() != chunks.size()) {
                 throw new IllegalArgumentException("invalid move manifest");
             }
+            // A manifest has to identify the same distinct files on every supported host.
+            var paths = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             files.forEach((name, hash) -> {
-                if (!hash.matches("[a-f0-9]{64}") || name.contains(":") || name.contains("\\")
-                        || name.indexOf('\0') != -1) {
-                    throw new IllegalArgumentException("invalid move file");
+                if (!hash.matches("[a-f0-9]{64}") || !paths.add(name)) {
+                    throw new IllegalArgumentException("invalid or repeated move file");
                 }
                 for (String part : name.split("/", -1)) {
-                    if (part.isBlank() || part.equals(".") || part.equals("..") || part.endsWith(" ")
-                            || part.endsWith(".")) {
+                    if (invalidPart(part)) {
                         throw new IllegalArgumentException("invalid move path");
                     }
                 }
