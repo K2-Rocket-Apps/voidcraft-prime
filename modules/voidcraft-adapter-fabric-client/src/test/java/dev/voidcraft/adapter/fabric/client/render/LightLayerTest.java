@@ -303,7 +303,7 @@ class LightLayerTest {
                 }
             }
         }
-        assertEquals(3, calls, "the shield, the engines and the tractor beams");
+        assertEquals(4, calls, "the shield, the engines, the tractor beams and a round through a shield");
         for (String over : overs) {
             JsonObject json = JsonParser.parseString(read(over + ".json")).getAsJsonObject();
             Set<String> samplers = new HashSet<>();

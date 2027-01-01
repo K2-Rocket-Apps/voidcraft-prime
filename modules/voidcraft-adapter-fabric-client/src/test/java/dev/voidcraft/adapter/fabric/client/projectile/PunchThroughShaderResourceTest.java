@@ -23,7 +23,7 @@ class PunchThroughShaderResourceTest {
 
     private static final String ROOT = "/assets/voidcraft/shaders/core/";
     private static final List<String> SHADERS =
-            List.of("torpedo_punch", "torpedo_soot", "torpedo_ember", "torpedo_chunk");
+            List.of("torpedo_punch", "torpedo_soot", "torpedo_ember", "torpedo_chunk", "torpedo_plate");
     private static final Pattern UNIFORM = Pattern.compile("(?m)^uniform (\\w+) (\\w+);");
     private static final Map<String, Integer> COUNT = Map.of("float", 1, "vec2", 2, "vec3", 3, "vec4", 4, "mat4", 16);
 
@@ -63,8 +63,9 @@ class PunchThroughShaderResourceTest {
             assertNotNull(blend, shader + " must declare its blend");
             assertEquals("add", blend.get("func").getAsString(), shader);
             assertEquals("1", blend.get("srcrgb").getAsString(), shader);
-            // Soot stands before what is behind it.
-            assertEquals(shader.equals("torpedo_soot") ? "1-srcalpha" : "1", blend.get("dstrgb").getAsString(), shader);
+            // Soot and metal stand before what is behind them.
+            boolean solid = shader.equals("torpedo_soot") || shader.equals("torpedo_plate");
+            assertEquals(solid ? "1-srcalpha" : "1", blend.get("dstrgb").getAsString(), shader);
         }
     }
 

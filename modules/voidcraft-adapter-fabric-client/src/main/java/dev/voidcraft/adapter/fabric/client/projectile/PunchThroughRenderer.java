@@ -2,30 +2,24 @@ package dev.voidcraft.adapter.fabric.client.projectile;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.projectile.PunchThroughShaders.Part;
 import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL32;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Draws {@link PunchThroughs}: the soot over the world, then into the {@link LightLayer} the hull lit, swept and left
@@ -36,22 +30,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class PunchThroughRenderer {
 
-    /** One shader each; the last two are the shield's as well. */
-    enum Part {
-        FIRE("torpedo_punch"),
-        SOOT("torpedo_soot"),
-        EMBER("torpedo_ember"),
-        CHUNK("torpedo_chunk"),
-        BLUR("shield_blur"),
-        GLOW("shield_glow");
-
-        final String file;
-
-        Part(String file) {
-            this.file = file;
-        }
-    }
-
     /** The farthest one is drawn, metres. */
     private static final double FARTHEST = 1_600.0;
     /** The most fires marched through in one view: past these the nearest are drawn. */
@@ -60,8 +38,6 @@ public final class PunchThroughRenderer {
     static final int CHUNKS = 140;
     private static final int[][] SQUARE = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/punch-through");
-    private static final Map<Part, ShaderInstance> LOADED = new EnumMap<>(Part.class);
     private static final PunchThroughs LIVE = new PunchThroughs();
 
     private static VertexBuffer cube;
@@ -72,18 +48,7 @@ public final class PunchThroughRenderer {
 
     /** Registers the shaders and the world-render hook. Called once at client start. */
     public static void registerAll() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
-            LOADED.clear();
-            for (Part part : Part.values()) {
-                try {
-                    context.register(new ResourceLocation("voidcraft", part.file), DefaultVertexFormat.POSITION,
-                            shader -> LOADED.put(part, shader));
-                } catch (Exception | LinkageError failure) {
-                    LOGGER.error("Shader {} unavailable; a round through a shield shows only sparks", part.file,
-                            failure);
-                }
-            }
-        });
+        PunchThroughShaders.register();
         LightLayer.drawsLast(PunchThroughRenderer::render);
     }
 
@@ -107,7 +72,7 @@ public final class PunchThroughRenderer {
         }
         double now = seconds(context.tickDelta());
         List<PunchThroughs.Punch> live = LIVE.live(now);
-        if (live.isEmpty() || LOADED.size() != Part.values().length) {
+        if (live.isEmpty() || !PunchThroughShaders.loaded()) {
             return;
         }
         Vec3 camera = context.camera().getPosition();
@@ -155,8 +120,12 @@ public final class PunchThroughRenderer {
                     burst(pass, pass.shader(Part.SOOT, one), one, 1.0f);
                 }
             }
+            thrown(pass, drawn, Part.PLATE);
+            GL11.glCullFace(GL11.GL_FRONT);
+            RenderSystem.enableCull();
             lighting = true;
-            layer.light(LOADED.get(Part.BLUR), LOADED.get(Part.GLOW), PunchThroughRenderer::failed);
+            layer.light(PunchThroughShaders.get(Part.BLUR), PunchThroughShaders.get(Part.GLOW),
+                    PunchThroughShaders::failed);
             LightLayer.blend(GlStateManager.DestFactor.ONE);
             for (Drawn one : drawn) {
                 if (one.punch().bursts(now)) {
@@ -170,23 +139,12 @@ public final class PunchThroughRenderer {
                     burst(pass, fire, one, 0.0f);
                 }
             }
-            GL11.glCullFace(GL11.GL_BACK);
-            RenderSystem.disableCull();
-            // What flies about is left out for who has asked for less motion.
-            boolean still = AccessibilityHolder.get().motionReduced();
-            for (Drawn one : drawn) {
-                if (!still && one.punch().bursts(now)) {
-                    if (chunks == null) {
-                        chunks = LightLayer.triangles(squares());
-                    }
-                    pass.mesh(chunks, pass.shader(Part.CHUNK, one));
-                }
-            }
+            thrown(pass, drawn, Part.CHUNK);
         } catch (RuntimeException | LinkageError | IOException failure) {
             if (lighting) {
                 layer.drop();
             }
-            failed(failure);
+            PunchThroughShaders.failed(failure);
         } finally {
             VertexBuffer.unbind();
             LightLayer.done();
@@ -203,11 +161,28 @@ public final class PunchThroughRenderer {
         }
     }
 
+    /** What flies about, its metal or its glow. It is left out for who has asked for less motion. */
+    private static void thrown(Pass pass, List<Drawn> drawn, Part part) throws IOException {
+        if (AccessibilityHolder.get().motionReduced()) {
+            return;
+        }
+        GL11.glCullFace(GL11.GL_BACK);
+        RenderSystem.disableCull();
+        for (Drawn one : drawn) {
+            if (one.punch().bursts(pass.now())) {
+                if (chunks == null) {
+                    chunks = LightLayer.triangles(squares());
+                }
+                pass.mesh(chunks, pass.shader(part, one));
+            }
+        }
+    }
+
     /** One view's draw. */
     private record Pass(LightLayer layer, Matrix4f view, Matrix4f projection, Vector3f look, double now) {
 
         ShaderInstance shader(Part part, Drawn one) throws IOException {
-            ShaderInstance shader = LOADED.get(part);
+            ShaderInstance shader = PunchThroughShaders.get(part);
             shader.setSampler("Depth", layer.depth());
             shader.setSampler("Noise", EvenNoise.id());
             shader.setSampler("Scene", layer.scene());
@@ -307,11 +282,5 @@ public final class PunchThroughRenderer {
             out[i * 3 + 2] = i / 6;
         }
         return out;
-    }
-
-    /** Drops them after a failure while drawing, until the next resource reload. */
-    private static void failed(Throwable failure) {
-        LOADED.clear();
-        LOGGER.error("A round through a shield failed at draw time; only sparks until reload", failure);
     }
 }
