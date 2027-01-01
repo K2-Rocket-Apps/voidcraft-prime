@@ -777,6 +777,47 @@ class HookMemoryTest {
     }
 
     @Test
+    void oneRemainingPointCanUseTheRemainingWorkOfTheHook() {
+        EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
+                LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(plate, 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        hook.clear = 14;
+        hook.taken = 1599900;
+        hook.span = new Hook.Span(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(1, hooks.pulls.size());
+        a.before[2] = -1;
+        double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+        double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+        solve.body(0, 1e8, inertia, a.before, new double[9], new double[9], a.before);
+        solve.solve(movers, new double[] {1e8, 0}, new double[][] {inverse, null});
+        hooks.limit(solve);
+        Hooks.Pull pull = hooks.pulls.get(0);
+        // Only one point can spend the final 100 J. Its own shear limit is 750 N s.
+        assertEquals(100.0, pull.work(solve) * solve.most[pull.number], 1e-6);
+    }
+
+    @Test
     void aSlippingCornerStopsPullingAtTheTransitionIntoClosure() {
         EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
                 LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
