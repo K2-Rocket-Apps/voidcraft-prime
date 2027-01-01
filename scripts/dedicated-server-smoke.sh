@@ -12,12 +12,13 @@
 #
 # Usage: scripts/dedicated-server-smoke.sh
 #        VOIDCRAFT_SERVER_JAR=<jar> scripts/dedicated-server-smoke.sh
+#        VOIDCRAFT_ENGINE=own VOIDCRAFT_SERVER_JAR=<own-jar> scripts/dedicated-server-smoke.sh
 # Exit:  0 only when every assertion below holds.
 #
 # With VOIDCRAFT_SERVER_JAR the server is not `./gradlew runServer` (the development classes) but
 # a packaged production server (scripts/package-dedicated-server.sh: Fabric's server launcher, the
-# pinned Fabric API and Valkyrien Skies, and exactly that jar in mods/) started with `java -jar`,
-# in build/packaged-server-smoke. Every assertion is the same. Issue #702 runs its protected jar
+# pinned dependencies for the selected engine, and exactly that jar in mods/) started with `java -jar`,
+# in its own build directory. Both packages must pass the shared checks. Issue #702 runs its protected jar
 # this way; the summary records the jar's SHA-256 and asserts it is the one in mods/.
 
 set -euo pipefail
@@ -33,15 +34,40 @@ test -n "${vs_version}" || {
     exit 1
 }
 
-report_dir="build/reports/runtime"
+engine="${VOIDCRAFT_ENGINE:-old}"
+case "${engine}" in
+    old) suffix="" ;;
+    own) suffix="-own"
+         test -n "${VOIDCRAFT_SERVER_JAR:-}" || {
+             echo "The own engine smoke test requires VOIDCRAFT_SERVER_JAR" >&2
+             exit 2
+         } ;;
+    *) echo "VOIDCRAFT_ENGINE must be old or own" >&2; exit 2 ;;
+esac
+report_dir="build/reports/runtime${suffix}"
 packaged_jar="${VOIDCRAFT_SERVER_JAR:-}"
 if [ -n "${packaged_jar}" ]; then
     packaged_jar="$(realpath "${packaged_jar}")"
     test -f "${packaged_jar}" || { echo "VOIDCRAFT_SERVER_JAR=${packaged_jar} does not exist" >&2; exit 1; }
     log_file="${report_dir}/dedicated-server-smoke-packaged.log"
     summary_file="${report_dir}/dedicated-server-smoke-packaged.txt"
-    run_dir="build/packaged-server-smoke"
-    VOIDCRAFT_JAR="${packaged_jar}" bash scripts/package-dedicated-server.sh "${run_dir}"
+    run_dir="build/packaged-server-smoke${suffix}"
+    VOIDCRAFT_ENGINE="${engine}" VOIDCRAFT_JAR="${packaged_jar}" bash scripts/package-dedicated-server.sh "${run_dir}"
+    if [ "${engine}" = own ]; then
+        # Inspect Fabric identities, since a dependency can be renamed on disk.
+        python3 - "${run_dir}/mods" <<'PY'
+import json
+import pathlib
+import sys
+import zipfile
+
+for jar in pathlib.Path(sys.argv[1]).glob("*.jar"):
+    with zipfile.ZipFile(jar) as archive:
+        mod = json.loads(archive.read("fabric.mod.json"))
+        if mod["id"] == "valkyrienskies" or "valkyrienskies" in mod.get("provides", []):
+            raise SystemExit(f"unexpected engine provider in {jar}")
+PY
+    fi
 else
     log_file="${report_dir}/dedicated-server-smoke.log"
     summary_file="${report_dir}/dedicated-server-smoke.txt"
@@ -123,7 +149,8 @@ if [ -n "${packaged_jar}" ]; then
 else
     printf 'stop\n' | ./gradlew runServer --no-daemon --console=plain 2>&1 | tee "${log_file}"
 fi
-gradle_status="${PIPESTATUS[1]}"
+# pipefail covers the launcher and the logger for either launch path.
+gradle_status="$?"
 set -e
 
 fail() {
@@ -219,12 +246,29 @@ test "${gradle_status}" -eq 0 || fail "the server exited with status ${gradle_st
 
 require_line "server finished starting" "For help, type \"help\""
 require_line "Voidcraft common entry point ran" "Voidcraft Prime baseline initialised on the common entry point"
-require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
+if [ "${engine}" = own ]; then
+    reject_line "no other ship engine was loaded" '(^|[[:space:]])valkyrienskies[[:space:]]+[0-9]'
+    require_line "integrated deck movement and collision path" "Ship engine owns deck movement and collisions."
+    marker="${run_dir}/voidcraft-smoke/voidcraft/engine.properties"
+    grep -Fxq 'engine=own' "${marker}" || fail "world has no own engine marker"
+    grep -Eq '^world=[0-9a-f]{32}$' "${marker}" || fail "world has no permanent identity"
+    grep -Fxq 'version=1' "${marker}" || fail "unknown world marker format"
+    awk -F= '$1 == "block" && $2 ~ /^[1-9][0-9]*$/ && $2 < 16384 { count++ } END { exit count != 1 }' \
+        "${marker}" || fail "fresh world did not claim a valid number block"
+    if grep -q '^initializing=' "${marker}"; then fail "world initialization did not finish"; fi
+    test -s "${run_dir}/voidcraft-smoke/voidcraft/planets/journal.dat" || fail "missing transfer journal"
+else
+    require_line "the pinned Valkyrien Skies version loaded" "valkyrienskies ${vs_version}"
+fi
 require_pattern "operator config loaded with developer commands disabled" \
     'Voidcraft server config: config=.*voidcraft-server\.json schema=1 profile=production devCommands=false'
 require_pattern "boot logged a unique build version" \
     'Voidcraft build identity: [0-9]+\.[0-9]+\.[0-9]+\+build\.[0-9]+\.[a-f0-9]{40,64}'
-require_line "VS load distance was checked against the configured roster" "Voidcraft boot check: VS check"
+if [ "${engine}" = own ]; then
+    require_line "own load distances were checked against the roster" "Voidcraft boot check: Ship engine check"
+else
+    require_line "VS load distance was checked against the configured roster" "Voidcraft boot check: VS check"
+fi
 require_line "JVM maximum heap was checked" "Voidcraft boot check: heap check"
 require_line "arena bounds were checked" "Voidcraft boot check: arena bounds check ready"
 require_line "lobby bounds were checked" "Voidcraft boot check: lobby bounds check ready"
@@ -260,10 +304,14 @@ reject_line "client entry point did not run on the server" \
 # message without the logger name ("[main/WARN]: Error loading class: X (java.lang.ClassNotFoundException:
 # X)"): production Fabric's log layout differs from Loom's development one, and the unprotected jar and the
 # protected one log the identical set (Issue #702).
-reject_line_excluding "no class-loading failure" \
-    "(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)" \
-    "\[main/WARN\] \(FabricLoader/Mixin\)|\[main/WARN\]: Error loading class: [^ ]+ \(java\.lang\.ClassNotFoundException: " \
-    "Valkyrien Skies optional-compat mixin warnings"
+if [ "${engine}" = own ]; then
+    reject_line "no class-loading failure" "(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)"
+else
+    reject_line_excluding "no class-loading failure" \
+        "(NoClassDefFoundError|ClassNotFoundException|NoSuchMethodError)" \
+        "\[main/WARN\] \(FabricLoader/Mixin\)|\[main/WARN\]: Error loading class: [^ ]+ \(java\.lang\.ClassNotFoundException: " \
+        "Valkyrien Skies optional-compat mixin warnings"
+fi
 
 # Whatever is excluded above, nothing Voidcraft owns may fail to load.
 reject_line "no Voidcraft class failed to load" \
