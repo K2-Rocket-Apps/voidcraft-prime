@@ -969,6 +969,23 @@ class HookMemoryTest {
     }
 
     @Test
+    void slidingPastAnEdgeWithOnlySlackTeethDoesNotReportAnImpact() {
+        Hook tooth = onlyTooth();
+        tooth.first = new BlockCell(0, 2, 4);
+        tooth.second = new BlockCell(4, 2, 0);
+        tooth.place[0] = 0.001;
+        tooth.deepest[0] = 4.999;
+        tooth.uniform(0.001);
+        var first = box(ONE, new WorldPoint(5.01, 0, -4.999), Rotation.IDENTITY, new WorldVector(0.1, 0, 0));
+        var second = box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO);
+        var out = solver.step(new RegionSolver.Input(1, List.of(first, second), Map.of(), Set.of(), Map.of(),
+                Map.of(), Set.of(), Set.of(), 2, BreakRules.ALL_BREAK, false, List.of(), List.of()));
+        assertTrue(solver.hooked(out.bodies()).isEmpty());
+        assertTrue(out.fromContacts().getOrDefault(ONE, List.of()).isEmpty(), out.fromContacts()::toString);
+        assertTrue(out.fromContacts().getOrDefault(TWO, List.of()).isEmpty(), out.fromContacts()::toString);
+    }
+
+    @Test
     void aToothClearAtTheEndOfTheLastPartIsNotAHeldPair() {
         Hook tooth = onlyTooth();
         assertTrue(reportedAt(-5.049));
