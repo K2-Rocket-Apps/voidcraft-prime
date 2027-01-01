@@ -16,7 +16,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.world.level.BlockGetter;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
@@ -39,9 +41,23 @@ final class EngineFireRenderer {
     /** The most jets that light the world. */
     static final int MOST_LAMPS = 16;
 
+    private static final HullShade SHADE = new HullShade();
+
     private static VertexBuffer box;
 
     private EngineFireRenderer() {
+    }
+
+    /**
+     * The ship round an engine, for what her hull keeps of its light.
+     *
+     * @param ship whose engine it is
+     * @param level where her blocks are
+     * @param source where its light comes from, in her blocks
+     * @param from the same place, from the camera
+     * @param turn from the world's directions to hers
+     */
+    record Hull(long ship, BlockGetter level, Vector3d source, Vector3d from, Quaternionf turn) {
     }
 
     /**
@@ -54,9 +70,10 @@ final class EngineFireRenderer {
      * @param along which way it blows, unit
      * @param wall the way out of what it blows against, unit; anything when there is nothing
      * @param clear how far off that is, metres, or {@link Double#POSITIVE_INFINITY}
+     * @param hull what of her own hull may stand in its light, or null while that is not known
      */
     record Jet(EngineFires.Fire fire, EngineLook look, ThrusterPlumeStyle.Palette palette, Vector3d mouth,
-            Vector3d along, Vector3d wall, double clear) {
+            Vector3d along, Vector3d wall, double clear, Hull hull) {
 
         float length() {
             return look.lengthAt(fire.thrust());
@@ -167,11 +184,16 @@ final class EngineFireRenderer {
         float length = jet.length();
         float wide = radius * (1.6f + 2.2f * look.spread());
         float runs = length * 1.1f;
-        boolean blocked = jet.clear() < length;
+        boolean dusty = look.act() == EngineLook.Act.COLUMN;
+        boolean blocked = jet.clear() < length * (dusty ? EngineLook.DUST_REACH : 1.0f);
         if (blocked) {
             runs = (float) jet.clear() + 0.1f;
             wide = Math.max(4.0f * radius, (length - (float) jet.clear()) * 1.1f + 2.0f * radius);
+            if (dusty) {
+                wide = Math.max(wide, 0.75f * length);
+            }
         }
+        shader.safeGetUniform("Act").set((float) look.act().ordinal());
         vector(shader, "Mouth", jet.mouth());
         vector(shader, "Along", jet.along());
         shader.safeGetUniform("Size").set(radius, length, wide, runs);
@@ -202,23 +224,46 @@ final class EngineFireRenderer {
         ShaderInstance shader = shader(Part.LIGHT, layer, new Vector3f(), seconds, calm);
         shader.safeGetUniform("Back").set(back);
         shader.safeGetUniform("Count").set((float) lamps.size());
+        double now = System.nanoTime() / 1.0e9;
+        HullShade.Picture[] shades = new HullShade.Picture[lamps.size()];
+        for (int i = 0; i < shades.length; i++) {
+            Hull hull = lamps.get(i).hull();
+            if (hull != null) {
+                shades[i] = SHADE.of(hull.ship(), hull.source(), lamps.get(i).look().lengthAt(1.0) * 1.7 + 3.0, now);
+                SHADE.solid(shades[i], hull.level());
+            }
+        }
+        SHADE.work(now);
+        shader.setSampler("Shade", Math.max(SHADE.texture(), 0));
         for (int i = 0; i < MOST_LAMPS / 2; i++) {
             Matrix4f two = new Matrix4f().zero();
+            Matrix4f turns = new Matrix4f().zero();
             for (int k = 0; k < 2 && 2 * i + k < lamps.size(); k++) {
                 Jet jet = lamps.get(2 * i + k);
                 float out = (float) Math.min(jet.length() * 0.25, jet.clear() * 0.8);
                 int c = jet.fire().sample().impaired() ? 0xED4935 : jet.palette().bodyColorArgb();
-                float flicker = calm ? 1.0f : 0.9f + 0.1f * (float) Math.sin(seconds * 37.0 + 60.0 * jet.fire().seed());
+                EngineLook.Act act = jet.look().act();
+                float flicker = calm ? 1.0f : (float) act.beat(seconds, 7.0 * jet.fire().seed());
+                HullShade.Picture shade = shades[2 * i + k];
+                float shown = shade == null ? 1.0f : shade.shown(now);
                 float[] at = {(float) jet.mouth().x + (float) jet.along().x * out,
                     (float) jet.mouth().y + (float) jet.along().y * out,
                     (float) jet.mouth().z + (float) jet.along().z * out, jet.length() * 1.7f + 3.0f,
                     (c >> 16 & 255) / 255.0f, (c >> 8 & 255) / 255.0f, (c & 255) / 255.0f,
-                    (float) jet.strength() * 0.8f * flicker};
+                    (float) (jet.strength() * 0.8 * act.glow) * flicker * shown};
                 for (int n = 0; n < 8; n++) {
                     two.set(2 * k + n / 4, n % 4, at[n]);
                 }
+                Hull hull = jet.hull();
+                float[] past = shade == null ? new float[] {0, 0, 0, 1, 0, 0, 0, -1}
+                        : new float[] {hull.turn().x, hull.turn().y, hull.turn().z, hull.turn().w,
+                            (float) hull.from().x, (float) hull.from().y, (float) hull.from().z, shade.slot};
+                for (int n = 0; n < 8; n++) {
+                    turns.set(2 * k + n / 4, n % 4, past[n]);
+                }
             }
             shader.safeGetUniform("Lamp" + i).set(two);
+            shader.safeGetUniform("Turn" + i).set(turns);
         }
         LightLayer.screen(shader);
     }

@@ -91,6 +91,16 @@ class EngineShaderResourceTest {
         assertEquals(behind, blend.get("dstrgb").getAsString());
     }
 
+    @Test
+    @DisplayName("the flame beats in the time its light does, and raises dust as far as the code looks for ground")
+    void theFlameKeepsItsTime() throws IOException {
+        String fire = stage(EngineShaders.Part.FIRE, "fragment");
+        for (EngineLook.Act act : EngineLook.Act.values()) {
+            assertTrue(fire.contains(", " + act.beats + ")"), act + " beats " + act.beats + " times a second");
+        }
+        assertTrue(fire.contains("const float DUST_REACH = " + EngineLook.DUST_REACH + ";"));
+    }
+
     @ParameterizedTest
     @EnumSource(EngineShaders.Part.class)
     @DisplayName("every uniform the GLSL reads is in the JSON with its size, and both stages give it one type")

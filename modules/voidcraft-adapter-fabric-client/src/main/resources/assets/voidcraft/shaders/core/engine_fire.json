@@ -76,6 +76,12 @@
       "values": [0.0]
     },
     {
+      "name": "Act",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
       "name": "Look",
       "type": "float",
       "count": 3,

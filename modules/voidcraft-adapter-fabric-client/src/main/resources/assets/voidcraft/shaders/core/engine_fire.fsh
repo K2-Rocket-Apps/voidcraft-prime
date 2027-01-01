@@ -10,6 +10,8 @@ uniform float Time;
 uniform float Calm;
 uniform float Lens;
 uniform vec3 Look;
+// How this sort lives, EngineLook.Act: 0 puffs of cold gas, 1 blasts, 2 a beam that builds up, 3 a heavy column.
+uniform float Act;
 
 // Where it leaves the hull, seen from the camera, and which way it goes.
 uniform vec3 Mouth;
@@ -49,6 +51,9 @@ float metres(float depth) {
     return ProjMat[3][2] / (depth * 2.0 - 1.0 + ProjMat[2][2]);
 }
 
+// How far below itself, in lengths of its flame, a column still raises dust: EngineLook.DUST_REACH.
+const float DUST_REACH = 1.8;
+
 float hash(float n) {
     return fract(sin(n * 91.7) * 43758.5);
 }
@@ -59,6 +64,11 @@ float cough() {
     float gap = smoothstep(0.25, 0.75, hash(t + Kick.w * 71.0));
     float slow = 0.6 + 0.4 * sin(Time * 5.0 + Kick.w * 9.0);
     return 1.0 - Kick.z * (Calm > 0.5 ? 0.35 : 0.8 * (1.0 - gap * slow));
+}
+
+// Where in its beat the gas at this distance is, 0 at the front of each beat: it runs out along the jet.
+float beat(float z, float gap, float rate) {
+    return fract(Time * rate - z / gap + Kick.w * 7.0);
 }
 
 // The light and the stuff at one place. rgb light a metre gives, w how much is there.
@@ -82,6 +92,42 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
 
     // The column: bulging and pinching from cell to cell, looser and more torn the further it goes.
     float open = 1.0 + 0.9 * exp(-9.0 * Burn.y) + 0.35 * Kick.y * exp(-5.0 * Kick.x);
+    // What each sort does with its gas: how much is here, how hot its heart is, how fast its first front runs.
+    float soft = Calm > 0.5 ? 0.35 : 1.0;
+    float gas = 1.0;
+    float heart = 1.0;
+    float rush = 5.0;
+    if (Act < 0.5) {
+        // One puff after the other, sharp in front, each opening and thinning as it goes.
+        float f = beat(z, L * 0.62, 7.0);
+        float puff = smoothstep(0.0, 0.10, f) * (1.0 - smoothstep(0.22, 0.80, f));
+        gas = mix(0.45, 0.06 + 1.45 * puff, soft);
+        open *= 0.72 + 0.55 * f + 0.35 * n;
+        heart = 0.30;
+        rush = 9.0;
+    } else if (Act < 1.5) {
+        // Hammering: every beat starts at once and sags.
+        float f = beat(z, L * 0.50, 11.0);
+        gas = mix(0.85, 0.48 + 0.85 * (1.0 - f) * smoothstep(0.0, 0.06, f), soft);
+        open *= 1.0 + 0.16 * soft * (1.0 - f);
+        heart = 0.8 + 0.5 * gas;
+        rush = 12.0;
+    } else if (Act < 2.5) {
+        // A needle that opens into the beam, with long pulses running out along it.
+        float build = 1.0 - exp(-1.9 * Burn.y);
+        float f = 0.5 + 0.5 * cos(6.2832 * beat(z, L * 0.46, 1.9));
+        open = mix(0.34, 1.0, build) * (1.0 + 0.10 * soft * f * build) + 0.20 * Kick.y * exp(-3.0 * Kick.x) * build;
+        gas = mix(0.55, 1.0, build) * (1.0 + 0.42 * soft * (f - 0.35));
+        heart = 1.25 + 0.55 * soft * f * f;
+        rush = 1.5;
+    } else {
+        // Thick rings of pressure that roll down a heavy column.
+        float f = 0.5 + 0.5 * cos(6.2832 * beat(z, R * 3.4, 2.4));
+        gas = 1.05 + 0.40 * soft * (f * f * f - 0.3);
+        open *= 1.06 + 0.13 * soft * f * f;
+        heart = 0.75;
+        rush = 2.6;
+    }
     float cell = R * (2.9 + 1.5 * thrust) * (1.0 - 0.10 * n);
     float in1 = z / cell;
     float steady = exp(-n * 2.4);
@@ -95,8 +141,9 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
     float here = body * tip * start;
 
     // Lit: a front that runs out of the nozzle.
-    float front = Burn.y * 5.0 * L;
+    float front = Burn.y * rush * L;
     here *= 1.0 - smoothstep(front * 0.8, front + 0.2 * R, z);
+    here *= gas;
 
     // The heart: a needle of white, and a bright diamond where each cell's shocks cross.
     float needle = exp(-sq(r / (0.30 * wide))) * exp(-n * 2.2) * (0.75 + 0.6 * fine);
@@ -107,20 +154,32 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
     float slug = Kick.y * exp(-far1 * far1 * 40.0) * step(Kick.x, 1.0);
 
     float thin = 0.35 + 0.65 * thrust;
-    float hot = here * (needle * 3.0 + diamond * 3.4 + slug * 1.1);
+    float hot = here * (needle * 3.0 * heart + diamond * 3.4 * heart + slug * 1.1);
     float streak = 0.55 + 0.9 * smoothstep(0.35, 0.8, noise(vec3(c / R * 3.4, z / R * 0.16 - run * 0.8)));
     // The sheath: brighter at its skin, where it burns against what is round it, and torn into tongues.
     float skin1 = smoothstep(0.35, 0.8, edge) * (1.0 - smoothstep(0.8, 1.2, edge));
     float warm = here * (0.30 + 0.9 * big + 0.7 * skin1 * fine) * streak * (1.0 - 0.40 * n);
 
     vec3 light = Core * hot * (0.8 + 0.6 * thrust) + vec3(1.0) * hot * hot * 0.16;
-    vec3 tint = mix(Body, Fringe, clamp(edge * 0.55 + n * 0.55 + tear * 0.3, 0.0, 1.0));
+    if (Act < 0.5) {
+        // Cold gas is a pale mist, not a flame.
+        light *= 0.55;
+        warm *= 0.75;
+    }
+    vec3 tint = mix(Act < 0.5 ? mix(Body, vec3(0.75, 0.92, 1.0), 0.55) : Body, Fringe, clamp(edge * 0.55 + n * 0.55 + tear * 0.3, 0.0, 1.0));
     light += tint * warm * 1.5;
+    if (Act > 0.5 && Act < 1.5) {
+        // Snapping on: a flash in the mouth and a ring of pressure thrown out round it.
+        float ring1 = R * (0.7 + 15.0 * Kick.x);
+        float shock = exp(-sq((r - ring1) / (0.22 * R))) * exp(-sq((z - 0.45 * R) / (0.30 * R)));
+        float flash = exp(-sq(r / (1.1 * R)) - sq((z - 0.5 * R) / (0.9 * R)));
+        light += (Core * shock * 2.2 * exp(-13.0 * Kick.x) + (Core + 0.4) * flash * 2.6 * exp(-20.0 * Kick.x)) * Kick.y * soft;
+    }
     float stuff = here * (0.5 + big);
 
     // The throat glows with its own heat.
     float ring = exp(-sq((r - 0.62 * R) / (0.20 * R))) + 0.5 * exp(-sq(r / (0.5 * R)));
-    light += (vec3(1.0, 0.36, 0.10) * 0.8 + Core * 0.7 * thrust) * ring * exp(-sq(z / (0.16 * R))) * Burn.z * 2.2;
+    light += (vec3(1.0, 0.36, 0.10) * 0.8 + Core * 0.7 * thrust) * ring * exp(-sq(z / (0.16 * R))) * Burn.z * (Act < 0.5 ? 0.25 : 2.2);
 
     if (room > 0.0 && high > -0.05) {
         vec3 flat1 = p - Along * Wall.w - Wall.xyz * high;
@@ -137,6 +196,22 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
                 + Core * 2.2 * exp(-sq(out1 / (1.3 * R)))) * sheet * 1.2;
         stuff += sheet;
         // Nothing of the column goes on behind the wall.
+    }
+    if (Act > 2.5 && Wall.w < 1.0e3 && high > -0.05) {
+        // What lies on the ground below is blown out from under it in a low rolling ring, lit by the flame.
+        vec3 on = p - Along * Wall.w - Wall.xyz * high;
+        float off = length(on);
+        vec3 off1 = on / max(off, 0.01);
+        float push = thrust * (1.0 - smoothstep(0.7, DUST_REACH, Wall.w / L)) * smoothstep(0.1, 0.9, Burn.y);
+        float far2 = Size.z * (0.35 + 0.65 * (1.0 - exp(-1.3 * Burn.y)));
+        float m = off / far2;
+        float roll1 = noise(vec3(on.xz + on.yy, high * 1.3) / R * 0.55 - off1 * Time * 2.6 + Kick.w * 23.0);
+        float roll2 = noise(vec3(on.xz + on.yy, high * 1.8 - Time * 0.8) / R * 1.25 - off1 * Time * 4.2);
+        float top = R * (0.5 + 2.4 * m);
+        float dust = smoothstep(0.42, 0.78, roll1 * 0.65 + roll2 * 0.35 + 0.16 * (1.0 - high / top))
+                * exp(-high / top) * smoothstep(0.10, 0.35, m) * (1.0 - smoothstep(0.62, 1.0, m + (roll1 - 0.5) * 0.4));
+        light += (vec3(0.46, 0.40, 0.33) * 0.55 + Body * 0.55 * (1.0 - m)) * dust * push * 0.9;
+        stuff += dust * push * 0.5;
     }
     light *= step(-0.05, high);
     return vec4(light * thin, stuff);
