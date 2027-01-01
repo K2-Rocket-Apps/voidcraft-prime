@@ -117,12 +117,16 @@ public final class PlanetJournalCodec {
     }
 
     static Bytes frame(int magic, Bytes payload) {
+        return frame(magic, 1, payload);
+    }
+
+    static Bytes frame(int magic, int schema, Bytes payload) {
         if (payload.size() > MAX_FILE_BYTES - HEADER_BYTES) {
             throw new IllegalArgumentException("planet file exceeds size limit");
         }
         return write(out -> {
             out.writeInt(magic);
-            out.writeInt(1);
+            out.writeInt(schema);
             out.writeInt(payload.size());
             out.write(hash(payload.copy()));
             out.write(payload.copy());
@@ -130,12 +134,16 @@ public final class PlanetJournalCodec {
     }
 
     static Bytes unframe(int magic, Bytes file, int maxBytes) {
+        return unframe(magic, 1, file, maxBytes);
+    }
+
+    static Bytes unframe(int magic, int schema, Bytes file, int maxBytes) {
         if (file.size() < HEADER_BYTES || file.size() > maxBytes) {
             throw new IllegalArgumentException("invalid planet file length");
         }
         ByteBuffer in = ByteBuffer.wrap(file.copy());
         if (in.getInt() != magic) { throw new IllegalArgumentException("wrong planet file type"); }
-        if (in.getInt() != 1) { throw new UnsupportedSchema(); }
+        if (in.getInt() != schema) { throw new UnsupportedSchema(); }
         int length = in.getInt();
         if (length != in.remaining() - 32) { throw new IllegalArgumentException("planet file length mismatch"); }
         byte[] digest = new byte[32];
