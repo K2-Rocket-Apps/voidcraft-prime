@@ -4,6 +4,7 @@ import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyView;
 import dev.voidcraft.engine.body.ContactSpeedChange;
@@ -12,6 +13,8 @@ import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.FaceSpent;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundWork;
+import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -83,6 +86,7 @@ final class CompletedSteps {
         if (frozen.isEmpty() && raw.unfinished().isEmpty()) {
             return raw;
         }
+        supersedeGround(raw.changes());
         groups.addAll(raw.groups());
         changes.addAll(raw.changes());
         spent.addAll(raw.faces());
@@ -95,18 +99,16 @@ final class CompletedSteps {
         }
         // A consumed parent has no solver pose. Keep its old pose until the loss and any
         // children's first poses can be published with the rest of the crash.
-        for (ContactGroup group : groups) {
-            if (group.bodies().stream().anyMatch(waiting::contains)) {
-                group.bodies().stream().filter(id -> !raw.view().bodies().containsKey(id)).forEach(waiting::add);
-            }
-        }
+        keepParents(raw.view(), waiting);
         frozen.keySet().retainAll(waiting);
         for (BodyId id : waiting) {
-            if (!frozen.containsKey(id)) {
-                BodyView old = before.bodies().get(id);
-                frozen.put(id, old == null ? null : copy(old, List.of(), List.of(), HeldReason.WORK_LIMIT));
-            }
             BodyView now = raw.view().bodies().get(id);
+            BodyView old = before.bodies().get(id);
+            HeldReason reason = now != null && now.held() != HeldReason.NONE ? now.held() : HeldReason.WORK_LIMIT;
+            // A ship that was at rest may have awakened into this collision. It must
+            // earn only completed steps even while we hold its previous pose.
+            frozen.put(id, old == null ? null : new BodyView(id, old.kind(), old.motion(), old.mass(), old.cells(),
+                    Activity.AWAKE, old.finishedSteps(), old.given(), List.of(), List.of(), reason));
             if (now != null && (!now.fromContacts().isEmpty() || !now.outside().isEmpty())) {
                 motion.computeIfAbsent(id, ignored -> new Movement()).add(now);
             }
@@ -128,6 +130,61 @@ final class CompletedSteps {
         var ready = new ArrayList<ContactGroup>();
         groups.removeIf(group -> group.bodies().stream().noneMatch(waiting::contains) && ready.add(group));
         return new StepResult(view, writes, ContactSeries.finish(ready, before, view, patches), faces);
+    }
+
+    private void keepParents(RegionView raw, Set<BodyId> waiting) {
+        // If A was consumed by B and then B by C, neither loss can publish ahead of C.
+        int previous;
+        do {
+            previous = waiting.size();
+            for (ContactGroup group : groups) {
+                if (group.bodies().stream().anyMatch(waiting::contains)) {
+                    for (BodyId member : group.bodies()) {
+                        if (!raw.bodies().containsKey(member)) {
+                            waiting.add(member);
+                        }
+                    }
+                }
+            }
+            for (Change change : changes) {
+                if (change instanceof Change.Split split) {
+                    if (waiting.contains(split.child()) && !raw.bodies().containsKey(split.parent())) {
+                        waiting.add(split.parent());
+                    }
+                    if (waiting.contains(split.parent()) && !raw.bodies().containsKey(split.child())) {
+                        waiting.add(split.child());
+                    }
+                }
+            }
+        } while (waiting.size() != previous);
+    }
+
+    /** Two independent groups can work on the same ground cell in different slices. */
+    private void supersedeGround(List<Change> newer) {
+        if (changes.isEmpty() || newer.isEmpty()) {
+            return;
+        }
+        Set<BlockCell> edited = new HashSet<>();
+        for (Change change : newer) {
+            if (change instanceof Change.GroundDamaged damage) {
+                edited.add(damage.cell());
+            } else if (change instanceof Change.GroundLost loss) {
+                edited.add(loss.cell());
+            }
+        }
+        if (edited.isEmpty()) {
+            return;
+        }
+        changes.removeIf(change -> change instanceof Change.GroundDamaged dent && edited.contains(dent.cell()));
+        groups.replaceAll(group -> {
+            var ground = group.ground();
+            if (ground.packed().stream().noneMatch(edited::contains)) {
+                return group;
+            }
+            var kept = ground.packed().stream().filter(cell -> !edited.contains(cell)).toList();
+            return new ContactGroup(group.bodies(), group.ledger(), group.patches(), group.rest(), group.touches(),
+                    group.marked(), new GroundWork(ground.broken(), kept));
+        });
     }
 
     private static BodyView copy(BodyView body, List<ContactSpeedChange> contacts, List<OutsideTotal> outside,

@@ -52,6 +52,9 @@ public final class StepRecorder {
     }
 
     public Frame capture(StepResult result) {
+        if (!result.unfinished().isEmpty()) {
+            throw new IllegalArgumentException("record completed live steps only");
+        }
         return replay(RecordedStep.of(result), WorldVector.ZERO);
     }
 
