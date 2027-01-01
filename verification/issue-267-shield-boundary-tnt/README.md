@@ -18,10 +18,18 @@ impact the two captures must look the same (`--still-beyond 560`). That was 200 
 whole shell, whose lit pixels end 518 px from the centre of the 1280x720 capture. Before that it refuses a baseline
 that shows only sky: at least a quarter of it must be unlike its sky (the top sampled row). The observer takes the
 baseline (`capture-finished`) only on proof that the view is drawn: the line from the camera into the ship meets a block
-of hers and her own section is built, every chunk within one of the camera's and the target's is in the client's level
-with its surface section built, a quarter of the picture is unlike its sky, nothing is queued, and all of that has held
-with the picture still for two seconds. It gives up after 60 s and says `(TIMED OUT)`, and logs a `FINISHED-WAIT` line
-every 5 s with what is missing; the script fails on either. Until 2026-12-31 an empty queue and a still picture were
+of hers and her own section is built, every chunk within one of the camera's and the target's whose surface section is
+in view is in the client's level with that section built, a quarter of the picture is unlike its sky, nothing is
+queued, and all of that has held with the picture still for two seconds. "In view" is the game's own test
+(`ShieldBoundaryGround.java.txt`, installed beside the observer): 1.20.1's `setupRender` culls with the frame's frustum
+moved back to take in the camera's 8-block cube (`offsetToFullyIncludeCameraCube(8)`), `applyFrustum` keeps only the
+sections whose cube it sees, and `compileChunks` builds only those. Until 2026-12-31 every chunk near was asked about,
+and run 53026913708 waited 60 s on `ground=13/14` over a finished picture: chunk (2,2), behind the camera, lies 6.7 m
+outside that frustum and is never built. A chunk the client does not have yet and the target's own chunk are always
+asked about, and with no frustum yet every chunk is. The line now ends `chunksPresent=present/near outOfView=N`, and
+the pixel oracle requires the chunks asked about and out of view to add up to those near. `ShieldBoundaryGroundTest`
+compiles the rule and runs it on that run's camera with the game's own `Frustum`. The observer gives up after 60 s
+and says `(TIMED OUT)`, and logs a `FINISHED-WAIT` line every 5 s with what is missing; the script fails on either. Until 2026-12-31 an empty queue and a still picture were
 taken as finished. In run 53005145209 that passed a picture of nothing but sky: in 1.20.1 `hasRenderedAllChunks()` is
 only "the compile queue is empty", and the camera had been placed the tick the join's loading screen closed, 55 m from
 where the client had stood, before anything round it was queued. Until 2026-12-26 it was taken two seconds after the camera was placed. On a slow CI runner
