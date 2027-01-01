@@ -149,6 +149,7 @@ class PlanetRuntimeStopTest {
         PlayerList players = unmade(DedicatedPlayerList.class);
         Returning returning = unmade(Returning.class);
         named(returning, ABOARD, space, new WorldPoint(177, 200, -2_453));
+        set(PlayerList.class, players, "players", List.of(returning));
         set(PlayerList.class, players, "playersByUUID", Map.of(ABOARD, returning));
         MinecraftServer server = server(players);
         set(MinecraftServer.class, server, "levels", Map.of(key, space));

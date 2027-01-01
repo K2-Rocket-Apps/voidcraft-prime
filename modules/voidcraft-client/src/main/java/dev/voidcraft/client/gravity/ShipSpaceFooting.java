@@ -70,7 +70,8 @@ public final class ShipSpaceFooting {
             // Walls too steep to be a floor, one on each side: nothing below, and no way down. That is standing too.
             plain = new Moved(plain.step(), true, true);
         }
-        if (!plain.turnedAside() || !(grounded || plain.grounded())
+        // Stepping up and settling back down would cancel a jump that already left the deck.
+        if (wanted.y() > 0 || !plain.turnedAside() || !(grounded || plain.grounded())
                 || across(plain.step()) >= across(wanted) - SAME) {
             return plain;
         }
@@ -78,7 +79,7 @@ public final class ShipSpaceFooting {
         Vector3dc up = settle(body, start, new Vector3d(0, stepHeight, 0), false).step();
         Vector3d over = new Vector3d(up)
                 .add(settle(body, up, new Vector3d(wanted.x(), 0, wanted.z()), false).step());
-        Moved down = settle(body, over, new Vector3d(0, Math.min(wanted.y(), 0) - over.y, 0), false);
+        Moved down = settle(body, over, new Vector3d(0, wanted.y() - over.y, 0), false);
         return down.grounded() && across(over) > across(plain.step()) + SAME
                 ? new Moved(over.add(down.step()), true, true) : plain;
     }
