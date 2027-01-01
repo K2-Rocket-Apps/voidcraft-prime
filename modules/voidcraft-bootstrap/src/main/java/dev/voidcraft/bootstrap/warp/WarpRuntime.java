@@ -3769,7 +3769,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
     }
 
     /** A turn in place onto her lane, being carried out by the engine. */
-    private record Aligning(ShipHandle fenced, float turn, int[] ticks) { }
+    private record Aligning(ShipHandle fenced, Rotation before, int[] ticks) { }
 
     private final Map<ShipKey, Aligning> aligning = new HashMap<>();
 
@@ -3805,7 +3805,8 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
         }
         try {
-            aligning.put(ship.ship(), new Aligning(ships.beginWarpMove(ship, target), turn, new int[1]));
+            aligning.put(ship.ship(), new Aligning(ships.beginWarpMove(ship, target), frame.get().rotation(),
+                    new int[1]));
             LOGGER.info("WARP-ALIGN ship={} request={} turn={} onto her lane", ship.ship(), record.request(),
                     Math.round(turn));
         } catch (RuntimeException refused) {
