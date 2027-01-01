@@ -1427,14 +1427,14 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean slipstreamed;
         /** Whether he has been told the Movie key: once, when his drive starts charging. */
         private boolean movieTold;
-        /** His drive went to arm after he came to the Helm: a return to IDLE with no refusal is his abort. */
+        /** His drive is armed, one drive of his, since it was last IDLE: IDLE again with no refusal is his abort. */
         private boolean armedSince;
-        /** When his drive was first seen ready to engage for his chase, -1 before. */
+        /** When this drive of his was seen ready to engage, -1 while it is not: his grace runs from it. */
         private long readySince = -1;
         private int readyFactor;
         private long crewEngagesAt;
         private boolean crewEngaged;
-        /** He called his drive off or set a factor once it was ready: his crew engages nothing for him. */
+        /** He set a factor once this drive was ready: his crew engages nothing for it. */
         private boolean engageHandsOff;
         private long myTransitAt = -1;
         private long myOutAt = -1;
@@ -1752,22 +1752,38 @@ public final class ChaseScenario implements ScenarioDefinition {
         /**
          * The chase he ordered himself, his drive charged and signed off (or under the emergency override), and not
          * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a
-         * factor he sets once it is ready, is hands off. A chase his crew took is flown by {@link #flyForHim} instead.
+         * factor he sets once it is ready, is hands off for that drive; each READY (after a hold, a lost sign-off or
+         * the chase ordered again) gives him a whole grace, and each arming is a new drive whose factor is the one he
+         * set for it. A chase his crew took is flown by {@link #flyForHim} instead.
          */
         private void engageForHim(ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
                 long now, Consumer<String> beat, Consumer<String> note) {
-            if (crewTook || crewEngaged || engageHandsOff) {
+            if (crewTook) {
                 return;
             }
-            if (mine.state() != Warp.State.IDLE) {
+            // Each arming of his drive is a drive of its own: what he did with the one before holds for it only.
+            if (mine.state() == Warp.State.IDLE) {
+                if (armedSince && myTransitAt < 0 && mine.refusal() == Warp.Refusal.NONE && !crewEngaged
+                        && !engageHandsOff) {
+                    note.accept("CHASE-ENGAGE he called his drive off: hands off, his crew engages nothing for it");
+                }
+                armedSince = false;
+                readySince = -1;
+                return;
+            }
+            if (!armedSince) {
                 armedSince = true;
-            } else if (armedSince && myTransitAt < 0 && mine.refusal() == Warp.Refusal.NONE) {
-                engageHandsOff = true;
-                note.accept("CHASE-ENGAGE he called his drive off: hands off, his crew engages nothing");
+                readySince = -1;
+                crewEngaged = false;
+                engageHandsOff = false;
+            }
+            if (crewEngaged || engageHandsOff) {
                 return;
             }
             boolean engageable = mine.state() == Warp.State.READY && (mine.confirmed() || mine.emergency());
             if (!engageable || join != Warp.ChaseJoin.PURSUING || !hers.state().inWarp()) {
+                // Held, not signed off, or the chase broken off: when it is ready again he has a whole grace again.
+                readySince = -1;
                 return;
             }
             if (readySince < 0) {
@@ -1779,7 +1795,8 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             if (mine.factor() != readyFactor) {
                 engageHandsOff = true;
-                note.accept("CHASE-ENGAGE he set factor " + mine.factor() + ": hands off, his crew engages nothing");
+                note.accept("CHASE-ENGAGE he set factor " + mine.factor() + ": hands off, his crew engages nothing"
+                        + " until he arms it again");
                 return;
             }
             if (now < crewEngagesAt) {

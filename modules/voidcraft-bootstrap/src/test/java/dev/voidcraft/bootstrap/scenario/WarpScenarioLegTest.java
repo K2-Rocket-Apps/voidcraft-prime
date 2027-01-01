@@ -127,6 +127,16 @@ class WarpScenarioLegTest {
             }
         }
 
+        /**
+         * Her field falls short of its charge now, as the production drive's does when it holds: back to CHARGING,
+         * its sign-off lost, READY again once it is full.
+         */
+        void holdBack() {
+            if (state == Warp.State.READY) {
+                go(Warp.State.CHARGING);
+            }
+        }
+
         /** She drops out of warp now: as a guest does when her host does (ADR-0187 D5). */
         void dropOut() {
             if (state == Warp.State.TRANSIT) {

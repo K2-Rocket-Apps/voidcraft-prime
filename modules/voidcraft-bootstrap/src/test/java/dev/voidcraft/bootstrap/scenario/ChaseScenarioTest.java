@@ -1374,6 +1374,12 @@ class ChaseScenarioTest {
      * a null {@code act} gives nothing, as when his ENGAGE never reached the drive.
      */
     private ChaseScenario.Fly slipped(Chase chase, boolean emergency, String act, int after) {
+        return slipped(chase, emergency, act, after, now -> { });
+    }
+
+    /** As {@link #slipped(Chase, boolean, String, int)}, and {@code also} on every tick once he is aboard. */
+    private ChaseScenario.Fly slipped(Chase chase, boolean emergency, String act, int after,
+            java.util.function.LongConsumer also) {
         flyBoardedAt = -1;
         hisReadyAt = -1;
         chase.readsWake = true;
@@ -1407,8 +1413,68 @@ class ChaseScenarioTest {
                 chase.drive(HIS.value() + " " + act);
                 acted = true;
             }
+            also.accept(now);
         }
         return fly;
+    }
+
+    /** The first tick after {@code since} his drive is ready to engage, -1 before. */
+    private static long readyAfter(Chase chase, long since, long now, long was) {
+        Warp.Progress his = chase.progress(HIS);
+        boolean ready = his.state() == Warp.State.READY && (his.confirmed() || his.emergency());
+        return was < 0 && since >= 0 && now > since && ready ? now : was;
+    }
+
+    /**
+     * His field falls short while it waits for his ENGAGE, inside his grace, and is ready again: a new grace from
+     * then, not the old one run out at once; and a factor he set while it charged again is his order for that
+     * drive, not hands off.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 2})
+    void readyAgainHisGraceStartsAgain(int factor) {
+        Chase chase = new Chase(1);
+        WarpScenarioLegTest.Drive drive = chase.drives.get(HIS.value());
+        long[] held = {-1, -1};
+        slipped(chase, false, null, 0, now -> {
+            if (held[0] < 0 && hisReadyAt >= 0 && now == hisReadyAt + 30) {
+                drive.holdBack();
+                held[0] = now;
+                if (factor > 0) {
+                    chase.drive(HIS.value() + " factor " + factor);
+                }
+            }
+            held[1] = held[0] < 0 ? -1 : readyAfter(chase, held[0], now, held[1]);
+        });
+        assertTrue(held[1] > held[0] + ChaseScenario.Fly.ENGAGE_GRACE_TICKS, () -> "ready again at " + held[1]);
+        assertEquals(1, drive.count("engage"), drive.orders::toString);
+        assertEquals(held[1] + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()),
+                () -> "a whole grace from ready again at " + held[1] + ": " + notes);
+        assertTrue(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+    }
+
+    /**
+     * He calls his drive off once it is ready (hands off), then orders the chase again: that is a new drive of his,
+     * and his crew engages it after a grace of its own.
+     */
+    @Test
+    void anAbortIsHandsOffForThatDriveOnly() {
+        Chase chase = new Chase(1);
+        WarpScenarioLegTest.Drive drive = chase.drives.get(HIS.value());
+        long[] again = {-1, -1};
+        slipped(chase, false, "abort", 10, now -> {
+            if (again[0] < 0 && hisReadyAt >= 0 && now == hisReadyAt + 40) {
+                chase.drive(HIS.value() + " slipstream 40 behind");
+                again[0] = now;
+            }
+            again[1] = readyAfter(chase, again[0], now, again[1]);
+        });
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("CHASE-ENGAGE") && n.contains("hands off")),
+                notes::toString);
+        assertTrue(again[1] > 0, () -> "ready again: " + drive.orders);
+        assertEquals(1, drive.count("engage"), drive.orders::toString);
+        assertEquals(again[1] + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()),
+                () -> "ready again at " + again[1] + ": " + notes);
     }
 
     /**

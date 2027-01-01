@@ -378,6 +378,12 @@ host's, so a factor change is now an order only while he is out of warp.
   "You gave no order, so your crew is taking the chase." One half way through (a factor set, a drive armed, a chase
   ordered) is not overridden but told "One step is missing." and the step. Any order of his wins: once his factor or
   his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines).
+  A chase he ordered himself whose drive is ready and signed off (or under the emergency override) and not engaged
+  is engaged by his crew 3 s after READY, never later than 1 s before the last tick that still catches her, and says
+  "Your drive is ready and the chase cannot wait, so your crew engages it." (2027-01-01: his presses never reached
+  the drive). Each arming of his drive is its own: an abort of his, or a factor he sets once it is ready, is hands
+  off for that drive only, and the next he arms may be engaged again; each READY (after a hold, a lost sign-off or
+  the chase ordered again) gives him a whole 3 s again, and its factor is the one he set for it (`CHASE-ENGAGE`).
 - The end says why: no chase order given, his drive never engaged, his factor too low (and which would have done), or
   too late (and by how much, when the pace is known). One who came out at the end first is told so, never that she
   arrived first.
