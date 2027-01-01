@@ -61,7 +61,7 @@ public final class ScenarioBuild {
     /**
      * Finds an empty arena beside whoever asked, and keeps it loaded.
      *
-     * <p>Each candidate is force-loaded and judged only once every chunk under it has loaded — a
+     * <p>Each candidate is force-loaded and judged only once every chunk under it has loaded â€” a
      * chunk that is not loaded cannot be read, and is never guessed at. A refused candidate's chunks
      * are released before the next is tried; the chosen one's stay forced for the run.
      *
@@ -809,7 +809,7 @@ public final class ScenarioBuild {
                         return StepOutcome.CONTINUE;
                     }
                     new ScenarioReadouts(run.context().systems()).frame(ship).ifPresent(ship::fitted);
-                    keepOnlyHerExtent(run, name, shipyard);
+                    keepOnlyHerExtent(run, name, shipyard, ShipyardLoad.Mode.NOW);
                     letGoFinished(run.context(), unfinished);
                     return StepOutcome.DONE;
                 },
@@ -891,7 +891,8 @@ public final class ScenarioBuild {
      * in (task #54, ADR-0097 D3). The margin was room to build a blueprint of any size round her plate; a corvette
      * of twenty blocks kept 49 chunks ticking for it, and every forced chunk costs every server tick.
      */
-    private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ShipLoad> shipyard) {
+    private static void keepOnlyHerExtent(ScenarioRun run, String name, Holder<ShipLoad> shipyard,
+            ShipyardLoad.Mode mode) {
         ScenarioContext ctx = run.context();
         if (shipyard.value == null || keepWholeArena(run)) {
             return;
@@ -908,34 +909,9 @@ public final class ScenarioBuild {
         int before = shipyard.value.chunks();
         // Released first, as the arena is: a stage forces only a chunk it does not already hold.
         shipyard.value.close();
-        shipyard.value = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ctx.ship(name).key(), ShipyardLoad.Mode.NOW,
+        shipyard.value = ShipyardLoad.open(ctx.stage(), ctx.dimension(), ctx.ship(name).key(), mode,
                 blocks.min().x(), blocks.min().z(), blocks.max().x(), blocks.max().z());
         run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.value.chunks());
-    }
-
-    /**
-     * {@link #keepOnlyHerExtent(ScenarioRun, String, Holder)} for a hull streamed into a {@link ChunkLoad}: the
-     * {@value #STREAMED_SHIPYARD_MARGIN} blocks round her bounds were room to stream her into, and every one of their
-     * chunks, forced, ticked every tick after she was built. Her own chunks are loaded already, so they are forced in
-     * this tick.
-     */
-    private static void keepOnlyHerExtent(ScenarioRun run, String name, ChunkLoad shipyard) {
-        ScenarioContext ctx = run.context();
-        if (shipyard == null || keepWholeArena(run)) {
-            return;
-        }
-        Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
-        if (handle.isEmpty()) {
-            return;
-        }
-        var extent = ctx.systems().blocks().extentOf(handle.orElseThrow());
-        if (!extent.isAvailable()) {
-            return;
-        }
-        BlockRegion blocks = extent.orElseThrow();
-        int before = shipyard.narrowTo(ctx.stage(), ctx.dimension(), blocks.min().x(), blocks.min().z(),
-                blocks.max().x(), blocks.max().z());
-        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.chunks());
     }
 
     /**
@@ -1224,7 +1200,7 @@ public final class ScenarioBuild {
                                 at.value.x() + bounds.max().x() + STREAMED_SHIPYARD_MARGIN,
                                 at.value.z() + bounds.max().z() + STREAMED_SHIPYARD_MARGIN);
                         shipyard.value = load;
-                        ctx.resources().hold(name + " shipyard force-load", load::close);
+                        ctx.resources().hold(name + " shipyard force-load", () -> shipyard.value.close());
                         // Task #54: held still while she is streamed in. Half built, her weight is wherever her
                         // sections have arrived, and on her drydock she can tip: live she slid 22 m and dropped 8,
                         // and in the owner's world her nacelles rose past the build limit. Her script lets her go
@@ -1295,7 +1271,7 @@ public final class ScenarioBuild {
                         // Every block is in and discovery has authored her: the next clean topology
                         // reconciles her whole, and every room she has gets its air at once.
                         run.context().systems().atmosphere().arrived(ship.key());
-                        keepOnlyHerExtent(run, name, shipyard.value);
+                        keepOnlyHerExtent(run, name, shipyard, ShipyardLoad.Mode.LOADED_EXTENT);
                         return StepOutcome.DONE;
                     }
                     String summary = String.join(", ", missing);

@@ -9,7 +9,7 @@ import dev.voidcraft.model.space.DimensionKey;
 final class ShipyardLoad implements ShipLoad {
 
     enum Mode {
-        NOW, BACKGROUND, STREAM
+        NOW, BACKGROUND, STREAM, LOADED_EXTENT
     }
 
     private final ScenarioStage stage;
@@ -38,11 +38,18 @@ final class ShipyardLoad implements ShipLoad {
         this.minZ = minZ;
         this.maxX = maxX;
         this.maxZ = maxZ;
-        strips = mode == Mode.STREAM ? new ScenarioBuild.ChunkLoad(minX, minZ, maxX, maxZ) : null;
+        strips = switch (mode) {
+            case STREAM, LOADED_EXTENT -> new ScenarioBuild.ChunkLoad(minX, minZ, maxX, maxZ);
+            default -> null;
+        };
+        if (mode == Mode.LOADED_EXTENT) {
+            // Already loaded, but a capital can exceed the stage's limit on one force request.
+            strips.narrowTo(stage, dimension, minX, minZ, maxX, maxZ);
+        }
         forced = switch (mode) {
             case NOW -> stage.forceLoad(dimension, minX, minZ, maxX, maxZ);
             case BACKGROUND -> stage.forceLoadInBackground(dimension, minX, minZ, maxX, maxZ);
-            case STREAM -> null;
+            case STREAM, LOADED_EXTENT -> null;
         };
     }
 
@@ -52,7 +59,7 @@ final class ShipyardLoad implements ShipLoad {
             throw new IllegalStateException("released ship load");
         }
         return switch (mode) {
-            case NOW -> true;
+            case NOW, LOADED_EXTENT -> true;
             case BACKGROUND -> stage.finishLoading(dimension, minX, minZ, maxX, maxZ);
             case STREAM -> strips.advance(stage, dimension);
         };
