@@ -219,7 +219,7 @@ final class Patches {
             double wornA = pair.one.cells.wearAt(ax, ay, az);
             double wornB = pair.other.cells.wearAt(bx, by, bz);
             boolean soil = pair.other.ground != null && pair.other.ground.soft(rowB);
-            Strength side = soil ? giving.strength(pair.other, bx, by, bz, rowB, false) : giving.other(pair, at);
+            Strength side = soil ? giving.strength(pair.other, bx, by, bz, rowB, false) : giving.other(pair, at, false);
             boolean lateral = giving.oneGives(pair, oneHolds, first, wornA, otherHolds, side, wornB);
             boolean vertical = soil ? giving.oneGives(pair, oneHolds, first, wornA, otherHolds,
                     giving.strength(pair.other, bx, by, bz, rowB, true), wornB) : lateral;

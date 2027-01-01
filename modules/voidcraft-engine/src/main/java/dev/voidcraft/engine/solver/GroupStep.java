@@ -1346,7 +1346,7 @@ final class GroupStep {
     }
 
     /** One pair of blocks of the last look in which the block that has to make room gives. */
-    private record Against(Touching pair, int at, boolean oneGives) {
+    private record Against(Touching pair, int at, boolean oneGives, boolean down) {
     }
 
     /** One block that has to make room. */
@@ -1463,8 +1463,13 @@ final class GroupStep {
         if (!there(pair.one, c[i], c[i + 1], c[i + 2]) || !there(pair.other, c[i + 3], c[i + 4], c[i + 5])) {
             return false;
         }
-        double deep = deep(pair, at, depth(pair.one, c[i], c[i + 1], c[i + 2]),
-                depth(pair.other, c[i + 3], c[i + 4], c[i + 5]));
+        // A vertical contact can straddle the corners of four packed columns. The lines between
+        // cell centres then look lateral. Use the clearance direction both for giving and for cost.
+        var overlap = Boxes.contact(depth(pair.one, c[i], c[i + 1], c[i + 2]),
+                depth(pair.other, c[i + 3], c[i + 4], c[i + 5]),
+                pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2], pair.r);
+        double deep = overlap.depth();
+        boolean down = pair.other.ground != null && overlap.down();
         if (deep > DEEP && pair.contact == null) {
             begin(pair, new Patches.Begin(LiveContact.answer(giving.rule(pair.first(), pair.second()), 0.0, 0.0), 0.0,
                     0.0));
@@ -1476,21 +1481,16 @@ final class GroupStep {
             return false;
         }
         boolean oneGives = giving.oneGives(pair, oneHolds, giving.one(pair, at),
-                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds, giving.other(pair, at),
+                pair.one.cells.wearAt(c[i], c[i + 1], c[i + 2]), otherHolds, giving.other(pair, at, down),
                 pair.other.cells.wearAt(c[i + 3], c[i + 4], c[i + 5]));
         Mover owner = oneGives ? pair.one : pair.other;
         int from = oneGives ? i : i + 3;
         Pressed cell = givers.computeIfAbsent(owner, missing -> new LinkedHashMap<>()).computeIfAbsent(
                 owner.key(c[from], c[from + 1], c[from + 2]),
                 missing -> new Pressed(owner, c[from], c[from + 1], c[from + 2]));
-        cell.against.add(new Against(pair, at, oneGives));
+        cell.against.add(new Against(pair, at, oneGives, down));
         cell.tooDeep |= deep > DEEP;
         return deep > DEEP;
-    }
-
-    private static boolean down(Touching pair, int at) {
-        return pair.other.ground != null
-                && Giving.down(pair.apart[3 * at], pair.apart[3 * at + 1], pair.apart[3 * at + 2]);
     }
 
     private static double deep(Touching pair, int at, int depthOne, int depthOther) {
@@ -1529,7 +1529,7 @@ final class GroupStep {
         }
         int row = cell.owner.cells.materialAt(cell.x, cell.y, cell.z);
         boolean crushed = wear >= NEARLY;
-        Strength strength = giving.strength(cell.owner, cell.x, cell.y, cell.z, row, down(pair, worst.at()));
+        Strength strength = giving.strength(cell.owner, cell.x, cell.y, cell.z, row, worst.down());
         double owed = crushed ? (1.0 - wear) * strength.crush()
                 : Math.max(0.0, strength.tear() - wear * strength.crush());
         Mover breaker = pair.against(cell.owner);
