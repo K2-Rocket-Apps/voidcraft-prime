@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult.GroupTick;
 import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
@@ -102,10 +103,19 @@ public final class RegionSolver {
      * @param limited  whether the step is part of a tick, in which each crash may do only so much
      * @param faces    what shields and polarized plating may spend
      * @param joints   the tow lines and clamps between bodies
+     * @param links    other bodies that have to advance together
      */
     public record Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
             Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
-            long lastId, BreakRules rules, boolean limited, List<FacePool> faces, List<Joint> joints) {
+            long lastId, BreakRules rules, boolean limited, List<FacePool> faces, List<Joint> joints,
+            List<StepInput.Link> links) {
+
+        public Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
+                Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
+                long lastId, BreakRules rules, boolean limited, List<FacePool> faces, List<Joint> joints) {
+            this(step, bodies, outside, changed, taken, woken, restless, alone, lastId, rules, limited, faces, joints,
+                    List.of());
+        }
     }
 
     /** One box around one body. */
@@ -367,7 +377,7 @@ public final class RegionSolver {
         for (EngineBody body : ranked) {
             starts.add(new Start(body, input, starts.size(), cells, shieldsDown));
         }
-        tie(starts, input.joints());
+        tie(starts, input.joints(), input.links());
         wakeAsked(starts, woken(input));
         coast(starts, input, cells);
         wakeTouched(starts, cells);
@@ -638,17 +648,25 @@ public final class RegionSolver {
         pile.forEach(one -> join(starts, first, one));
     }
 
-    /** Ties the bodies together that are at the two ends of a joint. */
-    private static void tie(List<Start> starts, List<Joint> joints) {
+    /** Both a physical constraint and an external link put the two endpoints on the same clock. */
+    private static void tie(List<Start> starts, List<Joint> joints, List<StepInput.Link> links) {
+        if (links.isEmpty() && joints.isEmpty()) {
+            return;
+        }
+        Map<BodyId, Start> byId = new HashMap<>();
+        starts.forEach(start -> byId.put(start.body.id(), start));
         for (Joint joint : joints) {
-            for (Start one : starts) {
-                for (Start other : starts) {
-                    if (one.body.id().equals(joint.first().body()) && other.body.id().equals(joint.second().body())) {
-                        one.tiedTo.add(other);
-                        other.tiedTo.add(one);
-                    }
-                }
-            }
+            tie(byId.get(joint.first().body()), byId.get(joint.second().body()));
+        }
+        for (StepInput.Link link : links) {
+            tie(byId.get(link.first()), byId.get(link.second()));
+        }
+    }
+
+    private static void tie(Start one, Start other) {
+        if (one != null && other != null && !one.tiedTo.contains(other)) {
+            one.tiedTo.add(other);
+            other.tiedTo.add(one);
         }
     }
 

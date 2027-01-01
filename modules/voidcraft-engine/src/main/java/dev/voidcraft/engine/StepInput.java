@@ -23,9 +23,24 @@ import java.util.TreeMap;
  * @param nobodyNear  bodies that nobody is near, so that they may coast
  * @param keepAwake   bodies that may not go to rest, each with the reason
  * @param joints      the tow lines and docking clamps that hold in this step
+ * @param links       ships that share a clock even when their joint is solved outside this region
  */
 public record StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool> faces, Set<BodyId> nobodyNear,
-        SortedMap<BodyId, String> keepAwake, List<Joint> joints) {
+        SortedMap<BodyId, String> keepAwake, List<Joint> joints, List<Link> links) {
+
+    /** Group membership alone adds no impulse, contact or damage. */
+    public record Link(BodyId first, BodyId second) {
+        public Link {
+            if (first.equals(second)) {
+                throw new IllegalArgumentException("a ship cannot tow itself");
+            }
+            if (first.compareTo(second) > 0) {
+                BodyId swap = first;
+                first = second;
+                second = swap;
+            }
+        }
+    }
 
     /** No forces, and everything may break. */
     public static final StepInput NONE = new StepInput(List.of(), BreakRules.ALL_BREAK, List.of(), Set.of(),
@@ -37,7 +52,14 @@ public record StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool
         this(forces, rules, faces, nobodyNear, keepAwake, List.of());
     }
 
+    /** Physical joints group their endpoints automatically. */
+    public StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool> faces, Set<BodyId> nobodyNear,
+            SortedMap<BodyId, String> keepAwake, List<Joint> joints) {
+        this(forces, rules, faces, nobodyNear, keepAwake, joints, List.of());
+    }
+
     public StepInput {
+        links = List.copyOf(links);
         forces = List.copyOf(forces);
         Objects.requireNonNull(rules, "rules");
         faces = List.copyOf(faces);
@@ -52,12 +74,12 @@ public record StepInput(List<ForceFrame> forces, BreakRules rules, List<FacePool
             return this;
         }
         List<FacePool> left = spent.isEmpty() ? faces : faces.stream().map(pool -> pool.after(spent)).toList();
-        return new StepInput(List.of(), rules, left, nobodyNear, keepAwake, joints);
+        return new StepInput(List.of(), rules, left, nobodyNear, keepAwake, joints, links);
     }
 
     /** The same input with these joints. */
     public StepInput with(List<Joint> ties) {
-        return new StepInput(forces, rules, faces, nobodyNear, keepAwake, ties);
+        return new StepInput(forces, rules, faces, nobodyNear, keepAwake, ties, links);
     }
 
     /** Forces only. */
