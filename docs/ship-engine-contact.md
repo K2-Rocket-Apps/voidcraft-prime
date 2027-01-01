@@ -109,6 +109,15 @@ motion: she loses exactly the momentum the block had. The body that broke it has
 place, together with every other block that came loose in that part, in one blow. The energy both lose is thrown blocks
 (`DEBRIS`). So a loose block ahead of a hull stops itself and hardly the hull.
 
+When two or more ships press the same hull plate and it comes off in that part, they share its mass in proportion to
+their compression work on the plate. Each brings its share to its own speed at the point of impact. A single contact
+still reports the cell loss. If a step runs out of room, each contributing contact remembers its work and whether it
+reports the loss. The next step collects the shares before removing the plate, including after a save or split.
+
+In the mirror test, two three-tonne noses close on a one-tonne plate at 30 m/s each. The 4 MN push over 1/60 s
+leaves 23,333 N s per nose. Each picks up half a tonne. Both now move at 6.67 m/s. Assigning the entire plate to
+one of them had left them at 5.83 and 7.78 m/s.
+
 Ground that breaks has weight too (`BROKEN_GROUND`). It has to get out of the way while it is crushed, so its weight is
 picked up in step with its wear. When a block is torn off the edge of a hole, what is not crushed of it falls back into
 the hole and nobody has to carry it. The depth in soil then does not depend on how a ship lies across the ground's
@@ -439,6 +448,12 @@ square metre of plating resists with 4 MN. A press spending 4,000 J can bury tha
 advanced 10 mm, it can travel back 9 mm before the buried plate pulls on it again. Four sample points track
 their own gaps as the hulls turn. A point that has pulled clear cannot carry a share of the tearing load.
 The solver saves those distances and the released points with the contact.
+
+The footprint can grow as an edge drives into a face. The solver divides crush work by the pressure of the
+giving block to find the volume it paid for. A narrow bite of 0.01 square metre at 0.1 m depth accounts for
+0.001 cubic metre. A further 40 kJ at 4 MN per square metre pays for another 0.01 cubic metre. At 0.11 m
+depth this is a total effective area of 0.1 square metre. The hook retains the existing anchors while the
+middle advances. When a corner advances instead, the new area is still bounded by the paid volume.
 
 When one block breaks, the hook can pass to a plate directly behind it. A gap in the hull ends that continuous
 contact. If the tooth crosses the gap and strikes another plate, crushing that new plate starts a new bite.

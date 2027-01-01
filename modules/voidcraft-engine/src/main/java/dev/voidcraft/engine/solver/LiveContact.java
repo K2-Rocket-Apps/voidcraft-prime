@@ -49,8 +49,19 @@ final class LiveContact {
      *
      * @param first whether it is a block of the first body
      * @param row   the material of the block that broke it
+     * @param work  joules contributed by this contact, or zero for a single breaker
+     * @param reports whether this contact names the one loss event for the cell
      */
-    record Waiting(boolean first, BlockCell cell, LossCause cause, int row) {
+    record Waiting(boolean first, BlockCell cell, LossCause cause, int row, double work, boolean reports) {
+        Waiting(boolean first, BlockCell cell, LossCause cause, int row) {
+            this(first, cell, cause, row, 0, true);
+        }
+
+        Waiting {
+            if (!(work >= 0 && Double.isFinite(work)) || work == 0 && !reports) {
+                throw new IllegalArgumentException("invalid work on a deferred block");
+            }
+        }
     }
 
     LiveContact(ContactId id, ContactAnswer answer) {
@@ -106,7 +117,7 @@ final class LiveContact {
         contact.crowded = crowded;
         theirs.forEach(hook -> contact.hooks.add(swapped ? hook.swapped() : hook));
         theirBlocks.forEach(block -> contact.waiting.add(new Waiting(block.first() != swapped, block.cell(),
-                block.cause(), block.row())));
+                block.cause(), block.row(), block.work(), block.reports())));
         return contact;
     }
 

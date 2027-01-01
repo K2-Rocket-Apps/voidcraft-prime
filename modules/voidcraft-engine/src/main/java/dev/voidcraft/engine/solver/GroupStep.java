@@ -96,6 +96,12 @@ final class GroupStep {
     private boolean full;
     /** Whether more blocks had to go in one part than one step may take off. */
     private boolean tooMany;
+    private record Plate(Mover owner, BlockCell cell) {
+    }
+
+    /** Only hull cells pressed by several contacts in this part need a breakdown of their work. */
+    private final Map<Plate, Map<Touching, Double>> shared = new HashMap<>();
+
     /** Contacts that were worked on. */
     private long contacts;
     /** Hull blocks that look different now. Ground writes are counted after reconciliation. */
@@ -340,7 +346,16 @@ final class GroupStep {
             return;
         }
         next.sort(Comparator.comparing((Next one) -> one.block().cell(), BY_CELL)
-                .thenComparingInt(one -> one.owner().rank));
+                .thenComparingInt(one -> one.owner().rank)
+                .thenComparing(one -> !one.block().reports()));
+        // Assemble every contribution before removing the cell. A second reference to the
+        // same cell then finds it gone, or waits on its own contact again if the budget ran out.
+        for (Next one : next) {
+            if (one.block().work() > 0) {
+                var plate = new Plate(one.owner(), one.block().cell());
+                shared.computeIfAbsent(plate, absent -> new LinkedHashMap<>()).put(one.pair(), one.block().work());
+            }
+        }
         for (Next one : next) {
             Mover owner = one.owner();
             LiveContact.Waiting block = one.block();
@@ -373,8 +388,14 @@ final class GroupStep {
         double wear = 1.0 - 1e-6;
         carry(pair, owner, x, y, z, wear - owner.cells.wearAt(x, y, z), breaker);
         damage(pair, owner, x, y, z, wear, depth);
-        pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), new BlockCell(x, y, z), cause,
-                breakerRow));
+        var cell = new BlockCell(x, y, z);
+        var work = shared.isEmpty() ? null : shared.remove(new Plate(owner, cell));
+        if (work != null && work.containsKey(pair)) {
+            work.forEach((contact, joules) -> contact.contact.waiting.add(new LiveContact.Waiting(
+                    owner == contact.first(), cell, cause, breakerRow, joules, contact == pair)));
+        } else {
+            pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), cell, cause, breakerRow));
+        }
         full = true;
     }
 
@@ -646,6 +667,7 @@ final class GroupStep {
                 Mover.put(mover.after, mover.free.finish().velocity(), mover.free.finish().spin());
             }
         }
+        shared.clear();
         work(solve, patches, hooks, faces, held, dt);
         for (Mover mover : all) {
             if (!mover.still) {
@@ -1090,6 +1112,20 @@ final class GroupStep {
         }
         notes.crushed(spot, giver.owner, giver.x, giver.y, giver.z, pressed);
         hooks.worn(patch, solve, pressed);
+        if (pressed > 0 && giver.owner.ground == null && giver.most != null
+                && (giver.most.pair != patch.pair || !shared.isEmpty())) {
+            Plate plate = new Plate(giver.owner, new BlockCell(giver.x, giver.y, giver.z));
+            var work = shared.get(plate);
+            if (work == null && giver.most.pair != patch.pair) {
+                // Until the second contact appeared, every patch here belonged to the first.
+                work = new LinkedHashMap<>();
+                work.put(giver.most.pair, giver.worked);
+                shared.put(plate, work);
+            }
+            if (work != null) {
+                work.merge(patch.pair, pressed, Double::sum);
+            }
+        }
         giver.worked += pressed;
         if (pressed > giver.mostWork) {
             giver.mostWork = pressed;
@@ -1269,7 +1305,21 @@ final class GroupStep {
             owner.lost.put(cell, breaker);
             Hooks.lost(pairs, owner, cell);
         }
-        if (!breaker.still && !breaker.gone && kilograms > 0.0) {
+        var work = shared.isEmpty() ? null : shared.remove(new Plate(owner, cell));
+        if (work != null && work.containsKey(pair)) {
+            // One loss event, but each ship accelerates the fraction it actually broke loose.
+            double total = 0;
+            for (double joules : work.values()) {
+                total += joules;
+            }
+            for (var entry : work.entrySet()) {
+                Touching contact = entry.getKey();
+                Mover ship = contact.against(owner);
+                if (!ship.still && !ship.gone) {
+                    ship.load(owner, middle, speed, kilograms * (entry.getValue() / total), contact.loads(ship));
+                }
+            }
+        } else if (!breaker.still && !breaker.gone && kilograms > 0.0) {
             breaker.load(owner, middle, speed, kilograms, pair.loads(breaker));
         }
         if (!owner.still) {

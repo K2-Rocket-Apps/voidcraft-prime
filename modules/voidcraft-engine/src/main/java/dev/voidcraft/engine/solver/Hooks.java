@@ -773,7 +773,9 @@ final class Hooks {
         Patches.Patch patch = wear.patch;
         Touching pair = patch.pair;
         // A block that takes all its crush work is one block shorter.
-        double depth = wear.joules / (materials.push[patch.giver.row] * patch.face);
+        double pressure = materials.push[patch.giver.row];
+        double depth = wear.joules / (pressure * patch.face);
+        double volume = hook.depth * hook.area + wear.joules / pressure;
         double gap = 0;
         ModelVector carried = null;
         if (hook.place != null) {
@@ -798,6 +800,11 @@ final class Hooks {
                     }
                     advance = Math.min(advance, paid);
                     hook.depth += advance;
+                    // A narrow initial dent and a wider press have different depths. Keep the old
+                    // anchors and represent the paid volume at the deepest point, up to the face area.
+                    if (patch.face > hook.area && hook.depth > 0) {
+                        hook.area = Math.min(patch.face, volume / hook.depth);
+                    }
                     hook.deepest = new double[] {hook.deepest[0] + advance * inward.x(),
                             hook.deepest[1] + advance * inward.y(), hook.deepest[2] + advance * inward.z()};
                     return;
@@ -825,7 +832,9 @@ final class Hooks {
         }
         hook.depth = depth;
         hook.uniform(gap);
-        hook.area = patch.face;
+        // A new footprint can extend far beyond the original dent. Its extra area did not
+        // inherit the old depth for free when a corner moved in while the centre withdrew.
+        hook.area = hook.place == null || depth <= 0 ? patch.face : Math.min(patch.face, volume / depth);
         hook.firstDrives = patch.holder == pair.first();
         hook.place = wear.place;
         hook.way = wear.way;

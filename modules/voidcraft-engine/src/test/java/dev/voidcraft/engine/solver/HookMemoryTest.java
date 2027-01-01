@@ -714,6 +714,40 @@ class HookMemoryTest {
     }
 
     @Test
+    void aGrowingPatchKeepsTheWorkThatEmbeddedTheNewPartOfTheFace() {
+        var pair = narrowBite();
+        pair.one.body.motion(BodyMotion.still(new WorldPoint(-0.89, 0, 0), Rotation.IDENTITY));
+        press(pair, 40_000);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        var bite = pair.contact.hooks.iterator().next();
+        // A 0.01 square metre bite was 0.1 m deep. 40 kJ on the whole face pays for 0.01 cubic metre.
+        assertEquals(0.11, bite.depth, 1e-9);
+        assertEquals(0.001 + 40_000.0 / 4e6, bite.area * bite.depth, 1e-9);
+    }
+
+    @Test
+    void aLightPressCannotGiveTheWholeFaceTheDepthOfAnEarlierSmallBite() {
+        var pair = narrowBite();
+        pair.one.body.motion(BodyMotion.still(new WorldPoint(-0.901, 0, 0), Rotation.IDENTITY));
+        press(pair, 40);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        var bite = pair.contact.hooks.iterator().next();
+        assertTrue(bite.depth >= 0.099 - 1e-9);
+        assertTrue(bite.area * bite.depth <= 0.001 + 40.0 / 4e6 + 1e-12, "volume " + bite.area * bite.depth);
+    }
+
+    private Touching narrowBite() {
+        var pair = toothPair();
+        press(pair, 400_000);
+        Hook bite = pair.contact.hooks.iterator().next();
+        bite.area = 0.01;
+        var u = new ModelVector(0, 0.025, 0);
+        var v = new ModelVector(0, 0, 0.025);
+        bite.span = new Hook.Span(u, v, u, v);
+        return pair;
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
@@ -1816,6 +1850,57 @@ class HookMemoryTest {
 
     private static WorldVector turned(WorldVector way, Rotation turn) {
         return turn.rotate(new ModelVector(way.x(), way.y(), way.z()));
+    }
+
+    @Test
+    void aSharedPlateThatWaitedSlowsBothShipsAndComesOffOnce() {
+        RegionSolver resumed = solver();
+        BodyId third = new BodyId(3);
+        var left = single(ONE, -1, 10);
+        var middle = single(TWO, 0, 0);
+        var right = single(third, 1, -10);
+        BlockCell plate = new BlockCell(0, 0, 0);
+        int row = left.materialAt(0, 0, 0);
+        var a = new LiveContact(resumed.book.next(1, 2), contact.answer);
+        var b = new LiveContact(resumed.book.next(2, 3), contact.answer);
+        a.waiting.add(new LiveContact.Waiting(false, plate, LossCause.CRUSHED, row, 1_000, true));
+        b.waiting.add(new LiveContact.Waiting(true, plate, LossCause.CRUSHED, row, 1_000, false));
+        resumed.book.keep(a);
+        resumed.book.keep(b);
+        var after = run(resumed, List.of(left, middle, right), 1, 1);
+        assertEquals(2, after.size());
+        for (var body : after) {
+            assertEquals(10.0 / 1.5, Math.abs(body.motion().velocity().z()), 1e-8);
+        }
+    }
+
+    private static EngineBody single(BodyId id, double z, double speed) {
+        LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        var at = new BodyMotion(new WorldPoint(0, 0, z), Rotation.IDENTITY, new WorldVector(0, 0, speed),
+                WorldVector.ZERO);
+        return new EngineBody(BodyStart.hull(id, hull.with(TABLE), at), TABLE);
+    }
+
+    @Test
+    void aDeferredShareFollowsItsPlateWhenTheBodiesChangeOrder() {
+        var cell = new BlockCell(4, 4, 3);
+        var owed = new LiveContact.Waiting(true, cell, LossCause.CRUSHED, 7, 825.0, false);
+        LiveContact other = contact.of(contact.id, true, List.of(), List.of(owed));
+        assertEquals(List.of(new LiveContact.Waiting(false, cell, LossCause.CRUSHED, 7, 825.0, false)),
+                other.waiting);
+    }
+
+    @Test
+    void theContributionToADeferredPlateSurvivesReload() {
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(4, 4, 3), LossCause.CRUSHED, 7, 825, false));
+        contact.waiting.add(new LiveContact.Waiting(false, new BlockCell(2, 4, 4), LossCause.CRUSHED, 3, 1250, true));
+        MemoryWriter out = new MemoryWriter();
+        solver.write(out, bodies, step);
+        RegionSolver other = solver();
+        List<Runnable> deeds = new ArrayList<>();
+        other.read(new MemoryReader(out.values()), Map.of(ONE, bodies.get(0), TWO, bodies.get(1)), step, deeds);
+        deeds.forEach(Runnable::run);
+        assertEquals(contact.waiting, contact(other, bodies).waiting);
     }
 
     /** Blocks that wait to come off are written down in their order. One that is gone by then is left out. */
