@@ -210,6 +210,14 @@ class CrashJudgeTest {
         assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
     }
 
+    @Test
+    void aSmallerSecondHopCanBeTheWorstShareOfItsOwnLandingSpeed() {
+        CrashReport report = onRock().rock(0.05, 0, 2).rock(0.05, 0, -2).rock(-0.01, 0, 0)
+                .rock(0.05, 0, 0.12).judge.finish();
+        assertEquals(0.06, report.meeting().separationShare(), 1e-9);
+        assertEquals(5, report.meeting().peak().orElseThrow().step());
+    }
+
     /** A dent is told in whole quarters, so of the last quarter nobody knows how much is still there. */
     @Test
     void aDentedShipHasLeftWhenTheLastQuarterIsClearOfTheGround() {
