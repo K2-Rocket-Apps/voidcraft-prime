@@ -511,6 +511,51 @@ class HookMemoryTest {
     }
 
     @Test
+    void aDeeperFrontBiteThatJustSlidClearCannotEraseAnEngagedBackingBite() {
+        keepEngagedBite(true);
+    }
+
+    @Test
+    void aDeeperBackingBiteThatJustSlidClearCannotEraseAnEngagedFrontBite() {
+        keepEngagedBite(false);
+    }
+
+    private void keepEngagedBite(boolean frontReleased) {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0.101, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var materials = new Materials(TABLE);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        // Two different parts of this face. Its last slide took the deeper bite past 0.100 m.
+        Hook released = frontReleased ? front : back;
+        released.depth = 0.1;
+        released.place = new double[] {1, 0.25, 0.5};
+        released.deepest = new double[] {1, 0.25, 0.5};
+        Hook live = frontReleased ? back : front;
+        live.depth = 0.02;
+        live.place = new double[] {1, 0.65, 0.5};
+        live.deepest = new double[] {1.002, 0.751, 0.5};
+        assertFalse(Hooks.engaged(released, a.body, b.body, materials));
+        assertTrue(Hooks.engaged(live, a.body, b.body, materials));
+        var caught = new LiveContact(contact.id, contact.answer);
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        Hooks.lost(List.of(new Touching(a, b, caught)), b, front.second);
+        HookMemory.read(caught, HookMemory.write(caught));
+        assertEquals(1, caught.hooks.size());
+        Hook remaining = caught.hooks.iterator().next();
+        assertTrue(Hooks.engaged(remaining, a.body, b.body, materials));
+        assertEquals(0.02, remaining.depth);
+    }
+
+    @Test
     void aBackingPlateThatJustPulledClearCannotCloseTheRemainingGap() {
         var a = new Mover(box(ONE, new WorldPoint(0.002, 0.004, 0), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);
