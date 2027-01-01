@@ -736,6 +736,21 @@ class HookMemoryTest {
         assertTrue(bite.area * bite.depth <= 0.001 + 40.0 / 4e6 + 1e-12, "volume " + bite.area * bite.depth);
     }
 
+    @Test
+    void wideningWhileWithdrawingDoesNotForgiveTheFirstHalfOfASidewaysSlide() {
+        var pair = narrowBite();
+        var a = pair.one;
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.901, 0.0625, 0), Rotation.IDENTITY));
+        press(pair, 40);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.901, 0.125, 0), Rotation.IDENTITY));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        var hooks = new Hooks(new Giving(new Materials(TABLE), BreakRules.ALL_BREAK));
+        hooks.add(pair, new PushSolve(new Mover[] {a, pair.other}), RegionConfig.STEP);
+        assertTrue(pair.contact.hooks.isEmpty(), "the slide exceeds the deepest paid bite");
+    }
+
     private Touching narrowBite() {
         var pair = toothPair();
         press(pair, 400_000);

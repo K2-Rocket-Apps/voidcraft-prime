@@ -825,7 +825,12 @@ final class Hooks {
             }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
             // cannot erase the embedded face or undo its sideways slip.
-            if (advance <= 0 && hook.area >= patch.face && hook.depth + advance >= depth) {
+            if (advance <= 0 && hook.depth + advance >= depth) {
+                // More of the plate can take load without a deeper tooth. Moving the old anchors
+                // to that wider face would forgive the distance already withdrawn across it.
+                if (patch.face > hook.area && hook.depth > 0) {
+                    hook.area = Math.min(patch.face, volume / hook.depth);
+                }
                 return;
             }
             depth = Math.max(depth, hook.depth + advance);
