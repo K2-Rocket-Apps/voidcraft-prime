@@ -1,0 +1,41 @@
+// Standalone dedicated-server probe. There is no dependency from the game or the normal build to this jar.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def fixture = p.file('verification/issue-1048-ship-engine/level-trial')
+    def output = p.layout.buildDirectory.dir('level-trial')
+    def design = output.map { it.file('data/endeavour.txt') }
+    def compile = p.tasks.register('compileLevelTrial', JavaCompile) {
+        dependsOn p.tasks.named('testClasses')
+        source p.fileTree(fixture) { include '*.java' }
+        classpath = p.sourceSets.test.runtimeClasspath
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+        destinationDirectory = output.map { it.dir('classes') }
+    }
+    def export = p.tasks.register('exportTrialHull', JavaExec) {
+        dependsOn compile
+        classpath = p.files(compile.flatMap { it.destinationDirectory }) + p.sourceSets.test.runtimeClasspath
+        mainClass = 'dev.voidcraft.trial.Export'
+        args design.get().asFile.absolutePath
+        outputs.file(design)
+    }
+    def named = p.tasks.register('namedLevelTrialJar', Jar) {
+        dependsOn export
+        destinationDirectory = output
+        archiveFileName = 'named.jar'
+        from(compile.flatMap { it.destinationDirectory }) { exclude '**/Export.class' }
+        from(design)
+        from(fixture) { include '*.json' }
+    }
+    def loom = p.plugins.getPlugin('fabric-loom').class.classLoader
+    def remapper = loom.loadClass('net.fabricmc.loom.task.RemapJarTask')
+    p.tasks.register('levelTrialJar', remapper) {
+        group = 'verification'
+        description = 'Packages the server-only empty ship level experiment, separate from the game.'
+        dependsOn named
+        inputFile = named.flatMap { it.archiveFile }
+        destinationDirectory = output
+        archiveFileName = 'leveltrial.jar'
+        addNestedDependencies = false
+    }
+}

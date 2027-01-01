@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "dev.voidcraft.trial.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "TrialMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
