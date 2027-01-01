@@ -36,7 +36,16 @@ for match in re.finditer(r"MEASURE (\w+) (\d+)\n(.*?)MEASURED \1 \2", server, re
 check("the hull was spawned and the player joined", "VISUALS-WITNESS JOINED" in open(sys.argv[2], errors="replace")
       .read() if len(sys.argv) > 2 else True)
 check("she arrived at Alpha Centauri", "WARP-ARRIVE ship=" in server)
-check("she dropped out on ABORT", re.search(r"WARP-DROPOUT ship=\S+ request=2", server) is not None)
+drop = re.search(r"WARP-DROPOUT ship=(\S+) request=2\b", server)
+aborted = False
+if drop:
+    ship = re.escape(drop.group(1))
+    departure = re.search(rf"WARP-DEPART ship={ship} request=2\b", server[:drop.start()])
+    if departure:
+        flying = server[departure.end():drop.start()]
+        aborted = re.search(rf"WARP-COMMAND ship={ship} intent=ABORT actor=\S+ state=TRANSIT answer=NONE\b",
+                            flying) is not None
+check("she dropped out on ABORT", aborted)
 moves = list(re.finditer(r"WARP-MOVE ship=(\S+) request=(\d+) into=(corridor|lane) .*", server))
 ships = []
 for request, event in (("1", "ARRIVE"), ("2", "DROPOUT")):

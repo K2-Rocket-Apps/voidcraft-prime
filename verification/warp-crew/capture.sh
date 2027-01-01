@@ -256,7 +256,11 @@ drive() {
     echo "voidcraftdev warp ${ship} confirm"
     sleep 2
     echo "voidcraftdev warp ${ship} engage"
-    wait_for "${log_file}" "WARP-DEPART ship=ship#${ship} request=2" 60 || true
+    wait_for "${log_file}" "WARP-DEPART ship=ship#${ship} request=2" 60 || {
+        echo "Second departure missing, stopping the warp witness" >&2
+        echo "stop"
+        return 1
+    }
     sleep 4
     echo "voidcraftdev warp ${ship} abort"
     wait_for "${log_file}" "WARP-DROPOUT ship=ship#${ship}" 120 || true
