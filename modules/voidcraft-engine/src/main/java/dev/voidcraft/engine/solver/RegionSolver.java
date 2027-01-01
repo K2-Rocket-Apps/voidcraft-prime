@@ -163,12 +163,19 @@ public final class RegionSolver {
     }
 
     /** Hooks between bodies, after ownership of any split faces has changed. No impulse is implied. */
-    public List<ContactId> hooked() {
+    public List<ContactId> hooked(Map<BodyId, EngineBody> bodies) {
         List<ContactId> result = new ArrayList<>();
         for (var pair : book.pairs()) {
             LiveContact contact = book.get(pair);
-            if (pair.second() != 0 && contact.hooked()) {
-                result.add(contact.id);
+            if (pair.second() != 0 && !contact.hooks.isEmpty()) {
+                EngineBody first = bodies.get(contact.id.first());
+                EngineBody second = bodies.get(contact.id.second().orElseThrow());
+                for (Hook hook : contact.hooks) {
+                    if (Hooks.engaged(hook, first, second, materials)) {
+                        result.add(contact.id);
+                        break;
+                    }
+                }
             }
         }
         result.sort(Comparator.comparing(ContactId::first).thenComparing(id -> id.second().orElseThrow()));

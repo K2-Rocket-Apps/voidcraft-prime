@@ -905,7 +905,7 @@ class HookMemoryTest {
     private boolean reportedAt(double z) {
         var first = box(ONE, new WorldPoint(0, 0, z), Rotation.IDENTITY, WorldVector.ZERO);
         var second = box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO);
-        return solver.hooked().contains(contact.id);
+        return solver.hooked(Map.of(ONE, first, TWO, second)).contains(contact.id);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.solver;
 
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
@@ -262,40 +263,64 @@ final class Hooks {
         return cell != null && !owner.cells.solid(cell.x(), cell.y(), cell.z());
     }
 
-    /** Adds what the hooks of two bodies can pull with in this part, and lets those go that are out or torn out. */
-    void add(Touching pair, PushSolve solve, double dt) {
-        if (pair.contact != null) {
-            pair.contact.hooks.removeIf(hook -> !add(pair, hook, solve, dt));
+    /** Test the final poses against the same release conditions as the next solve, without advancing memory. */
+    static boolean engaged(Hook original, EngineBody first, EngineBody second, Materials materials) {
+        if (!original.holds() || first == null || second == null) {
+            return false;
         }
+        EngineBody driver = original.firstDrives ? first : second;
+        EngineBody taker = original.firstDrives ? second : first;
+        BlockCell a = original.of(original.firstDrives);
+        BlockCell b = original.of(!original.firstDrives);
+        int driving = driver.materialAt(a.x(), a.y(), a.z());
+        int caught = taker.materialAt(b.x(), b.y(), b.z());
+        if (driving == 0 || caught == 0) {
+            return false;
+        }
+        int row = materials.shear[driving] < materials.shear[caught] ? driving : caught;
+        if (remainingWork(original, materials.tear[row]) <= 0) {
+            return false;
+        }
+        Hook copy = original.copy();
+        withdrawal(copy, driver, taker);
+        if (copy.holds()) {
+            for (int i = 0; i < 4; i++) {
+                if ((copy.clear & (1 << i)) == 0 && copy.gap(i) <= LOOSE) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    /** Returns whether the hook is still in. */
-    private boolean add(Touching pair, Hook hook, PushSolve solve, double dt) {
-        Mover driver = driver(pair, hook);
-        Mover taker = pair.against(driver);
-        // Withdrawal is measured in the rotating axes of the driven face. The derivative
-        // there is the difference of the two velocities at the caught point. Evaluating
-        // at the driver instead adds (spinDriver - spinTaker) cross the current gap.
-        // Use that same caught point for both impulses so the total torque is zero.
-        double[] at = placed(taker, hook.deepest);
-        double[] way = turned(driver, hook.way);
+    private static double remainingWork(Hook hook, double tear) {
+        double work = tear * hook.area - hook.taken;
+        return work <= LOOSE * tear * hook.area ? 0 : work;
+    }
+
+    private static ModelPoint point(double[] at) {
+        return new ModelPoint(at[0], at[1], at[2]);
+    }
+
+    private static WorldVector[] withdrawal(Hook hook, EngineBody driver, EngineBody taker) {
         // Measure from the real start poses. Extrapolating back from the free half-step
         // counts part of an outside acceleration even when the hook has cancelled it.
-        WorldVector apart = now(driver, hook.place).minus(now(taker, hook.deepest));
-        WorldVector ahead = driver.body.motion().rotation().rotate(
+        WorldVector apart = driver.motion().toRegion(point(hook.place))
+                .minus(taker.motion().toRegion(point(hook.deepest)));
+        WorldVector ahead = driver.motion().rotation().rotate(
                 new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
         double along = apart.dot(ahead);
         if (hook.span == null) {
             anchor(hook, driver, taker, hook.area / 12, 0, hook.area / 12);
         }
         Hook.Span span = hook.span;
-        WorldVector du = driver.body.motion().rotation().rotate(span.u())
-                .minus(taker.body.motion().rotation().rotate(span.caughtU()));
-        WorldVector dv = driver.body.motion().rotation().rotate(span.v())
-                .minus(taker.body.motion().rotation().rotate(span.caughtV()));
+        WorldVector du = driver.motion().rotation().rotate(span.u())
+                .minus(taker.motion().rotation().rotate(span.caughtU()));
+        WorldVector dv = driver.motion().rotation().rotate(span.v())
+                .minus(taker.motion().rotation().rotate(span.caughtV()));
         if (along > 1.0) {
             // It has gone past the block it was in and did not wear it.
-            hook.of(taker == pair.first(), null);
+            hook.of(!hook.firstDrives, null);
         }
         // An orphaned tooth may meet the next plate. Retain only the parts that
         // have not withdrawn while the missing end was moving freely.
@@ -319,6 +344,28 @@ final class Hooks {
         if (remaining != null) {
             hook.distances(remaining);
         }
+        return offsets;
+    }
+
+    /** Adds what the hooks of two bodies can pull with in this part, and lets those go that are out or torn out. */
+    void add(Touching pair, PushSolve solve, double dt) {
+        if (pair.contact != null) {
+            pair.contact.hooks.removeIf(hook -> !add(pair, hook, solve, dt));
+        }
+    }
+
+    /** Returns whether the hook is still in. */
+    private boolean add(Touching pair, Hook hook, PushSolve solve, double dt) {
+        Mover driver = driver(pair, hook);
+        Mover taker = pair.against(driver);
+        // Withdrawal is measured in the rotating axes of the driven face. The derivative
+        // there is the difference of the two velocities at the caught point. Evaluating
+        // at the driver instead adds (spinDriver - spinTaker) cross the current gap.
+        // Use that same caught point for both impulses so the total torque is zero.
+        double[] at = placed(taker, hook.deepest);
+        double[] way = turned(driver, hook.way);
+        WorldVector[] offsets = withdrawal(hook, driver.body, taker.body);
+        Hook.Span span = hook.span;
         if (!hook.holds() || hook.clear == 15) {
             return hook.clear != 15 && (hook.first != null || hook.second != null);
         }
@@ -326,8 +373,8 @@ final class Hooks {
         int takerRow = row(taker, hook.of(taker == pair.first()));
         boolean driverTears = materials.shear[driverRow] < materials.shear[takerRow];
         int row = driverTears ? driverRow : takerRow;
-        double work = materials.tear[row] * hook.area - hook.taken;
-        if (work <= LOOSE * materials.tear[row] * hook.area) {
+        double work = remainingWork(hook, materials.tear[row]);
+        if (work <= 0) {
             return false;
         }
         Mover owner = driverTears ? driver : taker;
@@ -369,7 +416,8 @@ final class Hooks {
         return new ModelVector(axis == 0 ? arm : 0, axis == 1 ? arm : 0, axis == 2 ? arm : 0);
     }
 
-    private static void anchor(Hook hook, Mover driver, Mover taker, double uu, double uv, double vv) {
+    private static void anchor(Hook hook, EngineBody driver, EngineBody taker, double uu, double uv,
+            double vv) {
         int axis = Patches.front(hook.way[0], hook.way[1], hook.way[2]);
         // The columns of the symmetric square root give four equal samples (+/- u +/- v)
         // with the measured patch's second moments, including its orientation.
@@ -380,8 +428,8 @@ final class Hooks {
         ModelVector u = axis(i, (uu + root) / scale).plus(axis(j, uv / scale));
         ModelVector v = axis(i, uv / scale).plus(axis(j, (vv + root) / scale));
         hook.span = new Hook.Span(u, v,
-                taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(u)),
-                taker.body.motion().rotation().unrotate(driver.body.motion().rotation().rotate(v)));
+                taker.motion().rotation().unrotate(driver.motion().rotation().rotate(u)),
+                taker.motion().rotation().unrotate(driver.motion().rotation().rotate(v)));
         hook.clear = 0;
     }
 
@@ -745,11 +793,11 @@ final class Hooks {
         BodyMotion taker = patch.giver.owner.body.motion();
         ModelVector deepest = taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
         hook.deepest = new double[] {deepest.x(), deepest.y(), deepest.z()};
-        anchor(hook, patch.holder, patch.giver.owner, patch.uu, patch.uv, patch.vv);
+        anchor(hook, patch.holder.body, patch.giver.owner.body, patch.uu, patch.uv, patch.vv);
     }
 
     private static WorldPoint now(Mover mover, double[] place) {
-        return mover.body.motion().toRegion(new ModelPoint(place[0], place[1], place[2]));
+        return mover.body.motion().toRegion(point(place));
     }
 
     /**
