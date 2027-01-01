@@ -67,6 +67,9 @@ modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/collision/Worl
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/devcommand/DevCommandGatewayImpl.java	852	852	uses	rework	Carries the crash commands; the ones that read old contact episodes go with them
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/ShipUpkeep.java	64	-	uses	keep	Says in which worlds contacts are recorded; the new engine answers the same call
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/ShipWorld.java	48	-	uses	rework	Hands out the crash range's bodies and the old contact records; the solver's results take their place
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/own/OwnMaterials.java	132	-	uses	keep	Read collision shapes only from terrain already resident on the host
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/own/OwnShipWorld.java	383	-	uses	rework	Retain the stored catalog and connect active bodies to solver witnesses and geometry
+modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/own/StoredRange.java	103	-	uses	rework	Keep rejecting commands on inactive hulls and route live range commands to active bodies
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/engine/vs/VsShipWorld.java	311	-	uses	scrap	The Valkyrien Skies half of the ship interface; goes with it in Phase 8
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/match/MatchRuntime.java	2257	2257	uses	keep	Only its calls that excuse ships set down for a match go; a gentle touch breaks nothing now
 modules/voidcraft-bootstrap/src/main/java/dev/voidcraft/bootstrap/planet/PlanetRuntime.java	2740	2740	uses	keep	Only its call that excuses a ship arriving in another world goes
