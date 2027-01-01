@@ -31,6 +31,35 @@ final class Hook {
     double depth;
     /** Inward travel beyond the paid depth of the most recent partial press. */
     double slack;
+    /** Nonuniform remaining distances in the same order as the four release bits. */
+    private double[] remaining;
+
+    double gap(int point) {
+        return remaining == null ? slack : remaining[point];
+    }
+
+    boolean uneven() {
+        return remaining != null;
+    }
+
+    void uniform(double value) {
+        slack = value;
+        remaining = null;
+    }
+
+    void distances(double[] values) {
+        double largest = 0;
+        for (double value : values) {
+            if (!(value >= 0 && Double.isFinite(value))) {
+                throw new IllegalArgumentException("invalid hook travel");
+            }
+            largest = Math.max(largest, value);
+        }
+        slack = largest;
+        remaining = values[0] == slack && values[1] == slack && values[2] == slack && values[3] == slack
+                ? null : values.clone();
+    }
+
     /** Joules it has taken so far. */
     double taken;
     /** Its place among the others while {@link HookList} looks for hooks. It is not remembered. */
@@ -56,6 +85,7 @@ final class Hook {
         area = source.area;
         depth = source.depth;
         slack = source.slack;
+        remaining = source.remaining;
         taken = source.taken;
     }
 

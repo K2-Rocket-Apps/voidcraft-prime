@@ -304,6 +304,47 @@ class HookMemoryTest {
     }
 
     @Test
+    void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
+        double start = -1.0 / 16;
+        Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, start, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.0625}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start + slide, 0),
+                    slide == 0 ? Rotation.IDENTITY : tilt));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, (slide == 0 ? 400000 : 40000) * face.face);
+            hooks.hook();
+        }
+        Hook bite = caught.hooks.iterator().next();
+        assertEquals(0.11, bite.depth, 0.00001);
+        // Across the two presses the same tooth has moved sideways by 1/8 m.
+        // Its first 1/16 m must still count, even if the second footprint grew.
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.89, start + 0.125, 0), tilt));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, new PushSolve(new Mover[] {a, b}), RegionConfig.STEP);
+        assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
     void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
@@ -882,6 +923,102 @@ class HookMemoryTest {
         Hooks.Pull pull = hooks.pulls.get(0);
         // Only one point can spend the final 100 J. Its own shear limit is 750 N s.
         assertEquals(100.0, pull.work(solve) * solve.most[pull.number], 1e-6);
+    }
+
+    @Test
+    void eachCornerClosesOnlyItsOwnGapAcrossATurnAndARestart() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        var caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.1096;
+        hook.slack = 0.0004;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        caught.hooks.add(hook);
+        // Remember both face axes from before the relative turn.
+        double arm = Math.sqrt(1.0 / 12);
+        ModelVector u = new ModelVector(arm, 0, 0);
+        ModelVector v = new ModelVector(0, arm, 0);
+        hook.span = new Hook.Span(u, v, u, v);
+        var turn = Turn.about(0, 1, 0, Math.toDegrees(0.001));
+        var centre = new WorldPoint(2.5, 2.5, 0.0002);
+        a.body.motion(BodyMotion.still(centre.plus(turn.rotate(new ModelVector(-2.5, -2.5, -5))), turn));
+        a.look(a.body.motion());
+        for (int pass = 0; pass < 2; pass++) {
+            var hooks = new Hooks(new Giving(new Materials(TABLE), BreakRules.ALL_BREAK));
+            var solve = new PushSolve(new Mover[] {a, b});
+            hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+            assertEquals(4, hooks.pulls.size());
+            assertEquals(2, hooks.pulls.stream().filter(pull -> pull.slack > 0.0001).count());
+            var saved = HookMemory.write(caught);
+            HookMemory.read(caught, saved);
+            assertEquals(saved, HookMemory.write(caught));
+            // Returning to parallel cannot give the two already engaged corners another free gap.
+            a.body.motion(BodyMotion.still(new WorldPoint(0, 0, -4.9998), Rotation.IDENTITY));
+            a.look(a.body.motion());
+        }
+    }
+
+    @Test
+    void crossingSlackCannotAlternateBetweenNoGripAndAFullStop() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -4.999), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.slack = 0.001;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), BreakRules.ALL_BREAK));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(4, hooks.pulls.size());
+        // Free travel is 1.5 mm. An immediate full stop would travel 0.75 mm and never engage.
+        a.before[2] = -0.09;
+        double moment = 1000.0 / 6;
+        double[] inertia = {moment, 0, 0, 0, moment, 0, 0, 0, moment};
+        double[] inverse = {0.006, 0, 0, 0, 0.006, 0, 0, 0, 0.006};
+        for (int round = 0; round < 17; round++) {
+            solve.body(0, 1000, inertia, a.before, new double[9], new double[9], round == 0 ? a.before : a.after);
+            solve.body(1, 1000, inertia, b.before, new double[9], new double[9], round == 0 ? b.before : b.after);
+            if (round > 0) {
+                hooks.hold(solve);
+            }
+            solve.solve(movers, new double[] {1000, 1000}, new double[][] {inverse, inverse});
+            boolean changed = hooks.limit(solve);
+            if (round >= 15) {
+                double separation = 0.5 * (0.09 + b.after[2] - a.after[2]);
+                double allowed = 180000 * Math.max(0, RegionConfig.STEP - 0.001 / separation);
+                double total = 0;
+                for (var pull : hooks.pulls) {
+                    total += solve.push[pull.number];
+                }
+                assertTrue(total > 0, "the buried points crossed their slack gap");
+                assertEquals(allowed, total, 0.001);
+                assertFalse(changed);
+            }
+        }
     }
 
     @Test
