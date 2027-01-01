@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client;
 
+import dev.voidcraft.adapter.fabric.VoidcraftBuildIdentity;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientNetworking;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertHud;
@@ -74,6 +75,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        boolean ownEngine = VoidcraftBuildIdentity.ownEngine();
         dev.voidcraft.adapter.fabric.client.model.StaticMeshModels.register();
         DecompressionClientNetworking.registerAll();
         // Issue #160's decompression presentation: the venting particle renderer and the
@@ -122,7 +124,9 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // Issue #683 (E1): committed collisions drawn as bounded particle bursts on the struck hull.
         dev.voidcraft.adapter.fabric.client.collision.CollisionEffectsClient.registerAll();
         dev.voidcraft.adapter.fabric.client.audio.CollisionAudioClient.registerAll();
-        dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        if (!ownEngine) {
+            dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClientNetworking.registerAll();
+        }
         dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient.registerAll();
         // ADR-0136: Lumen, the ship computer: its channel, the Computer Station screen, the overlay and push-to-talk.
         dev.voidcraft.adapter.fabric.client.computer.LumenClientRegistrations.registerAll();

@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
 import dev.voidcraft.application.gravity.CrewGravityService;
 import dev.voidcraft.bootstrap.engine.CrewCarry;
+import dev.voidcraft.bootstrap.engine.CrewHold;
 import dev.voidcraft.bootstrap.engine.ReplicatedShips;
 import dev.voidcraft.domain.gravity.PlayerInteractionPose;
 import dev.voidcraft.model.fault.ShipResult;
@@ -60,7 +61,7 @@ import org.slf4j.LoggerFactory;
  * tick (one frame read each). It runs on server ticks, not Voidcraft ticks: players move at full speed under
  * ADR-0059's slow motion, and so must the field that holds them.
  */
-public final class CrewGravityHook {
+public final class CrewGravityHook implements CrewHold {
 
     /** How often, in server ticks, each player's membership is re-evaluated. */
     public static final int EVALUATE_EVERY_TICKS = 2;
@@ -198,6 +199,26 @@ public final class CrewGravityHook {
         lastRelease.keySet().retainAll(online);
         lastJudged.keySet().retainAll(online);
         moves.keySet().retainAll(online);
+    }
+
+    @Override
+    public Optional<ShipKey> shipHolding(ServerPlayer player) {
+        return holding(player.getUUID()).flatMap(ships::shipKeyForEngine);
+    }
+
+    @Override
+    public Optional<ModelPoint> feetAboard(ServerPlayer player) {
+        return holding(player.getUUID()).flatMap(id -> heldFeet(player, id));
+    }
+
+    @Override
+    public String lastReason(ServerPlayer player) {
+        return judged(player.getUUID());
+    }
+
+    @Override
+    public void putAboard(ServerPlayer player, ShipKey ship, ModelPoint feet) {
+        placed(player, ship, feet);
     }
 
     /**
@@ -455,6 +476,7 @@ public final class CrewGravityHook {
      * @param player the player
      * @return whether they are held
      */
+    @Override
     public boolean holds(ServerPlayer player) {
         return ledger.settled(player.getUUID());
     }

@@ -40,6 +40,7 @@ import dev.voidcraft.application.damage.ExternalExplosionIngress;
 import dev.voidcraft.bootstrap.alert.HookFanout;
 import dev.voidcraft.bootstrap.alert.ShipAlertReplicationHook;
 import dev.voidcraft.bootstrap.engine.AssemblyWatch;
+import dev.voidcraft.bootstrap.engine.CrewHold;
 import dev.voidcraft.bootstrap.engine.ShipApi;
 import dev.voidcraft.bootstrap.engine.ShipDiagnostics;
 import dev.voidcraft.bootstrap.engine.ShipEngine;
@@ -453,6 +454,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     /** The engine under every ship of this build. */
     private final ShipEngine shipEngine = ShipEngines.selected();
+    private final boolean ownEngine = VoidcraftBuildIdentity.ownEngine();
     private ServerConfig serverConfig;
     private dev.voidcraft.adapter.fabric.profile.ProfileServer profileServer;
     private volatile ServerAdminControl adminControl;
@@ -513,6 +515,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile SimulationClock simulationClock;
     /** Issue #685 (E3): each hull's last collision, for its Helm; null until the collision drivers are wired. */
     private volatile dev.voidcraft.replication.bridge.RecentImpacts recentImpacts;
+    private volatile CrewHold crewHold;
     private volatile dev.voidcraft.bootstrap.gravity.CrewGravityHook crewGravity;
     /** Issue #682 (D6): every gravity generator's damper headroom; D5 puts collision pulses against it. */
     private volatile dev.voidcraft.domain.gravity.DamperBook dampers;
@@ -671,7 +674,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        if (VoidcraftBuildIdentity.ownEngine()) {
+        if (ownEngine) {
             // Selection is read-only. Only initialize after Minecraft acquired the save's session lock.
             ServerLifecycleEvents.SERVER_STARTING.register(server -> {
                 try {
@@ -760,24 +763,26 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #168's sound events. Registered on the server too so both sides hold the same
         // sound-event registry; only a client ever plays one.
         CombatSounds.registerAll();
-        // Issue #513: a held player's client reports their feet in her frame; registered once, read on the server
-        // thread by whichever runtime is live.
-        dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket.registerServer((player, pose) -> {
-            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
-            if (gravity != null) {
-                gravity.pose(player, pose);
-            }
-        });
-        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.heldBy(player -> {
-            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
-            return gravity != null && gravity.held(player);
-        });
-        dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
-            dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
-            if (gravity != null) {
-                gravity.serverMoved(player);
-            }
-        });
+        if (!ownEngine) {
+            // Issue #513: a held player's client reports their feet in her frame; registered once, read on the server
+            // thread by whichever runtime is live.
+            dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket.registerServer((player, pose) -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    gravity.pose(player, pose);
+                }
+            });
+            dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.heldBy(player -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                return gravity != null && gravity.held(player);
+            });
+            dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves.listen(player -> {
+                dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
+                if (gravity != null) {
+                    gravity.serverMoved(player);
+                }
+            });
+        }
         dev.voidcraft.bootstrap.drone.SurvivalDroneBays.listen(() -> survivalDroneBays);
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         dev.voidcraft.adapter.fabric.farhull.FarHullNetworking.register(() -> farHulls);
@@ -2058,9 +2063,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 };
         dev.voidcraft.adapter.fabric.transporter.FabricTransportActor transportActor =
                 new dev.voidcraft.adapter.fabric.transporter.FabricTransportActor(server, (player, ship, feet) -> {
-                    dev.voidcraft.bootstrap.gravity.CrewGravityHook gravity = crewGravity;
-                    if (gravity != null) {
-                        gravity.placed(player, ship, feet);
+                    CrewHold support = crewHold;
+                    if (support != null) {
+                        support.putAboard(player, ship, feet);
                     }
                 });
         dev.voidcraft.bootstrap.transporter.FabricTransportPassengers transportPassengers =
@@ -3633,10 +3638,15 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                 net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir())));
         gravityServer = server;
         residencyShips = ships;
-        crewGravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships, ships,
-                new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
-                        new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
-                                dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+        CrewHold placing = CrewHold.select(ownEngine, ships.crewSupport(), () -> {
+            var gravity = new dev.voidcraft.bootstrap.gravity.CrewGravityHook(ships, ships,
+                    new dev.voidcraft.application.gravity.CrewGravityService(ships.state(), ships.blocks(),
+                            new dev.voidcraft.domain.gravity.ArtificialGravity(registry,
+                                    dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation))));
+            crewGravity = gravity;
+            return gravity;
+        });
+        crewHold = placing;
         dev.voidcraft.domain.gravity.GravityPowerPort damperPower =
                 dev.voidcraft.domain.gravity.GravityPowerPort.ofAllocation(allocation);
         dampers = new dev.voidcraft.domain.gravity.DamperBook(registry, damperPower,
@@ -3653,7 +3663,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
                     new dev.voidcraft.domain.collision.CrewEffects(dampers, () -> dev.voidcraft.domain.collision
                             .CrewJolt.Ratings.DEFAULTS));
         }
-        dev.voidcraft.bootstrap.gravity.CrewGravityHook placing = crewGravity;
         // ADR-0107: the air a player breathes is the compartment their head is in, judged by
         // ADR-0034's pressure and oxygen; outside every compartment, the dimension's own air.
         crewLifeSupport = new dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook(ships,
@@ -3688,12 +3697,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             : running.ionAcceleration(point);
                 });
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.onArrival(
-                (rider, arrived) -> placing.placed(rider, arrived.ship(), arrived.shipFeet()));
+                (rider, arrived) -> placing.putAboard(rider, arrived.ship(), arrived.shipFeet()));
         // ADR-0129 D5: a player stood up from a chair is put on the deck through her live frame, and told the
         // ship-frame point exactly as a turbolift arrival is.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.install(
                 new dev.voidcraft.application.seat.SeatGateway(ships.locator(), ships.state(), ships.blocks()),
-                (player, stand) -> placing.placed(player, stand.ship(), stand.shipFeet()));
+                (player, stand) -> placing.putAboard(player, stand.ship(), stand.shipFeet()));
         FireResultReplicationHook fireResults =
                 new FireResultReplicationHook(server, ships, stationProtocol, fireResultLedger);
         BridgeStationBridge.installFireFeedback(fireResults);
@@ -6059,6 +6068,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
             crewGravity = null;
+            crewHold = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;
@@ -6408,6 +6418,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             crewGravity = null;
+            crewHold = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;

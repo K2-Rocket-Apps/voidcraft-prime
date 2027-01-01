@@ -8,6 +8,7 @@ import dev.voidcraft.domain.collision.CollisionMaterialPort;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.vessel.ShipConstructionPort;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 
@@ -25,6 +26,9 @@ public interface ShipWorld extends DistantShips, ProjectedShips, ShipMoves, Ship
      * @return a load to release when the caller is done
      */
     ShipLoad keepLoaded(ShipKey ship, ShipLoad.Box box);
+
+    /** @return in-engine support when the ship simulation owns deck motion */
+    Optional<CrewHold> crewSupport();
 
     /** @return what lost air does to whoever and whatever stands in it */
     DecompressionEntityPort entityEffects();

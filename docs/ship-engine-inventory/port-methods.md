@@ -24,6 +24,12 @@ The signatures use erased parameter types. Update the table with the interfaces.
 | `ShipEngine.loadDistances()` | Real | Read the own engine's load and unload distances for the boot check. |
 | `ShipEngine.blockMassTable(String)` | Real | Use the named material table version for the ship weight report. |
 | `ShipWorld.keepLoaded(ShipKey, Box)` | Real | Lease the loaded ship level for the requested box without host chunk tickets. |
+| `ShipWorld.crewSupport()` | Real | Use the world's support book when the simulation owns movement. |
+| `CrewHold.shipHolding(ServerPlayer)` | Real | Identify the ship that holds the player. |
+| `CrewHold.feetAboard(ServerPlayer)` | Real | Return the supported point in the local frame. |
+| `CrewHold.lastReason(ServerPlayer)` | Real | Explain the most recent support decision. |
+| `CrewHold.putAboard(ServerPlayer, ShipKey, ModelPoint)` | Real | Bind a placed player to the deck at the supplied point. |
+| `CrewHold.holds(ServerPlayer)` | Real | Tell life support whether the player is settled. |
 | `ShipWorld.entityEffects()` | Real | Apply decompression impulses to players in reach. |
 | `ShipWorld.collisionWitnessSteps()` | Not built | Legacy crash detection stays off on this engine. |
 | `ShipWorld.collisionGeometry()` | Not built | The solver supplies the contact patches directly. |

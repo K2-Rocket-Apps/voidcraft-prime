@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.vs.VsShipAdapter;
 import dev.voidcraft.adapter.vs.VsShipConstruction;
 import dev.voidcraft.adapter.vs.VsTestShipFixture;
 import dev.voidcraft.application.scenario.ShipLoad;
+import dev.voidcraft.bootstrap.engine.CrewHold;
 import dev.voidcraft.bootstrap.engine.ShipPlates;
 import dev.voidcraft.bootstrap.engine.ShipWorld;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
@@ -69,6 +70,11 @@ final class VsShipWorld implements ShipWorld {
         this.geometry = new VsCollisionGeometry(adapter);
         this.fixture = VsTestShipFixture.attachedTo(server);
         this.plates = new VsShipPlates(fixture);
+    }
+
+    @Override
+    public Optional<CrewHold> crewSupport() {
+        return Optional.empty();
     }
 
     @Override

@@ -32,7 +32,7 @@ final class ShipPortPlanTest {
     private static Set<String> operations() {
         Set<Class<?>> ports = new LinkedHashSet<>();
         ports.addAll(List.of(ShipEngine.class, ShipWorld.class, ShipPlates.class, ClientShipEngine.class,
-                ShipConstructionPort.class, ShipLoad.class));
+                ShipConstructionPort.class, ShipLoad.class, CrewHold.class));
         for (Method method : ShipApi.class.getMethods()) {
             if (method.getReturnType().isInterface()) {
                 ports.add(method.getReturnType());
