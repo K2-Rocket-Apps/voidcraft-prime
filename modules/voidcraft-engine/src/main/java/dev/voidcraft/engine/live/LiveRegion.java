@@ -1,6 +1,7 @@
 package dev.voidcraft.engine.live;
 
 import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult;
@@ -40,6 +41,9 @@ public final class LiveRegion {
     /** Restored ships keep the fraction of a tick they had already earned when the region was saved. */
     public LiveRegion(EngineRegion region, Executor executor, Map<BodyId, ShipTime> saved) {
         this.region = Objects.requireNonNull(region, "region");
+        if (region.config().stepsPerTick() != RegionConfig.STANDARD.stepsPerTick()) {
+            throw new IllegalArgumentException("the live clock requires three steps per server tick");
+        }
         this.executor = Objects.requireNonNull(executor, "executor");
         this.published = EngineClock.begin(region.view(), saved);
     }
