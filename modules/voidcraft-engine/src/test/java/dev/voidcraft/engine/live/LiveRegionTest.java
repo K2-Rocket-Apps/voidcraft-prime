@@ -85,6 +85,30 @@ class LiveRegionTest {
         assertEquals(1, restored.clock().time(replacement).tick());
     }
 
+    private BodyId bringBack() {
+        var prior = new EngineRegion(RegionConfig.STANDARD, region.table(), GroundSource.space(), List.of());
+        var id = new BodyId(2);
+        prior.add(BodyStart.hull(id, region.start(SHIP).cells(),
+                BodyMotion.still(new WorldPoint(200, 0, 0), Rotation.IDENTITY)));
+        prior.tick(StepInput.NONE);
+        prior.tick(StepInput.NONE);
+        region.add(prior.start(id));
+        region.recall(prior.remember(id));
+        return id;
+    }
+
+    @Test
+    void aRecalledBodyCanJoinAnAlreadyRunningRegionBetweenTicks() {
+        live.seal(StepInput.NONE, true);
+        live.open();
+        BodyId id = bringBack();
+        assertEquals(6, region.view().body(id).finishedSteps());
+        live.seal(StepInput.NONE, true);
+        live.open();
+        assertEquals(new ShipTime(1, 0, 9), live.clock().time(id));
+        assertEquals(new ShipTime(2, 0, 6), live.clock().time(SHIP));
+    }
+
     @Test
     void aSplitInheritsTheParentClockBeforeChargingThisTickOnce() {
         EngineRegion ships = new EngineRegion(RegionConfig.STANDARD, LabTables.named("today"),

@@ -10,6 +10,7 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
@@ -130,6 +131,27 @@ class RegionRestTest {
         live.open();
         assertEquals(coast, live.view().body(ONE).activity());
         assertEquals(coast, live.view().body(TWO).activity());
+    }
+
+    @Test
+    void rejectedSolverInputDoesNotSpendAOneShotWake() {
+        for (int i = 0; i < 3; i++) {
+            rest.seal(live, EMPTY, true);
+            live.open();
+        }
+        assertEquals(dev.voidcraft.engine.body.Activity.COASTING, live.view().body(ONE).activity());
+        rest.requestWake(TUG, "helm");
+        var bad = new ForceFrame(new BodyId(999), 1, WorldVector.ZERO, WorldVector.ZERO,
+                WorldVector.ZERO, WorldVector.ZERO);
+        rest.seal(live, new StepInput(List.of(bad), BreakRules.ALL_BREAK, List.of(),
+                EMPTY.nobodyNear(), new TreeMap<>()), true);
+        rest.requestWake(TOW, "after submission");
+        assertThrows(IllegalArgumentException.class, live::open);
+        rest.seal(live, EMPTY, true);
+        live.open();
+        for (var id : List.of(ONE, TWO)) {
+            assertEquals(dev.voidcraft.engine.body.Activity.AWAKE, live.view().body(id).activity());
+        }
     }
 
     @Test
