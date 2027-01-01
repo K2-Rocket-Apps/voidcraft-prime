@@ -427,6 +427,25 @@ class CrashJudgeTest {
     }
 
     @Test
+    void wearStillNeedsPayingForWhenTheDentedRowFliesOff() {
+        HandMadeRun run = new HandMadeRun(6).dent(new BlockCell(1, 4, 4), CellDepth.of(BlockFacing.UP, 2)).step();
+        assertEquals(2e6, run.judge.finish().damage(), 1);
+        CrashReport report = run.chipOff(A, 4, 4, 6).step().judge.finish();
+        assertEquals(5, report.blocksLost());
+        assertEquals(2e6, report.damage(), 1);
+        assertTrue(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+    }
+
+    @Test
+    void takingOutTheShipDoesNotEraseHerEarlierDents() {
+        HandMadeRun run = new HandMadeRun(6).dent(new BlockCell(1, 4, 4), CellDepth.of(BlockFacing.UP, 2)).step();
+        CrashReport report = run.takeOut(A).step().judge.finish();
+        assertEquals(0, report.blocksLost());
+        assertEquals(2e6, report.damage(), 1);
+        assertTrue(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+    }
+
+    @Test
     void aLoosePieceThatFliesOffIsLostAndIsNoDamage() {
         CrashReport report = HandMadeRun.fair(0).chipOff(B, 4, 4, 40).move(B, 80 / 60.0, 40).step().judge.finish();
         assertEquals(List.of(), report.faults(), report::text);
