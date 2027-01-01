@@ -1305,3 +1305,44 @@ minecraft:tuff,GROUND,yes,124960,93720,36240,8000000,3200000,0.55,,,,,,,,today 1
 minecraft:white_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
 minecraft:yellow_terracotta,GROUND,yes,120672,90504,35168,8000000,3200000,0.55,,,,,,,,today 2000,today 2000,1,1,1,1
 voidcraft:any_other_block,GROUND,yes,132960,99720,38240,8000000,3200000,0.55,,,,,,,,today 2500,stone,1,1,1,1
+# Sensor families introduced after the initial table. Append to keep the row numbers in old recordings.
+voidcraft:deep_planet_scanner,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:deep_planet_scanner_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:deep_planet_scanner_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:deep_planet_scanner_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:deep_planet_scanner_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:fire_control_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:fire_control_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:fire_control_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:fire_control_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:fire_control_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:long_range_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:long_range_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:long_range_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:long_range_array_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:long_range_array_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:planet_scanner,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:planet_scanner_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:planet_scanner_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:planet_scanner_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:planet_scanner_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:space_sensor,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:space_sensor_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:space_sensor_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:space_sensor_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:space_sensor_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:stellar_scanner,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:stellar_scanner_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:stellar_scanner_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:stellar_scanner_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:stellar_scanner_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:structural_scanner,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:structural_scanner_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:structural_scanner_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:structural_scanner_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
+voidcraft:structural_scanner_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
+voidcraft:warp_scanner,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:warp_scanner_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
+voidcraft:warp_scanner_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
+voidcraft:warp_scanner_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.16,0.3,0.6
+voidcraft:warp_scanner_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.14,0.26,0.5
