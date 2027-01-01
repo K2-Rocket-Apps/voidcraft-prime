@@ -213,8 +213,11 @@ public final class WarpCamera {
             if (turn != 0 && TractorCamera.on()) {
                 TractorCamera.turn(turn);
             }
-            TractorCamera.tick(TractorCamera.on() && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
-                    && client.player != null && WarpHold.aboard(client.player).isPresent());
+            if (TractorCamera.tick(TractorCamera.on()
+                    && WarpCameraKeeper.watchable(WarpClient.visuals().current().state())
+                    && client.player != null && WarpHold.aboard(client.player).isPresent())) {
+                ASIDE.giveUp();
+            }
             return;
         }
         if (client.player == null || client.level == null) {
@@ -239,8 +242,8 @@ public final class WarpCamera {
         if (closed.isPresent()) {
             LOGGER.info("WARP-CAMERA closed: {} state={} ship={} past={} hearts={} of {}", closed.get(), state, mine,
                     String.format(java.util.Locale.ROOT, "%.1f", past), hearts, health);
-            if (closed.get() == WarpCameraKeeper.Close.HURT) {
-                ASIDE.hurt();
+            if (!closed.get().backToConsole()) {
+                ASIDE.giveUp();
             }
             off();
             return;

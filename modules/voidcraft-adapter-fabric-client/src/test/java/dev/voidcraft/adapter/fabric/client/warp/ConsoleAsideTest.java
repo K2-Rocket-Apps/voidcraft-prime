@@ -68,12 +68,20 @@ class ConsoleAsideTest {
     @Test
     void oneHurtIsNotPutBackBehindItAndItIsClosedOnTheServerToo() {
         aside.put(client);
-        aside.hurt();
+        aside.giveUp();
         aside.tick(client, false);
         assertNull(client.screen);
         assertEquals(1, client.left);
         aside.tick(client, false);
         assertEquals(1, client.left);
+    }
+
+    @Test
+    void onlyOneStillAboardAndUnhurtIsPutBack() {
+        for (WarpCameraKeeper.Close why : WarpCameraKeeper.Close.values()) {
+            assertEquals(why == WarpCameraKeeper.Close.KEY || why == WarpCameraKeeper.Close.TRIP_OVER,
+                    why.backToConsole(), why.name());
+        }
     }
 
     @Test
@@ -92,7 +100,7 @@ class ConsoleAsideTest {
     void withNoScreenUpThereIsNothingToGiveBack() {
         client.screen = null;
         aside.put(client);
-        aside.hurt();
+        aside.giveUp();
         aside.tick(client, false);
         assertNull(client.screen);
         assertEquals(0, client.left);

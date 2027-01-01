@@ -50,8 +50,8 @@ final class ConsoleAside<M, S> {
         hands.show(null);
     }
 
-    /** The view closed because the player was hurt: they are not put back behind a console, it is closed. */
-    void hurt() {
+    /** The player was hurt or is no longer aboard: they are not put back behind a console, it is closed. */
+    void giveUp() {
         leaves = screen != null;
     }
 
