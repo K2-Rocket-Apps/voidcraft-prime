@@ -1,8 +1,16 @@
 package dev.voidcraft.engine.live;
 
 import dev.voidcraft.engine.TickResult;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.live.DamageBatch.Edit;
+import dev.voidcraft.model.space.BlockCell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.TreeMap;
 
 /** World writes waiting for the server thread. A seal identifies the frozen copy that the solver read. */
 public final class DamageWrites {
@@ -22,13 +30,102 @@ public final class DamageWrites {
         }
     }
 
+    private record Address(long hull, BlockCell cell) {
+    }
+
+    private record Pending(long seal, Edit edit) {
+    }
+
+    private final Thread owner = Thread.currentThread();
+    private final int limit;
+    private final TreeMap<BodyId, LinkedHashMap<Address, Pending>> groups = new TreeMap<>();
+    private final Map<Address, BodyId> index = new HashMap<>();
+    private BodyId last;
+    private long newest = -1;
+    private boolean writing;
+
     public DamageWrites(int limit) {
+        if (limit < 1) {
+            throw new IllegalArgumentException("the region needs a positive write allowance");
+        }
+        this.limit = limit;
     }
 
+    /** Replace a waiting dent if the same cell changed again before its turn. */
     public void enqueue(long seal, TickResult tick) {
+        checkOwner();
+        if (seal <= newest) {
+            throw new IllegalArgumentException("write batches must arrive in increasing seal order");
+        }
+        var batch = DamageBatch.from(tick);
+        Map<Long, Map<BodyId, BodyId>> atStep = new HashMap<>();
+        for (var step : tick.steps()) {
+            Map<BodyId, BodyId> byBody = new HashMap<>();
+            for (var group : step.groups()) {
+                for (BodyId body : group.bodies()) {
+                    byBody.put(body, group.bodies().get(0));
+                }
+            }
+            atStep.put(step.step(), byBody);
+        }
+        for (Edit edit : batch.edits()) {
+            var cause = edit.change();
+            var group = atStep.getOrDefault(cause.step(), Map.of()).getOrDefault(cause.body(), cause.body());
+            Address key = new Address(edit.ground() ? 0L : edit.body().value(), edit.cell());
+            BodyId previous = index.put(key, group);
+            if (previous != null) {
+                remove(previous, key);
+            }
+            groups.computeIfAbsent(group, unused -> new LinkedHashMap<>()).put(key, new Pending(seal, edit));
+        }
+        newest = seal;
     }
 
+    /** Round-robin admission across ticks. Apply the admitted cells in the same order as an unlimited batch. */
     public Result apply(Blocks blocks) {
-        return new Result(0, 0, List.of(), List.of());
+        checkOwner();
+        Objects.requireNonNull(blocks, "blocks");
+        writing = true;
+        var chosen = new ArrayList<Pending>();
+        while (!groups.isEmpty() && chosen.size() < limit) {
+            BodyId next = last == null ? null : groups.higherKey(last);
+            last = next == null ? groups.firstKey() : next;
+            Address key = groups.get(last).keySet().iterator().next();
+            chosen.add(remove(last, key));
+            index.remove(key);
+        }
+        chosen.sort((a, b) -> DamageBatch.ORDER.compare(a.edit(), b.edit()));
+        List<Edit> stale = new ArrayList<>();
+        List<Edit> refused = new ArrayList<>();
+        int written = 0;
+        for (Pending pending : chosen) {
+            Edit edit = pending.edit();
+            if (!blocks.unchanged(pending.seal(), edit)) {
+                stale.add(edit);
+            } else if (!blocks.allowed(edit)) {
+                refused.add(edit);
+            } else {
+                blocks.write(edit);
+                written++;
+            }
+        }
+        // An exception may mean a partial write. Never proceed to the next batch in that state.
+        writing = false;
+        return new Result(written, index.size(), stale, refused);
+    }
+
+    private Pending remove(BodyId group, Address key) {
+        var waiting = groups.get(group);
+        Pending removed = waiting.remove(key);
+        if (waiting.isEmpty()) {
+            groups.remove(group);
+        }
+        return removed;
+    }
+
+    private void checkOwner() {
+        if (owner != Thread.currentThread() || writing) {
+            throw new IllegalStateException("damage writes must run once on the region owner");
+        }
     }
 }

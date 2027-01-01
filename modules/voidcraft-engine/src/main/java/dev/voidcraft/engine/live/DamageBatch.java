@@ -30,7 +30,7 @@ public record DamageBatch(List<Edit> edits) {
         }
     }
 
-    private static final Comparator<Edit> ORDER = Comparator.comparingInt(Edit::kind).thenComparing(Edit::body)
+    static final Comparator<Edit> ORDER = Comparator.comparingInt(Edit::kind).thenComparing(Edit::body)
             .thenComparingInt(edit -> edit.cell().y()).thenComparingInt(edit -> edit.cell().z())
             .thenComparingInt(edit -> edit.cell().x());
 
