@@ -885,6 +885,58 @@ class HookMemoryTest {
     }
 
     @Test
+    void crossingSlackCannotAlternateBetweenNoGripAndAFullStop() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -4.999), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.slack = 0.001;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), BreakRules.ALL_BREAK));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(4, hooks.pulls.size());
+        // Free travel is 1.5 mm. An immediate full stop would travel 0.75 mm and never engage.
+        a.before[2] = -0.09;
+        double moment = 1000.0 / 6;
+        double[] inertia = {moment, 0, 0, 0, moment, 0, 0, 0, moment};
+        double[] inverse = {0.006, 0, 0, 0, 0.006, 0, 0, 0, 0.006};
+        for (int round = 0; round < 17; round++) {
+            solve.body(0, 1000, inertia, a.before, new double[9], new double[9], round == 0 ? a.before : a.after);
+            solve.body(1, 1000, inertia, b.before, new double[9], new double[9], round == 0 ? b.before : b.after);
+            if (round > 0) {
+                hooks.hold(solve);
+            }
+            solve.solve(movers, new double[] {1000, 1000}, new double[][] {inverse, inverse});
+            boolean changed = hooks.limit(solve);
+            if (round >= 15) {
+                double separation = 0.5 * (0.09 + b.after[2] - a.after[2]);
+                double allowed = 180000 * Math.max(0, RegionConfig.STEP - 0.001 / separation);
+                double total = 0;
+                for (var pull : hooks.pulls) {
+                    total += solve.push[pull.number];
+                }
+                assertTrue(total > 0, "the buried points crossed their slack gap");
+                assertEquals(allowed, total, 0.001);
+                assertFalse(changed);
+            }
+        }
+    }
+
+    @Test
     void aSlippingCornerStopsPullingAtTheTransitionIntoClosure() {
         EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
                 LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
