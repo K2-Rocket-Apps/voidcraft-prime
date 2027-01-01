@@ -47,8 +47,10 @@ final class Hooks {
         final int otherRow;
         /** Shear impulse over a full part and work available before it tears free. */
         final double maximum;
-        final double available;
+        final Budget tooth;
+        double request;
         final WorldVector gap;
+        final double slack;
         final double force;
         final Budget budget;
         double wanted;
@@ -62,7 +64,7 @@ final class Hooks {
         boolean creeps;
 
         Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow,
-                double maximum, double available, WorldVector gap, double force, Budget budget) {
+                double maximum, Budget tooth, WorldVector gap, double slack, double force, Budget budget) {
             this.pair = pair;
             this.hook = hook;
             this.number = number;
@@ -73,8 +75,9 @@ final class Hooks {
             this.row = row;
             this.otherRow = otherRow;
             this.maximum = maximum;
-            this.available = available;
+            this.tooth = tooth;
             this.gap = gap;
+            this.slack = slack;
             this.force = force;
             this.budget = budget;
         }
@@ -150,7 +153,13 @@ final class Hooks {
                 double along = projected / speed;
                 double left = Math.max(0, hook.depth * hook.depth - gap.dot(gap));
                 double distance = Math.sqrt(along * along + left) - along;
-                wanted = Math.min(maximum, Math.min(available, force * distance) / speed);
+                wanted = Math.min(maximum, Math.min(tooth.left, force * distance) / speed);
+            }
+            // A partially paid press can carry this point past its buried anchor.
+            // Only the time after the point reaches the anchor contributes traction.
+            if (slack > LOOSE) {
+                double free = parting > 0.0 ? force * slack / parting : maximum;
+                wanted = Math.min(wanted, Math.max(0, maximum - free));
             }
             return speed;
         }
@@ -240,6 +249,10 @@ final class Hooks {
         // An orphaned tooth may meet the next plate. Retain only the parts that
         // have not withdrawn while the missing end was moving freely.
         WorldVector[] offsets = new WorldVector[4];
+        // A turn can advance one edge while another starts withdrawing.
+        // Only travel common to the whole face is free travel past its anchor.
+        double inside = Math.max(0, along - Math.abs(du.dot(ahead)) - Math.abs(dv.dot(ahead)));
+        hook.slack = Math.min(hook.slack, inside);
         for (int point = 0; point < 4; point++) {
             if ((hook.clear & (1 << point)) != 0) {
                 continue;
@@ -269,6 +282,7 @@ final class Hooks {
         Budget budget = budgets.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(cell,
                 missing -> new Budget((1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]));
         // Each sample pulls only until it has withdrawn, even when the centroid is stationary.
+        Budget tooth = new Budget(work);
         double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
         double[] u = turn(taker, span.caughtU());
@@ -288,7 +302,7 @@ final class Hooks {
             turning(solve, number, driver, solve.armOne, 0.5 * dt);
             turning(solve, number, taker, solve.armTwo, -0.5 * dt);
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                    most, work / 4, offsets[point], force, budget));
+                    most, tooth, offsets[point], hook.slack, force, budget));
         }
         return hook.clear != 15;
     }
@@ -428,6 +442,7 @@ final class Hooks {
     boolean limit(PushSolve solve) {
         boolean again = false;
         for (Pull pull : pulls) {
+            pull.tooth.asked = 0.0;
             pull.budget.asked = 0.0;
             pull.budget.pressed = 0.0;
         }
@@ -440,10 +455,16 @@ final class Hooks {
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
             pull.traction(solve);
-            if (pull.active) {
-                pull.budget.asked += pull.wanted * speed;
-            }
+            pull.request = pull.active ? pull.wanted * speed : 0;
+            pull.tooth.asked += pull.request;
             again |= pull.active != solve.shear[pull.number];
+        }
+        // Each point has a quarter of the shear force. Only points still pulling
+        // share the remaining tear work, in proportion to what they can spend.
+        for (Pull pull : pulls) {
+            double share = pull.tooth.asked > pull.tooth.left ? pull.tooth.left / pull.tooth.asked : 1.0;
+            pull.wanted *= share;
+            pull.budget.asked += pull.request * share;
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
@@ -630,9 +651,27 @@ final class Hooks {
                     new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
             double advance = further.dot(normal);
             if (driver == patch.holder && hook.span != null) {
+                ModelVector inward = pair.against(driver).body.motion().rotation().unrotate(normal);
+                double spread = Math.abs(hook.span.caughtU().dot(inward))
+                        + Math.abs(hook.span.caughtV().dot(inward));
+                if (advance > spread && (hook.area >= patch.face || spread == 0.0)) {
+                    // Every point is still going in. Move the buried face only along its normal.
+                    // Moving its centroid to the new pressure patch would erase sideways withdrawal.
+                    // Spread this press's work over the retained area, up to the actual advance.
+                    hook.slack = 0;
+                    if (hook.area > patch.face) {
+                        double paid = wear.joules / (materials.push[patch.giver.row] * hook.area);
+                        hook.slack = Math.max(0, advance - paid);
+                        advance = Math.min(advance, paid);
+                    }
+                    hook.depth += advance;
+                    hook.deepest = new double[] {hook.deepest[0] + advance * inward.x(),
+                            hook.deepest[1] + advance * inward.y(), hook.deepest[2] + advance * inward.z()};
+                    return;
+                }
                 ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
                         wear.place[2] - hook.place[2]);
-                advance += corner(hook.span, delta, pair.against(driver).body.motion().rotation().unrotate(normal));
+                advance += corner(hook.span, delta, inward);
             }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
             // cannot erase the embedded face or undo its sideways slip.
@@ -642,6 +681,7 @@ final class Hooks {
             depth = Math.max(depth, hook.depth + advance);
         }
         hook.depth = depth;
+        hook.slack = 0;
         hook.area = patch.face;
         hook.firstDrives = patch.holder == pair.first();
         hook.place = wear.place;

@@ -332,6 +332,18 @@ class CrashJudgeTest {
     }
 
     @Test
+    void workOnACutCannotAlsoPayForCrushedCells() {
+        // The 25 cut plating joints need 40 MJ. The ledger balances, but only
+        // 160 of the 200 MJ of cell damage has a payment of its own.
+        HandMadeRun run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 4).breakLayer(B, 0)
+                .spend(EnergyLine.CRUSHING, 160e6).spend(EnergyLine.TEARING, 40e6).throwOff(50_000, 40)
+                .move(A, -3, 40).move(B, 0, 40).split(A, HandMadeRun.BACK, 0, 2).step();
+        CrashReport report = run.judge.finish();
+        assertTrue(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+        assertEquals(0.2, report.unpaidShare(), 1e-9);
+    }
+
+    @Test
     void overlapTurnedIntoDamageThatSlowsNobodyIsRefused() {
         HandMadeRun run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 4).breakLayer(B, 0);
         // The broken blocks leave with the speed they had, and nobody is slower.

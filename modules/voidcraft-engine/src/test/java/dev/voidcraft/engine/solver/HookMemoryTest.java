@@ -149,6 +149,138 @@ class HookMemoryTest {
     }
 
     @Test
+    void aSlidingPressSpreadsItsCrushWorkAcrossTheStillBuriedFace() {
+        checkSlide(38400, 0.1096);
+        checkSlide(40000, 0.11);
+        checkSlide(44000, 0.11);
+    }
+
+    @Test
+    void aNewPressCannotGiveReleasedPointsTheirOldDepthBack() {
+        checkSlide(38400, 0.1096, 14);
+    }
+
+    private void checkSlide(double work, double expectedDepth) {
+        checkSlide(work, expectedDepth, 0);
+    }
+
+    private void checkSlide(double work, double expectedDepth, int released) {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.04}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.9 + slide / 4, slide, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, slide == 0 ? 400000 : work);
+            hooks.hook();
+            if (slide == 0) {
+                caught.hooks.iterator().next().clear = released;
+            }
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        // The face moved in one centimetre while sliding four. The second contact covers
+        // 96% of the square metre. Only 40 kJ can drive the whole face in by that centimetre.
+        assertEquals(1, bite.area, 1e-9);
+        assertEquals(0.5, bite.place[1], 1e-9);
+        assertEquals(0.5, bite.deepest[1], 1e-9);
+        assertEquals(0.11, a.body.motion().pivot().x() + bite.place[0], 1e-9);
+        assertEquals(expectedDepth, bite.depth, 1e-9);
+        assertEquals(expectedDepth, bite.deepest[0], 1e-9);
+        var saved = HookMemory.write(caught);
+        HookMemory.read(caught, saved);
+        assertEquals(saved, HookMemory.write(caught));
+        // At 0.1098 m the 38.4 kJ press has not started pulling on the buried face yet.
+        // One step at 3 mm/s cannot cross the remaining 0.2 mm gap.
+        if (expectedDepth < 0.1098) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.8902, 0.04, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            a.before[0] = -0.003;
+            pair.look(new Marks(), 0);
+            Hooks hooks = new Hooks(giving);
+            Mover[] movers = {a, b};
+            PushSolve solve = new PushSolve(movers);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+            double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+            for (Mover mover : movers) {
+                solve.body(mover.index, 1e8, inertia, mover.before, new double[9], new double[9], mover.before);
+            }
+            solve.solve(movers, new double[] {1e8, 1e8}, new double[][] {inverse, inverse});
+            hooks.limit(solve);
+            for (var pull : hooks.pulls) {
+                assertEquals(0, solve.most[pull.number], 1e-9);
+            }
+        }
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.91, 0.04, 0), Rotation.IDENTITY));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        Hooks later = new Hooks(giving);
+        later.add(pair, new PushSolve(new Mover[] {a, b}), RegionConfig.STEP);
+        assertEquals(4 - Integer.bitCount(released), later.pulls.size());
+    }
+
+    @Test
+    void crossingTheMiddleOfThePlateCannotStartWithdrawalOver() {
+        checkRelease(-1.0 / 32);
+        checkRelease(-1.0 / 16);
+    }
+
+    private void checkRelease(double start) {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, start, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.0625}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start + slide, 0),
+                    Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, (slide == 0 ? 400000 : 40000) * face.face);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        assertEquals(0.11, bite.depth, 1e-9);
+        // Across the two presses the same tooth has moved sideways by 1/8 m.
+        // Its first 1/16 m must still count, even if the second footprint grew.
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.89, start + 0.125, 0), Rotation.IDENTITY));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        Hooks hooks = new Hooks(giving);
+        hooks.add(pair, new PushSolve(new Mover[] {a, b}), RegionConfig.STEP);
+        assertTrue(caught.hooks.isEmpty());
+    }
+
+    @Test
     void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
@@ -686,6 +818,47 @@ class HookMemoryTest {
         }
         assertEquals(4, in);
         assertEquals(400, left, 1);
+    }
+
+    @Test
+    void oneRemainingPointCanUseTheRemainingWorkOfTheHook() {
+        EngineBody plate = new EngineBody(new BodyStart(TWO, BodyKind.FIXED,
+                LabHull.box("wall", LabTables.block("voidcraft:hull_plating"), 5, 5, 5).with(TABLE),
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY), List.of(), List.of()), TABLE);
+        Mover a = new Mover(box(ONE, new WorldPoint(0, 0, -5), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(plate, 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        Mover[] movers = {a, b};
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Hook hook = new Hook();
+        hook.first = new BlockCell(2, 2, 4);
+        hook.second = new BlockCell(2, 2, 0);
+        hook.firstDrives = true;
+        hook.area = 1;
+        hook.depth = 0.25;
+        hook.way = new double[] {0, 0, 1};
+        hook.place = new double[] {2.5, 2.5, 5};
+        hook.deepest = new double[] {2.5, 2.5, 0};
+        hook.clear = 14;
+        hook.taken = 1599900;
+        hook.span = new Hook.Span(ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO, ModelVector.ZERO);
+        caught.hooks.add(hook);
+        Hooks hooks = new Hooks(new Giving(new Materials(TABLE), new BreakRules(
+                new TreeMap<>(), new TreeMap<>(), Map.of())));
+        PushSolve solve = new PushSolve(movers);
+        hooks.add(new Touching(a, b, caught), solve, RegionConfig.STEP);
+        assertEquals(1, hooks.pulls.size());
+        a.before[2] = -1;
+        double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+        double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+        solve.body(0, 1e8, inertia, a.before, new double[9], new double[9], a.before);
+        solve.solve(movers, new double[] {1e8, 0}, new double[][] {inverse, null});
+        hooks.limit(solve);
+        Hooks.Pull pull = hooks.pulls.get(0);
+        // Only one point can spend the final 100 J. Its own shear limit is 750 N s.
+        assertEquals(100.0, pull.work(solve) * solve.most[pull.number], 1e-6);
     }
 
     @Test
