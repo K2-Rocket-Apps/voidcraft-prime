@@ -50,6 +50,48 @@ class PackedSoilTest {
     }
 
     @Test
+    void twoPressesOnTheSameGroundChargeOneWriteAndIncludeTheRetry() {
+        var config = new RegionConfig(2, 1, 15, 2000, 200000, 800000, 4000, 24);
+        var region = new EngineRegion(config, Small.TABLE, LabGround.soil(Small.TABLE), List.of(Gravity.DOWN));
+        for (BodyId body : List.of(ONE, TWO)) {
+            var start = BodyMotion.still(new WorldPoint(body.equals(ONE) ? -0.6 : 0.6, 0, 0), Rotation.IDENTITY);
+            add(region, body, BodyKind.HULL, box(ARMOR, 1, 8, 1), start.moving(DOWN.scaled(20)));
+        }
+        var tick = region.tick(StepInput.NONE);
+        var step = tick.steps().get(0);
+        assertEquals(2, tick.work().size());
+        assertEquals(3, step.changes().stream().filter(Change.GroundDamaged.class::isInstance).count());
+        assertEquals(3, tick.work().stream().mapToInt(group -> group.worldBlocks()).sum());
+        assertTrue(tick.work().get(0).solverWork() != tick.work().get(1).solverWork(),
+                "the retried group did more work");
+    }
+
+    @Test
+    void theFirstLayerOfSoilAccountsForTheWorkOfBothColumns() {
+        var soil = LabGround.soil(Small.TABLE);
+        var region = region(soil, Gravity.DOWN);
+        var column = box(ARMOR, 1, 8, 1);
+        for (BodyId body : List.of(ONE, TWO)) {
+            var start = BodyMotion.still(new WorldPoint(body.equals(ONE) ? -0.6 : 0.6, 0, 0), Rotation.IDENTITY);
+            add(region, body, BodyKind.HULL, column, start.moving(DOWN.scaled(20)));
+        }
+        var step = region.step(StepInput.NONE);
+        double work = step.groups().stream().mapToDouble(group -> group.ledger().spent(EnergyLine.CRUSHING)).sum();
+        double wear = 0.0;
+        int cells = 0;
+        for (Change change : step.changes()) {
+            if (change instanceof Change.GroundDamaged dent) {
+                assertEquals(-1, dent.cell().y());
+                wear += dent.wear() * Small.TABLE.row(soil.material(dent.cell().x(), -1, 0)).crushWork();
+                cells++;
+            }
+        }
+        assertEquals(3, cells);
+        assertTrue(work > 0.0);
+        assertEquals(work, wear, 0.1, "three cells must account for both pushes");
+    }
+
+    @Test
     void twoColumnsCanDigInOneBlockWithoutPublishingItTwice() {
         var normal = sideBySide(1, ONE, TWO);
         for (int threads : List.of(1, 2)) {

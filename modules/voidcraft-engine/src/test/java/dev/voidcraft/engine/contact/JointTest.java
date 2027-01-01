@@ -19,6 +19,7 @@ import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.contact.Joint.Anchor;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.event.WakeCause;
@@ -26,6 +27,7 @@ import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.force.Gravity;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LateGround;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
@@ -54,6 +56,31 @@ class JointTest {
         assertTrue(region.remember(ONE).values().stream().anyMatch(value -> value.what().equals("tied by")));
         region.remove(TWO);
         assertTrue(region.remember(ONE).values().stream().noneMatch(value -> value.what().equals("tied by")));
+    }
+
+    @Test
+    void waitingForSoilAlsoPausesTheFixedEndOfASlackTow() {
+        var soil = LabGround.wall(Small.TABLE, true);
+        var reads = new int[1];
+        var late = new LateGround(soil, z -> {
+            assertTrue(++reads[0] < 100000, "the fixed end keeps reopening a held solve");
+            return z >= 1;
+        });
+        var waiting = region(late);
+        var ready = region(soil);
+        for (var region : List.of(waiting, ready)) {
+            Small.add(region, ONE, BodyKind.HULL, box(ARMOR, 1, 1, 9), at(0, -5, -9.01, 200));
+            Small.add(region, TWO, BodyKind.FIXED, box(ARMOR, 1, 1, 1), at(10, -5, -10, 0));
+        }
+        Joint slack = Joint.tow(anchor(ONE, 0, 0, 0, 0.5, 0.5, 0.5),
+                anchor(TWO, 0, 0, 0, 0.5, 0.5, 0.5), 100, 1e6);
+        var tied = StepInput.NONE.with(List.of(slack));
+        assertEquals(HeldReason.GROUND_UNKNOWN, waiting.step(tied).view().body(ONE).held());
+        late.comes();
+        var expected = ready.step(tied);
+        var actual = waiting.step(tied);
+        assertEquals(expected.view().body(ONE).motion(), actual.view().body(ONE).motion());
+        assertEquals(expected.groups().get(0).ground(), actual.groups().get(0).ground());
     }
 
     @Test

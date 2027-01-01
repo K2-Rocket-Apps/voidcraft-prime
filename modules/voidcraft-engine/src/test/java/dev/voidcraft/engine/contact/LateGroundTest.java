@@ -41,6 +41,26 @@ import org.junit.jupiter.api.Test;
 /** Ground that has not been read yet is neither solid nor empty. Whoever would touch it waits for it in her place. */
 class LateGroundTest {
 
+    @Test
+    void waitingForTheSecondLayerLeavesTheFirstLayerIntact() {
+        var soil = LabGround.wall(Small.TABLE, true);
+        var late = new LateGround(soil, z -> z >= 1);
+        var waiting = region(late);
+        var ready = region(soil);
+        for (var region : List.of(waiting, ready)) {
+            add(region, ONE, BodyKind.HULL, box(ARMOR, 1, 1, 9), at(0, -5, -9.01, 200));
+        }
+        var held = waiting.step(StepInput.NONE);
+        assertEquals(HeldReason.GROUND_UNKNOWN, held.view().body(ONE).held());
+        assertTrue(held.changes().stream().noneMatch(Change.GroundLost.class::isInstance));
+        late.comes();
+        var expected = ready.step(StepInput.NONE);
+        var actual = waiting.step(StepInput.NONE);
+        assertTrue(expected.changes().stream().anyMatch(Change.GroundLost.class::isInstance));
+        assertEquals(expected.view().body(ONE).motion(), actual.view().body(ONE).motion());
+        assertEquals(expected.groups().get(0).ground(), actual.groups().get(0).ground());
+    }
+
     /** What lies from z = 40 on comes late. */
     private static LateGround late() {
         return new LateGround(LabGround.rock(Small.TABLE), z -> z >= 40);

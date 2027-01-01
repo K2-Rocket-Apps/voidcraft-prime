@@ -153,6 +153,11 @@ final class HandMadeRun {
         return this;
     }
 
+    HandMadeRun loseCell(BlockCell cell, LossCause cause) {
+        bodies.get(A).remove(cell);
+        return change(new Change.CellLost(step + 1, A, cell, PLATE, cause, Optional.empty(), Optional.empty()));
+    }
+
     /** Breaks a whole layer of 25 blocks across the line of flight, and says so. */
     HandMadeRun breakLayer(BodyId id, int z) {
         for (int y = 0; y < 5; y++) {

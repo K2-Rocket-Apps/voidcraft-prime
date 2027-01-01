@@ -164,7 +164,16 @@ class HookMemoryTest {
         checkSlide(work, expectedDepth, 0);
     }
 
+    @Test
+    void returningToTheFullFaceDoesNotRepayPreviousSlackForFree() {
+        checkSlide(38400, 0.1096, 0, true);
+    }
+
     private void checkSlide(double work, double expectedDepth, int released) {
+        checkSlide(work, expectedDepth, released, false);
+    }
+
+    private void checkSlide(double work, double expectedDepth, int released, boolean pressAgain) {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
                 BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
@@ -205,6 +214,20 @@ class HookMemoryTest {
         var saved = HookMemory.write(caught);
         HookMemory.read(caught, saved);
         assertEquals(saved, HookMemory.write(caught));
+        if (pressAgain) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.89, 0, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.99).findFirst().orElseThrow();
+            hooks.worn(face, solve, 1);
+            hooks.hook();
+            assertEquals(expectedDepth + 1.0 / 4e6, caught.hooks.iterator().next().depth, 1e-9);
+        }
         // At 0.1098 m the 38.4 kJ press has not started pulling on the buried face yet.
         // One step at 3 mm/s cannot cross the remaining 0.2 mm gap.
         if (expectedDepth < 0.1098) {

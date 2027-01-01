@@ -98,7 +98,7 @@ final class GroupStep {
     private boolean tooMany;
     /** Contacts that were worked on. */
     private long contacts;
-    /** World blocks that look different now. */
+    /** Hull blocks that look different now. Ground writes are counted after reconciliation. */
     private int blocks;
     /** How often anything was changed. */
     private int deeds;
@@ -187,7 +187,7 @@ final class GroupStep {
         return contacts + changes.size();
     }
 
-    int blocks() {
+    int hullBlocks() {
         return blocks;
     }
 
@@ -1594,7 +1594,6 @@ final class GroupStep {
                 boolean dented = old == null ? depth.quarters() != 0 : !old.depth().equals(depth);
                 if (dented || wear != (old == null ? 0.0 : old.wear())) {
                     changes.add(new Change.GroundDamaged(step, pair.one.body.id(), cell, wear, depth));
-                    blocks += dented ? 1 : 0;
                 }
             } else {
                 boolean dented = !owner.was.depthAt(cell.x(), cell.y(), cell.z()).equals(depth);
@@ -1605,7 +1604,11 @@ final class GroupStep {
             }
         }));
         changes.addAll(notes.lost);
-        blocks += notes.lost.size();
+        for (Change change : notes.lost) {
+            if (change instanceof Change.CellLost) {
+                blocks++;
+            }
+        }
         return changes;
     }
 
