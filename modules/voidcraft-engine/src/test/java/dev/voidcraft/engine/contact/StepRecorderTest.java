@@ -7,11 +7,13 @@ import static dev.voidcraft.engine.contact.Small.at;
 import static dev.voidcraft.engine.contact.Small.box;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.event.Change;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 class StepRecorderTest {
@@ -103,6 +106,32 @@ class StepRecorderTest {
             contacts += left.effects().size();
         }
         assertTrue(contacts > 0);
+    }
+
+    private static final BodyId THREE = new BodyId(3);
+
+    private static StepResult linked(BodyId other) {
+        var region = Small.region(GroundSource.space());
+        for (var body : List.of(ONE, TWO, THREE)) {
+            Small.add(region, body, BodyKind.HULL, box(PLATE, 1, 1, 1), at(0, 0, body.value() * 20, 0));
+        }
+        var input = new StepInput(List.of(), StepInput.NONE.rules(), List.of(), Set.of(), new TreeMap<>(),
+                List.of(), List.of(new StepInput.Link(ONE, other)));
+        return region.step(input);
+    }
+
+    @Test
+    void anInvisibleTowStillSetsTheGroupsClock() {
+        StepResult ab = linked(TWO);
+        StepResult ac = linked(THREE);
+        assertEquals(ab.view().bodies().keySet(), ac.view().bodies().keySet());
+        assertTrue(ab.groups().get(0).patches().isEmpty());
+        assertEquals(List.of(ONE, TWO), ab.groups().get(0).bodies());
+        assertEquals(List.of(ONE, THREE), ac.groups().get(0).bodies());
+        assertNotEquals(RecordedStep.of(ab), RecordedStep.of(ac));
+        var recorder = new StepRecorder(Map.of(ONE, A, TWO, B, THREE, new ShipId(505, 606)),
+                Map.of(ONE, GRID, TWO, GRID, THREE, GRID), (byte) 0);
+        assertFalse(StepJudge.compare(recorder.capture(ab), recorder.capture(ac)).isEmpty());
     }
 
     @Test
