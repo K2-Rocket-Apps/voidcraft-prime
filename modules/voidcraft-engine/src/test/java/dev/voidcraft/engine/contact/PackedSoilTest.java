@@ -308,6 +308,39 @@ class PackedSoilTest {
     }
 
     @Test
+    void aSlackTowCannotMakeTheSecondHullPayForABlockedLanding() {
+        var left = new Joint.Anchor(ONE, new BlockCell(0, 0, 0), new ModelPoint(0.5, 0.5, 0.5));
+        var right = new Joint.Anchor(TWO, new BlockCell(0, 0, 0), new ModelPoint(0.5, 0.5, 0.5));
+        var joined = StepInput.NONE.with(List.of(Joint.tow(left, right, 100, 1e6)));
+        for (int width : List.of(2, 3, 5)) {
+            var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+            var hull = box(Small.PLATE, width, 60, 1);
+            add(region, ONE, BodyKind.HULL, hull, at(0.02, 0));
+            add(region, TWO, BodyKind.HULL, hull, BodyMotion.still(new WorldPoint(16, 0.02, 0), Rotation.IDENTITY));
+            boolean stopped = false;
+            for (int i = 0; i < 100; i++) {
+                var step = region.step(joined);
+                var when = "width " + width + ", step " + step.step();
+                for (var group : step.groups()) {
+                    var ledger = group.ledger();
+                    assertEquals(0, ledger.energyResidual(), 1e-5, when);
+                    assertEquals(0, ledger.unpaidDamage(), 1e-5, when);
+                    if (ledger.motionBefore() > 1 && ledger.motionAfter() < 1e-6) {
+                        stopped = true;
+                        var contacts = step.changes().stream().filter(Change.GroundDamaged.class::isInstance)
+                                .map(Change.GroundDamaged.class::cast).toList();
+                        assertEquals(2 * width, contacts.size(), when);
+                        for (var contact : contacts) {
+                            assertEquals(contacts.get(0).wear(), contact.wear(), 1e-6, when);
+                        }
+                    }
+                }
+            }
+            assertTrue(stopped, "Both plates should come to a stop");
+        }
+    }
+
+    @Test
     void identicalGroundColumnsKeepEqualWearWhenTheWholeFootStops() {
         var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
         add(region, ONE, BodyKind.HULL, box(Small.PLATE, 2, 60, 1), at(0.02, 0));
