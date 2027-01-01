@@ -22,7 +22,8 @@ final class FaceClip {
 
     private final double[] face = new double[3 * 16];
     private final double[] widest = new double[3 * 16];
-    private final double[] times = new double[34];
+    private final double[] travel = new double[3 * 16];
+    private double[] times = new double[34];
     private final double[] tilt = new double[3];
     private final double[] drift = new double[3];
     private final double[][] twist = new double[3][3];
@@ -143,6 +144,7 @@ final class FaceClip {
             for (int i = 0; i < count; i++) {
                 double at = points[3 * i + axis];
                 double half = drift[axis] + offset(twist[axis], i);
+                travel[3 * i + axis] = half;
                 least = Math.min(least, at - Math.abs(half));
                 most = Math.max(most, at + Math.abs(half));
                 if (Math.abs(half) > 1e-12) {
@@ -154,10 +156,92 @@ final class FaceClip {
                 return false;
             }
         }
+        n = edgeTimes(n, low, high);
         // Without a boundary crossing a persistent strip grips at its midpoint width.
         // Charging the widest extrapolated width would give a growing corner unearned grip.
         return n == 2 ? sweep(low, high, front, along, centre, slope)
                 : integrate(n, low, high, -1, 1, 0, null);
+    }
+
+    /** A moving edge can sweep over a receiving edge without a vertex ever crossing a plane. */
+    private int edgeTimes(int n, double[] low, double[] high) {
+        for (int start = 3 * (count - 1), end = 0; end < 3 * count; start = end, end += 3) {
+            int xSides = sides(start, end, 0, low, high);
+            int ySides = sides(start, end, 1, low, high);
+            int zSides = sides(start, end, 2, low, high);
+            if (xSides != 0 && ySides != 0) {
+                n = edgePair(n, start, end, 0, xSides, ySides, low, high);
+            }
+            if (ySides != 0 && zSides != 0) {
+                n = edgePair(n, start, end, 1, ySides, zSides, low, high);
+            }
+            if (zSides != 0 && xSides != 0) {
+                n = edgePair(n, start, end, 2, zSides, xSides, low, high);
+            }
+        }
+        return n;
+    }
+
+    private int sides(int start, int end, int axis, double[] low, double[] high) {
+        int a = start + axis;
+        int b = end + axis;
+        double least = Math.min(points[a] - Math.abs(travel[a]), points[b] - Math.abs(travel[b]));
+        double most = Math.max(points[a] + Math.abs(travel[a]), points[b] + Math.abs(travel[b]));
+        int lower = least < low[axis] && low[axis] < most ? 1 : 0;
+        return least < high[axis] && high[axis] < most ? lower | 2 : lower;
+    }
+
+    private int edgePair(int n, int start, int end, int u, int us, int vs, double[] low, double[] high) {
+        int v = (u + 1) % 3;
+        int w = (u + 2) % 3;
+        double ax = travel[start + u];
+        double ay = travel[start + v];
+        double dx = points[end + u] - points[start + u];
+        double dy = points[end + v] - points[start + v];
+        double vx = travel[end + u] - ax;
+        double vy = travel[end + v] - ay;
+        double a = ax * vy - ay * vx;
+        for (int i = us; i > 0; i &= i - 1) {
+            double x = points[start + u] - ((i & 1) != 0 ? low[u] : high[u]);
+            for (int j = vs; j > 0; j &= j - 1) {
+                double y = points[start + v] - ((j & 1) != 0 ? low[v] : high[v]);
+                // At contact the projected endpoints are collinear with the receiving corner.
+                // The signed area is quadratic in the centred time s = 2t - 1.
+                double b = ax * dy - ay * dx + x * vy - y * vx;
+                double c = x * dy - y * dx;
+                if (Math.abs(c) > Math.abs(b) + Math.abs(a)) {
+                    continue;
+                }
+                double discriminant = b * b - 4 * a * c;
+                if (discriminant < 0) {
+                    continue;
+                }
+                double q = -0.5 * (b + Math.copySign(Math.sqrt(discriminant), b));
+                if (Math.abs(q) > Math.abs(c)) {
+                    n = meet(n, c / q, x, y, start, end, w, low[w], high[w]);
+                }
+                if (Math.abs(a) > Math.abs(q)) {
+                    n = meet(n, q / a, x, y, start, end, w, low[w], high[w]);
+                }
+            }
+        }
+        return n;
+    }
+
+    private int meet(int n, double time, double x, double y, int start, int end, int w, double low, double high) {
+        int u = (w + 1) % 3;
+        int v = (w + 2) % 3;
+        double dx = points[end + u] - points[start + u] + time * (travel[end + u] - travel[start + u]);
+        double dy = points[end + v] - points[start + v] + time * (travel[end + v] - travel[start + v]);
+        double along = Math.abs(dx) >= Math.abs(dy)
+                ? -(x + time * travel[start + u]) / dx : -(y + time * travel[start + v]) / dy;
+        if (!(along > 0 && along < 1)) {
+            return n;
+        }
+        double from = points[start + w] + time * travel[start + w];
+        double to = points[end + w] + time * travel[end + w];
+        double at = from + along * (to - from);
+        return at >= low && at <= high ? crossing(n, 0.5 + 0.5 * time) : n;
     }
 
     private boolean integrate(int n, double[] low, double[] high, int axis, double sign, double centre,
@@ -253,6 +337,9 @@ final class FaceClip {
 
     private int crossing(int n, double time) {
         if (time > 0.0 && time < 1.0) {
+            if (n == times.length) {
+                times = Arrays.copyOf(times, 2 * n);
+            }
             times[n++] = time;
         }
         return n;

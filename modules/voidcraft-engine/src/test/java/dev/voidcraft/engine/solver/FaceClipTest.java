@@ -62,6 +62,42 @@ class FaceClipTest {
         assertEquals(5.0 / 12, face.mean, 1e-12);
     }
 
+    @Test
+    void aPlateCornerCrossesTheMiddleOfAnEdgeWithoutAnyVertexChangingSides() {
+        // A diamond slides over the corner of a square plate. At the end of the pass the
+        // intersection is a right triangle. Its legs grow at 0.1 blocks per step.
+        double leg = Math.sqrt(0.5) + 1.0 - 1.065 - 0.6;
+        double duration = leg / 0.1;
+        double peak = 0.5 * leg * leg;
+        for (int sign : List.of(1, -1)) {
+            FaceClip clip = cornerPass(sign, 0, 1);
+            assertEquals(peak, clip.area, 1e-12);
+            assertEquals(peak * duration / 3, clip.effective, 1e-12);
+            assertEquals(sign > 0 ? 1 - duration : 0, clip.enters, 1e-12);
+            assertEquals(sign > 0 ? 1 - duration / 4 : duration / 4, clip.mean, 1e-12);
+            FaceClip part = sign > 0 ? cornerPass(sign, 0.5, 1) : cornerPass(sign, 0, 0.5);
+            assertEquals(clip.effective, part.effective / 2, 1e-12);
+        }
+    }
+
+    private static FaceClip cornerPass(int sign, double from, double to) {
+        var clip = new FaceClip();
+        clip.start();
+        double mid = sign * (0.5 * (from + to) - 0.5);
+        double x = 1.115 - 0.1 * mid;
+        double z = 0.49 - 0.01 * mid;
+        double r = Math.sqrt(0.5);
+        clip.corner(x - r, 0.6, z);
+        clip.corner(x, 0.6 - r, z);
+        clip.corner(x + r, 0.6, z);
+        clip.corner(x, 0.6 + r, z);
+        double length = sign * (to - from);
+        clip.motion(-0.05 * length, 0, -0.005 * length, 0, 0, 0);
+        assertTrue(clip.moving(new double[] {-0.5, -0.5, -0.5}, new double[] {0.5, 0.5, 0.5},
+                2, -1, 0.005 * length, new double[3]));
+        return clip;
+    }
+
     private static FaceClip crossing(double depth, double tilt, double way, double spin) {
         FaceClip face = new FaceClip();
         face.start();
