@@ -35,6 +35,44 @@ class PartialStepTest {
     }
 
     @Test
+    void aSaveDuringTheFirstLayerKeepsUnpublishedChangesUntilTheyCanBeApplied() {
+        EngineRegion region = scene();
+        LiveRegion live = new LiveRegion(region, Runnable::run);
+        live.seal(StepInput.NONE, true);
+        live.open().orElseThrow();
+        assertTrue(region.view().body(ONE).cells() < live.view().body(ONE).cells());
+        var resumed = reload(region, live);
+        assertEquals(live.view().body(ONE).cells(), resumed.view().body(ONE).cells());
+        assertEquals(live.clock(), resumed.clock());
+        int lost = 0;
+        for (int tick = 0; tick < 10 && lost == 0; tick++) {
+            live.seal(StepInput.NONE, true);
+            resumed.seal(StepInput.NONE, true);
+            var expected = live.open().orElseThrow();
+            var actual = resumed.open().orElseThrow();
+            assertEquals(expected, actual);
+            assertEquals(live.clock(), resumed.clock());
+            lost += actual.steps().stream().mapToInt(step -> (int) step.changes().stream()
+                    .filter(change -> change instanceof Change.CellLost).count()).sum();
+        }
+        assertTrue(lost > 0);
+    }
+
+    private static LiveRegion reload(EngineRegion region, LiveRegion live) {
+        var restored = new EngineRegion(region.config(), Small.TABLE, GroundSource.space(), List.of());
+        for (var id : region.view().bodies().keySet()) {
+            restored.add(region.start(id));
+        }
+        var left = new java.util.TreeSet<>(region.view().bodies().keySet());
+        while (!left.isEmpty()) {
+            var group = region.remember(left.first());
+            restored.recall(group);
+            left.removeAll(group.bodies());
+        }
+        return new LiveRegion(restored, Runnable::run, live.clock().times());
+    }
+
+    @Test
     void publishingOneImpactPreservesTheWorkOfItsSlicesAcrossASkippedTick() {
         EngineRegion solver = scene();
         LiveRegion live = new LiveRegion(scene(), Runnable::run);
