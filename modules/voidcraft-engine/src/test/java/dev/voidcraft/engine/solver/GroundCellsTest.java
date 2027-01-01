@@ -22,6 +22,7 @@ import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -108,6 +109,36 @@ class GroundCellsTest {
                 && p.holderY == -21 && p.holderZ == 0 && p.closing > 0).findFirst().orElseThrow();
         assertEquals(4e6, top.giver.strength.push());
         assertEquals(0.1, top.face, 1e-8);
+    }
+
+    @Test
+    void aPlateOverFourPackedColumnsGivesToTheSameSupportWhenMakingRoom() {
+        var kept = new HashMap<BlockCell, GroundCells.Damage>();
+        for (int x = 0; x <= 1; x++) {
+            for (int z = 0; z <= 1; z++) {
+                for (int y = -1; y >= -20; y--) {
+                    var gone = new GroundCells.Damage(true, 1, CellDepth.NONE, SHE, -1 - y);
+                    kept.put(new BlockCell(x, y, z), gone);
+                }
+            }
+        }
+        var materials = new Materials(TABLE);
+        var ground = new GroundCells(SOIL, materials, kept, Set.of(SHE));
+        var cells = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        // 45 cm of vertical overlap, 50 cm along each horizontal axis. The centres alone
+        // suggest a side impact, but the least movement to clear every column is straight up.
+        var state = BodyMotion.still(new WorldPoint(0.5, -21 + 0.55, 0.5), Rotation.IDENTITY);
+        var body = new EngineBody(BodyStart.hull(new BodyId(SHE), cells, state), TABLE);
+        var plate = new Mover(body, 0, Outside.NONE, false);
+        var rules = BreakRules.ALL_BREAK;
+        var input = new RegionSolver.Input(1, List.of(body), Map.of(), Set.of(), Map.of(), Map.of(), Set.of(),
+                Set.of(), SHE, rules, false, List.of(), List.of());
+        var group = new GroupStep(input, 1, false, RegionConfig.STANDARD, new Giving(materials, rules),
+                new ContactBook(), new Marks(), List.of(plate), ground);
+        assertTrue(group.run());
+        // Each packed column can push at 6.3 MN/m². The 4 MN/m² plate should give.
+        assertEquals(CellDepth.of(BlockFacing.DOWN, 1), plate.cells.depthAt(0, 0, 0));
+        assertTrue(ground.changed().isEmpty());
     }
 
     @Test
