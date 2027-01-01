@@ -65,6 +65,23 @@ class CrewGravityPlacementTest {
     }
 
     @Test
+    void anAcknowledgmentAndItsPositionEchoCanRepeatTheSentPointWhileTheHullMoves() {
+        WorldPoint sent = new WorldPoint(100, 70, 5);
+        WorldPoint ahead = new WorldPoint(105, 70, 5);
+        WorldPoint now = new WorldPoint(110, 70, 5);
+        Standing waiting = Standing.placed(null, HERS, sent, 10).carried(ahead);
+        assertTrue(waiting.waiting(HERS, sent, 11), "vanilla accepts the teleport at its original target");
+        waiting = waiting.carried(now);
+        assertTrue(waiting.waiting(HERS, sent, 12), "the automatic PosRot reply repeats that target");
+        assertTrue(waiting.waiting(HERS, now, 12), "the server can still correct to the current deck");
+        assertFalse(waiting.waiting(HERS, ahead, 12), "a different movement is not the echo");
+        waiting = Standing.placed(waiting, HERS, now, 13);
+        assertFalse(waiting.waiting(HERS, sent, 14), "the newer correction supersedes the old one");
+        assertTrue(waiting.waiting(HERS, now, 14));
+        assertFalse(waiting.waiting(HERS, now, 30), "repeated corrections cannot renew the wait");
+    }
+
+    @Test
     void aCorrectionRidesWithTheDeckOnlyWhileWaitingForAReport() {
         WorldPoint at = new WorldPoint(5, 70, 5);
         Standing waiting = Standing.placed(null, HERS, at, 10);
