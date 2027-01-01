@@ -24,6 +24,9 @@ final class FaceClip {
     private final double[] widest = new double[3 * 16];
     private final double[] times = new double[34];
     private final double[] tilt = new double[3];
+    private final double[] drift = new double[3];
+    private final double[][] twist = new double[3][3];
+    private double widestTime;
     /** Second moments per square metre, in the two axes of the holder face. */
     double uu;
     double uv;
@@ -111,6 +114,54 @@ final class FaceClip {
             effective = area;
             return hit;
         }
+        return integrate(n, low, high, axis, sign, centre, slope);
+    }
+
+    /** Half a part of relative motion at the centre of the receiving cell, in its axes.
+     * A point p of the driving face moves by drift + spin cross p in that time. */
+    void motion(double x, double y, double z, double wx, double wy, double wz) {
+        drift[0] = x;
+        drift[1] = y;
+        drift[2] = z;
+        twist[0][1] = -wz;
+        twist[0][2] = wy;
+        twist[1][0] = wz;
+        twist[1][2] = -wx;
+        twist[2][0] = -wy;
+        twist[2][1] = wx;
+    }
+
+    /** A face sliding across a seam can leave one plate before it even reaches the other.
+     * Keep all three pairs of clipping planes moving together in material coordinates. */
+    boolean moving(double[] low, double[] high, int front, double along, double centre, double[] slope) {
+        int n = 2;
+        times[0] = 0;
+        times[1] = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            double least = Double.POSITIVE_INFINITY;
+            double most = Double.NEGATIVE_INFINITY;
+            for (int i = 0; i < count; i++) {
+                double at = points[3 * i + axis];
+                double half = drift[axis] + offset(twist[axis], i);
+                least = Math.min(least, at - Math.abs(half));
+                most = Math.max(most, at + Math.abs(half));
+                if (Math.abs(half) > 1e-12) {
+                    n = crossing(n, 0.5 + 0.5 * (low[axis] - at) / half);
+                    n = crossing(n, 0.5 + 0.5 * (high[axis] - at) / half);
+                }
+            }
+            if (most <= low[axis] || least >= high[axis]) {
+                return false;
+            }
+        }
+        // Without a boundary crossing a persistent strip grips at its midpoint width.
+        // Charging the widest extrapolated width would give a growing corner unearned grip.
+        return n == 2 ? sweep(low, high, front, along, centre, slope)
+                : integrate(n, low, high, -1, 1, 0, null);
+    }
+
+    private boolean integrate(int n, double[] low, double[] high, int axis, double sign, double centre,
+            double[] slope) {
         int corners = count;
         System.arraycopy(points, 0, face, 0, 3 * corners);
         Arrays.sort(times, 0, n);
@@ -141,19 +192,19 @@ final class FaceClip {
                 count = corners;
                 System.arraycopy(face, 0, points, 0, 3 * count);
                 double scale = sign * (2 * t - 1);
-                for (int k = 0; k < 3; k++) {
-                    tilt[k] = scale * slope[k];
+                if (axis >= 0) {
+                    slice(axis, low[axis], high[axis], scale, centre, slope);
+                } else {
+                    for (int side = 0; side < 3 && count >= 3; side++) {
+                        slice(side, low[side], high[side], scale, drift[side], twist[side]);
+                    }
                 }
-                cut(axis, 1.0, from - scale * centre, tilt);
-                for (int k = 0; k < 3; k++) {
-                    tilt[k] = -tilt[k];
-                }
-                cut(axis, -1.0, scale * centre - to, tilt);
                 if (count < 3 || !measure()) {
                     continue;
                 }
                 if (area > peak) {
                     peak = area;
+                    widestTime = axis >= 0 ? 0 : scale;
                     rememberBite();
                     caught = count;
                     System.arraycopy(points, 0, widest, 0, 3 * count);
@@ -183,6 +234,17 @@ final class FaceClip {
         return true;
     }
 
+    private void slice(int axis, double from, double to, double scale, double centre, double[] slope) {
+        for (int k = 0; k < 3; k++) {
+            tilt[k] = scale * slope[k];
+        }
+        cut(axis, 1.0, from - scale * centre, tilt);
+        for (int k = 0; k < 3; k++) {
+            tilt[k] = -tilt[k];
+        }
+        cut(axis, -1.0, scale * centre - to, tilt);
+    }
+
     private void rememberBite() {
         biteX = x;
         biteY = y;
@@ -197,6 +259,7 @@ final class FaceClip {
     }
 
     void start() {
+        widestTime = 0;
         count = 0;
     }
 
@@ -207,7 +270,8 @@ final class FaceClip {
         count++;
     }
 
-    /** Keeps what has sign * coordinate above a limit. */
+    /** Include the boundary itself for the instantaneous footprint. Only samples inside
+     * a time interval add work, so touching a plane for an instant cannot deliver an impulse. */
     private void cut(int axis, double sign, double limit, double[] slope) {
         int kept = 0;
         for (int from = count - 1, to = 0; to < count; from = to++) {
@@ -217,14 +281,14 @@ final class FaceClip {
                 a += offset(slope, from);
                 b += offset(slope, to);
             }
-            if (a > 0.0 != b > 0.0) {
+            if (a > 0 && b < 0 || a < 0 && b > 0) {
                 double share = a / (a - b);
                 for (int k = 0; k < 3; k++) {
                     next[3 * kept + k] = points[3 * from + k] + share * (points[3 * to + k] - points[3 * from + k]);
                 }
                 kept++;
             }
-            if (b > 0.0) {
+            if (b >= 0) {
                 System.arraycopy(points, 3 * to, next, 3 * kept, 3);
                 kept++;
             }
@@ -275,18 +339,24 @@ final class FaceClip {
 
     /** The lowest place of the patch along an axis. */
     double least(int axis) {
-        double least = points[axis];
+        double least = position(axis, 0);
         for (int at = 1; at < count; at++) {
-            least = Math.min(least, points[3 * at + axis]);
+            least = Math.min(least, position(axis, at));
         }
         return least;
     }
 
+    /** Edge exposure belongs to the receiving cell at contact. Moment arms stay on the driving face. */
+    private double position(int axis, int at) {
+        double point = points[3 * at + axis];
+        return widestTime == 0 ? point : point + widestTime * (drift[axis] + offset(twist[axis], at));
+    }
+
     /** The highest place of the patch along an axis. */
     double most(int axis) {
-        double most = points[axis];
+        double most = position(axis, 0);
         for (int at = 1; at < count; at++) {
-            most = Math.max(most, points[3 * at + axis]);
+            most = Math.max(most, position(axis, at));
         }
         return most;
     }

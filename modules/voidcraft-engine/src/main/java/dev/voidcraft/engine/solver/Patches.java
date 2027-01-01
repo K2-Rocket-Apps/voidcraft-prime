@@ -279,6 +279,21 @@ final class Patches {
         double wx = r[0] * sx + r[3] * sy + r[6] * sz;
         double wy = r[1] * sx + r[4] * sy + r[7] * sz;
         double wz = r[2] * sx + r[5] * sy + r[8] * sz;
+        // The centre of the receiving cell is the origin of the clipping planes.
+        double x = block.x + 0.5;
+        double y = block.y + 0.5;
+        double z = block.z + 0.5;
+        double px = block.owner.pivot[0] + r[0] * x + r[1] * y + r[2] * z;
+        double py = block.owner.pivot[1] + r[3] * x + r[4] * y + r[5] * z;
+        double pz = block.owner.pivot[2] + r[6] * x + r[7] * y + r[8] * z;
+        double vx = speed(holder, 0, px, py, pz) - speed(block.owner, 0, px, py, pz);
+        double vy = speed(holder, 1, px, py, pz) - speed(block.owner, 1, px, py, pz);
+        double vz = speed(holder, 2, px, py, pz) - speed(block.owner, 2, px, py, pz);
+        double half = 0.5 * dt;
+        double dx = half * (r[0] * vx + r[3] * vy + r[6] * vz);
+        double dy = half * (r[1] * vx + r[4] * vy + r[7] * vz);
+        double dz = half * (r[2] * vx + r[5] * vy + r[8] * vz);
+        clip.motion(dx, dy, dz, half * wx, half * wy, half * wz);
         int open = open(holder, hx, hy, hz);
         int depth = holder.cells.section(hx >> 4, hy >> 4, hz >> 4).depth(CellSection.index(hx, hy, hz));
         double[] corner = new double[3];
@@ -322,6 +337,8 @@ final class Patches {
             }
             room(giver, nx, ny, nz);
             int axis = front(nx, ny, nz);
+            boolean slides = wx != 0 || wy != 0 || wz != 0
+                    || axis != 0 && dx != 0 || axis != 1 && dy != 0 || axis != 2 && dz != 0;
             double along = axis == 0 ? nx : axis == 1 ? ny : nz;
             // A turning edge can reach the block before the centre does. Normal speed varies
             // across the face by (normal cross relative spin) dotted with the arm from its centre.
@@ -331,7 +348,9 @@ final class Patches {
             slope[2] = scale * (nx * wy - ny * wx);
             double centre = scale * closing(holder, giver, hx + 0.5, hy + 0.5, hz + 0.5, k, side);
             double sweep = centre - slope[0] * cx - slope[1] * cy - slope[2] * cz;
-            if (clip.sweep(low, high, axis, along, sweep, slope)) {
+            boolean reaches = slides ? clip.moving(low, high, axis, along, sweep, slope)
+                    : clip.sweep(low, high, axis, along, sweep, slope);
+            if (reaches) {
                 patch(pair, giver, holder, hx, hy, hz, holderRow, nx, ny, nz, k, dt);
             }
         }
