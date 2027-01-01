@@ -378,6 +378,7 @@ public final class CrashJudge {
      */
     private void takeOut(BodyId id, Map<Watch, Double> damageNow) {
         JudgeBody body = bodies.get(id);
+        damage += worn(body);
         if (!body.fixed && body.count > 0) {
             motionNow -= bulk(id).energy(body.motion);
             momentumNow = momentumNow.minus(body.motion.velocity().scaled(body.kilograms()));
@@ -489,7 +490,7 @@ public final class CrashJudge {
         }
     }
 
-    /** Blocks that fly off in one piece are lost and are no damage: nothing was spent on breaking them. */
+    /** A loose piece costs no crush work to detach. Earlier damage to its blocks still counts. */
     private int debris(Change.Debris debris, Map<String, List<String>> told) {
         JudgeBody parent = bodies.get(debris.parent());
         int count = 0;
@@ -498,10 +499,13 @@ public final class CrashJudge {
             cut(debris.parent(), parent, debris.cells(), leaving);
         }
         for (BlockCell cell : leaving) {
-            if (parent == null || parent.take(cell) == null) {
+            double wear = parent == null ? 0.0 : parent.wear.getOrDefault(cell, 0.0);
+            MaterialRow row = parent == null ? null : parent.take(cell);
+            if (row == null) {
                 fault(Fault.Kind.CELLS_AND_WEIGHT, debris.parent() + " lost " + cell + " as debris, which was not"
                         + " there");
             } else {
+                damage += wear * row.crushWork();
                 count++;
             }
         }
@@ -1062,14 +1066,20 @@ public final class CrashJudge {
                 meeting.depth, meeting.allDamage, meeting.allClosing, Optional.ofNullable(worst.peak));
     }
 
+    private double worn(JudgeBody body) {
+        double total = 0.0;
+        for (Map.Entry<BlockCell, Double> entry : body.wear.entrySet()) {
+            BlockCell cell = entry.getKey();
+            total += entry.getValue() * table.row(body.row(cell.x(), cell.y(), cell.z())).crushWork();
+        }
+        return total;
+    }
+
     /** Settles what can only be said at the end, and gives the report. */
     public CrashReport finish() {
         double worn = 0.0;
         for (JudgeBody body : bodies.values()) {
-            for (Map.Entry<BlockCell, Double> entry : body.wear.entrySet()) {
-                BlockCell cell = entry.getKey();
-                worn += entry.getValue() * table.row(body.row(cell.x(), cell.y(), cell.z())).crushWork();
-            }
+            worn += worn(body);
         }
         for (Map.Entry<BlockCell, Double> entry : ground.wear.entrySet()) {
             worn += entry.getValue() * table.row(ground.row(entry.getKey())).crushWork();
