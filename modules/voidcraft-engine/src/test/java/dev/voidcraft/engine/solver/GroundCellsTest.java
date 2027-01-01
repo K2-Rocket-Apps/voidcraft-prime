@@ -2,15 +2,26 @@ package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabGround;
+import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.rule.BreakRule;
+import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
 /** What one cell of the ground holds. Soil: 300 kN and 300 kJ, 32 kN by shear on each side. Rock: 8 MN and 8 MJ. */
@@ -33,6 +44,49 @@ class GroundCellsTest {
             boolean down) {
         GroundCells cells = new GroundCells(source, new Materials(TABLE), kept, Set.of(SHE));
         return cells.strength(0, y, 0, source.material(0, y, 0), down, down ? cells.packed(0, y, 0) : 0);
+    }
+
+    private static Patches press(int y, double dy, Map<BlockCell, GroundCells.Damage> kept) {
+        Materials materials = new Materials(TABLE);
+        GroundCells ground = new GroundCells(SOIL, materials, kept, Set.of(SHE));
+        var cells = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        var state = BodyMotion.still(new WorldPoint(0.9, y + dy, 0), Rotation.IDENTITY);
+        Mover plate = new Mover(new EngineBody(BodyStart.hull(new BodyId(SHE), cells, state), TABLE),
+                0, Outside.NONE, false);
+        Mover soil = new Mover(ground, 1);
+        plate.index = 0;
+        soil.index = 1;
+        plate.before[0] = -1;
+        plate.before[1] = -1;
+        var rules = new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of(
+                new BlockCell(-1, y, 0), BreakRule.HOLDS, new BlockCell(0, y - 1, 0), BreakRule.HOLDS));
+        var patches = new Patches(new Giving(materials, rules), new PushSolve(new Mover[] {plate, soil}));
+        Touching pair = new Touching(plate, soil, null);
+        pair.look(new Marks(), 0);
+        patches.add(pair, RegionConfig.STEP);
+        return patches;
+    }
+
+    @Test
+    void aPackedShaftTakesTheVerticalFaceEvenWhenItsCentreIsOffToTheSide() {
+        var patches = press(-21, 0.8, shaft(-20, SHE));
+        // The pressure is vertical. The packed 6.3 MN column can crush the 4 MN plate.
+        var top = patches.list.stream().filter(p -> p.holder.ground != null && p.holderX == 0
+                && p.holderY == -21 && p.holderZ == 0 && p.closing > 0).findFirst().orElseThrow();
+        assertEquals(4e6, top.giver.strength.push());
+        assertEquals(0.1, top.face, 1e-8);
+    }
+
+    @Test
+    void twoDirectionsCannotSpendTheLastWorkOfOneSoilBlockTwice() {
+        var worn = new GroundCells.Damage(false, 0.9999, CellDepth.NONE, SHE, 0);
+        Patches patches = press(-1, 0.9, Map.of(new BlockCell(0, -1, 0), worn));
+        patches.limit();
+        var contacts = patches.order.stream().filter(g -> g.owner.ground != null && g.x == 0
+                && g.y == -1 && g.z == 0 && g.planned > 0).toList();
+        assertEquals(2, contacts.size());
+        double planned = contacts.stream().mapToDouble(g -> g.planned * g.share / g.strength.crush()).sum();
+        assertEquals(1 - contacts.get(0).wear, planned, 1e-10);
     }
 
     @Test
