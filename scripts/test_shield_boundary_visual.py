@@ -78,15 +78,24 @@ class ShieldBoundaryPicturesTest(unittest.TestCase):
     def test_only_a_finished_observer_capture_with_a_ship_can_be_the_baseline(self):
         prefix = "SHIELD-BOUNDARY-OBSERVER FINISHED-CAPTURE 01-dorsal-before-tnt "
         # Exactly as ShieldBoundaryObserver writes it.
-        valid = ("still for 2000 ms, ship=true shipSections=true ground=18/18 picture=0.2500 drawn=true "
-                 "changed=0.0010 chunksPresent=18/18 sections=41")
+        # Run 53026913708's view with its one chunk out of view, (2,2) behind the camera, not asked about.
+        valid = ("still for 2000 ms, ship=true shipSections=true ground=13/13 picture=0.2500 drawn=true "
+                 "changed=0.0010 chunksPresent=14/14 outOfView=1 sections=47")
         refused = {
             "early": valid.replace("2000 ms", "1999 ms"),
             "timed out": valid.replace(" chunksPresent", " (TIMED OUT) chunksPresent"),
             "no ship on the line": valid.replace("ship=true", "ship=false"),
             "ship's sections not built": valid.replace("shipSections=true", "shipSections=false"),
-            "a chunk round the camera not built": valid.replace("ground=18/18", "ground=17/18"),
-            "no chunk asked about": valid.replace("ground=18/18", "ground=0/0"),
+            "a chunk in view not built": valid.replace("ground=13/13", "ground=12/13"),
+            "no chunk asked about": valid.replace("ground=13/13", "ground=0/0"),
+            "a chunk neither asked about nor out of view": valid.replace("outOfView=1", "outOfView=0"),
+            "more out of view than there are": valid.replace("outOfView=1", "outOfView=2"),
+            "no count out of view": valid.replace(" outOfView=1", ""),
+            # Run 53026913708 waited 60 s on this: every chunk near asked about, the one behind the camera never built.
+            "run 53026913708": "still for 0 ms, ship=true shipSections=true ground=13/14 picture=0.4482 drawn=true "
+                               "changed=0.0000 (TIMED OUT) chunksPresent=14/14 sections=47",
+            "run 53026913708 not timed out": "still for 2000 ms, ship=true shipSections=true ground=13/14 "
+                                             "picture=0.4482 drawn=true changed=0.0000 chunksPresent=14/14 sections=47",
             "too much sky": valid.replace("picture=0.2500", "picture=0.2499"),
             "queue not empty": valid.replace("drawn=true", "drawn=false"),
             "not still": valid.replace("changed=0.0010", "changed=0.0011"),
@@ -114,8 +123,8 @@ class ShieldBoundaryPicturesTest(unittest.TestCase):
         counts = re.search(r'String counts = String\.format\(Locale\.ROOT, "([^"]+)"', java)[1]
         logged = re.search(r'LOGGER\.info\("\{\} FINISHED-CAPTURE \{\} ([^"]+)"', java)[1]
         self.assertEqual("still for {} ms, {}{} {}", logged)
-        line = "still for 2000 ms, " + state % ("true", "true", 18, 18, 0.45, "true", 0.0) + "" + " " + counts % (
-            18, 18, 41)
+        line = "still for 2000 ms, " + state % ("true", "true", 13, 13, 0.45, "true", 0.0) + "" + " " + counts % (
+            14, 14, 1, 47)
         spec = importlib.util.spec_from_file_location("shield_boundary_visual_assert", SCRIPT)
         script = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(script)
