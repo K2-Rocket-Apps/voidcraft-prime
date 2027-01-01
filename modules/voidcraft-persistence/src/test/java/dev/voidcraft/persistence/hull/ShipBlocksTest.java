@@ -45,6 +45,21 @@ final class ShipBlocksTest {
     }
 
     @Test
+    void aPackageWithPopulatedBlocksAndLooksValidatesWithoutTheWorldRegistry() throws IOException {
+        var names = Map.of(0, AIR, 93, ON, 94, OFF);
+        var sections = List.of(lamp(3, 0, 93, (byte) 1), lamp(8, 0, 94, (byte) 0));
+        var captured = ShipBlocks.capture(sections, names::get);
+        var parts = ShipPackageCodecTest.parts();
+        parts.put("blocks", captured.blocks());
+        parts.put("looks", captured.looks());
+        var ship = new ShipPackage(ShipPackageCodecTest.header(1, 2, java.util.Optional.empty()), parts);
+        var bytes = ShipPackageCodecTest.write(ship);
+        var loaded = ShipPackageCodec.read(new java.io.ByteArrayInputStream(bytes));
+        var restored = new ShipBlocks.Parts(loaded.parts().get("blocks"), loaded.parts().get("looks"));
+        assertEquals(sections, ShipBlocks.restore(restored, Map.of(AIR, 0, ON, 93, OFF, 94)::get));
+    }
+
+    @Test
     void changingOneLampDoesNotChangeAnotherSectionOrItsDamage() throws IOException {
         var names = Map.of(0, AIR, 93, ON, 94, OFF);
         var steady = lamp(3, 0, 94, (byte) 0);

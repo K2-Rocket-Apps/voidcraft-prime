@@ -115,6 +115,22 @@ public final class ShipBlocks {
         return bytes.toByteArray();
     }
 
+    /** Validate named states before replacing a save, without the live registry or a second hull in memory. */
+    static void verify(Parts saved) throws IOException {
+        var present = new java.util.BitSet();
+        saved.blocks().visitSections((number, payload, hash) -> {
+            var states = new HashMap<State, Integer>();
+            restore(number, payload, null, state -> states.computeIfAbsent(state, key -> states.size()));
+            present.set(number);
+        });
+        saved.looks().visitSections((number, payload, hash) -> {
+            if (!present.get(number)) {
+                throw new IOException("appearance without a block section");
+            }
+            appearances(payload);
+        });
+    }
+
     /** The receiving registry must return a negative value for an unknown state, including unknown properties. */
     public static List<FrozenSection> restore(Parts saved, ToIntFunction<State> ids) throws IOException {
         var blocks = ShipSections.decode(saved.blocks());

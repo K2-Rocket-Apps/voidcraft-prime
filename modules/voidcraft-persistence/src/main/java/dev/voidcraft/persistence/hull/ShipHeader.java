@@ -57,6 +57,12 @@ public record ShipHeader(int dataVersion, ShipId id, long number, ShipKey key, S
         }
     }
 
+    /** A later save, even by a new owner, cannot rewind an independent ship counter. */
+    boolean rewinds(ShipHeader earlier) {
+        return owner < earlier.owner || save < earlier.save || incarnation < earlier.incarnation
+                || hullVersion < earlier.hullVersion || lastMove < earlier.lastMove;
+    }
+
     public ShipIdentityRecord binding() {
         return new ShipIdentityRecord(key, number, pose.region().world());
     }

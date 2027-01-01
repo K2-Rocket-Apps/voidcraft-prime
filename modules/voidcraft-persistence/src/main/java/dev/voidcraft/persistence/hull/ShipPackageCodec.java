@@ -39,8 +39,22 @@ public final class ShipPackageCodec {
         }
     }
 
+    /** Part hashes detect damaged bytes. Also check that the known formats can be decoded. */
+    private static void verifyPayloads(ShipPackage ship) throws IOException {
+        var parts = ship.parts();
+        try {
+            ShipBlocks.verify(new ShipBlocks.Parts(parts.get("blocks"), parts.get("looks")));
+            parts.get("block_entities").visitSections((number, payload, hash) -> { });
+            ShipRiders.decode(parts.get("riders"));
+        } catch (EOFException | IllegalArgumentException malformed) {
+            // All declared bytes are present. A malformed section is not an interrupted staging write.
+            throw new IOException("malformed ship payload for " + ship.header().id(), malformed);
+        }
+    }
+
     /** Leaves the caller's stream open at the first byte after the package. */
     public static void write(OutputStream stream, ShipPackage ship) throws IOException {
+        verifyPayloads(ship);
         var buffer = new ByteArrayOutputStream();
         var directory = new DataOutputStream(buffer);
         ShipHeaderCodec.write(directory, ship.header());
@@ -50,9 +64,6 @@ public final class ShipPackageCodec {
         directory.writeShort(ship.parts().size());
         for (var entry : ship.parts().entrySet()) {
             var part = entry.getValue();
-            if (ShipPackage.SECTIONED.contains(entry.getKey())) {
-                part.verifySections();
-            }
             directory.writeUTF(entry.getKey());
             directory.writeInt(part.version());
             directory.writeBoolean(part.required());
@@ -145,18 +156,13 @@ public final class ShipPackageCodec {
             if (!MessageDigest.isEqual(entry.hash(), digest(payload))) {
                 throw new IOException("damaged ship part " + entry.name());
             }
-            if (ShipPackage.SECTIONED.contains(entry.name())) {
-                try {
-                    ShipSections.verify(payload);
-                } catch (EOFException malformed) {
-                    throw new IOException("malformed ship section " + entry.name(), malformed);
-                }
-            }
             parts.put(entry.name(), new ShipPackage.Part(entry.version(), entry.required(), payload));
         }
         if (in.read() != -1) {
             throw new IOException("trailing ship package bytes");
         }
-        return new ShipPackage(index.header(), parts);
+        var ship = new ShipPackage(index.header(), parts);
+        verifyPayloads(ship);
+        return ship;
     }
 }

@@ -62,11 +62,11 @@ public record ShipPackage(ShipHeader header, Map<String, Part> parts) {
         }
 
         void write(DataOutput output) throws IOException {
-            output.write(bytes);
+            output.write(bytes());
         }
 
-        void verifySections() throws IOException {
-            ShipSections.verify(bytes);
+        void visitSections(ShipSections.Visitor visitor) throws IOException {
+            ShipSections.visit(bytes, visitor);
         }
 
         byte[] digest() {

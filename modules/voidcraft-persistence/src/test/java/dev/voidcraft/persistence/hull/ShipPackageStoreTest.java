@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.hull;
 
 import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.header;
 import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.parts;
+import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.revision;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,6 +36,22 @@ final class ShipPackageStoreTest {
 
     private void advance(long millis) {
         nanos.addAndGet(TimeUnit.MILLISECONDS.toNanos(millis));
+    }
+
+    @Test
+    void aQueuedSaveCannotBeSupersededByARewind() throws IOException {
+        var saved = new ArrayList<ShipPackage>();
+        var store = new ShipPackageStore(batch -> {
+            saved.addAll(batch);
+            return Map.of();
+        }, nanos::get, warnings::add);
+        var live = revision(30, 4, 80, 5);
+        store.submit(live);
+        for (var stale : List.of(revision(31, 3, 81, 5), revision(31, 5, 12, 5), revision(31, 4, 80, 3))) {
+            assertThrows(IllegalArgumentException.class, () -> store.submit(stale));
+        }
+        store.writeReady();
+        assertEquals(List.of(live), saved);
     }
 
     @Test

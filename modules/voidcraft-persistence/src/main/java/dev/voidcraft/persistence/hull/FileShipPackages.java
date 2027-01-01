@@ -152,7 +152,7 @@ public final class FileShipPackages {
         var header = ship.header();
         if (!directory(old).equals(directory(header)) || !header.id().equals(old.id())
                 || !old.key().equals(header.key()) || header.number() != old.number()
-                || header.owner() < old.owner() || header.save() < old.save()) {
+                || header.rewinds(old)) {
             throw new IOException("stale or conflicting ship owner or save for " + header.id());
         }
         if (old.save() != header.save() || old.owner() != header.owner()) {

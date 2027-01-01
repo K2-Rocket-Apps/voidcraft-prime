@@ -2,6 +2,7 @@ package dev.voidcraft.persistence.hull;
 
 import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.header;
 import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.parts;
+import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.revision;
 import static dev.voidcraft.persistence.hull.ShipPackageCodecTest.write;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -129,6 +131,44 @@ final class FileShipPackagesTest {
         assertEquals(latest, store.load(live.header().id()));
         assertFalse(Files.exists(next));
         assertFalse(Files.exists(temp));
+    }
+
+    @Test
+    void higherSaveCannotRewindTheShipOrItsHullOrLastMove() throws IOException {
+        var store = new FileShipPackages(world);
+        var live = revision(30, 4, 80, 5);
+        store.save(List.of(live));
+        for (var stale : List.of(revision(31, 3, 81, 5), revision(31, 5, 12, 5), revision(31, 4, 80, 3))) {
+            assertThrows(IOException.class, () -> store.save(List.of(stale)));
+            assertArrayEquals(write(live), Files.readAllBytes(file(live)));
+        }
+    }
+
+    @Test
+    void aValidDigestCannotMakeADamagedBlockSectionUsable() throws IOException {
+        rejectPart("blocks", ShipSections.encode(Map.of(9, new byte[] {0})));
+    }
+
+    @Test
+    void aValidDigestCannotMakeAnOrphanedAppearanceUsable() throws IOException {
+        rejectPart("looks", ShipSections.encode(Map.of(9, new byte[] {0, 0})));
+    }
+
+    @Test
+    void aValidDigestCannotMakeATruncatedRiderUsable() throws IOException {
+        rejectPart("riders", new ShipPackage.Part(1, true, new byte[] {0}));
+    }
+
+    private void rejectPart(String name, ShipPackage.Part invalid) throws IOException {
+        var store = new FileShipPackages(world);
+        var live = ship(1, 1);
+        store.save(List.of(live));
+        var broken = parts();
+        broken.put(name, invalid);
+        var next = new ShipPackage(header(1, 2, Optional.empty()), broken);
+        assertThrows(IOException.class, () -> store.save(List.of(next)));
+        assertArrayEquals(write(live), Files.readAllBytes(file(live)));
+        assertEquals(live, store.load(live.header().id()));
     }
 
     @Test

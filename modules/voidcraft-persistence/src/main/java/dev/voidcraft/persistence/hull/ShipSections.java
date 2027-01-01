@@ -51,11 +51,11 @@ public final class ShipSections {
         visit(bytes, (number, payload, hash) -> { });
     }
 
-    private interface Visitor {
-        void section(int number, byte[] payload, byte[] hash);
+    interface Visitor {
+        void section(int number, byte[] payload, byte[] hash) throws IOException;
     }
 
-    private static void visit(byte[] bytes, Visitor visitor) throws IOException {
+    static void visit(byte[] bytes, Visitor visitor) throws IOException {
         var in = new DataInputStream(new ByteArrayInputStream(bytes));
         int count = in.readInt();
         if (count < 0 || count > FrozenSection.SECTIONS || count > in.available() / 40) {

@@ -82,7 +82,7 @@ public final class ShipPackageStore implements AutoCloseable {
             if (entry.latest == ship) {
                 return;
             }
-            if (header.owner() < previous.owner() || header.save() < previous.save()
+            if (header.rewinds(previous)
                     || header.owner() == previous.owner() && header.save() == previous.save()
                     || !header.key().equals(previous.key()) || header.number() != previous.number()
                     || !header.transfer().equals(previous.transfer())) {

@@ -55,6 +55,31 @@ final class ShipPackageCodecTest {
                 new ModelPoint(x + 2.5, 1282.25, x + 1.5));
     }
 
+    static ShipPackage revision(long save, int incarnation, int version, long move) throws IOException {
+        var h = header(7, save, Optional.empty());
+        var changed = new ShipHeader(h.dataVersion(), h.id(), h.number(), h.key(), h.name(), h.pose(), h.extent(),
+                h.highestComponent(), h.aboard(), h.owner(), h.save(), incarnation, version, h.vessel(), move,
+                h.transfer(), h.originalNumber(), h.design(), h.feel(), h.build(), h.worldTime(), h.massHint(),
+                h.centreHint());
+        return new ShipPackage(changed, parts());
+    }
+
+    @Test
+    void retainingAnOutputBufferCannotChangeASealedSnapshot() throws IOException {
+        var ship = new ShipPackage(header(2, 99, Optional.empty()), parts());
+        byte[] before = write(ship);
+        var retained = new ArrayList<byte[]>();
+        ShipPackageCodec.write(new ByteArrayOutputStream() {
+            @Override
+            public void write(byte[] bytes, int from, int length) {
+                retained.add(bytes);
+                super.write(bytes, from, length);
+            }
+        }, ship);
+        retained.forEach(bytes -> Arrays.fill(bytes, (byte) 0));
+        assertArrayEquals(before, write(ship));
+    }
+
     static Map<String, ShipPackage.Part> parts() throws IOException {
         var parts = new TreeMap<String, ShipPackage.Part>();
         for (var entry : ShipPackage.FORMATS.entrySet()) {
@@ -64,6 +89,10 @@ final class ShipPackageCodecTest {
                     : new ShipPackage.Part(format.version(), format.required(), data);
             parts.put(entry.getKey(), part);
         }
+        var empty = ShipBlocks.capture(List.of(), ignored -> null);
+        parts.put("blocks", empty.blocks());
+        parts.put("looks", empty.looks());
+        parts.put("riders", ShipRiders.encode(List.of()));
         return parts;
     }
 
