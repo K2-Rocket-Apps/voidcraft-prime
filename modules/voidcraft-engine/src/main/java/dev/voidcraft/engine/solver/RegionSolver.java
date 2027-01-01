@@ -981,7 +981,14 @@ public final class RegionSolver {
         }
         book.age(idle);
         for (GroupStep group : done.values()) {
-            changes.addAll(group.told());
+            for (Change change : group.told()) {
+                BlockCell soil = change instanceof Change.GroundDamaged dent ? dent.cell()
+                        : change instanceof Change.GroundLost lost ? lost.cell() : null;
+                // The ground map and its replay must agree, even if separate hulls bear on the same block.
+                if (soil == null || groundNow.get(soil).equals(group.groundChanges().get(soil))) {
+                    changes.add(change);
+                }
+            }
             Heirs.handOn(group, book);
             for (Mover mover : group.bodies()) {
                 BodyId id = mover.body.id();
@@ -1122,8 +1129,9 @@ public final class RegionSolver {
         if (one.gone() != other.gone()) {
             return one.gone() ? one : other;
         }
-        int byWear = Double.compare(one.wear(), other.wear());
-        return byWear > 0 || byWear == 0 && one.by() < other.by() ? one : other;
+        // Groups arrive in increasing physical rank. On equal wear the first keeps its packed support,
+        // even when the two ships are loaded in the opposite order.
+        return one.wear() >= other.wear() ? one : other;
     }
 
     private static List<ContactSpeedChange> told(Mover mover) {

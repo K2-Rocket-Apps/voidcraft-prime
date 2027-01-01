@@ -204,6 +204,43 @@ class HookMemoryTest {
     }
 
     @Test
+    void aBackingPlateCannotReceiveTheSameBiteOnTwoPerpendicularFaces() {
+        for (boolean turned : List.of(false, true)) {
+            Rotation yaw = turned ? Rotation.ofAxisAngle(0, 1, 0, Math.PI / 2) : Rotation.IDENTITY;
+            Mover a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO),
+                    0, Outside.NONE, false);
+            Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, yaw, WorldVector.ZERO), 1, Outside.NONE, false);
+            for (boolean firstX : List.of(false, true)) {
+                LiveContact caught = new LiveContact(contact.id, contact.answer);
+                Touching pair = new Touching(a, b, caught);
+                Hook x = new Hook();
+                x.first = new BlockCell(1, 2, 2);
+                x.second = new BlockCell(3, 2, 2);
+                x.depth = 0.1;
+                x.area = 0.2;
+                x.firstDrives = true;
+                x.way = new double[] {1, 0, 0};
+                Hook z = x.copy();
+                z.way = new double[] {0, 0, 1};
+                Hook incoming = x.copy();
+                incoming.first = new BlockCell(2, 2, 2);
+                incoming.firstDrives = false;
+                incoming.depth = 0.3;
+                incoming.area = 0.4;
+                incoming.way = turned ? new double[] {0, 0, -1} : new double[] {-1, 0, 0};
+                caught.hooks.add(firstX ? x : z);
+                caught.hooks.add(firstX ? z : x);
+                caught.hooks.add(incoming);
+                Hooks.lost(List.of(pair), a, incoming.first);
+                assertEquals(2, caught.hooks.size());
+                assertEquals(0.3, x.depth);
+                assertEquals(0.1, z.depth, "the other face must keep its own bite");
+                assertEquals(0.6, x.area + z.area, 1e-12);
+            }
+        }
+    }
+
+    @Test
     void wearingTheNextPlateCannotDetachAStillPullingHookFromItsNeighbour() {
         Mover first = new Mover(box(ONE, new WorldPoint(1.01, 0, -4.99), Rotation.IDENTITY, WorldVector.ZERO),
                 0, Outside.NONE, false);

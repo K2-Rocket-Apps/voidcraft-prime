@@ -56,6 +56,11 @@ move as one stiff body with all their momentum and spin (`AsOne`), and what that
 step they let go in, all of it counts. As long as they hang together and turn fast enough to bounce if they let go, the
 lab looks on, for up to ten seconds more. The report names both numbers.
 
+The peak line identifies the step with the largest fraction of the incoming speed. It gives the bodies involved,
+their separation speeds before and after that step, the contribution of shared rotation and the pushes from
+other contacts along the same axis. A positive contribution increases separation. These measurements explain
+what happened in a pileup. Every contact still faces the same 5% check.
+
 `Overlap` is brute force on purpose: it tries every block of one body against the blocks around it in the other.
 
 Depth is how far both bows together have driven into each other along the line of flight: how far the two hulls reach
@@ -84,22 +89,42 @@ are printed for any version of the block table, and nobody judges them.
 
 ## What lands, docks and lies still, and what does not
 
-What the long runs of `LandingTest` gave on 2026-12-26, with the block table `today`. Each landing lasts ten minutes.
+The lab uses the `today` table for these checks. A landing lasts ten simulated minutes.
 
-- **Rock, at 0.5, 1 and 2 m/s, alone and stacked, with and without the plate.** All 29 ships lie still and lose nothing,
-  but for 4 runs: a second `endeavour4` on the back of the first at 2 m/s, and a second `endeavour5` at every speed.
-  There is no place on that back where she stands level. She leans over by one or two degrees, comes down on one piece
-  of equipment, and breaks one or two blocks.
-- **64 blocks of soil, at 1 m/s, and for the small ships at 0.5 and 2 m/s as well.** All 29 stop and lie still, and the
-  small ones lose no block of their hull. A ship that ends less than a degree off level is within a block of the hand
-  sum, which knows only level ships. `tempest`, `aeternum` and `cosco` tip over their narrow keels, plough on and so go
-  deeper. `cosco` is the last to stop, after 18.2 seconds, 24 degrees off level, 47 blocks further on and 36 blocks deep
-  (by hand 17.7). `LandingTest` asks that a ship lies still after 10 seconds, so its run with `cosco` fails.
-- **Docking, nose to nose, at 0.5, 1 and 2 m/s.** 72 of 87 runs pass. `shield_bastion`, `endeavour4`, `endeavour5`,
-  `raider` and `aeternum` at 2 m/s, `tempest` at 1 and 2 and `cosco` at every speed lose 1 to 20 blocks. Nose to nose
-  they touch with 1 to 8 square metres, and a hand sum with the push of those blocks gives the same depth. `endeavour5`
-  brings 7.1 MJ at 2 m/s, and the two blocks that touch take 1.6 MJ each. `capture_corvette`, `shield_bastion` and
-  `raider` also come apart faster than 5%: they touch off the middle and turn.
+### Docking
+
+All 87 docking cases passed with the gear selected by the lab. Each of the 29 hulls met an identical hull at
+0.5, 1 and 2 m/s. In 48 cases the bare contact worked. In the other 39 the lab fitted pads using the existing
+strut model. The solver includes the pads in each ship's mass and reports their blocks separately.
+**No ship in Minecraft has these docking pads yet. A later phase must fit them in game.**
+
+The lab also reports each bare impact as `BARE BUMP`. Ten of those impacts lost hull blocks. The table gives
+the total lost by both ships, with zero loss at all three speeds for the other 22 hulls.
+
+| Hull | 0.5 m/s | 1 m/s | 2 m/s |
+| --- | ---: | ---: | ---: |
+| `shield_bastion` | 0 | 0 | 1 |
+| `endeavour4` | 0 | 0 | 2 |
+| `endeavour5` | 0 | 0 | 4 |
+| `raider` | 0 | 0 | 3 |
+| `aeternum` | 0 | 0 | 8 |
+| `tempest` | 0 | 6 | 20 |
+| `cosco` | 6 | 20 | 20 |
+
+A bare contact can also turn the ships apart without losing a block. Check the separation line as well as loss.
+
+### Landing
+
+The original December 26 rock runs found four losses when stacking identical hulls. A second `endeavour4` at
+2 m/s and a second `endeavour5` at all three speeds leaned onto equipment. The stack tests now report what
+weight the keel and deck can each carry and which feet bear the load.
+
+On 64 blocks of soil at 1 m/s, `cosco` still misses the 10-second rest requirement. In the run at `46a644660`,
+at 10 s her centre was sinking at 1.25 m/s and moving forward at 3.42 m/s. She first rested at step 1,182
+(19.70 s), tilted 24.1 degrees, about 48 m forward and 37 m deep. Her pose then held through step 36,000.
+Her lowest 376 cells span local z = 49 through 94, short of the centre of mass at z = 121.01. The hand
+estimate of 17.7 m depth assumes a level hull. This run shows sustained sinking and tipping, so the 10-second
+check still applies.
 
 ## What does not snap
 

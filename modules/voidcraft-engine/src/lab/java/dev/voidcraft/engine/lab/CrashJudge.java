@@ -255,6 +255,7 @@ public final class CrashJudge {
             lostNow += apply(change, before, damageNow, told);
         }
         lostByStep.add(lostNow);
+        hitGround.clear();
         joined.clear();
         SortedMap<String, String> poses = new TreeMap<>();
         Set<BodyId> moved = new HashSet<>();
@@ -268,6 +269,11 @@ public final class CrashJudge {
             check(view, body);
             for (ContactSpeedChange push : view.fromContacts()) {
                 String other = push.other().map(bodies::get).map(found -> found.label).orElse("the ground");
+                // A short impact can end clear of the ground even before the next overlap sample.
+                // Remember that strike without treating an airborne ship as supported.
+                if (push.other().isEmpty() && push.velocity().y() > 0.0) {
+                    hitGround.add(body.label);
+                }
                 touching.add(body.label + " and " + other);
                 joined.add(body.label + " and " + other);
             }
@@ -498,8 +504,10 @@ public final class CrashJudge {
         Watch found = null;
         for (Watch watch : (Iterable<Watch>) all()::iterator) {
             boolean first = names.contains(watch.meeting.first());
-            boolean second = watch.meeting.second().map(names::contains).orElse(names.size() == 1);
-            if (first && second || found == null && about(watch.meeting, one)) {
+            boolean second = watch.meeting.second().map(names::contains)
+                    .orElse(names.size() == 1 && contact.flatMap(ContactId::second).isEmpty());
+            // Damage at a known third-party contact still counts globally. It cannot start another meeting.
+            if (first && second || contact.isEmpty() && found == null && about(watch.meeting, one)) {
                 found = watch;
             }
         }
@@ -680,7 +688,6 @@ public final class CrashJudge {
     private void onGround(BodyId id, JudgeBody body, BodyMotion before) {
         double travel = travel(body, before);
         String key = body.label + " and the ground";
-        hitGround.remove(body.label);
         if (middle(body, body.motion).y() - size(body) - travel > ground.top() + 1.0) {
             grounded.remove(body.label);
             return;

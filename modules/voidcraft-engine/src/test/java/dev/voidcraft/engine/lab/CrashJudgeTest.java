@@ -24,6 +24,17 @@ import org.junit.jupiter.api.Test;
 /** The judge is fed runs that cannot be right, one wrong thing at a time, and has to refuse each for that thing. */
 class CrashJudgeTest {
 
+    @Test
+    void breakingOnAThirdShipDoesNotStartThePlannedCrash() {
+        CrashReport report = HandMadeRun.cutIn().judge.finish();
+        assertEquals(4e6, report.damage());
+        assertEquals(2, report.meetings().size());
+        for (MeetingReport meeting : report.meetings()) {
+            assertEquals(-1, meeting.touchedAt(), meeting.meeting().toString());
+            assertEquals(0.0, meeting.damage());
+        }
+    }
+
     private static List<Fault.Kind> faults(HandMadeRun run) {
         return run.judge.finish().faults().stream().map(Fault::kind).toList();
     }
@@ -208,6 +219,15 @@ class CrashJudgeTest {
         assertEquals(List.of(), faults(hop.rock(0.05, 0, 0.08)));
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(hop.rock(0.1, 0, 0.12)));
         assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
+    }
+
+    @Test
+    void aBriefSecondImpactBetweenSamplesUsesItsOwnClosingSpeed() {
+        var hop = onRock().rock(0.05, 0, 2).rock(0.01, 0, -2).hitRock(0.001, 0.12);
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(hop));
+        assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
+        var quiet = onRock().rock(0.05, 0, 2).rock(0.01, 0, -2).hitRock(0.001, 0.08);
+        assertEquals(List.of(), faults(quiet));
     }
 
     @Test

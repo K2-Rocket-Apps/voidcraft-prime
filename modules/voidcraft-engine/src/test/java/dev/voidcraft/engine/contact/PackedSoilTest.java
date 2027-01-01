@@ -11,9 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
@@ -25,10 +27,12 @@ import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.model.ship.InertiaTensor;
+import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.util.HashSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +47,48 @@ class PackedSoilTest {
 
     private static BodyMotion at(double height, double speed) {
         return BodyMotion.still(new WorldPoint(0, height, 0), Rotation.IDENTITY).moving(DOWN.scaled(speed));
+    }
+
+    @Test
+    void twoColumnsCanDigInOneBlockWithoutPublishingItTwice() {
+        var normal = sideBySide(1, ONE, TWO);
+        for (int threads : List.of(1, 2)) {
+            assertEquals(normal, sideBySide(threads, ONE, TWO));
+            assertEquals(normal, sideBySide(threads, TWO, ONE));
+        }
+    }
+
+    private static List<BodyMotion> sideBySide(int threads, BodyId left, BodyId right) {
+        var config = RegionConfig.STANDARD.withWorkers(threads);
+        var region = new EngineRegion(config, Small.TABLE, LabGround.soil(Small.TABLE), List.of(Gravity.DOWN));
+        var column = box(ARMOR, 1, 8, 1);
+        // A fifth of a metre between the two hulls. Both bear on the same soil at x = 0.
+        for (BodyId body : List.of(ONE, TWO)) {
+            double x = body.equals(left) ? -0.6 : 0.6;
+            var start = BodyMotion.still(new WorldPoint(x, 0, 0), Rotation.IDENTITY);
+            add(region, body, BodyKind.HULL, column, start.moving(DOWN.scaled(20)));
+        }
+        int shared = 0;
+        for (var step : run(region, StepInput.NONE, 8)) {
+            assertEquals(2, step.groups().size());
+            var seen = new HashSet<BlockCell>();
+            for (Change change : step.changes()) {
+                BlockCell cell;
+                if (change instanceof Change.GroundDamaged dent) {
+                    cell = dent.cell();
+                } else if (change instanceof Change.GroundLost gone) {
+                    cell = gone.cell();
+                } else {
+                    continue;
+                }
+                assertTrue(seen.add(cell), "second edit at step " + step.step() + " for " + cell);
+                if (cell.x() == 0) {
+                    shared++;
+                }
+            }
+        }
+        assertTrue(shared > 0);
+        return List.of(region.view().body(left).motion(), region.view().body(right).motion());
     }
 
     /** How deep the lowest side of a body is in the ground. */

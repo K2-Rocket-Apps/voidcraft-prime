@@ -64,6 +64,7 @@ final class HandMadeRun {
     private WorldVector away = WorldVector.ZERO;
     /** Whether the two push or pull on each other in this step. */
     private boolean joined;
+    private boolean hitRock;
     private boolean otherPush;
     private long step;
 
@@ -73,6 +74,21 @@ final class HandMadeRun {
                 LabBody.ship("a", LabHull.box("a", PLATE, 5, 5, 5), at(-5.5, speed)),
                 LabBody.ship("b", LabHull.box("b", PLATE, 5, 5, 5), at(0, 0))),
                 List.of(new Meeting("a", Optional.of("b"), AHEAD)), 100));
+    }
+
+    /** The third ship has cut in ahead of the second. Only the first and third have met. */
+    static HandMadeRun cutIn() {
+        LabHull box = LabHull.box("box", PLATE, 5, 5, 5);
+        HandMadeRun run = new HandMadeRun(Scene.inSpace("cut in", TABLE, List.of(
+                LabBody.ship("a", box, at(-11, 60)), LabBody.ship("b", box, at(0, 0)),
+                LabBody.ship("c", box, at(-6, 0))), List.of(
+                new Meeting("a", Optional.of("b"), AHEAD),
+                new Meeting("b", Optional.of("c"), AHEAD.scaled(-1))), 100));
+        BlockCell cell = new BlockCell(1, 2, 4);
+        run.bodies.get(A).remove(cell);
+        ContactId hit = new ContactId(A, Optional.of(new BodyId(3)), 1);
+        return run.change(new Change.CellLost(1, A, cell, PLATE, LossCause.CRUSHED, Optional.of(hit),
+                Optional.empty())).step();
     }
 
     /** Box "a" alone, half a block over flat rock, falling at this speed. */
@@ -101,6 +117,16 @@ final class HandMadeRun {
         WorldVector arm = turn.rotate(new ModelVector(2.5, 2.5, 2.5));
         return new BodyMotion(new WorldPoint(0, middle, 0).plus(arm.scaled(-1)), turn, new WorldVector(0, rising, 0),
                 WorldVector.ZERO);
+    }
+
+    /** A brief impact between two samples leaves the box clear at both ends of the step. */
+    HandMadeRun hitRock(double lowest, double rising) {
+        hitRock = true;
+        try {
+            return rock(lowest, 0, rising);
+        } finally {
+            hitRock = false;
+        }
     }
 
     /** Puts box "a" over the rock. The speed it lost has gone into heat and into the ground. */
@@ -256,6 +282,11 @@ final class HandMadeRun {
                     Optional.of(A.equals(body.id()) ? B : A), WorldVector.ZERO, WorldVector.ZERO));
             if (otherPush && step == 2 && body.id().equals(A)) {
                 pushes = List.of(new ContactSpeedChange(Optional.empty(), AHEAD.scaled(-2.5), WorldVector.ZERO));
+            }
+            if (hitRock && body.id().equals(A)) {
+                double lift = -away.y() / body.mass().kilograms();
+                pushes = List.of(new ContactSpeedChange(Optional.empty(), new WorldVector(0, lift, 0),
+                        WorldVector.ZERO));
             }
             views.put(body.id(), body.view(pushes, outside.getOrDefault(body.id(), List.of()),
                     waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
