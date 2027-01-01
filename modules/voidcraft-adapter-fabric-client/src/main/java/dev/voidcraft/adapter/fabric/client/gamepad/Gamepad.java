@@ -2,7 +2,6 @@ package dev.voidcraft.adapter.fabric.client.gamepad;
 
 import static dev.voidcraft.client.gamepad.Pad.Action.*;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
 import dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
@@ -21,7 +20,6 @@ import java.util.HashSet;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
@@ -42,7 +40,6 @@ public final class Gamepad {
     private static Sample sample = Sample.IDLE;
     private static Layout layout = Layout.XBOX;
     private static Path path;
-    private static KeyMapping settings;
     private static boolean active;
     private static boolean crouching;
     private static int device = -1;
@@ -53,8 +50,6 @@ public final class Gamepad {
     }
 
     public static void register() {
-        settings = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.voidcraft.controller",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, "key.categories.voidcraft.seat"));
         ClientTickEvents.START_CLIENT_TICK.register(Gamepad::poll);
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> Feedback.close());
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) ->
@@ -164,9 +159,6 @@ public final class Gamepad {
             path = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-controller")
                     .resolve(client.getUser().getProfileId() + ".properties");
             profile = Profile.load(path);
-        }
-        if (settings.consumeClick() && client.screen == null && !WarpInputGate.holds()) {
-            client.setScreen(new Settings(null));
         }
         if (!client.isWindowActive() || client.getOverlay() != null) {
             dispatch(client, -1, Sample.IDLE);

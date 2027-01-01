@@ -3063,6 +3063,8 @@
   "key.categories.voidcraft.seat": "Voidcraft Command Seat",
   "key.voidcraft.seat.exterior_fpv": "Exterior first-person view / chair",
   "voidcraft.controller.setup": "Bindings, stick response, layout and rumble",
+  "voidcraft.helm.flight_view.pad_move": "%s Panel   Triggers Thrust   %s/%s Lift",
+  "voidcraft.helm.flight_view.pad_turn": "Left Steer   Right Slide/roll   %s Stop   %s Leave",
   "key.voidcraft.controller": "Controller settings",
   "key.voidcraft.seat.camera_angle": "Cycle exterior camera angle",
   "voidcraft.seat.camera.title": "EXTERIOR CAMERA · %s",

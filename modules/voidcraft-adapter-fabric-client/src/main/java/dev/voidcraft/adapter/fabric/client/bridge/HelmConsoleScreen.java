@@ -375,10 +375,11 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                 Component.translatable("voidcraft.helm.flight_view.keys_turn", keys.get(1), keys.get(2),
                         keys.get(3), keys.get(4)));
         if (Gamepad.active()) {
-            hint = List.of(Component.literal(Gamepad.hint(Action.TABLET, "") + " panel · triggers thrust · "
-                            + Gamepad.hint(Action.NEXT, "") + "/" + Gamepad.hint(Action.PREVIOUS, "") + " lift"),
-                    Component.literal("Left stick steer · Right stick slide/roll · "
-                            + Gamepad.hint(Action.ACCEPT, "") + " stop · " + Gamepad.hint(Action.BACK, "") + " leave"));
+            hint = List.of(Component.translatable("voidcraft.helm.flight_view.pad_move",
+                            Gamepad.hint(Action.TABLET, ""), Gamepad.hint(Action.NEXT, ""),
+                            Gamepad.hint(Action.PREVIOUS, "")),
+                    Component.translatable("voidcraft.helm.flight_view.pad_turn",
+                            Gamepad.hint(Action.ACCEPT, ""), Gamepad.hint(Action.BACK, "")));
         }
         // The combat HUD keeps the top left (ADR-0094): the strip goes beside it, or under it on a narrow screen.
         int[] hud = HudLayout.reservedBox(minecraft == null ? 2 : minecraft.getWindow().getGuiScale());
