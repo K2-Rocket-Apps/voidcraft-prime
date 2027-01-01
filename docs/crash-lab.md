@@ -61,6 +61,17 @@ their separation speeds before and after that step, the contribution of shared r
 other contacts along the same axis. A positive contribution increases separation. These measurements explain
 what happened in a pileup. Every contact still faces the same 5% check.
 
+For example, two ships closing at 60 m/s may separate at up to 3 m/s. The judge only measures their motion.
+It applies no force. In a pileup, use the closing speed of the pair being measured. If a third ship knocks
+a piece away, a high separation speed still fails the check. Read the peak line to tell whether those two
+bodies were pushing on each other at the time.
+
+The damage check counts intact joints across each departing piece before removing its cells. A loose piece
+that has already lost all its neighbours has no joints left to tear. A cut across 25 plating joints at
+1.6 MJ per joint costs 40 MJ with the standard settings. If the ledger reports 160 MJ of crushing and 40 MJ
+of tearing for this cut, only 160 MJ can pay for crushed blocks. For 200 MJ of cell damage that leaves
+20% unpaid. The judge reserves at most the tearing recorded for that group in that step.
+
 `Overlap` is brute force on purpose: it tries every block of one body against the blocks around it in the other.
 
 Depth is how far both bows together have driven into each other along the line of flight: how far the two hulls reach
