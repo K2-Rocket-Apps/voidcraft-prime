@@ -23,3 +23,7 @@ For the client physics check use a separate disposable loopback profile and both
 Standing and walking use the clear lane two blocks from the centre. Check for zero drift and at least 59 grounded samples in each. A third run follows the centre line over the half slab. Require the half-block rise during contact, a grounded landing on the far side and at least five blocks of forward travel.
 
 The probe supplies the hold packet and the scripted poses locally. It exercises the actual client player and deck movement in one batch. It does not verify server authority, network prediction, keyboard input or reconnects.
+
+For the [separate loopback replay](../level-trial/README.md#loopback-movement-replay) add
+`-Dvoidcraft.trial.network=true` to the aboard run on both sides. Use the matching dedicated-server trial.
+Keep all existing local checks. After `ABOARD PASS` wait for the network verdict before closing the game.

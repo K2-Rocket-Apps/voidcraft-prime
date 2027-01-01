@@ -32,9 +32,13 @@ public final class AboardTrial {
             BASE.getX() + 15, BASE.getY() + 8, BASE.getZ() + 15);
     private static final ModelPoint FEET = new ModelPoint(BASE.getX() + 0.5, BASE.getY(), BASE.getZ() - 6.5);
     private boolean ran;
+    private final NetworkWalk replay = Boolean.getBoolean("voidcraft.trial.network")
+            ? new NetworkWalk(ID) : null;
 
     public static void install() {
-        ClientTickEvents.END_CLIENT_TICK.register(new AboardTrial()::tick);
+        var trial = new AboardTrial();
+        ClientTickEvents.END_CLIENT_TICK.register(trial::tick);
+        if (trial.replay != null) trial.replay.install();
     }
 
     private void tick(Minecraft game) {
@@ -67,6 +71,7 @@ public final class AboardTrial {
             carry(engine, deck, player, true, true);
             if (!host.getBlockState(floor).isAir()) throw new AssertionError("host changed");
             System.out.println("ABOARD PASS");
+            if (replay != null) replay.start();
         } catch (Throwable failure) {
             System.out.println("ABOARD FAIL " + failure);
             failure.printStackTrace();
@@ -81,7 +86,7 @@ public final class AboardTrial {
         }
     }
 
-    private static void carry(OwnClientShipEngine engine, Deck deck, LocalPlayer player, boolean walk, boolean slab) {
+    private void carry(OwnClientShipEngine engine, Deck deck, LocalPlayer player, boolean walk, boolean slab) {
         CrewGravityClient.reset();
         // The original route along x=0 crosses the half slab at z=-3. The next lane is flat.
         double lane = walk && !slab ? 2 : 0;
@@ -103,6 +108,9 @@ public final class AboardTrial {
             Vec3 input = walk && step >= 2 && step < 28 ? new Vec3(0, 0, 1) : Vec3.ZERO;
             if (!CrewGravityClient.travel(player, input)) throw new AssertionError("released at " + step);
             var status = CrewGravityClient.status().orElseThrow();
+            if (walk && !slab && replay != null) {
+                replay.record(step, new ModelPoint(status.feetX(), status.feetY(), status.feetZ()), status.onGround());
+            }
             forward = status.feetZ() - FEET.z();
             double lift = status.feetY() - start.y();
             double sideways = status.feetX() - start.x();

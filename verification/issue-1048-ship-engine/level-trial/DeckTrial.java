@@ -90,7 +90,7 @@ final class DeckTrial {
         put(level, BASE.above(), door.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
     }
 
-    private static void put(ShipLevel level, BlockPos pos, BlockState state) {
+    static void put(ShipLevel level, BlockPos pos, BlockState state) {
         var chunk = level.getChunk(pos.getX() >> 4, pos.getZ() >> 4);
         var section = chunk.getSection(level.getSectionIndex(pos.getY()));
         section.setBlockState(pos.getX() & 15, pos.getY() & 15, pos.getZ() & 15, state, false);
@@ -123,7 +123,7 @@ final class DeckTrial {
         }
     }
 
-    private static List<BodySlide.Shape> nearby(ShipLevel level, BlockRegion area) {
+    static List<BodySlide.Shape> nearby(ShipLevel level, BlockRegion area) {
         if (area.cellCount() > 256) throw new AssertionError("unexpected probe volume " + area);
         var boxes = new ArrayList<BodySlide.Shape>();
         // Include neighbours whose shapes can extend into the swept cells. Never load a column.

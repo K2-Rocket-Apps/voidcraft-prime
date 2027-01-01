@@ -74,3 +74,19 @@ At `d316ecc3b` the same command also followed a standing box and a box walking b
 local drift. A one-block duct stopped the standing box. A crawling box passed through it for 4 m.
 Each pose is prescribed and the steps run consecutively inside the test. These are solver results
 using real block states. Live player input, rendering and network prediction remain to be tested.
+
+## Loopback movement replay
+
+Build both trial jars and the matching own-engine jar from the same checkout. Use a fresh disposable
+normal overworld named `level-trial` with the server bound to loopback. Add this trial jar only to the
+server. Set `-Dvoidcraft.levelTrial=true -Dvoidcraft.trial.network=true` on the server JVM. Wait for
+`NETWORK private deck ready`. Launch the client with the [aboard setup](../client-trial/README.md)
+and the same network flag, using the test name `DeckWitness`.
+
+The client records 61 positions from its clear-lane walk and submits them one at a time over Fabric.
+The server selects the ship from the connection and checks the motion against shapes in its private
+level. It replies with the support record, including the accepted feet in deck coordinates. The last
+five reports exercise a wrong visit, excess travel, a future step, a valid move and its duplicate.
+Require 66 server replies and `NETWORK PASS` on the client. Inspect any reported ground corrections.
+This is a replay of a local player's path. It leaves vanilla player position handling enabled in the
+host world. Server-side player carriage and live keyboard prediction remain separate checks.

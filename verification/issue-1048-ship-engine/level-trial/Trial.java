@@ -31,6 +31,29 @@ public final class Trial implements DedicatedServerModInitializer {
         if (!Boolean.getBoolean("voidcraft.levelTrial")) {
             throw new IllegalStateException("Remove the level trial fixture from the server");
         }
+        if (Boolean.getBoolean("voidcraft.trial.network")) {
+            var network = new dev.voidcraft.bootstrap.engine.own.NetworkTrial();
+            network.install();
+            ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+                try {
+                    if (!"level-trial".equals(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize()
+                            .getFileName().toString())) throw new IllegalStateException("Not a trial world");
+                    var level = new ShipLevel(server, server.overworld());
+                    ScriptedPlate.build().forEach((pos, state) -> DeckTrial.put(level, pos, state));
+                    network.start(server, area -> DeckTrial.nearby(level, area));
+                    ServerLifecycleEvents.SERVER_STOPPING.register(stopping -> {
+                        try {
+                            if (stopping == server) level.close();
+                        } catch (Exception error) {
+                            throw new IllegalStateException(error);
+                        }
+                    });
+                } catch (Exception error) {
+                    throw new IllegalStateException(error);
+                }
+            });
+            return;
+        }
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             try {
                 if (!"level-trial".equals(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize()
