@@ -21,9 +21,12 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -48,6 +51,24 @@ class RecordingFileTest {
             recorder.step(region.step(StepInput.NONE));
         }
         return recorder.finish();
+    }
+
+    @Test
+    void thePhaseTwoWriterHasNoImpactCellBeforeTheContactRule(@TempDir Path folder) throws IOException {
+        Path file = folder.resolve("old.gz");
+        // Written by the original phase two codec. The answer follows cellsLost immediately.
+        String line = "step 5 0 0 1 5 1 1 2 7 HULL 0x0.0p0 0x0.0p0 0x0.0p0 0x0.0p0 0x1.0p0 0x0.0p0 "
+                + "0x1.0p2 0x1.0p3 0x1.4p3 0x1.4p2 'voidcraft 'hull_plating 'voidcraft 'hull_plating "
+                + "3 BREAKS BREAKS false 0x1.999999999999ap-3 0x1.999999999999ap-1";
+        try (var out = new GZIPOutputStream(Files.newOutputStream(file))) {
+            out.write(("voidcraft-crash 1\n" + line + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+        var old = assertDoesNotThrow(() -> RecordingFile.read(file));
+        var patch = old.steps().get(0).patches().get(0);
+        assertEquals(3, patch.cellsLost());
+        assertTrue(patch.impact().isEmpty());
+        assertEquals(0.2, patch.answer().firstShare());
+        assertEquals(0.8, patch.answer().secondShare());
     }
 
     @Test
