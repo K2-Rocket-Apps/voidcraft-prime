@@ -2,6 +2,8 @@
 
 // See torpedo_chunk.vsh.
 uniform sampler2D Depth;
+// Its last: less of a flash is asked for.
+uniform vec4 Flight;
 uniform mat4 ProjMat;
 uniform vec2 Screen;
 
@@ -37,7 +39,7 @@ void main() {
             discard;
         }
         float body = (1.0 - d) * (1.0 - d);
-        c = mix(vec3(1.0, 0.30, 0.05), vec3(1.0, 0.85, 0.60), left) * body * left * 5.0;
+        c = mix(vec3(1.0, 0.30, 0.05), vec3(1.0, 0.85, 0.60), left) * body * left * 5.0 * (1.0 - 0.6 * Flight.w);
     }
     fragColor = vec4(c * smoothstep(0.0, 0.15, gap), 1.0);
 }

@@ -62,7 +62,7 @@ vec2 jet(vec3 p, float fine, float along, float wide) {
     float open = wide * mix(0.55, 1.25, smoothstep(0.0, along, s));
     vec3 side = cross(Way, Across);
     vec3 q = vec3(dot(off, Across), dot(off, side), 0.0) / open;
-    float run = s / wide * 0.22 - age * (Flight.z > 0.5 ? 1.0 : 9.0);
+    float run = s / wide * 0.22 - age * (Flight.z > 0.5 ? 0.0 : 9.0);
     float tear = boil(vec3(q.xy * 1.5, run) + Burst.w * 19.0, fine);
     float r = length(q.xy) + (tear - 0.5) * 1.1;
     float ends = smoothstep(tail - wide * 2.0, tail + wide * 1.5, s) * smoothstep(head + wide, head - wide, s);

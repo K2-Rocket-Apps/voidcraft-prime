@@ -151,7 +151,7 @@ public final class PunchThroughRenderer {
             GL11.glEnable(GL32.GL_DEPTH_CLAMP);
             LightLayer.blend(GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
             for (Drawn one : drawn) {
-                if (one.punch().bursts(now)) {
+                if (one.punch().burns(now)) {
                     burst(pass, pass.shader(Part.SOOT, one), one, 1.0f);
                 }
             }
@@ -166,14 +166,16 @@ public final class PunchThroughRenderer {
                 if (one.punch().jet(now)) {
                     jet(pass, fire, one);
                 }
-                if (one.punch().bursts(now)) {
+                if (one.punch().burns(now)) {
                     burst(pass, fire, one, 0.0f);
                 }
             }
             GL11.glCullFace(GL11.GL_BACK);
             RenderSystem.disableCull();
+            // What flies about is left out for who has asked for less motion.
+            boolean still = AccessibilityHolder.get().motionReduced();
             for (Drawn one : drawn) {
-                if (one.punch().bursts(now)) {
+                if (!still && one.punch().bursts(now)) {
                     if (chunks == null) {
                         chunks = LightLayer.triangles(squares());
                     }

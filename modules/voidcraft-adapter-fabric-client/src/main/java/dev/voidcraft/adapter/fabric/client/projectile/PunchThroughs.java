@@ -79,6 +79,11 @@ public final class PunchThroughs {
         boolean bursts(double now) {
             return now - start > travel();
         }
+
+        /** @return whether there is fire and smoke to draw: torpedo_punch.fsh has put it out after that long */
+        boolean burns(double now) {
+            return bursts(now) && now - start - travel() < 1.9 + 1.2 * share;
+        }
     }
 
     /**
