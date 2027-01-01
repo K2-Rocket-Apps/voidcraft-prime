@@ -1169,7 +1169,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             ServerBootChecks.environment(shipEngine::loadDistances, Runtime.getRuntime().maxMemory(),
                     serverConfig.definition(dev.voidcraft.bootstrap.match.MatchDefinition.MAX_SHIPS_PER_SIDE),
                     serverConfig.devCommands(),
-                    serverConfig.profile() == ServerConfig.Profile.PRODUCTION).forEach(check -> {
+                    serverConfig.profile() == ServerConfig.Profile.PRODUCTION, ownEngine).forEach(check -> {
                         if (check.warning()) {
                             LOGGER.warn("Voidcraft boot check: {}", check.message());
                         } else {

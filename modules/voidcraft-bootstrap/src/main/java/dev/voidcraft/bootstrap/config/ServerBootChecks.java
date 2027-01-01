@@ -21,23 +21,34 @@ public final class ServerBootChecks {
 
     public static List<Check> environment(Supplier<ShipLoadDistances> engine, long heap, MatchDefinition roster,
             boolean devCommands, boolean production) {
+        return environment(engine, heap, roster, devCommands, production, false);
+    }
+
+    public static List<Check> environment(Supplier<ShipLoadDistances> engine, long heap, MatchDefinition roster,
+            boolean devCommands, boolean production, boolean ownEngine) {
         List<MatchHull> hulls = roster.sides().values().stream().flatMap(List::stream).distinct().toList();
         int largest = hulls.stream().map(MatchHull::bounds).mapToInt(ServerBootChecks::longestAxis).max().orElseThrow();
         // One GiB for the server plus one GiB per side's hull pair (two or four realized ships).
         long recommendedHeap = (1L + 2L * roster.shipsPerSide()) * GIB;
-        return environment(engine, heap, largest, recommendedHeap, devCommands, production);
+        return environment(engine, heap, largest, recommendedHeap, devCommands, production, ownEngine);
     }
 
     static List<Check> environment(Supplier<ShipLoadDistances> engine, long heap, int largestHull, long recommendedHeap,
             boolean devCommands, boolean production) {
+        return environment(engine, heap, largestHull, recommendedHeap, devCommands, production, false);
+    }
+
+    private static List<Check> environment(Supplier<ShipLoadDistances> engine, long heap, int largestHull,
+            long recommendedHeap, boolean devCommands, boolean production, boolean ownEngine) {
         ShipLoadDistances distances = engine.get();
         double load = distances.loadMetres();
         double unload = distances.unloadMetres();
         boolean shortDistance = !Double.isFinite(load) || load < largestHull;
         boolean shortUnload = !Double.isFinite(unload) || unload < load;
         return List.of(new Check(shortDistance || shortUnload, String.format(Locale.ROOT,
-                        "VS check shipLoadDistance=%.1f m shipUnloadDistance=%.1f m largestRosterHull=%d m%s%s",
-                        load, unload, largestHull, shortDistance ? "; increase shipLoadDistance for this roster" : "",
+                        "%s check shipLoadDistance=%.1f m shipUnloadDistance=%.1f m largestRosterHull=%d m%s%s",
+                        ownEngine ? "Ship engine" : "VS", load, unload, largestHull,
+                        shortDistance ? "; increase shipLoadDistance for this roster" : "",
                         shortUnload ? "; shipUnloadDistance must be at least shipLoadDistance" : "")),
                 new Check(heap < recommendedHeap, String.format(Locale.ROOT,
                         "heap check maximum=%.2f GiB recommended=%.2f GiB%s", heap / (double) GIB,
