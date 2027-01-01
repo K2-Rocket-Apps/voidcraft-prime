@@ -101,7 +101,7 @@ public final class EngineRegion {
 
     /** One region saved between ticks. Input snapshots are supplied afresh on reload. */
     public record Snapshot(RegionConfig config, long step, long lastId, long goneTwice, long givenBack,
-            List<BodyStart> bodies, List<GroupMemory> groups, List<Change> between) {
+            List<BodyStart> bodies, List<GroupMemory> groups, List<Change> between, RegionSolver.Terrain terrain) {
         public Snapshot {
             bodies = List.copyOf(bodies);
             groups = List.copyOf(groups);
@@ -113,6 +113,7 @@ public final class EngineRegion {
             region.step = step;
             bodies.forEach(region::add);
             groups.forEach(region::recall);
+            region.solver.restore(terrain);
             region.lastId = Math.max(region.lastId, lastId);
             region.goneTwice = goneTwice;
             region.givenBack = givenBack;
@@ -129,13 +130,13 @@ public final class EngineRegion {
         List<GroupMemory> groups = new ArrayList<>();
         for (BodyId id : bodies.keySet()) {
             if (!saved.contains(id)) {
-                GroupMemory group = remember(id);
+                GroupMemory group = remember(id, false);
                 groups.add(group);
                 saved.addAll(group.bodies());
             }
         }
         return new Snapshot(config, step, lastId, goneTwice, givenBack,
-                bodies.values().stream().map(EngineBody::start).toList(), groups, between);
+                bodies.values().stream().map(EngineBody::start).toList(), groups, between, solver.terrain());
     }
 
     public RegionConfig config() {
@@ -182,6 +183,10 @@ public final class EngineRegion {
      * of them the crash can go on later, in this region or in another one, and it ends as if it had never stopped.
      */
     public GroupMemory remember(BodyId id) {
+        return remember(id, true);
+    }
+
+    private GroupMemory remember(BodyId id, boolean withGround) {
         body(id);
         List<BodyId> crash = solver.crash(id);
         MemoryWriter out = new MemoryWriter();
@@ -190,7 +195,7 @@ public final class EngineRegion {
             solver.write(out, body(one));
             write(out, one);
         }
-        solver.write(out, crash.stream().map(this::body).toList(), step);
+        solver.write(out, crash.stream().map(this::body).toList(), step, withGround);
         out.about(crash.get(0)).flag("all of it", true);
         return new GroupMemory(crash, tableName(), out.values());
     }

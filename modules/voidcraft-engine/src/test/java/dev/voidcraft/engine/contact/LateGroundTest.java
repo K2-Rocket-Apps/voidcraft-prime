@@ -204,4 +204,44 @@ class LateGroundTest {
         assertEquals(60.0, touch.orElseThrow().closingSpeed(), 0.5);
         assertTrue(Small.speed(region, ONE) < 1.0, "the mountain did not stop her");
     }
+
+    @Test
+    void aHoleOutlivesTheOnlyShipThatDugItEvenAcrossARestart() {
+        var soil = LabGround.wall(Small.TABLE, true);
+        var current = region(soil);
+        var column = box(ARMOR, 1, 1, 9);
+        var motion = at(0, -5, -9.01, 200);
+        add(current, ONE, BodyKind.HULL, column, motion);
+        assertTrue(current.step(StepInput.NONE).changes().stream().anyMatch(Change.GroundLost.class::isInstance));
+        current.remove(ONE);
+        var loaded = current.snapshot().restore(Small.TABLE, soil, List.of());
+        for (var scene : List.of(current, loaded)) {
+            add(scene, TWO, BodyKind.HULL, column, motion);
+        }
+        var expected = current.step(StepInput.NONE);
+        var actual = loaded.step(StepInput.NONE);
+        assertEquals(expected.view().body(TWO).motion(), actual.view().body(TWO).motion());
+        assertEquals(expected.changes(), actual.changes());
+    }
+
+    @Test
+    void workOwedByADepartedShipStillDelaysASurvivorAfterRestart() {
+        var soil = LabGround.wall(Small.TABLE, true);
+        var config = new RegionConfig(1, 1, 15, 1000, 100000, 1000000, 1, 32);
+        var current = new EngineRegion(config, Small.TABLE, soil, List.of());
+        for (var ship : List.of(ONE, TWO)) {
+            add(current, ship, BodyKind.HULL, box(ARMOR, 1, 1, 9), at(50 * ship.value(), -5, -9.01, 200));
+        }
+        var hit = current.tick(StepInput.NONE);
+        assertEquals(2, hit.work().size());
+        assertTrue(hit.work().stream().allMatch(group -> group.worldBlocks() > 0));
+        current.remove(ONE);
+        var loaded = current.snapshot().restore(Small.TABLE, soil, List.of());
+        for (int count = 0; count < 12; count++) {
+            var expected = current.tick(StepInput.NONE);
+            var actual = loaded.tick(StepInput.NONE);
+            assertEquals(expected.work(), actual.work());
+            assertEquals(current.view().body(TWO).finishedSteps(), loaded.view().body(TWO).finishedSteps());
+        }
+    }
 }

@@ -78,6 +78,14 @@ final class WorkShares {
         this.book = book;
     }
 
+    long leftBehind() {
+        return leftBehind;
+    }
+
+    void restoreLeftBehind(long work) {
+        leftBehind = work;
+    }
+
     /** What a step may change before it is known whether it succeeds. */
     record Books(Map<Long, Long> toWrite, long leftBehind, long blocksLeft, long share,
             Map<BodyId, GroupTick> used) {

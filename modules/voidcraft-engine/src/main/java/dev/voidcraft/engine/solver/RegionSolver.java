@@ -7,6 +7,7 @@ import dev.voidcraft.engine.body.Activity;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMass;
 import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.Coast;
@@ -146,6 +147,36 @@ public final class RegionSolver {
         return memory.group(body.value()).stream().map(BodyId::new).toList();
     }
 
+    /** The ground and outstanding work of bodies that have left belong to the region as a whole. */
+    public record Terrain(List<Soil> cells, long leftBehind) {
+        public Terrain {
+            cells = List.copyOf(cells);
+            if (leftBehind < 0) {
+                throw new IllegalArgumentException("negative world work");
+            }
+        }
+    }
+
+    public record Soil(BlockCell cell, boolean gone, double wear, CellDepth depth, long by, int packed) {
+    }
+
+    public Terrain terrain() {
+        var cells = new ArrayList<Soil>(ground.size());
+        ground.forEach((cell, hit) -> cells.add(new Soil(cell, hit.gone(), hit.wear(), hit.depth(), hit.by(),
+                hit.packed())));
+        cells.sort(Comparator.comparing(Soil::cell, GroupStep.BY_CELL));
+        return new Terrain(cells, shares.leftBehind());
+    }
+
+    public void restore(Terrain saved) {
+        ground.clear();
+        for (var hit : saved.cells()) {
+            ground.put(hit.cell(), new GroundCells.Damage(hit.gone(), hit.wear(), hit.depth(), hit.by(),
+                    hit.packed()));
+        }
+        shares.restoreLeftBehind(saved.leftBehind());
+    }
+
     /** Writes down what is remembered of one body by itself. */
     public void write(MemoryWriter out, EngineBody body) {
         memory.write(out, body);
@@ -162,9 +193,13 @@ public final class RegionSolver {
      * @param step the last finished step
      */
     public void write(MemoryWriter out, Collection<EngineBody> bodies, long step) {
+        write(out, bodies, step, true);
+    }
+
+    public void write(MemoryWriter out, Collection<EngineBody> bodies, long step, boolean withGround) {
         Set<Long> group = new TreeSet<>();
         bodies.forEach(body -> group.add(body.id().value()));
-        memory.write(out, group, bodies, step);
+        memory.write(out, group, bodies, step, withGround);
     }
 
     /** Reads that back. What is between a body and one that is not here is left out. */

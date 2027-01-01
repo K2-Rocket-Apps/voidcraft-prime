@@ -229,7 +229,7 @@ final class CrashMemory {
     }
 
     /** What is between the bodies of a crash, and between them and the ground. */
-    void write(MemoryWriter out, Set<Long> group, Collection<EngineBody> bodies, long step) {
+    void write(MemoryWriter out, Set<Long> group, Collection<EngineBody> bodies, long step, boolean withGround) {
         for (ContactBook.Two two : in(book.counted(), group)) {
             out.about(first(two)).against(second(two)).plain("contacts so far", book.count(two));
         }
@@ -260,6 +260,10 @@ final class CrashMemory {
                 out.about(new BodyId(pair.other())).against(body(pair.one())).in(pair.b()).flag("into a block", true);
             }
         });
+        // A whole-region save captures even distant ground once, separately from the groups.
+        if (!withGround) {
+            return;
+        }
         SortedMap<BlockCell, GroundCells.Damage> damaged = new TreeMap<>(GroupStep.BY_CELL);
         List<Reach> around = bodies.stream().map(body -> Reach.of(body, Outside.NONE, 0.0, false)).toList();
         ground.forEach((cell, damage) -> {
