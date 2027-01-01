@@ -177,6 +177,37 @@ class PackedSoilTest {
         assertTrue(touched);
     }
 
+    @Test
+    void aBlockedFallCannotSpendTheWeightOfARevertedMove() {
+        checkFall(45);
+    }
+
+    @Test
+    void aLightStopCannotKeepThePartOfThePressurePaidByARevertedMove() {
+        checkFall(60);
+    }
+
+    private static void checkFall(int height) {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, height, 1), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(height, body.cells());
+            double fall = start.y() - centre(region).y();
+            double energy = 10 * body.mass().kilograms() * fall;
+            double outside = body.outside().stream().mapToDouble(load -> load.joules()).sum();
+            assertEquals(energy, outside, 1e-6, "gravity at step " + step.step());
+            for (var group : step.groups()) {
+                var ledger = group.ledger();
+                assertEquals(energy, ledger.outsideWork(), 1e-6);
+                assertEquals(ledger.motionBefore() + energy - ledger.motionAfter(), ledger.spentInAll(), 1e-6);
+                assertTrue(ledger.spent().values().stream().allMatch(value -> value >= -1e-6));
+            }
+        }
+    }
+
     /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */
     @Test
     void aLightBodyHardlyDigsIn() {
