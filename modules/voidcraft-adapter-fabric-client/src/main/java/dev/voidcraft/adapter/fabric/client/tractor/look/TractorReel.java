@@ -72,8 +72,6 @@ final class TractorReel {
     private Beat waiting;
     private double asked;
     private boolean latched;
-    /** When the last one broke, seconds. */
-    private double snapped = Double.NEGATIVE_INFINITY;
     private TractorMode mode;
     private int beams;
     private int turn;
@@ -91,9 +89,6 @@ final class TractorReel {
     /** Something has happened. */
     void beat(Beat what, double now) {
         latched |= what != Beat.CHARGE;
-        if (what == Beat.SNAP) {
-            snapped = now;
-        }
         if (!whole && now - shown[what.shot.ordinal()] < AGAIN) {
             return;
         }
@@ -134,14 +129,6 @@ final class TractorReel {
         }
         between(done, now, told);
         return new Now(shot, now - since);
-    }
-
-    /**
-     * @param heldFor how long the beam that has held her longest has held her, seconds
-     * @return whether the break is the picture and nothing has caught her since
-     */
-    boolean lost(double now, double heldFor) {
-        return (shot == Shot.SNAP || shot == Shot.ALARM) && heldFor > now - snapped;
     }
 
     /** @return whether the shot has come round again while nothing new happened: its words have been read */

@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -223,21 +222,5 @@ class TractorReelTest {
         reel.beat(Beat.RELEASE, 0.5);
         reel.beat(Beat.CHARGE, 0.8);
         assertEquals(Shot.CHARGE, reel.at(1.1, NOTHING).shot());
-    }
-
-    /** Two beams caught her 1.1 s after the first had snapped, and the card went on saying the link was lost. */
-    @Test
-    void theLinkIsLostOnlyUntilABeamHasCaughtHerAnew() {
-        TractorReel reel = new TractorReel(true);
-        reel.beat(Beat.LATCH, 10.0);
-        reel.at(10.0, HELD);
-        reel.beat(Beat.SNAP, 20.0);
-        assertEquals(Shot.SNAP, reel.at(20.0, HELD).shot());
-        assertTrue(reel.lost(20.5, 10.5), "one of two let go: the other has held since before");
-        reel.beat(Beat.SYNC_LATCH, 21.1);
-        assertEquals(Shot.SNAP, reel.at(21.2, HELD).shot(), "the break is still the picture");
-        assertFalse(reel.lost(21.2, 0.1), "but she is held again");
-        assertEquals(Shot.SECOND, reel.at(22.0, HELD).shot());
-        assertFalse(reel.lost(22.0, 10.0), "past the break nothing is lost");
     }
 }

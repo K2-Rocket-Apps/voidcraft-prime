@@ -245,14 +245,14 @@ public final class TractorCamera {
         TractorReadout.Readout told = readout();
         TractorMovieCard.Read read = holds.mode() == null ? null
                 : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), told.emitters(),
-                        holds.strain(), told.twentieths(), FILM.lost());
+                        holds.strain(), told.twentieths(), FILM.trouble().lost());
         TractorMovieCard.Charge charge = told.charge().map(c -> new TractorMovieCard.Charge(c.booting()
                 ? TractorCaptions.say("booting") : TractorCaptions.charging(c.quick()), c.done(), c.left()))
                 .orElse(null);
         TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened,
-                FILM.trouble(now)) : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
+                FILM.trouble().trouble(now)) : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
                 FILM.saidBefore() ? 0.0 : TractorCaptions.shows(cut.shot(), cut.age()), read, charge,
-                cut.shot() == Shot.ALARM,
+                cut.shot() == Shot.ALARM && FILM.trouble().lost(),
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
                 Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
                         next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));
