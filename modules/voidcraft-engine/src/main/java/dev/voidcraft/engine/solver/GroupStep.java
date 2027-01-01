@@ -820,6 +820,7 @@ final class GroupStep {
         boolean note = hooks != null;
         double[][] sums = new double[all.length][6];
         Exchanges between = new Exchanges(all.length);
+        int tooth = 0;
         for (int patch = 0; patch < solve.count; patch++) {
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
             double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
@@ -828,6 +829,14 @@ final class GroupStep {
             int two = solve.two[patch];
             add(sums[one], solve.armOne, patch, -x, -y, -z);
             add(sums[two], solve.armTwo, patch, x, y, z);
+            // The solve tries all hook points, even when no corner reached its anchor. A zero trial
+            // is not contact evidence. Real face contacts and end-of-step engagement are recorded separately.
+            if (note && tooth < hooks.pulls.size() && hooks.pulls.get(tooth).number == patch) {
+                tooth++;
+                if (x == 0 && y == 0 && z == 0) {
+                    continue;
+                }
+            }
             if (note || !patches.list.isEmpty()) {
                 add(between.total(one, two), solve.armOne, patch, -x, -y, -z);
                 add(between.total(two, one), solve.armTwo, patch, x, y, z);
