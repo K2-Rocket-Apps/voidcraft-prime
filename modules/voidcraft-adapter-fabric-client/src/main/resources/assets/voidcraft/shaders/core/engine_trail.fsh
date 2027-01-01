@@ -75,7 +75,7 @@ vec3 beam(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     return light;
 }
 
-// Torn gouts of fire, one to each blow of the engine, going from yellow through orange to a dull red.
+// Torn gouts of fire, one for each blow of the engine, going from yellow through orange to a dull red.
 vec3 blast(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
     vec3 q = p - vec3(0.0, Time * 0.35, 0.0);
@@ -85,33 +85,31 @@ vec3 blast(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float edge = abs(x) * (1.15 - 0.35 * blow) + (fine - 0.5) * 0.5;
     float fire = (1.0 - smoothstep(0.25, 0.85, edge)) * smoothstep(0.30 + 0.45 * old, 0.75 + 0.35 * old, 0.45 * big + 0.45 * fine + 0.35 * blow);
     vec3 heat = mix(deep * 0.7, tint.rgb, smoothstep(0.15, 0.55, left));
-    heat = mix(heat, hot + vec3(0.25, 0.15, 0.0), smoothstep(0.60, 1.0, left) * fire);
+    heat = mix(heat, tint.rgb * 1.3 + vec3(0.25, 0.22, 0.02), smoothstep(0.70, 1.0, left) * fire);
     float ember = grains(q + vec3(0.0, Time * 0.6, 0.0), 2.4, 0.35) * (1.0 - smoothstep(0.55, 0.95, abs(x)));
-    return heat * fire * (0.25 + 1.5 * left * left) + (tint.rgb + vec3(0.35, 0.15, 0.0)) * ember * left * 3.0;
+    return heat * fire * (0.25 + 1.15 * left * left) + (tint.rgb + vec3(0.35, 0.15, 0.0)) * ember * left * 3.0;
 }
 
-// One ring seen from the side: a thin oval round the streak, its near half brighter than its far one.
-float oval(float x, float ahead, float wide, float deep, float thin) {
-    float past = length(vec2(x / wide, ahead / deep)) - 1.0;
-    return exp(-sq(past * wide / thin)) * (0.72 + 0.28 * sign(ahead) * smoothstep(0.0, 0.3, abs(ahead)));
-}
-
-// Clean rings of pressure thrown down one behind the other, opening as they go, with a faint veil inside.
+// Silk: soft threads of light side by side that sway and part as they go, and thin flat discs of pressure across them.
 vec3 column(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
-    float soft = noise(p * 0.45 - vec3(0.0, Time * 0.10, 0.0));
-    float fine = noise(p * 1.9 + vec3(0.0, Time * 0.25, 0.0));
-    x += (soft - 0.5) * 0.22 * old;
-    float gap = REPEAT / 40.0;
+    float sway = noise(p * 0.22 - vec3(0.0, Time * 0.08, 0.0)) - 0.5;
+    float soft = noise(p * 0.7 + vec3(0.0, Time * 0.15, 0.0));
+    float at1 = x + sway * (0.25 + 0.75 * old);
+    // Threads of two sizes; where both meet it shines.
+    float wide = pow(0.5 + 0.5 * cos(at1 * 9.0 + sway * 5.0), 3.0);
+    float fine = pow(0.5 + 0.5 * cos(at1 * 23.0 - soft * 4.0 * old - sway * 9.0), 5.0);
+    float body = exp(-sq(at1 / (0.30 + 0.25 * old)));
+    vec3 cool = mix(deep, tint.rgb, left);
+    vec3 light = cool * body * (0.10 + 0.50 * wide + 0.55 * wide * fine + 0.18 * fine) * (0.45 + 0.9 * soft) * left * 0.85;
+    light += hot * exp(-sq(at1 / 0.10)) * left * left * left * 0.55;
+    // A disc seen from its edge: a flat line that bows a little, brightest at the rim, thinning as it opens.
+    float gap = REPEAT / 32.0;
     float ahead = (fract(run.x / gap) - 0.5) * gap;
-    float wide = 0.46 + 0.34 * old;
-    float ring = oval(x, ahead + (fine - 0.5) * 0.7 * old, wide, 0.75 + 0.95 * old, 0.055 + 0.075 * old);
-    // A weaker one in between, so that it beats in two sizes.
-    float next = (fract(run.x / gap + 0.5) - 0.5) * gap;
-    ring += 0.35 * oval(x, next, wide * 0.62, 0.45 + 0.6 * old, 0.05 + 0.06 * old);
-    float veil = exp(-sq(x / (0.34 + 0.26 * old))) * smoothstep(0.30, 0.90, soft * 0.65 + fine * 0.45);
-    vec3 light = mix(tint.rgb, hot, 0.65 * left) * ring * (0.65 + 0.5 * fine) * left * 1.05;
-    light += mix(deep, tint.rgb, left) * veil * left * left * 0.17;
+    float reach = 0.30 + 0.50 * sqrt(old);
+    float bow = ahead + 0.55 * sq(x / reach) - 0.3;
+    float disc = exp(-sq(bow / (0.07 + 0.16 * old))) * (1.0 - smoothstep(reach - 0.10, reach + 0.04, abs(x)));
+    light += mix(tint.rgb, hot, 0.5) * disc * (0.35 + 0.65 * smoothstep(0.3, 1.0, abs(x) / reach)) * left * left * 0.36;
     return light;
 }
 
