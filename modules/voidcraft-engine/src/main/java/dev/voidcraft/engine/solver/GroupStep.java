@@ -64,6 +64,24 @@ final class GroupStep {
     /** So often the pushes are solved at most, until no shield face takes more than it has. */
     private static final int MOST_ROUNDS = 16;
 
+    /** A rejected landing part. Replay the pressure against the accepted pose before changing any cell. */
+    record LandingStop(int part, long body, BodyMotion accepted) {
+    }
+
+    private int partNumber;
+    private LandingStop landing;
+    private LandingStop rejected;
+    private Mover stopped;
+
+    LandingStop rejectedLanding() {
+        return rejected;
+    }
+
+    boolean retryLanding(LandingStop retry) {
+        landing = retry;
+        return run() && stopped != null;
+    }
+
     private final long step;
     private final Set<BodyId> restless;
     private final RegionConfig config;
@@ -677,9 +695,10 @@ final class GroupStep {
             }
         }
         shared.clear();
+        partNumber++;
         work(solve, patches, hooks, faces, held, dt);
         for (Mover mover : all) {
-            if (!mover.still) {
+            if (!mover.still && !(landing != null && landing.part() == partNumber && mover == stopped)) {
                 move(mover);
             }
         }
@@ -708,6 +727,9 @@ final class GroupStep {
             if (pull.joules > 0.0) {
                 tear(pull);
             }
+        }
+        if (landing != null && landing.part() == partNumber && stopped != null) {
+            look();
         }
         settle();
     }
@@ -1054,6 +1076,9 @@ final class GroupStep {
         if (keep == 0.0) {
             notes.spend(EnergyLine.HEAT, plus + minus);
         }
+        if (landing != null && landing.part() == partNumber && keep > 0) {
+            stopOnGround(patches, pressed, rubbed, keep);
+        }
         for (int at = 0; at < count; at++) {
             Patches.Patch patch = patches.list.get(at);
             work(solve, patch, hooks, keep * Math.max(0.0, pressed[at]), keep * Math.max(0.0, rubbed[at]), dt);
@@ -1077,6 +1102,40 @@ final class GroupStep {
         }
     }
 
+    /**
+     * Stop at the pose accepted by the clearance pass. Reprice the complete footprint before a cell
+     * is worn, picked up or lost. Applying the whole difference to the first corner makes the other
+     * columns pay for movement the solver has just cancelled.
+     */
+    private void stopOnGround(Patches patches, double[] pressed, double[] rubbed, double keep) {
+        Touching groundPair = null;
+        double total = 0;
+        for (int i = 0; i < pressed.length; i++) {
+            var pair = patches.list.get(i).pair;
+            if (pair.other.ground != null && pair.one.number() == landing.body()) {
+                groundPair = pair;
+                total += Math.max(0, pressed[i]) + Math.max(0, rubbed[i]);
+            }
+        }
+        if (groundPair == null || total <= 0) {
+            return;
+        }
+        stopped = groundPair.one;
+        move(stopped);
+        var brake = Mover.brake(stopped, groundPair.other, Mover.left(stopped, groundPair.other));
+        notes.away = notes.away.minus(brake.push());
+        double change = brake.joules() + stopped.restore(landing.accepted());
+        double available = keep * total + change;
+        notes.unpaid += Math.max(0, -available);
+        double fraction = Math.max(0, available) / (keep * total);
+        for (int i = 0; i < pressed.length; i++) {
+            if (patches.list.get(i).pair == groundPair) {
+                pressed[i] *= fraction;
+                rubbed[i] *= fraction;
+            }
+        }
+    }
+
     private void work(PushSolve solve, Patches.Patch patch, Hooks hooks, double pressed, double rubbed, double dt) {
         Patches.Giver giver = patch.giver;
         int at = 3 * patch.number;
@@ -1093,6 +1152,9 @@ final class GroupStep {
             patch.holder.stoodOn.add(new BlockCell(giver.x, giver.y, giver.z));
         } else if (!onlyRubs && patch.holder.ground != null && solve.normal[at + 1] > STEEP) {
             giver.owner.stoodOn.add(new BlockCell(patch.holderX, patch.holderY, patch.holderZ));
+        }
+        if (pressed > 0 || rubbed > 0) {
+            patch.pair.pressedIn = partNumber;
         }
         Notes.Spot spot = notes.spot(patch.pair, giver.owner, giver.x, giver.y, giver.z);
         double[] apart = solve.apart(patch.number, patch.holder.before, giver.owner.before);
@@ -1581,7 +1643,11 @@ final class GroupStep {
         double paid = pay(pair, cell, left);
         // Braking uses the actual momentum. The work of a load on the part of the move we
         // returned cannot crush the block, even if some of it was already spent by the push.
-        paid += Mover.putBack(pair.one, pair.other);
+        double correction = Mover.putBack(pair.one, pair.other);
+        if (correction != 0 && pair.other.ground != null && rejected == null && pair.pressedIn == partNumber) {
+            rejected = new LandingStop(partNumber, pair.one.number(), pair.one.body.motion());
+        }
+        paid += correction;
         if (paid < 0) {
             double refund = notes.retract(spot, cell.owner, cell.x, cell.y, cell.z, -paid);
             notes.unpaid += Math.max(0, -paid - refund);

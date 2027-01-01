@@ -867,11 +867,22 @@ public final class RegionSolver {
             Map<BlockCell, GroundCells.Damage> earlier) {
         double share = starts.stream().filter(start -> start.group == group).findFirst().orElseThrow().share;
         // A crash that had to stop in the middle of a step has many blocks to take off, so it goes on carefully.
-        GroupStep one = group(input, share, share < 1.0, giving, starts, group, earlier);
+        boolean careful = share < 1.0;
+        GroupStep one = group(input, share, careful, giving, starts, group, earlier);
         if (!one.run()) {
             starts.get(group).retryWork += one.work();
+            careful = true;
             one = group(input, share, true, giving, starts, group, earlier);
             one.run();
+        }
+        if (one.rejectedLanding() != null) {
+            // Use the original body forks and ground so even a provisional cell loss can be undone.
+            var retry = group(input, share, careful, giving, starts, group, earlier);
+            if (retry.retryLanding(one.rejectedLanding())) {
+                starts.get(group).retryWork += one.work();
+                return retry;
+            }
+            starts.get(group).retryWork += retry.work();
         }
         return one;
     }

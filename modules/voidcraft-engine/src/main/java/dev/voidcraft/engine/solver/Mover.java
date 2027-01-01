@@ -245,6 +245,14 @@ final class Mover {
         return moves.reviseWork(from) + stays.reviseWork(other);
     }
 
+    /** Restore the last accepted pose after braking against fixed ground on a retry. */
+    double restore(BodyMotion accepted) {
+        WorldPoint from = middle();
+        BodyMotion now = body.motion();
+        body.motion(new BodyMotion(accepted.pivot(), accepted.rotation(), now.velocity(), now.spin()));
+        return reviseWork(from);
+    }
+
     /** A restored position changes the distance over which steady loads acted, never their impulse. */
     private double reviseWork(WorldPoint from) {
         if (still || outside.loads().isEmpty()) {
