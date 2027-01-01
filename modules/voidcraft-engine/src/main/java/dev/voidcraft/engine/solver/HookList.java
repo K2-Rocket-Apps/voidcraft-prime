@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -124,6 +125,11 @@ final class HookList implements Iterable<Hook> {
      * @param next  the block a hook goes to, or null
      */
     void lost(boolean first, BlockCell cell, Function<Hook, BlockCell> next) {
+        // When the two grids share axes, opposite drivers load the same axis of the interface.
+        lost(first, cell, next, (a, b) -> Hook.face(a.way) / 2 == Hook.face(b.way) / 2);
+    }
+
+    void lost(boolean first, BlockCell cell, Function<Hook, BlockCell> next, BiPredicate<Hook, Hook> reversed) {
         if (all.isEmpty()) {
             return;
         }
@@ -139,11 +145,13 @@ final class HookList implements Iterable<Hook> {
             if (hook.holds()) {
                 for (Hook other : mine.of(hook.of(first))) {
                     if (hook.of(!first).equals(other.of(!first))
-                            && (hook.firstDrives != other.firstDrives || Hook.face(hook.way) == Hook.face(other.way))) {
+                            && (hook.firstDrives == other.firstDrives
+                                    ? Hook.face(hook.way) == Hook.face(other.way) : reversed.test(hook, other))) {
                         if (hook.depth > other.depth || hook.depth == other.depth && hook.order < other.order) {
                             other.biteFrom(hook);
                         }
                         known = true;
+                        break;
                     }
                 }
             }

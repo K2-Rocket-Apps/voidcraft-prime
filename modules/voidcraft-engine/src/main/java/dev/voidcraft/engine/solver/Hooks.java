@@ -664,9 +664,17 @@ final class Hooks {
         for (Touching pair : pairs) {
             if (pair.contact != null && !pair.contact.hooks.isEmpty() && (pair.one == owner || pair.other == owner)) {
                 pair.contact.hooks.lost(owner == pair.first(), cell, hook ->
-                        behind(owner, cell, driver(pair, hook), hook.way));
+                        behind(owner, cell, driver(pair, hook), hook.way), (a, b) -> reversed(pair, a, b));
             }
         }
+    }
+
+    /** A change of driver reverses the normal and changes the frame in which it is stored. */
+    private static boolean reversed(Touching pair, Hook a, Hook b) {
+        WorldVector normal = driver(pair, a).body.motion().rotation()
+                .rotate(new ModelVector(a.way[0], a.way[1], a.way[2]));
+        ModelVector other = driver(pair, b).body.motion().rotation().unrotate(normal.scaled(-1));
+        return Hook.face(new double[] {other.x(), other.y(), other.z()}) == Hook.face(b.way);
     }
 
     private static BlockCell behind(Mover owner, BlockCell cell, Mover driver, double[] way) {
