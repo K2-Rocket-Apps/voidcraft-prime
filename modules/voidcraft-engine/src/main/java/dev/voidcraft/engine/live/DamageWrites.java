@@ -68,12 +68,19 @@ public final class DamageWrites {
             }
             atStep.put(step.step(), byBody);
         }
+        for (var address : batch.cancelled()) {
+            Address key = new Address(address.body().value(), address.cell());
+            BodyId group = index.remove(key);
+            if (group != null) {
+                remove(group, key);
+            }
+        }
         for (Edit edit : batch.edits()) {
             var cause = edit.change();
             var group = atStep.getOrDefault(cause.step(), Map.of()).getOrDefault(cause.body(), cause.body());
             Address key = new Address(edit.ground() ? 0L : edit.body().value(), edit.cell());
             BodyId previous = index.put(key, group);
-            if (previous != null) {
+            if (previous != null && !previous.equals(group)) {
                 remove(previous, key);
             }
             groups.computeIfAbsent(group, unused -> new LinkedHashMap<>()).put(key, new Pending(seal, edit));

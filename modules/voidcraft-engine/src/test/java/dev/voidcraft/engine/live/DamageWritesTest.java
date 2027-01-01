@@ -107,4 +107,32 @@ class DamageWritesTest {
         assertThrows(IllegalArgumentException.class, () -> writes.enqueue(9, tick));
         assertThrows(IllegalArgumentException.class, () -> writes.enqueue(8, tick));
     }
+
+    @Test
+    void twoDentsThatKeepChangingBothGetATurn() {
+        var writes = new DamageWrites(1);
+        for (int i = 1; i <= 2; i++) {
+            writes.enqueue(i, tick(new Change.CellDamaged(3, A, HERE, i * 0.1, CellDepth.NONE),
+                    new Change.CellDamaged(3, A, THERE, i * 0.1, CellDepth.NONE)));
+            assertEquals(1, writes.apply(blocks).waiting());
+        }
+        assertEquals(List.of(THERE, HERE), applied.stream().map(Edit::cell).toList());
+        assertEquals(List.of(1L, 2L), seals);
+        assertEquals(new Change.CellDamaged(3, A, HERE, 0.2, CellDepth.NONE), applied.get(1).change());
+    }
+
+    @Test
+    void aCallerReplacingAWaitingCellCancelsEvenTheOlderBatch() {
+        var writes = new DamageWrites(1);
+        writes.enqueue(9, tick(loss(A, HERE), loss(A, THERE)));
+        var placed = new Change.CellPlaced(3, A, HERE, loss(A, HERE).block());
+        var taken = new Change.CellLost(3, A, THERE, placed.block(), LossCause.TAKEN,
+                Optional.empty(), Optional.empty());
+        writes.enqueue(10, tick(placed, taken));
+        assertEquals(0, writes.apply(blocks).written());
+        assertEquals(List.of(), seals);
+        writes.enqueue(11, tick(placed, loss(A, HERE)));
+        assertEquals(1, writes.apply(blocks).written());
+        assertEquals(List.of(11L), seals);
+    }
 }

@@ -12,10 +12,11 @@ import java.util.List;
 import java.util.Map;
 
 /** Final cell writes for a completed server tick, before moving any ship sections. */
-public record DamageBatch(List<Edit> edits) {
+public record DamageBatch(List<Edit> edits, List<Address> cancelled) {
 
     public DamageBatch {
         edits = List.copyOf(edits);
+        cancelled = List.copyOf(cancelled);
     }
 
     /** The body at seal time, or the body that hit the ground for a ground edit. */
@@ -34,7 +35,7 @@ public record DamageBatch(List<Edit> edits) {
             .thenComparingInt(edit -> edit.cell().y()).thenComparingInt(edit -> edit.cell().z())
             .thenComparingInt(edit -> edit.cell().x());
 
-    private record Address(BodyId body, BlockCell cell) {
+    public record Address(BodyId body, BlockCell cell) {
     }
 
     /** Preserve the full history in the recording even when several steps changed one block. */
@@ -53,6 +54,7 @@ public record DamageBatch(List<Edit> edits) {
 
     private static final class Builder {
         private final Map<BodyId, Change.Split> pieces = new HashMap<>();
+        private final List<Address> cancelled = new ArrayList<>();
         private final Map<Address, Edit> hulls = new HashMap<>();
         private final Map<BlockCell, Edit> ground = new HashMap<>();
 
@@ -60,9 +62,9 @@ public record DamageBatch(List<Edit> edits) {
             if (change instanceof Change.Split split) {
                 pieces.put(split.child(), split);
             } else if (change instanceof Change.CellPlaced placed) {
-                hulls.remove(address(placed.body(), placed.cell()));
+                cancel(address(placed.body(), placed.cell()));
             } else if (change instanceof Change.CellLost loss && loss.cause() == LossCause.TAKEN) {
-                hulls.remove(address(loss.body(), loss.cell()));
+                cancel(address(loss.body(), loss.cell()));
             } else if (change instanceof Change.CellLost loss) {
                 hull(loss, loss.cell());
             } else if (change instanceof Change.CellDamaged damage) {
@@ -76,6 +78,11 @@ public record DamageBatch(List<Edit> edits) {
             } else if (change instanceof Change.GroundDamaged damage) {
                 ground.put(damage.cell(), new Edit(damage.by(), damage.cell(), damage));
             }
+        }
+
+        private void cancel(Address address) {
+            cancelled.add(address);
+            hulls.remove(address);
         }
 
         private void hull(Change change, BlockCell cell) {
@@ -98,7 +105,7 @@ public record DamageBatch(List<Edit> edits) {
             edits.addAll(hulls.values());
             edits.addAll(ground.values());
             edits.sort(ORDER);
-            return new DamageBatch(edits);
+            return new DamageBatch(edits, cancelled);
         }
     }
 }
