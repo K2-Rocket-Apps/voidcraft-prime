@@ -236,7 +236,17 @@ public final class ScenarioManager {
         // Everything the start could refuse has been checked: only now is a finished battlefield given back, by the
         // ordinary stop, so its ships, seats, claims, force-loads and the observer's game mode are returned before
         // the next run takes any of them.
+        Optional<ScenarioStage.ObserverSnapshot> stood = asked.player().flatMap(stage::standing);
         List<String> cleared = clearFinished();
+        Optional<ScenarioStartRequest> moved = putBack(asked, stood);
+        if (moved.isPresent()) {
+            // The run cleared carried him back where he stood before it (a chase's or an ambush's space): the next
+            // is staged where he stands now, as it is after an ordinary stop, not in the space he asked from.
+            ScenarioStartRequest again = definition.settle(moved.orElseThrow());
+            settled = ship.map(chosen -> again.withShip(chosen.id())).orElse(again).withCast(castIds);
+            LOGGER.info("starting {} where the cleared run put {} back: {} {}", definition.id(),
+                    asked.player().orElseThrow(), settled.dimension(), settled.origin());
+        }
         runs++;
         ScenarioContext context = new ScenarioContext(
                 runs, "scenario-" + runs + "-" + definition.id(), systems, stage, settled, size);
@@ -267,6 +277,29 @@ public final class ScenarioManager {
                     + " /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.");
         }
         return lines;
+    }
+
+    /**
+     * Where a start asked from where its player stood is to be staged once clearing the run before it has moved them.
+     *
+     * @param asked the start as asked
+     * @param before where its player stood before the clearing
+     * @return the start asked from where they stand now; empty when it was not asked from where they stood (the
+     *     console, coordinates typed), or nothing moved them
+     */
+    private Optional<ScenarioStartRequest> putBack(ScenarioStartRequest asked,
+            Optional<ScenarioStage.ObserverSnapshot> before) {
+        if (asked.player().isEmpty() || before.isEmpty() || !before.get().dimension().equals(asked.dimension())
+                || !before.get().position().equals(asked.origin())) {
+            return Optional.empty();
+        }
+        Optional<ScenarioStage.ObserverSnapshot> now = stage.standing(asked.player().orElseThrow());
+        if (now.isEmpty() || now.get().dimension().equals(asked.dimension())
+                && now.get().position().equals(asked.origin())) {
+            return Optional.empty();
+        }
+        return Optional.of(new ScenarioStartRequest(now.get().dimension(), now.get().position(), now.get().yaw(),
+                asked.player(), asked.size(), asked.ship(), asked.cast()));
     }
 
     /**

@@ -233,6 +233,54 @@ class ScenarioFrameworkTest {
         assertEquals("survival", stage.gameModeOf(PLAYER));
     }
 
+    /**
+     * A finished run that carried its player to space (a chase, an ambush) puts them back where they stood when it is
+     * cleared: the next run is staged where they stand then, as it is after an ordinary stop, not in the space they
+     * were asked from a moment before.
+     */
+    @Test
+    void theNextIsStagedWhereTheClearedRunPutItsPlayerBack() {
+        dev.voidcraft.model.space.DimensionKey space = new dev.voidcraft.model.space.DimensionKey("voidcraft",
+                "space");
+        WorldPoint home = new WorldPoint(40.5, FakeScenarioStage.SURFACE_Y + 1, -12.5);
+        WorldPoint aboard = new WorldPoint(5_000.5, 128, 5_000.5);
+        stage.walk(PLAYER, home);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry()
+                .register(script("carry", run -> List.of(
+                        ScenarioStep.act(ScenarioLifecycle.SETUP, "carry", "carry him to space", r -> {
+                            var from = r.context().stage().boardPlayerAcross(PLAYER, space, aboard, aboard)
+                                    .orElseThrow();
+                            r.context().resources().hold("carried", () -> r.context().stage()
+                                    .returnPlayerAcross(from));
+                        }),
+                        ScenarioStep.act(ScenarioLifecycle.RUNNING, "end", "end", r -> r.outcome("done")))))
+                .register(waitsForever("next")), harness.systems, stage);
+        manager.start("carry", new ScenarioStartRequest(FakeShipWorld.OVERWORLD, home, 0f, Optional.of(PLAYER)));
+        ScenarioRun first = manager.active().orElseThrow();
+        harness.runUntil(manager, 50, () -> first.lifecycle() == ScenarioLifecycle.COMPLETED);
+        assertEquals(space, stage.dimensionOf(PLAYER), "the finished chase still holds him in space");
+
+        // Asked from where he stands, as /voidcraftdev scenario next is.
+        manager.start("next", new ScenarioStartRequest(space, aboard, 0f, Optional.of(PLAYER)));
+
+        assertEquals(FakeShipWorld.OVERWORLD, stage.dimensionOf(PLAYER), "the clearing put him back");
+        ScenarioStartRequest staged = manager.active().orElseThrow().context().request();
+        assertEquals(FakeShipWorld.OVERWORLD, staged.dimension(), "staged where he was put back");
+        assertEquals(home, staged.origin());
+        manager.stop();
+
+        // Coordinates he typed himself are his: they are not moved.
+        stage.walk(PLAYER, home);
+        manager.start("carry", new ScenarioStartRequest(FakeShipWorld.OVERWORLD, home, 0f, Optional.of(PLAYER)));
+        ScenarioRun again = manager.active().orElseThrow();
+        harness.runUntil(manager, 50, () -> again.lifecycle() == ScenarioLifecycle.COMPLETED);
+        WorldPoint typed = new WorldPoint(900.5, 64, 900.5);
+        manager.start("next", new ScenarioStartRequest(space, typed, 0f, Optional.of(PLAYER)));
+        ScenarioStartRequest asked = manager.active().orElseThrow().context().request();
+        assertEquals(space, asked.dimension());
+        assertEquals(typed, asked.origin());
+    }
+
     /** A run still SETUP or RUNNING refuses, by the words a picker is never opened past. */
     @Test
     void aScenarioStillGoingRefusesTheNext() {
