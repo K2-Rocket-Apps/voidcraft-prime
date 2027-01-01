@@ -47,10 +47,10 @@ class CrashJudgeTest {
         assertEquals(List.of(), report.faults(), report::text);
         assertEquals(200e6, report.atStake(), 1);
         assertEquals(0.20, report.debrisShare(), 1e-9);
-        assertTrue(report.text().contains("40.0 MJ in debris of 240.0 MJ removed (16.7%)"), report::text);
+        assertTrue(report.text().contains("40.0 MJ charged to debris of 240.0 MJ removed (16.7%)"), report::text);
         assertTrue(report.text().contains("20.0% of pair reference"), report::text);
         assertTrue(report.with(new Fault(Fault.Kind.ORDER, 1, "test")).text()
-                .contains("40.0 MJ in debris of 240.0 MJ removed (16.7%)"));
+                .contains("40.0 MJ charged to debris of 240.0 MJ removed (16.7%)"));
     }
 
     @Test
