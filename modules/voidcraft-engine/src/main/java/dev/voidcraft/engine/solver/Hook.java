@@ -29,6 +29,8 @@ final class Hook {
     /** The size of the place in square metres, and how far it was driven in, in blocks. */
     double area;
     double depth;
+    /** Inward travel beyond the paid depth of the most recent partial press. */
+    double slack;
     /** Joules it has taken so far. */
     double taken;
     /** Its place among the others while {@link HookList} looks for hooks. It is not remembered. */
@@ -53,6 +55,7 @@ final class Hook {
         clear = source.clear;
         area = source.area;
         depth = source.depth;
+        slack = source.slack;
         taken = source.taken;
     }
 

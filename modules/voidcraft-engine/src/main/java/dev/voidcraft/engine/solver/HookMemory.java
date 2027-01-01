@@ -26,9 +26,10 @@ final class HookMemory {
     private static final String CAUGHT_U = "hook first arm in other block";
     private static final String CAUGHT_V = "hook second arm in other block";
     private static final String CLEAR = "hook clear";
-    /** The values of one hook, in their order. Earlier saves have only the first six. */
+    private static final String SLACK = "hook unpaid travel";
+    /** The values of one hook, in their order. Earlier saves have the first six or eleven. */
     static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN,
-            U, V, CAUGHT_U, CAUGHT_V, CLEAR);
+            U, V, CAUGHT_U, CAUGHT_V, CLEAR, SLACK);
 
     private HookMemory() {
     }
@@ -57,6 +58,9 @@ final class HookMemory {
                 out.add(new Remembered(CAUGHT_V, taker, Optional.of(driver), other,
                         new MemoryValue.InShip(hook.span.caughtV())));
                 out.add(new Remembered(CLEAR, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.clear)));
+                if (hook.slack > 0) {
+                    out.add(new Remembered(SLACK, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.slack)));
+                }
             }
         }
         return out;
@@ -68,7 +72,8 @@ final class HookMemory {
         List<Remembered> hooks = values.stream().filter(value -> NAMES.contains(value.what())).toList();
         for (int at = 0; at < hooks.size();) {
             boolean arms = at + 6 < hooks.size() && hooks.get(at + 6).what().equals(U);
-            int length = arms ? NAMES.size() : 6;
+            boolean slack = arms && at + 11 < hooks.size() && hooks.get(at + 11).what().equals(SLACK);
+            int length = slack ? 12 : arms ? 11 : 6;
             if (at + length > hooks.size()) {
                 throw new IllegalArgumentException("incomplete hook");
             }
@@ -91,6 +96,7 @@ final class HookMemory {
                 hook.span = new Hook.Span(vector(hooks.get(at + 6)), vector(hooks.get(at + 7)),
                         vector(hooks.get(at + 8)), vector(hooks.get(at + 9)));
                 hook.clear = (int) number(hooks.get(at + 10));
+                hook.slack = slack ? number(hooks.get(at + 11)) : 0;
             }
             contact.hooks.add(hook);
             at += length;

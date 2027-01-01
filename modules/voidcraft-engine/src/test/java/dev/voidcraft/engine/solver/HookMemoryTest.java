@@ -202,6 +202,9 @@ class HookMemoryTest {
         assertEquals(0.11, a.body.motion().pivot().x() + bite.place[0], 1e-9);
         assertEquals(expectedDepth, bite.depth, 1e-9);
         assertEquals(expectedDepth, bite.deepest[0], 1e-9);
+        var saved = HookMemory.write(caught);
+        HookMemory.read(caught, saved);
+        assertEquals(saved, HookMemory.write(caught));
         // At 0.1098 m the 38.4 kJ press has not started pulling on the buried face yet.
         // One step at 3 mm/s cannot cross the remaining 0.2 mm gap.
         if (expectedDepth < 0.1098) {
@@ -251,7 +254,8 @@ class HookMemoryTest {
         Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
         Touching pair = new Touching(a, b, caught);
         for (double slide : new double[] {0, 0.0625}) {
-            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start + slide, 0), Rotation.IDENTITY));
+            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start + slide, 0),
+                    Rotation.IDENTITY));
             a.look(a.body.motion());
             pair.look(new Marks(), 0);
             PushSolve solve = new PushSolve(new Mover[] {a, b});
