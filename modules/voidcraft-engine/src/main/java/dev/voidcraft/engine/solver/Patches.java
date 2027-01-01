@@ -374,8 +374,9 @@ final class Patches {
                 if (front) {
                     gone = 0.25 * Math.max(0, quarters - 1);
                 } else if (giver.owner.ground != null) {
-                    // Soil packs down by quarters. A side keeps supporting it until that layer is gone.
-                    gone = giver.wear >= 0.25 * quarters ? 0.25 * quarters : 0.0;
+                    // Each completed layer stays gone as the next starts. A dent can be ahead of the
+                    // work paid, and wear from another direction cannot remove more than the dent.
+                    gone = 0.25 * Math.min(quarters, Math.floor(4 * giver.wear));
                 } else if (giver.strength.push() == 0) {
                     gone = giver.wear > 0 ? 0.25 * quarters : 0.0;
                 } else {
