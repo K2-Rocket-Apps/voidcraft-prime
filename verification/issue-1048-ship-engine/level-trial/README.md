@@ -45,3 +45,26 @@ Both runs checked 157,608 cells and 3,894 block entities, saw no new paths or re
 cleanly. Empty-level estimates vary with class loading and GC. These are heap deltas for the level data.
 The test stops the server thread for repeated collections. It gives no tick-rate estimate. Saved machine
 state, lighting, physics, client rendering and the moving deck need separate tests.
+
+## Block shapes on a moving deck
+
+Use the same package and separate temporary worlds for the negative and positive runs.
+
+```sh
+python3 -B "$probe/run.py" build/server-dist-own --eula /path/to/test/eula.txt --deck --cube-fault
+python3 -B "$probe/run.py" build/server-dist-own --eula /path/to/test/eula.txt --deck
+```
+
+The first command should fail at the open door in the second level. Read the console log to confirm the
+reason. The fault substitutes full cubes for the collision boxes of non-air blocks. At `babbe1d08` in
+Minecraft 1.20.1 on Windows, it stopped the probe after 0.7 m. With normal shapes the probe went all
+4 m. The server passed and saved the fresh test world. The two levels had opposite door states at the
+same address throughout three changes. The test also checked a gate and a trapdoor in both positions,
+a ladder, and a bottom slab that stopped the probe half a block above the base.
+
+A 32 by 32 iron plate supplies the central five by five patch for 1,201 drops. Each uses a fresh upright
+0.6 by 1.8 by 0.6 m box and a pose from a 60 s path sampled at 20 Hz. The path advances at 20 m/s and
+turns at 20 degrees/s, with roll increasing to 60 degrees in the first three seconds. The worst distance
+error against the analytic contact plane was 1.29e-13 m. The host had 2,209 chunks loaded before and
+after the checks. This exercises the real Minecraft states and the movement solver with prescribed poses.
+It does not measure a player's continuous motion, network prediction, rendered frames or tick rate.
