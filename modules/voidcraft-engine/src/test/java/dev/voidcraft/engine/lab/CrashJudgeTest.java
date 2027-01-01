@@ -40,6 +40,20 @@ class CrashJudgeTest {
     }
 
     @Test
+    void debrisTravelsWithTheWreckEvenWhenThatMotionIsAbsentFromTheClosingEnergy() {
+        // 125 t at 80 m/s into 125 t at rest. Two 100 t wrecks keep moving at 40 m/s.
+        // 400 MJ in, 160 MJ retained, 200 MJ crushing and 40 MJ carried by 50 t of debris.
+        CrashReport report = HandMadeRun.fair(0).judge.finish();
+        assertEquals(List.of(), report.faults(), report::text);
+        assertEquals(200e6, report.atStake(), 1);
+        assertEquals(0.20, report.debrisShare(), 1e-9);
+        assertTrue(report.text().contains("40.0 MJ in debris of 240.0 MJ removed (16.7%)"), report::text);
+        assertTrue(report.text().contains("20.0% of pair reference"), report::text);
+        assertTrue(report.with(new Fault(Fault.Kind.ORDER, 1, "test")).text()
+                .contains("40.0 MJ in debris of 240.0 MJ removed (16.7%)"));
+    }
+
+    @Test
     void aCrashThatAddsUpIsAccepted() {
         CrashReport report = HandMadeRun.fair(0).judge.finish();
         assertEquals(List.of(), report.faults(), report::text);
