@@ -4,8 +4,10 @@ import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
+import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.List;
 import java.util.function.Function;
@@ -50,6 +52,22 @@ public final class DeckStep {
         var end = feet.plus(frame.toModel(slide.travelled()));
         boolean supported = !slide.embedded() && supported(bounds(frame, end, half), frame, up, shapes);
         return new Result(end, slide, supported);
+    }
+
+    /**
+     * Move a body that is held upright by this deck's gravity. Its box turns with the deck, so solve in
+     * the unrotated frame, anchored at the feet to keep the coordinates small. Report travel and normals
+     * in the world as usual. A free world-axis body approaching the hull must use {@link #move} instead.
+     */
+    public static Result moveHeld(ShipFrame frame, ModelPoint feet, ModelVector half, ModelVector wanted,
+            Function<BlockRegion, List<BodySlide.Shape>> nearby) {
+        var local = new ShipFrame(frame.dimension(), feet, new WorldPoint(0, 0, 0), Rotation.IDENTITY, frame.scale());
+        var step = move(local, feet, local.toWorld(half), wanted, nearby);
+        var slide = step.slide();
+        var contacts = slide.contacts().stream().map(contact -> new BodySlide.Contact(contact.cell(),
+                frame.toWorld(local.toModel(contact.normal())))).toList();
+        var travelled = frame.toWorld(local.toModel(slide.travelled()));
+        return new Result(step.feet(), new BodySlide.Result(travelled, contacts, slide.embedded()), step.onDeck());
     }
 
     /** Only an immediate stop against deck gravity at the final position supports the next step. */

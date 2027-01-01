@@ -105,7 +105,8 @@ def launch(dest, deck=False, cube_fault=False):
     if deck and ("LEVEL_TRIAL DECK plate=32x32 samples=1201" not in text or "LEVEL_TRIAL DECK host chunks" not in text):
         raise RuntimeError(f"Missing deck evidence, see {log}")
     if deck:
-        for token in ("CONTINUOUS ticks=1200 stride=0.0 ", "CONTINUOUS ticks=1200 stride=0.125 ",
+        for token in ("TURNING DUCT samples=1201 held=1201 standing=blocked side=0.2", "FURNISHED complete",
+                      "CONTINUOUS ticks=1200 stride=0.0 ", "CONTINUOUS ticks=1200 stride=0.125 ",
                       "DUCT standing=blocked crawl=4", "EDGE idle=held off=released fall=0.08"):
             if "LEVEL_TRIAL " + token not in text:
                 raise RuntimeError(f"Missing {token} in {log}")

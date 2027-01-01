@@ -90,6 +90,54 @@ class DeckStepTest {
         }
     }
 
+    private static List<BodySlide.Shape> duct(BlockRegion region) {
+        var list = floor(region);
+        for (int x = -11; x <= -7; x++) {
+            for (int z = 6; z <= 8; z++) {
+                var cell = START.plus(new ModelVector(x, z == 7 ? 1 : 0, z)).containingCell();
+                if (region.contains(cell)) {
+                    list.add(new BodySlide.Shape(cell, BlockCollisionBox.FULL_CELL));
+                }
+            }
+        }
+        return list;
+    }
+
+    @Test
+    void aCrawlerHeldByDeckGravityTurnsWithTheDuct() {
+        var feet = START.plus(new ModelVector(-9.5, 0, 7.5));
+        var crawl = new WorldVector(0.3, 0.3, 0.3);
+        var down = new ModelVector(0, -0.08, 0);
+        // A free world-aligned box first crosses the ceiling between these ticks.
+        assertTrue(DeckStep.move(pose(39), feet, crawl, down, DeckStepTest::duct).onDeck());
+        assertTrue(DeckStep.move(pose(40), feet, crawl, down, DeckStepTest::duct).slide().embedded());
+        for (int tick = 0; tick <= 1200; tick++) {
+            var frame = pose(tick);
+            var held = DeckStep.moveHeld(frame, feet, new ModelVector(0.3, 0.3, 0.3), down, DeckStepTest::duct);
+            assertFalse(held.slide().embedded(), "inside at tick " + tick);
+            assertTrue(held.onDeck(), "unsupported at tick " + tick);
+            assertEquals(feet, held.feet());
+            var up = frame.toWorld(new ModelVector(0, 1, 0));
+            assertEquals(1, held.slide().contacts().get(0).normal().dot(up), 1e-12);
+        }
+        assertTrue(DeckStep.moveHeld(pose(40), feet, new ModelVector(0.3, 0.9, 0.3), down, DeckStepTest::duct)
+                .slide().embedded());
+    }
+
+    @Test
+    void aTurnedCrawlStillStopsAtTheSideWallAndReportsWorldTravel() {
+        var feet = START.plus(new ModelVector(-9.5, 0, 7.5));
+        var crawl = new ModelVector(0.3, 0.3, 0.3);
+        var frame = pose(45);
+        var push = new ModelVector(0.125, -0.08, 1.0);
+        var move = DeckStep.moveHeld(frame, feet, crawl, push, DeckStepTest::duct);
+        var expected = new ModelVector(0.125, 0, 0.2);
+        assertTrue(move.onDeck());
+        assertFalse(move.slide().embedded());
+        assertEquals(0, move.feet().minus(feet).minus(expected).length(), 1e-8);
+        assertEquals(0, move.slide().travelled().minus(frame.toWorld(expected)).length(), 1e-8);
+    }
+
     @Test
     void aStandingBoxDoesNotFitACrawlSpace() {
         var feet = START.plus(new ModelVector(0.5, 0, 0.5));

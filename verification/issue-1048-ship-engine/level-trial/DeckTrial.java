@@ -151,6 +151,7 @@ final class DeckTrial {
         }
         follow(deck, 0);
         follow(deck, 0.125);
+        movingDuct(deck);
         System.out.println("LEVEL_TRIAL FURNISHED complete");
     }
 
@@ -192,6 +193,30 @@ final class DeckTrial {
             throw new AssertionError("fall past edge " + fall);
         }
         System.out.println("LEVEL_TRIAL EDGE idle=held off=released fall=0.08");
+    }
+
+    private static void movingDuct(ShipLevel deck) {
+        var feet = ShipBand.PIVOT.plus(new ModelVector(-9.5, 0, 7.5));
+        var crawl = new ModelVector(0.3, 0.3, 0.3);
+        var down = new ModelVector(0, -0.08, 0);
+        var upright = new ModelVector(0.3, 0.9, 0.3);
+        for (int tick = 0; tick <= 1200; tick++) {
+            var frame = platePose(tick);
+            var result = DeckStep.moveHeld(frame, feet, crawl, down, area -> nearby(deck, area));
+            if (result.slide().embedded() || !result.onDeck() || !feet.equals(result.feet())) {
+                throw new AssertionError("turning duct tick " + tick + " " + result);
+            }
+            if (!DeckStep.moveHeld(frame, feet, upright, down, area -> nearby(deck, area)).slide().embedded()) {
+                throw new AssertionError("stood up in duct at tick " + tick);
+            }
+        }
+        var slide = DeckStep.moveHeld(platePose(40), feet, crawl, new ModelVector(0.125, -0.08, 1),
+                area -> nearby(deck, area));
+        if (slide.slide().embedded() || !slide.onDeck()
+                || slide.feet().minus(feet).minus(new ModelVector(0.125, 0, 0.2)).length() > 1e-8) {
+            throw new AssertionError("side of duct " + slide);
+        }
+        System.out.println("LEVEL_TRIAL TURNING DUCT samples=1201 held=1201 standing=blocked side=0.2");
     }
 
     private static void duct(ShipLevel deck) {
