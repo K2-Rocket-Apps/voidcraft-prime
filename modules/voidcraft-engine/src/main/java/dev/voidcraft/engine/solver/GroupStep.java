@@ -1407,7 +1407,7 @@ final class GroupStep {
      * still move past each other there. When that stops them at that place and is not enough, the rest comes off the
      * whole of their motion against each other. Only when they move as one body is anything left unpaid.
      */
-    private void pay(Touching pair, Pressed cell, Notes.Spot spot, boolean tearing, double owed) {
+    private double pay(Touching pair, Pressed cell, double owed) {
         WorldPoint place = cell.owner.middle(cell.x, cell.y, cell.z);
         Mover.Blow blow = Mover.blow(pair.one, pair.other, place, owed);
         if (pair.loads(pair.one)) {
@@ -1429,7 +1429,7 @@ final class GroupStep {
             notes.away = notes.away.minus(push);
         }
         notes.unpaid += Math.max(0.0, owed - paid);
-        notes.paid(spot, tearing, paid);
+        return paid;
     }
 
     /** Makes room until no two blocks of the last look are too deep in each other. */
@@ -1561,7 +1561,7 @@ final class GroupStep {
                 stop(pair, cell, spot, wear, strength.crush());
                 return;
             }
-            pay(pair, cell, spot, !crushed, owed);
+            notes.paid(spot, !crushed, pay(pair, cell, owed));
         }
         lose(pair, cell.owner, cell.x, cell.y, cell.z, crushed ? LossCause.CRUSHED : LossCause.TORN, breaker,
                 breakerRow);
@@ -1573,10 +1573,24 @@ final class GroupStep {
      */
     private void stop(Touching pair, Pressed cell, Notes.Spot spot, double wear, double crush) {
         double left = Mover.left(pair.one, pair.other);
-        pay(pair, cell, spot, false, left);
-        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + left / crush),
+        double paid = pay(pair, cell, left);
+        // Braking uses the actual momentum. The work of a load on the part of the move we
+        // returned cannot crush the block, even if some of it was already spent by the push.
+        paid += Mover.putBack(pair.one, pair.other);
+        if (paid < 0) {
+            double refund = notes.retract(spot, cell.owner, cell.x, cell.y, cell.z, -paid);
+            notes.unpaid += Math.max(0, -paid - refund);
+            if (cell.owner == pair.first()) {
+                pair.contact.firstGave -= refund;
+            } else {
+                pair.contact.secondGave -= refund;
+            }
+            paid = -refund;
+        } else {
+            notes.paid(spot, false, paid);
+        }
+        damage(pair, cell.owner, cell.x, cell.y, cell.z, Math.min(1.0 - 1e-6, wear + paid / crush),
                 depth(cell.owner, cell.x, cell.y, cell.z));
-        Mover.putBack(pair.one, pair.other);
         pair.putBack = true;
         pair.count = 0;
     }

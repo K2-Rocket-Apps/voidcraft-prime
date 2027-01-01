@@ -227,12 +227,13 @@ final class Mover {
      * back: a small wreck that spins would turn a whole ship with it. Their common centre of mass stays where it is,
      * unless one of the two never moves.
      */
-    static void putBack(Mover one, Mover two) {
+    static double putBack(Mover one, Mover two) {
         boolean first = two.still
                 || !one.still && one.body.mass().kilograms() < two.body.mass().kilograms();
         Mover moves = first ? one : two;
         Mover stays = first ? two : one;
         WorldPoint from = moves.middle();
+        WorldPoint other = stays.middle();
         moves.lie(stays);
         if (!stays.still) {
             double weight = moves.body.mass().kilograms();
@@ -241,6 +242,24 @@ final class Mover {
             moves.shift(back);
             stays.shift(back);
         }
+        return moves.reviseWork(from) + stays.reviseWork(other);
+    }
+
+    /** A restored position changes the distance over which steady loads acted, never their impulse. */
+    private double reviseWork(WorldPoint from) {
+        if (still || outside.loads().isEmpty()) {
+            return 0;
+        }
+        WorldVector shift = middle().minus(from);
+        double correction = 0;
+        for (Outside.Load load : outside.loads()) {
+            double work = load.load().push().dot(shift);
+            if (work != 0) {
+                outsideSum.add(load.name(), WorldVector.ZERO, WorldVector.ZERO, work);
+                correction += work;
+            }
+        }
+        return correction;
     }
 
     /** Lies against another body, wherever that is now, as it did when the blocks last had room. */

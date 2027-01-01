@@ -180,6 +180,21 @@ final class Notes {
         cell.record(spot, joules);
     }
 
+    /** Only undo pressure from this contact on this cell in this step. No earlier wear is available. */
+    double retract(Spot spot, Mover owner, int x, int y, int z, double joules) {
+        Worked cell = worked.get(new Cell(owner, owner.key(x, y, z)));
+        if (cell == null) {
+            return 0;
+        }
+        double available = cell.shares == null ? (cell.first == spot ? cell.joules : 0)
+                : cell.shares.getOrDefault(spot, 0.0);
+        double less = Math.min(joules, available);
+        if (less > 0) {
+            cell.record(spot, -less);
+        }
+        return less;
+    }
+
     void rubbed(Spot spot, double joules) {
         spend(EnergyLine.RUBBING, joules);
         spot.rubbing += joules;
