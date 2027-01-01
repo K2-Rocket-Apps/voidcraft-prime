@@ -174,19 +174,18 @@ public final class AegisServer {
         int base = (int) Math.ceil((float) speed * arrow.getBaseDamage());
         if (base <= 0) return paidBefore;
         int bonus = arrow.isCritArrow() ? critical.applyAsInt(base / 2 + 2) : 0;
-        double damage = Math.min(Integer.MAX_VALUE, (long) base + bonus)
-                - (double) PersonnelCombatTuning.healthFor(paidBefore);
-        if (damage <= 0 || !Double.isFinite(damage)) return paidBefore;
-        var shares = BodyInterception.distribute(PersonnelCombatTuning.energyFor(damage),
-                candidates.stream().map(EntityImpactPort.BodyHit::body).toList(), first);
-        int paid = 0;
-        for (var share : shares.shares()) {
-            if (level.getEntity((int) share.body().id()) instanceof ServerPlayer p && apply(p, share, true, false)) {
-                paid += share.absorbed();
-            }
+        long damage = Math.min(Integer.MAX_VALUE, (long) base + bonus);
+        int offered = PersonnelCombatTuning.remainingProjectileEnergy(damage, paidBefore);
+        if (offered == 0) {
+            arrow.discard();
+            return paidBefore;
         }
-        if (paid == 0) return paidBefore;
-        if (damage <= PersonnelCombatTuning.healthFor(paid)) arrow.discard();
+        var result = BodyInterception.distribute(offered,
+                candidates.stream().map(EntityImpactPort.BodyHit::body).toList(), cutoff,
+                share -> level.getEntity((int) share.body().id()) instanceof ServerPlayer p
+                        && apply(p, share, true, false));
+        int paid = offered - result.remaining();
+        if (result.remaining() == 0) arrow.discard();
         return (int) Math.min(Integer.MAX_VALUE, (long) paidBefore + paid);
     }
 
@@ -197,18 +196,10 @@ public final class AegisServer {
         if (source.getEntity() instanceof ServerPlayer attacker && !attacker.canHarmPlayer(p)) return amount;
         Vec3 from;
         int incoming = PersonnelCombatTuning.energyFor(amount);
-        boolean nativeHit = false;
         if (source.is(DamageTypeTags.IS_EXPLOSION)) {
             var exposure = dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge.exposure(source);
             from = exposure.map(context -> new Vec3(context.centre().x(), context.centre().y(),
                     context.centre().z())).orElseGet(source::getSourcePosition);
-            if (exposure.isPresent() && exposure.get().warhead().isPresent()) {
-                // Use vanilla's actual distance and occlusion result as a fraction of the native warhead.
-                var context = exposure.get();
-                double fraction = Math.min(1, amount / (1 + 14.0 * context.radius()));
-                incoming = (int) Math.ceil(fraction * context.warhead().orElseThrow().energy());
-                nativeHit = true;
-            }
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof Projectile shot) {
             if (shot instanceof net.minecraft.world.entity.projectile.Arrow
                     || shot instanceof net.minecraft.world.entity.projectile.SpectralArrow) return amount;
@@ -223,7 +214,6 @@ public final class AegisServer {
         var body = hit.get().body();
         int eu = Math.min(body.capacity(), incoming);
         if (eu < 1 || !apply(p, new BodyInterception.Share(body, eu), true, false)) return amount;
-        if (nativeHit) return amount * (incoming - eu) / incoming;
         return Math.max(0, amount - PersonnelCombatTuning.healthFor(eu));
     }
 

@@ -766,8 +766,11 @@ public final class DamageEngine implements ShipLifecycleListener {
                             DamageStage.MUTATION_COMMIT);
                     continue;
                 }
+                var submitted = value.queued().request();
                 if (!pipeline.invalidated(value.plan()) && value.personnel().stream().anyMatch(share ->
-                        !entities.valid(value.bound().frame().dimension(), share))) {
+                        !entities.valid(value.bound().frame().dimension(), share,
+                                PersonnelCauses.effectOf(submitted.causeRef()), submitted.origin(),
+                                submitted.provenance(), !PersonnelCauses.isPersonal(submitted.causeRef())))) {
                     pipeline.abandon(value.plan());
                     traceFault(value.queued(), DamageFaultCode.BUDGET_DEFERRED, DamageStage.MUTATION_COMMIT);
                     continue;
@@ -1200,9 +1203,10 @@ public final class DamageEngine implements ShipLifecycleListener {
         if (!extent.isAvailable()) {
             return List.of();
         }
+        impact = request.rayStart(impact);
         WorldPoint ahead = new WorldPoint(impact.x() + heading.x() / length, impact.y() + heading.y() / length,
                 impact.z() + heading.z() / length);
-        ModelPoint start = queued.localImpact();
+        ModelPoint start = bound.frame().toModel(impact);
         ModelPoint next = bound.frame().toModel(ahead);
         double[] direction = {next.x() - start.x(), next.y() - start.y(), next.z() - start.z()};
         double reach = Math.min(fullReach, leaves(extent.orElseThrow(), start, direction) * scale);
@@ -1301,8 +1305,10 @@ public final class DamageEngine implements ShipLifecycleListener {
         for (BodyInterception.Share share : value.personnel()) {
             if (share.body().field().isPresent()) continue;
             try {
-                entities.commit(value.bound().frame().dimension(), share, effect,
-                        request.origin(), request.provenance(), shipBeam, false);
+                if (!entities.commit(value.bound().frame().dimension(), share, effect,
+                        request.origin(), request.provenance(), shipBeam, false)) {
+                    personnelFailures = saturatingAdd(personnelFailures, 1L);
+                }
             } catch (RuntimeException failed) {
                 personnelFailures = saturatingAdd(personnelFailures, 1L);
             }

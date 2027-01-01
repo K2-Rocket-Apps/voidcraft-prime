@@ -49,9 +49,25 @@ public record DamageRequest(
         Optional<DamageProvenance> provenance,
         Optional<WorldPoint> blastCentre,
         Optional<BlastShell> blastShell,
-        ShieldHitSource shieldSource) {
+        ShieldHitSource shieldSource,
+        Optional<WorldPoint> rayEntry) {
+
+    /** Original constructor for callers whose mutation anchor is the entry. */
+    public DamageRequest(ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming, int energy, int attackerFrequencyDeciGhz, DamageKind kind,
+            DamageIngress ingress, int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, Optional<WorldPoint> blastCentre, Optional<BlastShell> blastShell,
+            ShieldHitSource shieldSource) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz, kind, ingress,
+                blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre, blastShell,
+                shieldSource, Optional.empty());
+    }
 
     public DamageRequest {
+        Objects.requireNonNull(rayEntry, "rayEntry");
+        if (rayEntry.isPresent() && kind != DamageKind.RAY) {
+            throw new IllegalArgumentException("Only a ray has a separate surface crossing");
+        }
         Objects.requireNonNull(shieldSource, "shieldSource");
         if (kind == DamageKind.CONTACT) {
             throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
@@ -148,7 +164,22 @@ public record DamageRequest(
     public DamageRequest withShieldSource(ShieldHitSource source) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, source);
+                blastShell, source, rayEntry);
+    }
+
+    /** Keep the physical ray crossing distinct from the robust inset used for voxel mutation. */
+    public DamageRequest withRayEntry(WorldPoint point) {
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, Optional.of(point));
+    }
+
+    /** A deferred impact moves with its target while the incoming ray keeps its world heading. */
+    public WorldPoint rayStart(WorldPoint anchor) {
+        if (rayEntry.isEmpty()) return anchor;
+        WorldPoint entry = rayEntry.orElseThrow();
+        return new WorldPoint(anchor.x() + (entry.x() - impact.x()), anchor.y() + (entry.y() - impact.y()),
+                anchor.z() + (entry.z() - impact.z()));
     }
 
     /** A request over the whole of its blast's ball: every request before blast shells. */

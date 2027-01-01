@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.damage;
 
+import dev.voidcraft.adapter.fabric.personal.FabricEntityImpact;
 import dev.voidcraft.application.damage.ExternalExplosionIngress;
 import dev.voidcraft.model.damage.DamageProvenance;
 import dev.voidcraft.model.space.BlockCell;
@@ -42,7 +43,7 @@ public final class VanillaExplosionIngressBridge {
 
     /** The same source may have no entity, or its owner may be far from the detonation. */
     public record Exposure(net.minecraft.world.damagesource.DamageSource source, WorldPoint centre,
-            float radius, Optional<ExternalExplosionIngress.BlastOverride> warhead) {}
+            float radius) {}
 
     private static final ThreadLocal<Exposure> EXPOSURE = new ThreadLocal<>();
 
@@ -50,13 +51,26 @@ public final class VanillaExplosionIngressBridge {
         return Optional.ofNullable(EXPOSURE.get()).filter(context -> context.source() == source);
     }
 
-    public static boolean duringExposure(ServerLevel level, net.minecraft.world.damagesource.DamageSource source,
-            WorldPoint centre, float radius, java.util.function.BooleanSupplier hurt) {
+    public static boolean duringExposure(net.minecraft.server.level.ServerPlayer player,
+            net.minecraft.world.damagesource.DamageSource source, WorldPoint centre, float radius,
+            float amount, java.util.function.BooleanSupplier hurt) {
         var previous = EXPOSURE.get();
+        var level = player.serverLevel();
         var warhead = WORLD_WARHEAD.get();
-        boolean nativeHit = warhead != null && warhead.matches(level, centre.x(), centre.y(), centre.z(), radius);
-        EXPOSURE.set(new Exposure(source, centre, radius,
-                nativeHit ? Optional.of(warhead.override()) : Optional.empty()));
+        var active = runtime;
+        if (warhead != null && warhead.matches(level, centre.x(), centre.y(), centre.z(), radius)
+                && active != null && active.server() == level.getServer()) {
+            var budget = warhead.override();
+            int offered = budget.offered(amount / (1.0 + 14.0 * radius));
+            if (offered == 0) return false;
+            var at = player.getBoundingBox().getCenter();
+            if (active.ingress().vesselBetween(dimensionKeyOf(level), centre,
+                    new WorldPoint(at.x, at.y, at.z))) return false;
+            int paid = active.people().terrainWarhead(player, centre, offered, budget.provenance());
+            WORLD_WARHEAD.set(new WorldWarhead(level, centre, radius, budget.spend(paid)));
+            return paid > 0;
+        }
+        EXPOSURE.set(new Exposure(source, centre, radius));
         try {
             return hurt.getAsBoolean();
         } finally {
@@ -69,10 +83,10 @@ public final class VanillaExplosionIngressBridge {
     }
 
     /** Installs the current server's authoritative explosion ingress. */
-    public static void install(MinecraftServer server, ExternalExplosionIngress ingress) {
+    public static void install(MinecraftServer server, ExternalExplosionIngress ingress, FabricEntityImpact people) {
         runtime = new Runtime(
                 Objects.requireNonNull(server, "server"),
-                Objects.requireNonNull(ingress, "ingress"));
+                Objects.requireNonNull(ingress, "ingress"), Objects.requireNonNull(people, "people"));
     }
 
     /** Clears the current server's ingress before another integrated world can start. */
@@ -126,8 +140,7 @@ public final class VanillaExplosionIngressBridge {
 
     /**
      * Detonates an armed round at terrain with its native warhead energy and attacker. Minecraft
-     * still resolves ordinary terrain and entity effects; the synchronous explosion ingress uses
-     * this context only for nearby ship hull and shield damage.
+     * resolves terrain and exposure. Free players and nearby hulls share the native energy budget.
      */
     public static void explodeWorldWarhead(
             ServerLevel level, WorldPoint point, float radius, int energy,
@@ -273,7 +286,7 @@ public final class VanillaExplosionIngressBridge {
         return new DimensionKey(location.getNamespace(), location.getPath());
     }
 
-    private record Runtime(MinecraftServer server, ExternalExplosionIngress ingress) {
+    private record Runtime(MinecraftServer server, ExternalExplosionIngress ingress, FabricEntityImpact people) {
 
         Runtime {
             Objects.requireNonNull(server, "server");

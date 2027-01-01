@@ -108,6 +108,12 @@ public interface EntityImpactPort {
         return share.body().field().isEmpty();
     }
 
+    /** Recheck permission and spendable capacity at the hull transaction boundary. */
+    default boolean valid(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam) {
+        return valid(dimension, share);
+    }
+
     default boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
             WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
         return share.body().field().isEmpty() && strike(dimension, share.body().id(), share.absorbed(),

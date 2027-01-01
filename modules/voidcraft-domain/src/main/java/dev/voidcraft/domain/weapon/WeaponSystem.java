@@ -836,7 +836,8 @@ public final class WeaponSystem {
                     damage.mintRequestSequence(resolved.ship()),
                     fire.provenance())
                     // What struck, for the shield's presentation only (ADR-0063, 2026-12-28).
-                    .withShieldSource(ShieldHitSource.of(extension.kind()));
+                    .withShieldSource(ShieldHitSource.of(extension.kind()))
+                    .withRayEntry(frame.toWorld(endpointModel));
             DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
             submitted.add(result);
             notifyShot(new WeaponShotObserver.Shot(

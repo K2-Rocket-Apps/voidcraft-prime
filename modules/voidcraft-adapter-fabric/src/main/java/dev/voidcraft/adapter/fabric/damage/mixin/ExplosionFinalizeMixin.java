@@ -24,8 +24,8 @@ abstract class ExplosionFinalizeMixin {
         var access = (ExplosionAccessor) this;
         if (entity instanceof net.minecraft.server.level.ServerPlayer player) {
             var centre = new WorldPoint(access.voidcraft$x(), access.voidcraft$y(), access.voidcraft$z());
-            return VanillaExplosionIngressBridge.duringExposure(player.serverLevel(), source, centre,
-                    access.voidcraft$radius(), () -> hurt.call(entity, source, amount));
+            return VanillaExplosionIngressBridge.duringExposure(player, source, centre,
+                    access.voidcraft$radius(), amount, () -> hurt.call(entity, source, amount));
         }
         return hurt.call(entity, source, amount);
     }

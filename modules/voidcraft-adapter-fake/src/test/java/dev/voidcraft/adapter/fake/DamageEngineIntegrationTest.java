@@ -1007,7 +1007,26 @@ class DamageEngineIntegrationTest {
         }
     }
 
+    @Test
+    void crewRayBeginsAtThePhysicalCrossingEvenWithAnInsetMutationAnchor() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var base = f.request(100, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(.125, .5, 0)));
+        var request = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 3, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        f.engine().resolveQueued();
+        assertEquals(start, port.start);
+        assertEquals(0, port.spent);
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        private WorldPoint start;
         private boolean refuse;
 
         @Override
@@ -1027,6 +1046,7 @@ class DamageEngineIntegrationTest {
         public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
                 PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
             queries++;
+            start = from;
             var contact = new BodyInterception.Contact(new UUID(1, 2), to);
             return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to));
         }

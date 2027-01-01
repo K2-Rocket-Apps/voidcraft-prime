@@ -254,12 +254,28 @@ public final class FabricEntityImpact implements EntityImpactPort {
         return true;
     }
 
+    /** Called once for a vanilla-exposed player. The native share funds both surfaces in entry order. */
+    public int terrainWarhead(ServerPlayer player, WorldPoint centre, int offered,
+            Optional<DamageProvenance> provenance) {
+        var attacker = provenance.flatMap(this::onlinePlayer);
+        if (offered <= 0 || !struckAtAll(player, Optional.empty(), provenance, attacker)) return 0;
+        var level = player.serverLevel();
+        var from = new Vec3(centre.x(), centre.y(), centre.z());
+        var to = player.getBoundingBox().getCenter();
+        int field = AegisServer.contact(player, from, to).map(hit -> hit.body().capacity()).orElse(0);
+        int body = Math.max(1, lethalEnergy(player, source(level, attacker, centre, true)));
+        int share = (int) Math.min(offered, (long) field + body);
+        var key = level.dimension().location();
+        return radial(new DimensionKey(key.getNamespace(), key.getPath()), player.getId(), share, centre, provenance);
+    }
+
     @Override
     public int radial(DimensionKey dimension, long id, int eu, WorldPoint origin,
             Optional<DamageProvenance> provenance) {
         var world = level(dimension);
         int absorbed = 0;
         if (world != null && world.getEntity((int) id) instanceof ServerPlayer p) {
+            if (!struckAtAll(p, Optional.empty(), provenance, provenance.flatMap(this::onlinePlayer))) return 0;
             var hit = AegisServer.contact(p, new Vec3(origin.x(), origin.y(), origin.z()),
                     p.getBoundingBox().getCenter());
             if (hit.isPresent()) {
@@ -295,6 +311,28 @@ public final class FabricEntityImpact implements EntityImpactPort {
     }
 
     @Override
+    public boolean valid(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam) {
+        var world = level(dimension);
+        if (world == null) return false;
+        var entity = world.getEntity((int) share.body().id());
+        var attacker = provenance.flatMap(this::onlinePlayer);
+        if (entity instanceof RepairDroneEntity drone) {
+            return share.body().field().isEmpty() && effect == PersonnelEffect.LETHAL && provenance.isPresent()
+                    && PersonnelCombatTuning.energyFor(drone.exposedHealth(attacker, provenance.orElseThrow()))
+                            >= share.absorbed();
+        }
+        if (!(entity instanceof LivingEntity body)
+                || !struckAtAll(body, Optional.empty(), provenance, attacker)) return false;
+        if (share.body().field().isPresent()) return valid(dimension, share);
+        var damage = source(world, attacker, origin, shipBeam);
+        if (effect == PersonnelEffect.LETHAL && body.isInvulnerableTo(damage)) return false;
+        int capacity = effect == PersonnelEffect.STUN ? stuns.capacity(body, world.getGameTime())
+                : lethalEnergy(body, damage);
+        return Math.max(1, capacity) >= share.absorbed();
+    }
+
+    @Override
     public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
             WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
         if (share.body().field().isEmpty()) {
@@ -321,10 +359,9 @@ public final class FabricEntityImpact implements EntityImpactPort {
                     && drone.strike(provenance.flatMap(this::onlinePlayer), provenance.get(),
                             (int) Math.ceil(PersonnelCombatTuning.healthFor(energy)));
         }
-        if (!(entity instanceof LivingEntity body) || !body.isAlive()) {
-            return false;
-        }
         Optional<ServerPlayer> attacker = provenance.flatMap(this::onlinePlayer);
+        if (!(entity instanceof LivingEntity body)
+                || !struckAtAll(body, Optional.empty(), provenance, attacker)) return false;
         boolean applied;
         if (effect == PersonnelEffect.STUN) {
             boolean incapacitated = stuns.apply(body, energy, level.getGameTime());

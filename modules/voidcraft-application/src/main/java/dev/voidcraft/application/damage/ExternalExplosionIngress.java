@@ -114,10 +114,28 @@ public final class ExternalExplosionIngress {
     }
 
     /** Native energy and attacker of an armed round that detonated at a world block. */
-    public record BlastOverride(int energy, Optional<DamageProvenance> provenance) {
+    public record BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid) {
+        public BlastOverride(int energy, Optional<DamageProvenance> provenance) {
+            this(energy, provenance, 0);
+        }
+
+        public int remaining() {
+            return energy - paid;
+        }
+
+        public BlastOverride spend(int amount) {
+            if (amount < 0 || amount > remaining()) throw new IllegalArgumentException("Unfunded blast");
+            return new BlastOverride(energy, provenance, paid + amount);
+        }
+
+        public int offered(double fraction) {
+            if (!Double.isFinite(fraction) || fraction <= 0) return 0;
+            return Math.min(remaining(), (int) Math.ceil(energy * Math.min(1, fraction)));
+        }
+
         public BlastOverride {
             Objects.requireNonNull(provenance, "provenance");
-            if (energy < 1 || energy > MaterialProfile.MAX_ENERGY) {
+            if (energy < 1 || energy > MaterialProfile.MAX_ENERGY || paid < 0 || paid > energy) {
                 throw new IllegalArgumentException("blast energy is outside the damage limit");
             }
         }
@@ -144,6 +162,22 @@ public final class ExternalExplosionIngress {
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.fields = Objects.requireNonNull(fields, "fields");
+    }
+
+    /** Native warheads reach a hull's occupants through its queued blast, never a second direct exposure. */
+    public boolean vesselBetween(DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        if (!from.equals(to) && ShipSegmentSweep.firstField(
+                locator, state, fields, dimension, from, to, ignored -> true).isPresent()) return true;
+        var nearby = locator.shipsIntersecting(WorldAabb.around(dimension, to, 1.0));
+        if (nearby.isAvailable()) {
+            for (var ship : nearby.orElseThrow()) {
+                var frame = state.frameOf(ship);
+                var extent = blocks.extentOf(ship);
+                if (frame.isAvailable() && extent.isAvailable()
+                        && extent.orElseThrow().contains(frame.orElseThrow().toModel(to).containingCell())) return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -281,10 +315,16 @@ public final class ExternalExplosionIngress {
         int refused = 0;
         int unoccupied = 0;
         int blastRadius = radiusCells(radius);
-        int energy = blastOverride.map(BlastOverride::energy).orElseGet(() -> energy(radius));
+        int energy = blastOverride.map(BlastOverride::remaining).orElseGet(() -> energy(radius));
         Optional<DamageProvenance> provenance = source == SourceKind.WORLD_WARHEAD
                 ? blastOverride.orElseThrow().provenance()
                 : Optional.of(DamageProvenance.environment());
+        // A native projectile has one budget. Vanilla TNT retains its per-ship balance.
+        int participants = blastOverride.isEmpty() ? 0 : (int) targets.values().stream()
+                .filter(t -> t.frame().isPresent() && (t.nearestOccupied() != null || t.shellImpact() != null))
+                .filter(t -> !alreadyCharged.equals(Optional.of(t.ship().ship())))
+                .filter(t -> damage.boundFrameVersion(t.ship()).isPresent()).count();
+        int left = energy;
         for (ShipTargets target : targets.values()) {
             if (alreadyCharged.equals(Optional.of(target.ship().ship()))) {
                 continue;
@@ -298,6 +338,12 @@ public final class ExternalExplosionIngress {
                 unoccupied++;
                 continue;
             }
+            int allocated = energy;
+            if (blastOverride.isPresent()) {
+                if (left == 0 || participants == 0) break;
+                allocated = 1 + (left - 1) / participants--;
+                left -= allocated;
+            }
             WorldPoint impact = target.nearestOccupied() == null
                     ? target.shellImpact()
                     : target.frame().orElseThrow().toWorld(target.nearestOccupied().centreInModel());
@@ -307,13 +353,13 @@ public final class ExternalExplosionIngress {
                     impact,
                     origin,
                     Optional.empty(),
-                    energy,
+                    allocated,
                     ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
                     DamageKind.BLAST,
                     source == SourceKind.PRIMED_TNT ? DamageIngress.PRIMED_TNT : DamageIngress.PRIMARY,
                     blastRadius,
                     0,
-                    "minecraft:explosion",
+                    blastOverride.isPresent() ? "voidcraft:terrain_warhead" : "minecraft:explosion",
                     damage.mintRequestSequence(target.ship()),
                     provenance,
                     source == SourceKind.OTHER ? Optional.empty() : Optional.of(origin));

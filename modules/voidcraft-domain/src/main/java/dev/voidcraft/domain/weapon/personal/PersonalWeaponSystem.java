@@ -282,7 +282,8 @@ public final class PersonalWeaponSystem {
                 energy, PERSONAL_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, travel,
                 PersonnelCauses.of(shot.setting().key(), shot.family().name().toLowerCase(java.util.Locale.ROOT)),
                 damage.mintRequestSequence(ship), shot.provenance())
-                .withShieldSource(ShieldHitSource.PHASER);
+                .withShieldSource(ShieldHitSource.PHASER)
+                .withRayEntry(shot.origin().plus(shot.direction().scaled(shot.shot().rangeMetres() * entry)));
         DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
         return result.isAvailable();
     }

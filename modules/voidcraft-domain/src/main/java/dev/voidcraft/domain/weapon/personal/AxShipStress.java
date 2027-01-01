@@ -32,6 +32,7 @@ import java.util.function.Consumer;
 final class AxShipStress implements DamageOutcomeObserver {
     private record Key(ShipHandle ship, long sequence) { }
     private record Job(PersonalShotRequest shot, ShipHandle ship, ModelPoint origin, ModelPoint contact,
+            ModelPoint entry,
             ModelVector direction, int travel, List<BlastShell> bands, int index, int step, int remaining,
             long expires) {
         AxProfile profile() {
@@ -111,7 +112,9 @@ final class AxShipStress implements DamageOutcomeObserver {
         };
         int reach = (int) Math.ceil(shot.shot().rangeMetres() * (1 - Math.max(0, entry)));
         int travel = Math.min(p.depth(), Math.max(1, Math.min(reach, p.cellsPerTick() / paths)));
-        var job = new Job(shot, ship, f.toModel(shot.origin()), f.toModel(impact), f.toModel(shot.direction()),
+        var job = new Job(shot, ship, f.toModel(shot.origin()), f.toModel(impact),
+                f.toModel(shot.origin().plus(shot.direction().scaled(shot.shot().rangeMetres() * entry))),
+                f.toModel(shot.direction()),
                 travel, bands, 0, 1, eu, clock + (bands.isEmpty() ? 40 : 600));
         if (offer(job)) {
             return true;
@@ -176,6 +179,7 @@ final class AxShipStress implements DamageOutcomeObserver {
                         + job.shot.sequence(), seq,
                 job.shot.provenance(), job.blast() ? Optional.of(contact) : Optional.empty(),
                 job.blast() ? Optional.of(job.bands.get(job.index)) : Optional.empty());
+        if (!job.blast()) request = request.withRayEntry(f.toWorld(job.entry));
         if (!engine.submit(DamageOrigin.SERVER, request).isAvailable()) {
             return false;
         }
@@ -190,7 +194,7 @@ final class AxShipStress implements DamageOutcomeObserver {
     }
 
     private void continueBlast(Job job, int index, int step, int energy) {
-        waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.direction, 0,
+        waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.entry, job.direction, 0,
                 job.bands, index, step, energy, job.expires));
     }
 
@@ -230,7 +234,7 @@ final class AxShipStress implements DamageOutcomeObserver {
                 // Use the first actual wound, not the shield's contact point or the shooter's later aim.
                 var entry = plan.integrityChanges().get(0).cell();
                 var center = new ModelPoint(entry.x() + .5, entry.y() + .5, entry.z() + .5);
-                waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, job.direction, 0,
+                waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, center, job.direction, 0,
                         bands(radius(job.profile())), 0, 1, plan.energy().leftoverExit(), clock + 600));
             } else if (job.blast() && job.index + job.step < job.bands.size() && job.remaining > match.spend) {
                 int left = job.remaining - match.spend;

@@ -69,6 +69,18 @@ import org.junit.jupiter.api.Test;
  */
 class ExternalExplosionIngressTest {
 
+    @Test
+    void vanillaExposureAndNativeHullRequestsShareOneWarhead() {
+        var round = new ExternalExplosionIngress.BlastOverride(22, Optional.empty());
+        int first = round.offered(.7);
+        assertEquals(16, first);
+        round = round.spend(first);
+        assertEquals(6, round.offered(1));
+        assertEquals(0, round.spend(6).offered(1));
+        var remaining = round;
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> remaining.spend(7));
+    }
+
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
     private static final BlockCell ORDINARY_WORLD_BLOCK = new BlockCell(512, 70, 512);
     private static final BlockTypeId CAPITAL_ARMOUR = new BlockTypeId("voidcraft", "capital_armor");

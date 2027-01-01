@@ -2763,6 +2763,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
                 ships.directory(), shields.fieldLookup(), worldBlockImpact);
+        projectiles.useEntities(entityImpact);
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
         pointDefense.useFireGate(hullFieldSystem);
@@ -4101,7 +4102,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
         VanillaExplosionIngressBridge.install(
                 server, new ExternalExplosionIngress(
-                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()));
+                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()),
+                entityImpact);
 
         // ADR-0058's scenario building blocks: the production systems a scripted run acts through and the stage,
         // the few world operations no Voidcraft system owns. Composed whatever the dev-commands flag says, because
