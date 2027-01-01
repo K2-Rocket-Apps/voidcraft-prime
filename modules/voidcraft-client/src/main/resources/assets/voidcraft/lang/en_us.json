@@ -4507,7 +4507,7 @@
   "voidcraft.warp.panel.factor": "Factor %s",
   "voidcraft.warp.panel.factor.none": "Factor",
   "voidcraft.warp.panel.factor.top": "Her best is %s",
-  "voidcraft.warp.panel.factor.riding": "In her bubble",
+  "voidcraft.warp.panel.factor.riding": "Her bubble's best is %s",
   "voidcraft.warp.panel.factor.tooltip": "Warp factor %s",
   "voidcraft.warp.panel.factor.past": "Her weakest coil or core stops at factor %s",
   "voidcraft.warp.panel.checks.good": "All %s checks pass",

@@ -40,12 +40,12 @@ class HoloChromeBatchTest {
 
         @Override
         public void drawManaged(Runnable draw) {
+            // As the game's own does it: after a draw that fails it stays managed.
+            flush();
             managed = true;
-            try {
-                super.drawManaged(draw);
-            } finally {
-                managed = false;
-            }
+            draw.run();
+            managed = false;
+            flush();
         }
 
         @Override

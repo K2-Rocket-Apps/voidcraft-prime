@@ -18,7 +18,7 @@ final class WarpPanelWords {
     }
 
     /**
-     * @param riding whether she is in another ship's bubble: the factor and the top read are then her host's
+     * @param riding whether she is in another ship's bubble: the top read is then the bubble's, its slowest ship's
      * @return the line under her factor
      */
     static String best(boolean riding) {
