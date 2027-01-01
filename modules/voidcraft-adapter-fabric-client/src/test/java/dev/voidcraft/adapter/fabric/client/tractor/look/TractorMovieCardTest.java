@@ -146,6 +146,25 @@ class TractorMovieCardTest {
         assertEquals(3, caption.size(), "about as large as the film's 21 pixels in 1280");
     }
 
+    /** The chat's last line ended 40 of the window's own pixels above its foot, over the start of the caption. */
+    @Test
+    void theChatStandsAboveTheCaptionAndNoHigherThanItMust() {
+        for (int[] window : WINDOWS) {
+            double caption = Double.POSITIVE_INFINITY;
+            for (Shot shot : Shot.values()) {
+                caption = Math.min(caption, drawn(window, view(shot, 0.0, null, null, false), 1.0, false).words.stream()
+                        .mapToDouble(Word::y).filter(y -> y > window[1] / 2.0).min().orElse(window[1]));
+            }
+            for (int gui = 1; gui <= 4; gui++) {
+                int up = TractorMovieCard.chatUp(window[0], window[1], gui);
+                double foot = window[1] - (40 + up) * gui;
+                String where = window[0] + "x" + window[1] + " at " + gui + ": up " + up;
+                assertTrue(foot <= caption, where + " ends at " + foot + " over " + caption);
+                assertTrue(up == 0 || foot > caption - 0.06 * window[1] - gui, where + " is too high");
+            }
+        }
+    }
+
     @Test
     void aWiderWindowThanTheFilmHasNoBars() {
         Recorder ink = drawn(new int[] {3440, 1080}, view(Shot.HOLD, 0.0, null, null, false), 1.0, false);

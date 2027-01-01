@@ -22,6 +22,8 @@ final class TractorMovieCard {
     /** The films' picture, wide to high. */
     static final double WIDE = 2.39;
     /** The width the films' own numbers are for. */
+    /** How far above the window's foot the game's chat ends, in the GUI's pixels. */
+    private static final int CHAT_FOOT = 40;
     private static final double PAGE = 1280.0;
     /** The films' letters are drawn from this many of their pixels to one dot of the game's. */
     private static final double DOT = 9.6;
@@ -141,6 +143,16 @@ final class TractorMovieCard {
         if (view.charge() != null) {
             charge(ink, middle, top + (view.alarm() ? 78 : 26) * s, s, view.charge());
         }
+    }
+
+    /**
+     * @param gui how many of the window's pixels one of the GUI's is
+     * @return how far the chat goes up, in the GUI's pixels, to end above the caption and not over it
+     */
+    static int chatUp(int w, int h, double gui) {
+        double s = Math.min(w / PAGE, h * WIDE / PAGE * 1.35);
+        double bar = Math.max(0.0, Math.round((h - w / WIDE) / 2.0));
+        return Math.max(0, (int) Math.ceil((bar >= 60 * s ? bar : 68 * s) / gui) - CHAT_FOOT);
     }
 
     private static void caption(Slate ink, int w, int h, double s, double bar, View view) {

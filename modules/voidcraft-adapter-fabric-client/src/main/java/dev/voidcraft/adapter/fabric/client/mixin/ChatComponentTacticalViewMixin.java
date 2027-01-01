@@ -1,7 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.client.scenario.ScenarioCaptionClient;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
 import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -28,5 +31,16 @@ public abstract class ChatComponentTacticalViewMixin {
                 && ScenarioCaptionClient.captions().speaks(System.nanoTime())) {
             callback.cancel();
         }
+    }
+
+    /** Over the tractor movie it goes up, off the caption; opened to write in, it is where the mouse expects it. */
+    @WrapMethod(method = "render")
+    private void voidcraft$aboveTheMoviesCaption(GuiGraphics graphics, int tickCount, int mouseX, int mouseY,
+            Operation<Void> render) {
+        int up = Minecraft.getInstance().screen == null ? TractorCamera.chatUp() : 0;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, -up, 0.0F);
+        render.call(graphics, tickCount, mouseX, mouseY);
+        graphics.pose().popPose();
     }
 }

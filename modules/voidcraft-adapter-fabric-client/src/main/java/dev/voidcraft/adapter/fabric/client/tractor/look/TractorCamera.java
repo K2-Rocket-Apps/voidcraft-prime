@@ -261,6 +261,13 @@ public final class TractorCamera {
                 window.getWidth(), window.getHeight(), view, now % 3600.0, calm);
     }
 
+    /** @return how far the chat goes up for the movie's caption, in the GUI's pixels; 0 when the movie is off */
+    public static int chatUp() {
+        Window window = Minecraft.getInstance().getWindow();
+        return KEEPER.isOpen() ? TractorMovieCard.chatUp(window.getWidth(), window.getHeight(), window.getGuiScale())
+                : 0;
+    }
+
     private static TractorReadout.Readout readout() {
         TractorFilm.Track track = FILM.track();
         if (track == null) {
