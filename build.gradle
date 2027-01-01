@@ -497,6 +497,11 @@ dependencies {
 // lockfile. `verifySelectedPins` below asserts the resulting coordinates instead,
 // which also catches a pin that drifted without the version string looking dynamic.
 
+// The adapter contract tests still read these source configs. Only the built artifact omits them.
+def oldShipMixins = ["voidcraft.mixins.json", "voidcraft.crew-gravity.mixins.json",
+                     "voidcraft.vs.client.mixins.json", "voidcraft.crew-gravity.client.mixins.json",
+                     "voidcraft.spawn-check.mixins.json"]
+
 processResources {
     // Keep the archive name stable for release and server packaging. Fabric's
     // mod version identifies the actual build, including local and retried CI builds.
@@ -519,9 +524,6 @@ processResources {
         expand(expansions)
     }
     if (ownEngine) {
-        def omitted = ["voidcraft.mixins.json", "voidcraft.crew-gravity.mixins.json",
-                       "voidcraft.vs.client.mixins.json", "voidcraft.crew-gravity.client.mixins.json"]
-        exclude(omitted)
         doLast {
             def descriptor = new File(destinationDir, "fabric.mod.json")
             def mod = new groovy.json.JsonSlurper().parse(descriptor, "UTF-8")
@@ -529,19 +531,16 @@ processResources {
             mod.description = "Voidcraft Prime ship engine prototype for isolated test worlds."
             mod.depends.remove("valkyrienskies")
             mod.breaks = (mod.breaks ?: [:]) + [valkyrienskies: "*"]
-            mod.mixins.removeAll { entry -> (entry instanceof Map ? entry.config : entry) in omitted }
+            mod.mixins.removeAll { entry -> (entry instanceof Map ? entry.config : entry) in oldShipMixins }
             descriptor.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(mod)), "UTF-8")
         }
     }
 }
 
-if (ownEngine) {
-    tasks.named("processClientResources") {
-        exclude("voidcraft.vs.client.mixins.json", "voidcraft.crew-gravity.client.mixins.json")
-    }
-}
-
 tasks.named("jar", Jar) {
+    if (ownEngine) {
+        exclude(oldShipMixins)
+    }
     duplicatesStrategy = DuplicatesStrategy.FAIL
     // The contents are resolved lazily inside the closure, which hides the
     // producing tasks from Gradle's inference. Declaring the configuration as a

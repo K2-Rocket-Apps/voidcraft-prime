@@ -6,6 +6,7 @@ import json
 from zipfile import ZipFile
 
 LEGACY = {
+    "voidcraft.spawn-check.mixins.json",
     "voidcraft.mixins.json",
     "voidcraft.vs.client.mixins.json",
     "voidcraft.crew-gravity.mixins.json",
@@ -20,6 +21,7 @@ def require(condition, message):
 
 def inspect(path, engine):
     with ZipFile(path) as jar:
+        names = set(jar.namelist())
         meta = json.loads(jar.read("fabric.mod.json"))
         require(meta.get("custom", {}).get("voidcraft:engine") == engine, f"{path} has the wrong binding")
         own = engine == "own"
@@ -30,7 +32,11 @@ def inspect(path, engine):
             name = entry if isinstance(entry, str) else entry["config"]
             config = json.loads(jar.read(name))
             require(name not in mixins, f"{path} activates {name} twice")
-            mixins[name] = entry
+            mixins[name] = (entry, config)
+            for side in ("mixins", "server", "client"):
+                for simple in config.get(side, []):
+                    source = (config["package"] + "." + simple).replace(".", "/") + ".class"
+                    require(source in names, f"{path} missing {source} from {name}")
             if name == "voidcraft.gravity.mixins.json":
                 require(config["mixins"] == ["LivingEntityPlanetGravityMixin"], "lost planet gravity")
             if name == "voidcraft.client.mixins.json":
@@ -56,7 +62,7 @@ def main():
     changed = [n for n in sorted(old.keys() | own.keys()) if old.get(n) != own.get(n)]
     require(not changed, f"{len(changed)} classes differ, including {changed[:5]}")
     require(current == {k: v for k, v in original.items() if k not in LEGACY}, "shared mixin configs changed")
-    print(f"Verified {len(own)} identical classes and {len(current)} shared mixin registrations")
+    print(f"Verified {len(own)} identical classes and {len(current)} shared mixin configs")
 
 
 if __name__ == "__main__":
