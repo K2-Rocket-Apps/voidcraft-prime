@@ -630,9 +630,22 @@ final class Hooks {
                     new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
             double advance = further.dot(normal);
             if (driver == patch.holder && hook.span != null) {
+                ModelVector inward = pair.against(driver).body.motion().rotation().unrotate(normal);
+                double spread = Math.abs(hook.span.caughtU().dot(inward))
+                        + Math.abs(hook.span.caughtV().dot(inward));
+                if (hook.clear == 0 && advance > spread && hook.area > patch.face) {
+                    // Every point is still going in. Move the buried face only along its normal.
+                    // Moving its centroid to the new pressure patch would erase sideways withdrawal.
+                    // Spread this press's work over the retained area, up to the actual advance.
+                    advance = Math.min(advance, wear.joules / (materials.push[patch.giver.row] * hook.area));
+                    hook.depth += advance;
+                    hook.deepest = new double[] {hook.deepest[0] + advance * inward.x(),
+                            hook.deepest[1] + advance * inward.y(), hook.deepest[2] + advance * inward.z()};
+                    return;
+                }
                 ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
                         wear.place[2] - hook.place[2]);
-                advance += corner(hook.span, delta, pair.against(driver).body.motion().rotation().unrotate(normal));
+                advance += corner(hook.span, delta, inward);
             }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
             // cannot erase the embedded face or undo its sideways slip.
