@@ -276,6 +276,10 @@ final class TractorHoloPage {
         Group group = view.pickedGroup().orElse(null);
         double x = box.x() + 8;
         double right = box.right() - 8;
+        if (group == null && view.aimedAt().isPresent()) {
+            TractorAimCard.draw(ink, box, view, view.aimedAt().get());
+            return;
+        }
         if (group == null) {
             ink.text(TractorConsoleWords.say("pick"), box.x() + box.w() / 2.0, box.y() + box.h() / 2.0 - 4,
                     HoloPen.DIM, Align.CENTRE, Size.KEY);
@@ -285,11 +289,15 @@ final class TractorHoloPage {
         ink.text(status, right, box.y() + 6, colour(group.status()), Align.RIGHT, Size.TEXT);
         double room = right - ink.width(status, Size.TEXT) - 8 - x;
         ink.text(ink.fit(group.target(), room, Size.TEXT), x, box.y() + 6, HoloPen.WHITE, Align.LEFT, Size.TEXT);
-        ink.text(TractorConsoleWords.linked(group), x, box.y() + 18, HoloPen.INK, Align.LEFT, Size.CAPTION);
-        Component news = view.cameIn().isPresent() ? TractorConsoleWords.cameIn(view.cameIn().getAsInt())
-                : view.pickedTile().flatMap(Tile::fault).orElse(Component.empty());
-        ink.text(news, right, box.y() + 18, view.cameIn().isPresent() ? HoloPen.GREEN : HoloPen.AMBER, Align.RIGHT,
-                Size.CAPTION);
+        if (view.refusal().isPresent()) {
+            TractorAimCard.refused(ink, x, box.y() + 16, right - x, view.refusal().get(), Size.CAPTION);
+        } else {
+            ink.text(TractorConsoleWords.linked(group), x, box.y() + 18, HoloPen.INK, Align.LEFT, Size.CAPTION);
+            Component news = view.cameIn().isPresent() ? TractorConsoleWords.cameIn(view.cameIn().getAsInt())
+                    : view.pickedTile().flatMap(Tile::fault).orElse(Component.empty());
+            ink.text(news, right, box.y() + 18, view.cameIn().isPresent() ? HoloPen.GREEN : HoloPen.AMBER,
+                    Align.RIGHT, Size.CAPTION);
+        }
         double most = Math.max(1.0, Math.max(group.force(), group.need()) * 1.15);
         double enough = group.need() / most;
         gauge(ink, box, 31, "force", TractorConsoleWords.force(group.force(), group.need()), group.force() / most,

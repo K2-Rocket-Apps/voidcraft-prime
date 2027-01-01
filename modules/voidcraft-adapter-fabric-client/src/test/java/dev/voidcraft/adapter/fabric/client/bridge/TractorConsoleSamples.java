@@ -94,4 +94,19 @@ final class TractorConsoleSamples {
                 OptionalInt.empty(), OptionalInt.empty(), EnumSet.noneOf(Key.class), EnumSet.noneOf(Key.class), true,
                 false, false);
     }
+
+    /** The same page with a ship picked, and what there is to say of her. */
+    static TractorConsoleView aimed(TractorConsoleView v, String name, int reaching, Optional<Component> refusal) {
+        return new TractorConsoleView(v.level(), v.groups(), v.group(), v.tiles(), v.tile(), v.page(), v.blips(),
+                v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(), v.lit(), v.signal(),
+                v.watching(), v.replay(), Optional.of(Component.literal(name)), reaching, refusal);
+    }
+
+    /** A ship with emitters that hold no one. */
+    static TractorConsoleView idle() {
+        TractorConsoleView v = towLine();
+        return new TractorConsoleView(v.level(), List.of(), -1, v.tiles(), -1, 0, v.blips(), v.cones(), v.mapRange(),
+                v.strength(), OptionalInt.empty(), OptionalInt.empty(), v.live(), EnumSet.noneOf(Key.class), true,
+                false, false);
+    }
 }

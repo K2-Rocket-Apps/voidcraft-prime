@@ -57,6 +57,11 @@ final class TractorConsoleWords {
         return say("came_in", emitter);
     }
 
+    /** How many of her emitters reach the ship this seat has picked. */
+    static Component reach(TractorConsoleView view) {
+        return view.reaching() == 0 ? say("aim.none") : say("aim.reach", view.reaching(), view.tiles().size());
+    }
+
     static Component role(Role role) {
         return role == Role.NONE ? Component.empty() : say("role." + role.name().toLowerCase(Locale.ROOT));
     }
@@ -128,6 +133,13 @@ final class TractorConsoleWords {
     static Component narration(TractorConsoleView view) {
         if (!view.signal()) {
             return say("no_signal");
+        }
+        if (view.refusal().isPresent()) {
+            return view.refusal().get();
+        }
+        if (view.pickedGroup().isEmpty() && view.aimedAt().isPresent()) {
+            return view.reaching() < 0 ? say("narration.aim", view.aimedAt().get())
+                    : say("narration.aim.reach", view.aimedAt().get(), view.reaching(), view.tiles().size());
         }
         return view.pickedGroup().map(group -> say("narration", group.target(), mode(group.mode()), group.linked(),
                 group.total(), group.strain(), group.heat())).orElseGet(() -> say("no_groups"));
