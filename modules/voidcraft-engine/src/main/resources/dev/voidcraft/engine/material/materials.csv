@@ -121,7 +121,7 @@ voidcraft:pattern_buffer,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,
 voidcraft:pattern_buffer_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
 voidcraft:pattern_buffer_strategic,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 12000,steel,1,0.16,0.3,0.6
 voidcraft:pattern_buffer_supercapital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 4000,steel,1,0.14,0.26,0.5
-voidcraft:phaser_armory,HULL,yes,149440,112080,42360,409000,132700,0.55,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
+voidcraft:phaser_armory,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
 voidcraft:phaser_array,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.1,0.18,0.3
 voidcraft:phaser_array_capital,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.12,0.22,0.4
 voidcraft:phaser_array_light,HULL,yes,450000,320000,125000,1600000,600000,0.5,,,,,,,,today 1000,steel,1,0.08,0.14,0.25
