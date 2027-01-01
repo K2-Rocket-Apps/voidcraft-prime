@@ -63,7 +63,7 @@ class PackedSoilTest {
         var region = new EngineRegion(config, Small.TABLE, LabGround.soil(Small.TABLE), List.of(Gravity.DOWN));
         var column = box(ARMOR, 1, 8, 1);
         // A fifth of a metre between the two hulls. Both bear on the same soil at x = 0.
-        for (BodyId body : List.of(left, right)) {
+        for (BodyId body : List.of(ONE, TWO)) {
             double x = body.equals(left) ? -0.6 : 0.6;
             var start = BodyMotion.still(new WorldPoint(x, 0, 0), Rotation.IDENTITY);
             add(region, body, BodyKind.HULL, column, start.moving(DOWN.scaled(20)));
