@@ -4741,26 +4741,22 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     private void startTick(MinecraftServer server) {
         shipEngine.tickOpened(server);
-        if (slowTicks == null) {
-            startTickWork(server);
-            return;
+        if (slowTicks != null) {
+            slowTicks.serverTickStarted();
         }
-        slowTicks.serverTickStarted();
-        try {
-            startTickWork(server);
-        } finally {
-            slowTicks.voidcraftStartDone();
-        }
-    }
-
-    private void startTickWork(MinecraftServer server) {
         tickMeter.start();
         profiles.start();
         try {
             runStartTick(server);
         } finally {
-            timing.outside();
-            shipEngine.tickReady(server);
+            try {
+                timing.outside();
+                shipEngine.tickReady(server);
+            } finally {
+                if (slowTicks != null) {
+                    slowTicks.voidcraftStartDone();
+                }
+            }
         }
     }
 

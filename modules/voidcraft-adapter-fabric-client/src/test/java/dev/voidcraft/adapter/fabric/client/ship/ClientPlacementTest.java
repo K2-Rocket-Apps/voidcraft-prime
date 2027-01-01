@@ -4,15 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.internal.UnsafeAllocator;
+import dev.voidcraft.adapter.fabric.appearance.VanillaRegistries;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.Objects;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,8 @@ class ClientPlacementTest {
     private static final String BLOCK = CLIENT + "ship/ClientBlock";
 
     private static ClassNode read(String name) throws IOException {
-        try (InputStream in = ClientPlacementTest.class.getClassLoader().getResourceAsStream(CLIENT + name + ".class")) {
+        try (InputStream in = ClientPlacementTest.class.getClassLoader()
+                .getResourceAsStream(CLIENT + name + ".class")) {
             ClassNode node = new ClassNode();
             new ClassReader(Objects.requireNonNull(in, name)).accept(node, ClassReader.SKIP_DEBUG);
             return node;
@@ -47,8 +47,7 @@ class ClientPlacementTest {
 
     @Test
     void anIdenticalCellOnAnotherHullNeverTakesAQueuedHit() throws Exception {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        VanillaRegistries.bootstrap();
         // Identity tokens only. Never read a chunk or start a connection in this test.
         ClientLevel world = UnsafeAllocator.INSTANCE.newInstance(ClientLevel.class);
         ClientLevel one = UnsafeAllocator.INSTANCE.newInstance(ClientLevel.class);
