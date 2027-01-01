@@ -1,8 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.transporter;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.Optional;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.Logger;
@@ -23,7 +23,7 @@ public final class DissolveShaders {
 
     /** Registers the shader with Fabric; once, from the client entry point. */
     public static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             dissolve = null;
             try {
                 context.register(new ResourceLocation("voidcraft", "transporter_dissolve"),
