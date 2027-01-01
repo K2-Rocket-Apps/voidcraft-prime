@@ -189,6 +189,24 @@ class HullArmourShaderTest {
     }
 
     @Test
+    @DisplayName("the shaders count the six directions as HullSkin does, for a face and for its neighbours")
+    void theSameOrderOfDirections() throws IOException {
+        StringBuilder out = new StringBuilder();
+        for (int[] d : HullSkin.DIRECTIONS) {
+            out.append(out.isEmpty() ? "" : ", ").append("vec3(%d, %d, %d)".formatted(d[0], d[1], d[2]));
+        }
+        String order = "const vec3 OUT[6] = vec3[6](" + out + ");";
+        String vertex = read("hull_armour.vsh").replaceAll("\\s+", " ");
+        String fragment = read("hull_armour.fsh").replaceAll("\\s+", " ");
+        assertTrue(vertex.contains(order), order);
+        assertTrue(fragment.contains(order), order);
+        // That is: +x, -x, +y, -y, +z, -z.
+        assertTrue(fragment.contains("int way = next.x != 0.0 ? (next.x > 0.0 ? 0 : 1)"
+                + " : next.y != 0.0 ? (next.y > 0.0 ? 2 : 3) : next.z > 0.0 ? 4 : 5;"));
+        assertTrue(fragment.contains("bool hull = (beside >> way & 1) == 1;"));
+    }
+
+    @Test
     @DisplayName("with more hits than sparks are drawn for, the newest throw them, whichever ship they struck")
     void newestSparks() {
         List<HullArmour.Sparks> hits = new ArrayList<>();

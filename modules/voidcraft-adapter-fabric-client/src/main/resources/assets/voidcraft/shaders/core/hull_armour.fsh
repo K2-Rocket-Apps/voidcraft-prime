@@ -282,7 +282,7 @@ void main() {
         float unrest = soft(vec2(own * 91.0, Time * 2.3)) * 0.5 + soft(vec2(Time * 5.1, own * 47.0)) * 0.5;
         unrest = mix(unrest, 0.5, Calm);
         float line = smoothstep(0.9, 5.5, since - 2.6 * domain.y) * (1.0 - 0.9 * hurt)
-                * (1.0 - 0.30 * weak * smoothstep(0.35, 0.75, domain.y * 0.55 + unrest * 0.6));
+                * (1.0 - 0.10 * weak * smoothstep(0.35, 0.75, domain.y * 0.55 + unrest * 0.6));
         // Which plates still hold: with little charge left they drop out, and as it drains one after another goes.
         float hold = smoothstep(own - 0.16, own + 0.04, full * 1.35 - 0.02 + (unrest - 0.5) * 0.5 * weak);
         float drain = smoothstep(own * 0.72, own * 0.72 + 0.16, Fade);
