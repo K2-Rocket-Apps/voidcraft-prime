@@ -15,7 +15,10 @@ import dev.voidcraft.model.space.WorldVector;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 
-/** Independent reference using vertices, faces and pairs of edges. No separating axes or interval clipping. */
+/**
+ * Independent reference for crossings from disjoint starts, using vertices, faces and pairs of edges.
+ * Incidence alone cannot distinguish a pure graze. BodySweepTest covers exact tangencies analytically.
+ */
 final class BodySweepOracleTest {
     private static final DimensionKey WORLD = new DimensionKey("minecraft", "overworld");
     private static final int CASES = 100_000;
@@ -26,7 +29,8 @@ final class BodySweepOracleTest {
         var random = new Random(0x73576565704cL);
         int hits = 0;
         for (int i = 0; i < CASES; i++) {
-            var rotation = Rotation.ofAxisAngle(signed(random), signed(random), signed(random), signed(random) * Math.PI);
+            var rotation = Rotation.ofAxisAngle(signed(random), signed(random), signed(random),
+                    signed(random) * Math.PI);
             var cell = new BlockCell(random.nextInt(41) - 20, random.nextInt(41) - 20, random.nextInt(41) - 20);
             var ship = new ShipFrame(WORLD, new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5),
                     WorldPoint.ORIGIN, rotation, 1);
