@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.gravity;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPosePacket;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
 import dev.voidcraft.adapter.fabric.gravity.CrewTravel;
 import dev.voidcraft.adapter.fabric.gravity.HeldCrewTravel;
 import dev.voidcraft.application.gravity.CrewGravityService;
@@ -215,8 +216,8 @@ public final class CrewGravityHook implements HeldCrew {
                     // Their client can listen now, and still has them where she was when they were loaded. The move
                     // comes back through serverMoved, which names their feet on her along with it.
                     placeFromReport(player);
-                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), player.getYRot(),
-                            player.getXRot());
+                    CrewGravityServerMoves.catchUp(player, () -> player.connection.teleport(
+                            player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()));
                 }
                 ledger.evaluated(id, outcome.holding(), wire(player));
                 if (!ledger.held(id)) {

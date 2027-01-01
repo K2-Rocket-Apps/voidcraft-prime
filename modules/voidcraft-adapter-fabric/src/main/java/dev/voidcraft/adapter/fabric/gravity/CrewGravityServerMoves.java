@@ -30,15 +30,27 @@ import net.minecraft.world.phys.Vec3;
 public final class CrewGravityServerMoves {
 
     private static volatile BiConsumer<ServerPlayer, Boolean> listener = (player, correction) -> { };
+    private static ServerPlayer catchingUp;
     private static volatile Predicate<ServerPlayer> held = player -> false;
     private static volatile Function<ServerPlayer, Optional<Vec3>> standing = player -> Optional.empty();
 
     private CrewGravityServerMoves() {
     }
 
-    /** @param moves what to do after a position is sent, with whether it answers a movement packet */
+    /** @param moves what to do after a position is sent, with whether it corrects movement or login */
     public static void listen(BiConsumer<ServerPlayer, Boolean> moves) {
         listener = Objects.requireNonNull(moves, "moves");
+    }
+
+    /** Sends gravity's login correction on the server thread, leaving any deferred warp placement due. */
+    public static void catchUp(ServerPlayer player, Runnable send) {
+        ServerPlayer outer = catchingUp;
+        catchingUp = Objects.requireNonNull(player, "player");
+        try {
+            send.run();
+        } finally {
+            catchingUp = outer;
+        }
     }
 
     /** @param holds whether a field holds a player to a deck */
@@ -82,7 +94,7 @@ public final class CrewGravityServerMoves {
      */
     public static void moved(ServerPlayer player, boolean correction) {
         if (player != null) {
-            listener.accept(player, correction);
+            listener.accept(player, correction || player == catchingUp);
         }
     }
 }

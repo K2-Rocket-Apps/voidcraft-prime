@@ -3843,8 +3843,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             // Even a cancelled spin-up can have turned the deck under an offline rider.
             WarpJournal turn = journalOf(entry.getKey());
             if (turn.stage() == WarpJournal.Stage.NONE) {
-                journals.put(entry.getKey(), new WarpJournal(entry.getKey(), turn.request(), turn.stage(),
-                        turn.slot(), turn.target(), turn.moveGeneration() + 1));
+                journals.put(entry.getKey(), afterTurn(turn));
                 dirty = true;
             }
             WarpRecord record = recordOf(entry.getKey());
@@ -3953,6 +3952,21 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return move.arrival() ? config.arrivalSpeed() : DROP_OUT_SPEED;
     }
 
+    /** A login can have seen the reserved move before we learnt that it never happened. */
+    private void withdrawDeparture(WarpJournal journal, long request) {
+        long placed = lastPlaced(journal);
+        ShipKey ship = journal.ship();
+        journals.put(ship, new WarpJournal(ship, request, WarpJournal.Stage.NONE, -1, Optional.empty(), placed));
+        if (journal.stage() == WarpJournal.Stage.CORRIDOR_INTENT) {
+            for (UUID id : List.copyOf(placeOnJoin.keySet())) {
+                WarpJournal.CrewRecord record = crewRecords.get(id);
+                if (record != null && ship.equals(record.ship()) && record.moveGeneration() == placed) {
+                    cancelReturn(id);
+                }
+            }
+        }
+    }
+
     /** The spin-up could not take her into the corridor: she is let go where she is and the field has vented. */
     private void fail(ShipHandle ship, WarpRecord record, String why) {
         letGo(ship, record, ships.state().frameOf(ship).value().map(ShipFrame::worldAnchor));
@@ -3960,8 +3974,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         WarpJournal journal = journalOf(ship.ship());
         // The hull has not moved. A reserved generation is not a completed jump.
         if (journal.stage() == WarpJournal.Stage.CORRIDOR_INTENT || journal.stage() == WarpJournal.Stage.NONE) {
-            journals.put(ship.ship(), new WarpJournal(ship.ship(), journal.request(), WarpJournal.Stage.NONE, -1,
-                    Optional.empty(), lastPlaced(journal)));
+            withdrawDeparture(journal, journal.request());
         }
         records.put(ship.ship(), settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         sources.crewMessage().accept(ship.ship(), "Warp drive failed to engage: " + why + ". The field vented.");
@@ -4018,8 +4031,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         }
         cleanUp(ship);
         records.put(ship, settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
-        journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
-                lastPlaced(journal)));
+        withdrawDeparture(journal, record.request());
         sources.crewMessage().accept(ship, "Warp stood down: the corridor did not load in 3 minutes, and she never"
                 + " moves without her ground. She has not moved; the field vented.");
         dirty = true;
@@ -5040,8 +5052,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                             ships.state().frameOf(h).value().map(ShipFrame::worldAnchor)));
                     cleanUp(ship);
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
-                    journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
-                            Optional.empty(), lastPlaced(journal)));
+                    withdrawDeparture(journal, record.request());
                     sources.crewMessage().accept(ship, "The warp drive was restarted before the bubble formed. The"
                             + " field vented.");
                 }
@@ -5342,7 +5353,9 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
 
     /** A weightless rider can be inside the bubble but above the deck detector's shorter reach. */
     private Optional<ShipKey> floatingAboard(ServerPlayer player, WarpPassenger passenger) {
-        if (!player.isAlive() || player.level() != server.getLevel(SpaceDimension.LEVEL)) {
+        // PlayerList can remove the old visit before the queued disconnect reaches the server.
+        // An ordinary unload makes isAlive() false too. Only death forfeits this place.
+        if (player.isDeadOrDying() || player.level() != server.getLevel(SpaceDimension.LEVEL)) {
             return Optional.empty();
         }
         for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
@@ -6297,11 +6310,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return (float) (0.5 * Math.sqrt(dx * dx + dy * dy + dz * dz) + BUBBLE_MARGIN);
     }
 
+    private static WarpJournal afterTurn(WarpJournal turn) {
+        return new WarpJournal(turn.ship(), turn.request(), turn.stage(), turn.slot(), turn.target(),
+                turn.moveGeneration() + 1);
+    }
+
     private long saveNow() {
         dirty = false;
         List<WarpSaveCodec.ShipEntry> entries = new ArrayList<>();
         for (Map.Entry<ShipKey, WarpRecord> entry : records.entrySet()) {
-            entries.add(new WarpSaveCodec.ShipEntry(entry.getValue(), journalOf(entry.getKey())));
+            WarpJournal journal = journalOf(entry.getKey());
+            if (aligning.containsKey(entry.getKey()) && journal.stage() == WarpJournal.Stage.NONE) {
+                // The engine can save a turned hull before its fence settles. No fence survives a
+                // reload, so persist the same return obligation that a settled turn would create.
+                journal = afterTurn(journal);
+            }
+            entries.add(new WarpSaveCodec.ShipEntry(entry.getValue(), journal));
         }
         long generation = ++saveGeneration;
         try {
