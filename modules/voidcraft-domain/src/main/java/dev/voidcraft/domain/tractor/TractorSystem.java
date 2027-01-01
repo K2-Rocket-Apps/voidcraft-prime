@@ -838,12 +838,13 @@ public final class TractorSystem
     @CalledIn(TickPhase.P6_SOLVE_SYSTEMS)
     public void solve(TickStamp tick) {
         Objects.requireNonNull(tick, "tick");
-        Map<GroupKey, List<Prepared>> shared = new LinkedHashMap<>();
+        // The beams on one hull in one mode share its load; a HOLD beside a PUSH on the same hull does not.
+        Map<ShareKey, List<Prepared>> shared = new LinkedHashMap<>();
         for (Link link : links.values()) {
             if (link.breaking == null) {
                 Prepared prepared = prepareLink(link, tick);
                 if (prepared != null) {
-                    shared.computeIfAbsent(new GroupKey(link.source.ship(), link.target.ship()),
+                    shared.computeIfAbsent(new ShareKey(link.source.ship(), link.target.ship(), link.mode),
                             key -> new ArrayList<>()).add(prepared);
                 }
             }
@@ -4066,6 +4067,10 @@ public final class TractorSystem
 
     /** One group's key: the ship whose emitters these are and the hull they hold. */
     private record GroupKey(ShipKey source, ShipKey target) {
+    }
+
+    /** The beams that share one load: a group's beams in one mode. */
+    private record ShareKey(ShipKey source, ShipKey target, TractorMode mode) {
     }
 
     /** Tractor v2: one group (plan 3.1), for a hull a ship holds, charges at, or has just lost and is warm on. */
