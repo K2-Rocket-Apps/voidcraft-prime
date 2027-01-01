@@ -884,7 +884,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 // The shooter's answer, after the commit observers: it is told only what committed.
                 notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
                         value.queued(), Optional.of(value.plan()),
-                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
+                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick,
+                        value.carried()));
                 notifyCommitObservers(value.plan(), null);
             } finally {
                 probe.leave();
@@ -1149,7 +1150,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             personnelDrawn.merge(share.body().id(), share.absorbed(), Integer::sum);
         }
         return DamageResult.of(new Resolved(
-                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel));
+                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel, carried));
     }
 
     /**
@@ -1619,10 +1620,12 @@ public final class DamageEngine implements ShipLifecycleListener {
             Optional<ShieldHitPlan> shieldHit,
             Optional<PlannedShieldImpact> shieldImpact,
             Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact,
-            List<BodyInterception.Share> personnel) {
+            List<BodyInterception.Share> personnel,
+            Optional<ModelPoint> carried) {
 
         private Resolved {
             personnel = List.copyOf(personnel);
+            Objects.requireNonNull(carried, "carried");
             Objects.requireNonNull(queued, "queued");
             Objects.requireNonNull(bound, "bound");
             Objects.requireNonNull(plan, "plan");

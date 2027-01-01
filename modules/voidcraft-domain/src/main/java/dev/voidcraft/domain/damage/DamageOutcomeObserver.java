@@ -4,6 +4,7 @@ import dev.voidcraft.model.damage.DamageFaultCode;
 import dev.voidcraft.model.damage.DamagePlan;
 import dev.voidcraft.model.damage.QueuedDamage;
 import dev.voidcraft.model.shield.ShieldImpactOutcome;
+import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.thread.CalledOn;
 import dev.voidcraft.model.thread.ThreadRole;
 import dev.voidcraft.model.time.TickStamp;
@@ -45,13 +46,16 @@ public interface DamageOutcomeObserver {
      * @param shield the struck face's committed impact, present when the request met a shield face
      * @param fault the terminal refusal, present exactly when the request did not commit
      * @param tick the tick it ended in
+     * @param carriedTo where in her own space what a torpedo or missile had left struck her hull, when it collapsed
+     *     the face it met and was carried through it (ADR-0108 Amendment 2); present only with a committed plan
      */
     record DamageOutcome(
             QueuedDamage queued,
             Optional<DamagePlan> plan,
             Optional<ShieldImpactOutcome> shield,
             Optional<DamageFaultCode> fault,
-            TickStamp tick) {
+            TickStamp tick,
+            Optional<ModelPoint> carriedTo) {
 
         public DamageOutcome {
             Objects.requireNonNull(queued, "queued");
@@ -59,9 +63,23 @@ public interface DamageOutcomeObserver {
             Objects.requireNonNull(shield, "shield");
             Objects.requireNonNull(fault, "fault");
             Objects.requireNonNull(tick, "tick");
+            Objects.requireNonNull(carriedTo, "carriedTo");
             if (plan.isPresent() == fault.isPresent()) {
                 throw new IllegalArgumentException("an outcome is either a committed plan or a terminal fault");
             }
+            if (carriedTo.isPresent() && plan.isEmpty()) {
+                throw new IllegalArgumentException("only a committed plan can have carried a round to the hull");
+            }
+        }
+
+        /** An outcome of a request that was not carried through a face. */
+        public DamageOutcome(
+                QueuedDamage queued,
+                Optional<DamagePlan> plan,
+                Optional<ShieldImpactOutcome> shield,
+                Optional<DamageFaultCode> fault,
+                TickStamp tick) {
+            this(queued, plan, shield, fault, tick, Optional.empty());
         }
 
         /** @return whether the request's plan committed */

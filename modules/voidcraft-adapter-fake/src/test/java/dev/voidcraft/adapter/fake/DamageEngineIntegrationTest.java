@@ -11,6 +11,7 @@ import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageOutcomeObserver;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -76,6 +77,7 @@ import dev.voidcraft.model.telemetry.CausalSeverity;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.TopologyInvalidation;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.List;
 import java.util.OptionalLong;
@@ -445,6 +447,44 @@ class DamageEngineIntegrationTest {
         assertEquals(1_500, energy.residual(), "and only the rest reached the hull: " + energy);
         assertEquals(energy.incoming(), energy.shieldAbsorbed() + energy.fieldAbsorbed() + energy.residual());
         assertEquals(1, fixture.engine().traces(fixture.ship()).size(), "one round, one hit");
+    }
+
+    /**
+     * The engine itself says which outcome carried and where to (torpedowire): the presentation that shows a round
+     * going through the face reads this, and decides nothing of its own.
+     */
+    @Test
+    void theOutcomeNamesTheHullCellOnlyWhenTheRoundWasCarried() {
+        Fixture collapsing = fixture(ProtectionPolicy.ALLOW_ALL);
+        collapsing.raiseDorsalShield(500);
+        List<DamageOutcomeObserver.DamageOutcome> carried = new ArrayList<>();
+        collapsing.engine().addOutcomeObserver(carried::add);
+        collapsing.engine().submit(DamageOrigin.SERVER, torpedo(collapsing, dorsalPathOnto(collapsing), 2_000, 1L)
+                .withCarryCentre(middlePoint(collapsing))).orElseThrow();
+        collapsing.resolveAndCommit();
+
+        Fixture holding = fixture(ProtectionPolicy.ALLOW_ALL);
+        holding.raiseDorsalShield(10_000);
+        List<DamageOutcomeObserver.DamageOutcome> held = new ArrayList<>();
+        holding.engine().addOutcomeObserver(held::add);
+        holding.engine().submit(DamageOrigin.SERVER, torpedo(holding, dorsalPathOnto(holding), 2_000, 1L)
+                .withCarryCentre(middlePoint(holding))).orElseThrow();
+        holding.resolveAndCommit();
+
+        Fixture bare = fixture(ProtectionPolicy.ALLOW_ALL);
+        bare.raiseDorsalShield(500);
+        List<DamageOutcomeObserver.DamageOutcome> skin = new ArrayList<>();
+        bare.engine().addOutcomeObserver(skin::add);
+        bare.engine().submit(DamageOrigin.SERVER, torpedo(bare, dorsalPathOnto(bare), 2_000, 1L)).orElseThrow();
+        bare.resolveAndCommit();
+
+        assertEquals(1, carried.size());
+        assertTrue(carried.get(0).committed());
+        assertEquals(Optional.of(centre(MIDDLE)), carried.get(0).carriedTo(), "the collapse carried to MIDDLE");
+        assertEquals(1, held.size());
+        assertEquals(Optional.empty(), held.get(0).carriedTo(), "a face that holds carries nothing");
+        assertEquals(1, skin.size());
+        assertEquals(Optional.empty(), skin.get(0).carriedTo(), "no hull point behind the skin carries nothing");
     }
 
     /** The same round without a hull point behind the face: what is left is spent at the skin, out of reach. */
