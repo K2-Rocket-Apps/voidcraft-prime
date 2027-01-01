@@ -219,13 +219,17 @@ automatic actions (picking, call-in, rotation, sync) depend on the level.
   need is 0, so only the lead goes.
 * **Linked count:** the smallest n with `need ≤ 0.8 × Σ_{top n} cap_i` (cap_i = `forceCap` with strength, served,
   health and falloff), clamped to `[1, min(eligible, 6)]`.
-* **Share** (built 31 December 2026, ADR-0072's amendment: the link is solved against `cap_i / share_i` and pulls
-  `share_i` of the result, rather than an overload inside each solver): `share_i = cap_i / Σ cap`. `TractorSpringMath.solve`, `TractorTetherMath.solve` and
-  `TractorDockMath.solve` get an overload with a `share` argument that scales the spring's ask and its load integral.
-  The shares add to 1, so the group pulls like **one** beam with the combined cap. Today two beams double the
-  stiffness. This is a deliberate physics change, re-proved by `TractorStabilityTest` with shares (9.1).
-* **Strain per link** uses its own share: `overload_i = share_i·ask / cap_i − 1`, which is the same for every link.
-  When a link breaks its share moves to the others on the **next** tick, because shares are recomputed in P6.
+* **Share** (built 31 December 2026, ADR-0072's amendment): the links of one (source, target, mode) are solved once
+  against the group's caps, `Σ min(cap_i, accelerationCap_i)` (ramped) for the force and `Σ fullCap_i` for the
+  strain, through overloads of `TractorSpringMath.solve`, `TractorTetherMath.solve` and `TractorDockMath.solve` that
+  take the acceleration cap; each link pulls `share_i = min(cap_i, accelerationCap_i) / Σ` of the result. The shares
+  add to 1 and the caps add up, so the group pulls like one beam of N beams' strength, with one beam's stiffness:
+  before, two beams doubled the stiffness. Stability is proved by `TractorGroupCapStabilityTest` (1 to 6 beams, 1 t to
+  100 t, 0.05 to 0.5 s steps), the pull by `TractorGroupPullTest` against the code before the rule.
+* **Strain per link** is the group's: `overload = ask / Σ fullCap − 1`, the same for every link. A joining link is
+  aligned with the holding ones (same error, same load integral). When a link breaks the others are re-solved
+  without it in the **same** pass; when the group strains out one link goes (least full cap, then latest latch, then
+  highest id) and the rest get the anti-cascade grace in that pass.
 
 #### 3.3 One starts, breaks, then all lock together
 
@@ -538,7 +542,7 @@ systems on the fake adapter; there is no Fabric GameTest here); **client** = cli
 | 18 | `TractorGroupEventCodecTest.allNineKindsRoundTrip` | codec | unit (contract) |
 | 19 | `TractorCinematicPickerTest.rightShotPerEvent`, `.neverForThePilotOrGunnerByDefault`, `.oneAtATime`, `.anyKeySkips`, `.offSwitch`, `.notForFightsOutOfSight` | picker rules | client |
 | 20 | `TractorEmitterExtensionCodecTest.readsSchemaOneTwoAndThree`, `.oldTripBetweenThreeAndSixHundredStillLocks` | migration | unit |
-| 21 | `TractorStabilityTest` + `TractorTowDockStabilityTest` **with shares** (2, 3 and 6 links) | the group pulls like one beam of the combined cap and stays stable | unit |
+| 21 | `TractorGroupCapStabilityTest` (1 to 6 links, HOLD and TOW) + `TractorGroupPullTest` (fake) | the group pulls N times one beam and stays stable | unit |
 | 22 | `TractorShipSettingsStoreWindowsTest` | the store tolerates Windows' `AccessDeniedException` on a directory force | unit (persistence) |
 | 23 | `LumenSystemToolsTest.tractorGroupToolPressesTheConsoleKeys` | the Lumen tool; catalog stays under `MAX_TOOLS` | adapter-fabric |
 | 24 | `TractorCatchConsentTest.onlyOwnShipsAreCaught` | consent and protection rules | fake |
@@ -620,7 +624,8 @@ None of them touches `TractorSystem`, the tractor model, `PowerAllocationSystem`
 
 1. **Every engage is slower.** Scenario timeouts, harness scripts and players' habits all change. Most of the work
    is S4's test sweep.
-2. **Shares change multi-beam physics.** Today two beams are twice as stiff. Stability is re-proved (test 21).
+2. **Shares change multi-beam physics.** Before, two beams were twice as stiff; a group is now one beam's
+   stiffness with N beams' strength. Stability is proved (test 21).
    Hand-tuned scenarios may need new numbers.
 3. **The real Strake is 6.7× heavier than the film's.** The strain and heat timings will differ, and she may trip.
    Test 11 reports the measured numbers rather than tuning them away.
