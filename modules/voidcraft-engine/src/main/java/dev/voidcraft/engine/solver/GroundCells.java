@@ -176,6 +176,21 @@ final class GroundCells implements CellGrid {
         }
     }
 
+    /** Whether any solid bit is set in an inclusive box clipped to a single section. */
+    boolean hasSolid(int x0, int y0, int z0, int x1, int y1, int z1) {
+        need(x0, y0, z0, x1, y1, z1);
+        CellSection cells = section(x0 >> 4, y0 >> 4, z0 >> 4);
+        int mask = ((1 << (x1 - x0 + 1)) - 1) << (x0 & 15);
+        for (int y = y0; y <= y1; y++) {
+            for (int z = z0; z <= z1; z++) {
+                if ((cells.solid(CellSection.index(x0, y, z) >> 4) & mask) != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Whether a cell is solid now. */
     boolean there(BlockCell cell) {
         need(cell.x(), cell.y(), cell.z(), cell.x(), cell.y(), cell.z());
