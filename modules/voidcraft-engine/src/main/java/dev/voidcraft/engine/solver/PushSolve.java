@@ -472,6 +472,10 @@ final class PushSolve {
         for (int patch = 0; patch < count; patch++) {
             biggest = Math.max(biggest, Math.abs(change[4 * patch]) + length(change, 4 * patch + 1));
         }
+        if (!(biggest > EXACT)) {
+            advance(1.0);
+            return false;
+        }
         double steady = 0.0;
         double growing = 0.0;
         for (int row = 0; row < size; row++) {
@@ -484,31 +488,43 @@ final class PushSolve {
             steady += here * step[row];
             growing += along * step[row];
         }
+        double end = down(1.0, steady, growing);
+        // If the slope is still downhill, a full step already satisfies the line search.
+        // Only an uphill endpoint needs another pass over the contacts for the starting slope.
+        advance(end > 0 ? shorten(end, steady, growing) : 1.0);
+        return true;
+    }
+
+    private double shorten(double end, double steady, double growing) {
         double start = down(0.0, steady, growing);
+        if (!(end > 0.1 * Math.abs(start))) {
+            return 1.0;
+        }
         double length = 1.0;
-        if (biggest > EXACT && down(1.0, steady, growing) > 0.1 * Math.abs(start)) {
-            double low = 0.0;
-            double high = 1.0;
-            for (int half = 0; half < 30; half++) {
-                length = 0.5 * (low + high);
-                double here = down(length, steady, growing);
-                if (Math.abs(here) <= 0.02 * Math.abs(start)) {
-                    break;
-                }
-                if (here > 0.0) {
-                    high = length;
-                } else {
-                    low = length;
-                }
+        double low = 0.0;
+        double high = 1.0;
+        for (int half = 0; half < 30; half++) {
+            length = 0.5 * (low + high);
+            double here = down(length, steady, growing);
+            if (Math.abs(here) <= 0.02 * Math.abs(start)) {
+                break;
+            }
+            if (here > 0.0) {
+                high = length;
+            } else {
+                low = length;
             }
         }
+        return length;
+    }
+
+    private void advance(double length) {
         for (int k = 0; k < size; k++) {
             speeds[k] += length * step[k];
         }
         for (int k = 0; k < 4 * count; k++) {
             now[k] += length * change[k];
         }
-        return biggest > EXACT;
     }
 
     /** How steeply the bowl rises some way along the step. */
