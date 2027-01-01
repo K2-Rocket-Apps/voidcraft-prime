@@ -214,10 +214,16 @@ has changed for two seconds and they no longer touch. They wait together and are
   to stop goes on in parts of at most 0.04 of a block.
 - **Work a tick** (`workPerGroupTick`, 200,000, and `workPerTick`, 800,000, for the region). Work is contacts, plus cells
   that change. Every crash gets the same share. A crash may begin a step while any of its share is left; what it used
-  too much comes off its next ticks. Bodies that only fly are paid first.
+  too much comes off its next ticks. Bodies that only fly are paid first. When fewer whole units remain than there
+  are crashes, the longest wait takes priority, then the fewest completed steps and finally the lowest body number.
+  This gives another crash a turn even when the first one keeps waiting for terrain.
 - **World blocks a tick** (`worldBlocksPerTick`, 4,000). A crash may begin a step when every world block of its last one
   is written. The crashes that wait for that are served in the order of their numbers, each with an equal part, and what
-  one leaves goes to the next. Blocks are shared in thousandths, so everybody gets something in every tick.
+  one leaves goes to the next. Blocks are shared in thousandths. If even those run short, the writers that missed
+  the most turns go first, in body order for equal waits.
+
+The solver remembers the two waits independently at the end of the tick. Repeating part of a tick never earns
+an extra turn. A wait only changes the order of service. The same limits apply after a save and reload.
 
 `EngineRegion.tick` keeps to the limits and `TickResult.work` says what each crash used; a crash that had to wait is
 there with 0 steps, and its bodies are `HeldReason.WORK_LIMIT`. When everybody has to wait there is no step.

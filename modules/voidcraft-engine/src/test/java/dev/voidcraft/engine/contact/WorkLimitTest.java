@@ -32,6 +32,7 @@ import dev.voidcraft.engine.lab.CrashRun;
 import dev.voidcraft.engine.lab.LabBody;
 import dev.voidcraft.engine.lab.LabGround;
 import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LateGround;
 import dev.voidcraft.engine.lab.Meeting;
 import dev.voidcraft.engine.lab.Scene;
 import dev.voidcraft.model.space.BlockCell;
@@ -228,6 +229,55 @@ class WorkLimitTest {
         }
         assertEquals(5, region.view().body(ONE).finishedSteps());
         assertEquals(5, region.view().body(TWO).finishedSteps());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aMissingGroundColumnCannotKeepTheOnlyWorkUnitForever(int steps) {
+        var limits = new RegionConfig(1, steps, 15, 2000, 10, 1, 100, 24);
+        for (BodyId ready : List.of(ONE, TWO)) {
+            var waiting = ready.equals(ONE) ? TWO : ONE;
+            var ground = new LateGround(LabGround.soil(Small.TABLE), z -> z == 0);
+            var region = new EngineRegion(limits, Small.TABLE, ground, List.of(Gravity.DOWN));
+            for (BodyId id : List.of(ONE, TWO)) {
+                if (id.equals(waiting)) {
+                    Small.add(region, id, BodyKind.HULL, box(PLATE, 1, 1, 2), at(0, 0, 0, 0));
+                } else {
+                    Small.add(region, id, BodyKind.HULL, box(PLATE, 1, 1, 1), at(16, 0, 16, 0));
+                }
+            }
+            for (int tick = 1; tick <= 20; tick++) {
+                var result = region.tick(StepInput.NONE);
+                assertTrue(result.work().stream().mapToLong(GroupTick::solverWork).sum() <= 1);
+                assertEquals(0, region.view().body(waiting).finishedSteps());
+                assertTrue(region.view().body(ready).finishedSteps() >= tick / 2, "ready " + ready + ", tick " + tick);
+            }
+            ground.comes();
+            for (int tick = 0; tick < 4; tick++) {
+                region.tick(StepInput.NONE);
+            }
+            assertTrue(region.view().body(waiting).finishedSteps() > 0);
+        }
+    }
+
+    @Test
+    void aWaitingShipKeepsHerTurnWhenTheRegionIsReloaded() {
+        var limits = new RegionConfig(1, 1, 15, 2000, 10, 1, 100, 24);
+        var ground = new LateGround(LabGround.soil(Small.TABLE), z -> z == 0);
+        var region = new EngineRegion(limits, Small.TABLE, ground, List.of(Gravity.DOWN));
+        Small.add(region, ONE, BodyKind.HULL, box(PLATE, 1, 1, 2), at(0, 0, 0, 0));
+        Small.add(region, TWO, BodyKind.HULL, box(PLATE, 1, 1, 1), at(16, 0, 16, 0));
+        region.tick(StepInput.NONE);
+        assertEquals(HeldReason.GROUND_UNKNOWN, region.view().body(ONE).held());
+        assertEquals(HeldReason.WORK_LIMIT, region.view().body(TWO).held());
+        var copy = new EngineRegion(limits, Small.TABLE, ground, List.of(Gravity.DOWN));
+        copy.add(region.start(ONE));
+        copy.add(region.start(TWO));
+        copy.recall(region.remember(ONE));
+        copy.recall(region.remember(TWO));
+        copy.tick(StepInput.NONE);
+        assertEquals(1, copy.view().body(TWO).finishedSteps());
+        assertEquals(0, copy.view().body(ONE).finishedSteps());
     }
 
     @Test

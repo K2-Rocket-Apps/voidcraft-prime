@@ -136,6 +136,9 @@ final class CrashMemory {
             out.plain("work owed", account.owed).plain("parts of blocks to write", account.toWrite)
                     .plain("blocks of the last step", account.changed)
                     .plain("steps without a change", account.calm);
+            if (account.missedWork != 0 || account.missedWrites != 0) {
+                out.plain("turns without work", account.missedWork).plain("turns without writes", account.missedWrites);
+            }
         }
         stands.of(body.id()).forEach((cell, since) -> out.ground("stands on", cell).plain("off it for", since));
     }
@@ -204,6 +207,10 @@ final class CrashMemory {
             account.toWrite = in.whole("parts of blocks to write");
             account.changed = in.small("blocks of the last step");
             account.calm = in.small("steps without a change");
+            if (in.comes("turns without work")) {
+                account.missedWork = in.whole("turns without work");
+                account.missedWrites = in.whole("turns without writes");
+            }
             if (body != null) {
                 deeds.add(() -> shares.put(id.value(), account));
             }
