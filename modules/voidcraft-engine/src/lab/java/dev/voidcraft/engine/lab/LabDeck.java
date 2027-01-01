@@ -71,13 +71,14 @@ final class LabDeck {
         }
         double leg = table.row(table.number(LEG, Place.HULL)).kilograms();
         double foot = table.row(table.number(GEAR, Place.HULL)).kilograms();
+        FootPattern pattern = new FootPattern(free, x / mass, z / mass);
         double loaded = mass;
         while (true) {
             int count = Math.max(4, needed(loaded, speed, push));
             if (count > free.size()) {
                 return Optional.empty();
             }
-            List<int[]> chosen = LabFeet.spread(free, count, x / mass, z / mass);
+            List<int[]> chosen = pattern.extend(count);
             if (chosen.size() < count) {
                 return Optional.empty();
             }

@@ -8,7 +8,6 @@ import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -205,7 +204,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         int count = Math.max(atLeast, withSpare(sum[0] + onHerBack, speed));
         double x = load.map(Seat.Load::x).orElse(sum[1] / sum[0]);
         double z = load.map(Seat.Load::z).orElse(sum[2] / sum[0]);
-        List<int[]> chosen = spread(free, count, x, z);
+        List<int[]> chosen = new FootPattern(free, x, z).extend(count);
         LabHull.Builder with = hull.withGear(" on feet");
         List<Strut> feet = new ArrayList<>();
         for (int[] column : chosen) {
@@ -218,52 +217,7 @@ public record LabFeet(LabHull hull, List<Strut> feet) {
         return new LabFeet(with.build(), feet);
     }
 
-    /**
-     * Takes places in pairs, one on each side of the centre of mass, each pair as far as it can be from the places
-     * taken before. So the feet carry the same load, and they stand wide apart. There may be room for fewer.
-     */
-    static List<int[]> spread(List<int[]> free, int count, double x, double z) {
-        Map<Long, int[]> at = new HashMap<>();
-        free.forEach(column -> at.put(key(column[0], column[2]), column));
-        double[] nearest = new double[free.size()];
-        Arrays.fill(nearest, Double.POSITIVE_INFINITY);
-        List<int[]> chosen = new ArrayList<>();
-        while (chosen.size() < count) {
-            int best = -1;
-            double far = 0.5;
-            for (int index = 0; index < nearest.length; index++) {
-                int[] column = free.get(index);
-                // The first pair has nothing to stay away from, so it goes as far out as it can.
-                double from = chosen.isEmpty() ? square(column[0] + 0.5 - x, column[2] + 0.5 - z) : nearest[index];
-                if (from > far && at.containsKey(mirrored(column, x, z))) {
-                    best = index;
-                    far = from;
-                }
-            }
-            if (best < 0) {
-                return chosen;
-            }
-            int[] across = at.get(mirrored(free.get(best), x, z));
-            for (int[] column : across == free.get(best) ? List.of(across) : List.of(free.get(best), across)) {
-                chosen.add(column);
-                for (int index = 0; index < nearest.length; index++) {
-                    int[] other = free.get(index);
-                    nearest[index] = Math.min(nearest[index], square(other[0] - column[0], other[2] - column[2]));
-                }
-            }
-        }
-        return chosen;
-    }
-
-    private static double square(double x, double z) {
-        return x * x + z * z;
-    }
-
     private static long key(int x, int z) {
         return (long) x << 32 | z & 0xFFFFFFFFL;
-    }
-
-    private static long mirrored(int[] column, double x, double z) {
-        return key((int) Math.floor(2 * x - column[0] - 0.5), (int) Math.floor(2 * z - column[2] - 0.5));
     }
 }
