@@ -76,6 +76,21 @@ final class HandMadeRun {
                 List.of(new Meeting("a", Optional.of("b"), AHEAD)), 100));
     }
 
+    /** The third ship has cut in ahead of the second. Only the first and third have met. */
+    static HandMadeRun cutIn() {
+        LabHull box = LabHull.box("box", PLATE, 5, 5, 5);
+        HandMadeRun run = new HandMadeRun(Scene.inSpace("cut in", TABLE, List.of(
+                LabBody.ship("a", box, at(-11, 60)), LabBody.ship("b", box, at(0, 0)),
+                LabBody.ship("c", box, at(-6, 0))), List.of(
+                new Meeting("a", Optional.of("b"), AHEAD),
+                new Meeting("b", Optional.of("c"), AHEAD.scaled(-1))), 100));
+        BlockCell cell = new BlockCell(1, 2, 4);
+        run.bodies.get(A).remove(cell);
+        ContactId hit = new ContactId(A, Optional.of(new BodyId(3)), 1);
+        return run.change(new Change.CellLost(1, A, cell, PLATE, LossCause.CRUSHED, Optional.of(hit),
+                Optional.empty())).step();
+    }
+
     /** Box "a" alone, half a block over flat rock, falling at this speed. */
     static HandMadeRun overRock(double speed) {
         LabGround rock = LabGround.rock(TABLE);

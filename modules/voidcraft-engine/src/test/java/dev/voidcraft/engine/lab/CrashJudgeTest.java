@@ -24,6 +24,17 @@ import org.junit.jupiter.api.Test;
 /** The judge is fed runs that cannot be right, one wrong thing at a time, and has to refuse each for that thing. */
 class CrashJudgeTest {
 
+    @Test
+    void breakingOnAThirdShipDoesNotStartThePlannedCrash() {
+        CrashReport report = HandMadeRun.cutIn().judge.finish();
+        assertEquals(4e6, report.damage());
+        assertEquals(2, report.meetings().size());
+        for (MeetingReport meeting : report.meetings()) {
+            assertEquals(-1, meeting.touchedAt(), meeting.meeting().toString());
+            assertEquals(0.0, meeting.damage());
+        }
+    }
+
     private static List<Fault.Kind> faults(HandMadeRun run) {
         return run.judge.finish().faults().stream().map(Fault::kind).toList();
     }
