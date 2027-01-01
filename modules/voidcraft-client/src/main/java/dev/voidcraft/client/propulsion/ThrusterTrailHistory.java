@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -35,29 +36,37 @@ public final class ThrusterTrailHistory {
     private final Map<Key, MutableTrail> trails = new LinkedHashMap<>();
     private long lastAdvanceTick = Long.MIN_VALUE;
 
-    /** One client tick's actual fresh nozzles, already mapped through that frame's VS transform. */
+    /**
+     * The fresh nozzles of a frame, already mapped through that frame's VS transform. The first frame of a tick adds
+     * their places; every frame drops the streaks of those that burn no more.
+     */
     public void advance(long tick, List<Source> active) {
         Objects.requireNonNull(active, "active");
         if (tick < lastAdvanceTick) {
             clear();
-        } else if (tick == lastAdvanceTick) {
+        }
+        // In every frame, and every one that burns, not only those that may add a point: past the cap an engine is
+        // dimmer, not cut.
+        trails.keySet().retainAll(active.stream().map(Key::of).collect(Collectors.toSet()));
+        if (tick == lastAdvanceTick) {
             return;
         }
         long previousAdvance = lastAdvanceTick;
         lastAdvanceTick = tick;
         prune(tick);
-        // Every one that burns, not only those that may add a point: past the cap an engine is dimmer, not cut.
-        trails.keySet().retainAll(active.stream().map(Key::of).collect(Collectors.toSet()));
         // The biggest first, and of two alike the one that already leaves a streak: none is to flicker in and out.
         List<Source> chosen = active.stream().sorted(Comparator.comparingDouble((Source source) ->
                 source.kind().radius() * source.sample().magnitude()
                         * (trails.containsKey(Key.of(source)) ? 1.5 : 1.0)).reversed()).limit(MAX_TRACKS).toList();
+        Set<Key> kept = chosen.stream().map(Key::of).collect(Collectors.toSet());
         for (Source source : chosen) {
             Key key = Key.of(source);
             MutableTrail trail = trails.get(key);
             if (trail == null) {
                 if (trails.size() >= MAX_TRACKS) {
-                    trails.remove(trails.keySet().iterator().next());
+                    // One that is not chosen has to go; there is one, since this one is chosen and not in yet.
+                    trails.remove(trails.keySet().stream().filter(other -> !kept.contains(other)).findFirst()
+                            .orElseThrow());
                 }
                 trail = new MutableTrail();
                 trails.put(key, trail);

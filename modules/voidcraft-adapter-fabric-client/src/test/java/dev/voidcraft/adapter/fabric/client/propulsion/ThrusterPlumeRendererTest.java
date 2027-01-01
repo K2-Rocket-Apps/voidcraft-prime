@@ -65,6 +65,16 @@ class ThrusterPlumeRendererTest {
         assertStreak("thruster", ThrusterPlumeStyle.Palette.CYAN, EngineLook.Act.PUFF);
     }
 
+    @Test
+    @DisplayName("an engine's light stands at one place of its ship, half a metre before the nozzle")
+    void theLightStandsBeforeTheNozzle() {
+        var at = ThrusterPlumeRenderer.lightSource(new ModelPoint(100.0, 50.0, -20.0), PLUME.sample(),
+                block("main_engine_strategic"));
+        assertEquals(100.5, at.x, 1e-9);
+        assertEquals(50.5, at.y, 1e-9);
+        assertEquals(-20.0 + 0.5 + FLUSH + 6 / 16.0 + 0.5, at.z, 1e-9);
+    }
+
     private static void assertStreak(String path, ThrusterPlumeStyle.Palette palette, EngineLook.Act act) {
         ThrusterTrailHistory.Kind kind = wake(block(path)).kind();
         assertEquals(palette, kind.palette(), path);

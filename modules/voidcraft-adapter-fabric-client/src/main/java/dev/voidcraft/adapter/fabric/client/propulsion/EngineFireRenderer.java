@@ -47,6 +47,13 @@ final class EngineFireRenderer {
     /** How far out the dust goes, in lengths of the flame. */
     private static final float DUST_WIDTH = 0.9f;
 
+    /**
+     * After this many metres the streaks' pattern across the world repeats, so that the camera's place can start over
+     * there unseen: every scale of it in the shader is a whole number of sixteenths.
+     */
+    static final double STREAK_REPEAT = 4096.0;
+    /** The same along a streak: the shader's REPEAT. */
+    private static final double RUN_REPEAT = 256.0;
     private static final HullShade SHADE = new HullShade();
 
     private static VertexBuffer box;
@@ -316,10 +323,35 @@ final class EngineFireRenderer {
             Matrix4f projection, Vector3d camera, float seconds, boolean calm) {
         BufferBuilder buffer = Tesselator.getInstance().getBuilder();
         buffer.begin(VertexFormat.Mode.QUADS, EngineShaders.STREAK);
+        try {
+            ribbons(buffer, wakes);
+        } catch (RuntimeException broken) {
+            // It is the game's own builder: left open, whoever draws next would fail for it.
+            BufferBuilder.RenderedBuffer half = buffer.endOrDiscardIfEmpty();
+            if (half != null) {
+                half.release();
+            }
+            throw broken;
+        }
+        BufferBuilder.RenderedBuffer made = buffer.endOrDiscardIfEmpty();
+        if (made == null) {
+            return;
+        }
+        ShaderInstance shader = shader(Part.TRAIL, layer, new Vector3f(), seconds, calm);
+        // The pattern lies still in the world. Only where the camera is within one repeat of it matters.
+        shader.safeGetUniform("Camera").set((float) wrapped(camera.x, STREAK_REPEAT),
+                (float) wrapped(camera.y, STREAK_REPEAT), (float) wrapped(camera.z, STREAK_REPEAT));
+        VertexBuffer mesh = EngineShaders.STREAK.getImmediateDrawVertexBuffer();
+        mesh.bind();
+        mesh.upload(made);
+        mesh.drawWithShader(view, projection, shader);
+    }
+
+    private static void ribbons(BufferBuilder buffer, List<Streak> wakes) {
         for (Streak streak : wakes) {
             List<ThrusterWakeGeometry.Rib> ribs = streak.ribs();
             // Whole repeats of the pattern are left out, once for all of it, so that no joint jumps.
-            double whole = ribs.isEmpty() ? 0.0 : ribs.get(0).run() - wrapped(ribs.get(0).run());
+            double whole = ribs.isEmpty() ? 0.0 : ribs.get(0).run() - wrapped(ribs.get(0).run(), RUN_REPEAT);
             for (int i = 1; i < ribs.size(); i++) {
                 ThrusterWakeGeometry.Rib from = ribs.get(i - 1);
                 ThrusterWakeGeometry.Rib to = ribs.get(i);
@@ -331,18 +363,6 @@ final class EngineFireRenderer {
                 }
             }
         }
-        BufferBuilder.RenderedBuffer made = buffer.endOrDiscardIfEmpty();
-        if (made == null) {
-            return;
-        }
-        ShaderInstance shader = shader(Part.TRAIL, layer, new Vector3f(), seconds, calm);
-        // The pattern lies still in the world. Only where the camera is within one repeat of it matters.
-        shader.safeGetUniform("Camera").set((float) wrapped(camera.x), (float) wrapped(camera.y),
-                (float) wrapped(camera.z));
-        VertexBuffer mesh = EngineShaders.STREAK.getImmediateDrawVertexBuffer();
-        mesh.bind();
-        mesh.upload(made);
-        mesh.drawWithShader(view, projection, shader);
     }
 
     private static void edge(BufferBuilder buffer, ThrusterTrailHistory.Trail trail, ThrusterWakeGeometry.Rib rib,
@@ -366,8 +386,8 @@ final class EngineFireRenderer {
         };
     }
 
-    private static double wrapped(double metres) {
-        return metres - Math.floor(metres / 256.0) * 256.0;
+    private static double wrapped(double metres, double repeat) {
+        return metres - Math.floor(metres / repeat) * repeat;
     }
 
     private static float[] corners() {

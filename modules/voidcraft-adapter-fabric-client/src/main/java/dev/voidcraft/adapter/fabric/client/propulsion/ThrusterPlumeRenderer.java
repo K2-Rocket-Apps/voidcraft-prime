@@ -283,16 +283,22 @@ public final class ThrusterPlumeRenderer {
         int[] ground = {0};
         double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust())
                 * (look.act() == EngineLook.Act.COLUMN ? EngineLook.DUST_REACH : 1.0), wall, ground);
-        // Her own blocks are asked from a fixed place before the nozzle, so that one picture of them lasts.
-        double out = nozzleOffsetMetres(block) + LIGHT_BEFORE_NOZZLE;
-        Vector3d source = new Vector3d(sample.exhaustDirection().x(), sample.exhaustDirection().y(),
-                sample.exhaustDirection().z()).normalize().mul(out).add(anchor.x() + sample.position().x(),
-                anchor.y() + sample.position().y(), anchor.z() + sample.position().z());
-        EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, source,
+        EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, lightSource(anchor, sample, block),
                 new Vector3d(along).mul(LIGHT_BEFORE_NOZZLE).add(mouth).sub(camera),
                 new Quaternionf(anchored.getNormalizedRotation(new Quaterniond()).invert()));
         return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear,
                 ground[0], hull));
+    }
+
+    /**
+     * Where a jet's light stands among the ship's own blocks: a fixed place before the nozzle, whatever stands in the
+     * jet's way, so that one picture of those blocks lasts.
+     */
+    static Vector3d lightSource(ModelPoint anchor, ActuatorPlumeSample sample, ResourceLocation block) {
+        return new Vector3d(sample.exhaustDirection().x(), sample.exhaustDirection().y(),
+                sample.exhaustDirection().z()).normalize().mul(nozzleOffsetMetres(block) + LIGHT_BEFORE_NOZZLE)
+                .add(anchor.x() + sample.position().x(), anchor.y() + sample.position().y(),
+                        anchor.z() + sample.position().z());
     }
 
     /**

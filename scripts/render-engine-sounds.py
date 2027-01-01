@@ -373,7 +373,10 @@ def finished(name, pcm, level):
         pcm = pcm - np.mean(pcm)
         pcm = pcm * 10 ** (level / 20) / np.sqrt(np.mean(pcm ** 2))
         # Held under full scale by bending only what stands out.
-        return np.where(np.abs(pcm) > 0.6, np.sign(pcm) * (0.6 + 0.3 * np.tanh((np.abs(pcm) - 0.6) / 0.3)), pcm)
+        pcm = np.where(np.abs(pcm) > 0.6, np.sign(pcm) * (0.6 + 0.3 * np.tanh((np.abs(pcm) - 0.6) / 0.3)), pcm)
+        # A file is coded worst at its two ends, so they meet where the loop is stillest.
+        near = np.convolve(np.r_[pcm[-64:], pcm, pcm[:63]] ** 2, np.ones(128), "valid")
+        return np.roll(pcm, -int(np.argmin(near)))
     fade = int(0.04 * SR)
     pcm = pcm.copy()
     pcm[-fade:] *= 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, fade))
@@ -450,7 +453,9 @@ def verify(out):
         join = ""
         if name.endswith("_loop"):
             assert len(pcm) == LOOP, f"{name}: {len(pcm)} samples, want {LOOP}"
-            join = "join %.1f steps" % (abs(pcm[0] - pcm[-1]) / np.sqrt(np.mean(np.diff(pcm) ** 2)))
+            step = abs(pcm[0] - pcm[-1]) / np.sqrt(np.mean(np.diff(pcm) ** 2))
+            assert step < 3.0, f"{name}: a click where it joins, {step:.1f} of its usual steps"
+            join = f"join {step:.1f} steps"
         print("%-16s %6d B %.2f s peak %5.1f rms %5.1f dB  <60 .2k .8k 2.5k 6k >6k: %s %s" % (
             name, path.stat().st_size, len(pcm) / SR, 20 * np.log10(np.max(np.abs(pcm))),
             10 * np.log10(np.mean(pcm ** 2)), " ".join("%4.1f" % b for b in bands), join))

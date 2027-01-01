@@ -129,6 +129,24 @@ class EngineShaderResourceTest {
         assertEquals(3 * 4 + 2 * 4 + 4 + 2 * 4, EngineShaders.STREAK.getVertexSize());
     }
 
+    @Test
+    @DisplayName("a streak's pattern lies as it did when the camera's place starts over: it fits in a whole number")
+    void aStreakNeverJumps() throws IOException {
+        String trail = stage(EngineShaders.Part.TRAIL, "fragment");
+        List<Double> scales = new ArrayList<>();
+        Matcher each = Pattern.compile(
+                "(?:noise\\([pq] \\* |grains\\(.*?, (?=[0-9.]+, [0-9.]+\\)))([0-9.]+)").matcher(trail);
+        while (each.find()) {
+            scales.add(Double.valueOf(each.group(1)));
+        }
+        assertEquals(11, scales.size(), "every sample of the noise and the grains: " + scales);
+        for (double scale : scales) {
+            // The noise, and with it the grains' draw of lots, comes round after 256 of its cells.
+            assertEquals(0.0, scale * EngineFireRenderer.STREAK_REPEAT % 256.0, 1e-9, "scale " + scale);
+        }
+        assertTrue(trail.contains("vec3 cell = mod(floor(p * fine), 256.0);"), "the grains' lots come round too");
+    }
+
     @ParameterizedTest
     @EnumSource(EngineShaders.Part.class)
     @DisplayName("every uniform the GLSL reads is in the JSON with its size, and both stages give it one type")

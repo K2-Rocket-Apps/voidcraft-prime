@@ -4,9 +4,9 @@
 - Date: 2026-10-12; owner-requested visual redo 2026-10-14
 - Owner scope: explicit visual extension to Issue #426, coordinated with Issue #431
 - Existing contracts: ADR-0042 and ADR-0114
-- Its attached jet is the fallback since [ADR-0190](0190-engine-fire-and-the-shared-light-layer.md); its wakes are drawn as ADR-0190 D4b has them
-  since 2027-01-01 (the two flat layers below are the fallback's, in the colours of the flame, for 24 engines instead of
-  8); its history stand
+- Since [ADR-0190](0190-engine-fire-and-the-shared-light-layer.md) its attached jet is only the fallback. Since
+  2027-01-01 its wakes are drawn as ADR-0190 D4b has them; the two flat layers below are the fallback's, in the colours
+  of the flame. 24 engines leave a wake instead of 8. Its history of places flown through stands.
 - Thruster-only develop integration: [#497](https://github.com/K2-Rocket-Apps/voidcraft-prime/pull/497)
 
 The owner requested visible flowing exhaust from the original nozzle models, plus a fading

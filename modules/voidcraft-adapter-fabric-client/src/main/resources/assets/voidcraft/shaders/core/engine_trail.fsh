@@ -24,6 +24,8 @@ const float COLUMN = 3.20;
 // The pattern along a streak repeats after this many metres, so every wave fits into it a whole number of times.
 const float REPEAT = 256.0;
 
+// The camera's place starts over every 4096 m (EngineFireRenderer.STREAK_REPEAT). The noise comes round after 256 of its
+// cells, so each scale it is asked at is a whole number of sixteenths: then nothing moves as that happens.
 float noise(vec3 p) {
     vec3 i = floor(p);
     vec3 f = fract(p);
@@ -47,7 +49,7 @@ float wave(float many) {
 
 // Single hot grains, each a point of its own that comes and goes: at most one to a cell, and only in some.
 float grains(vec3 p, float fine, float few) {
-    vec3 cell = floor(p * fine);
+    vec3 cell = mod(floor(p * fine), 256.0);
     vec3 from = fract(p * fine);
     vec3 luck = fract(sin(vec3(dot(cell, vec3(12.99, 78.23, 37.72)), dot(cell, vec3(39.35, 11.14, 83.16)),
             dot(cell, vec3(73.16, 52.24, 9.15)))) * 43758.5);
@@ -59,7 +61,7 @@ float grains(vec3 p, float fine, float few) {
 // A violet braid: two threads wound round a white-hot one, bright beads running out along them.
 vec3 beam(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
-    x += (noise(p * 0.35) - 0.5) * 0.55 * old;
+    x += (noise(p * 0.375) - 0.5) * 0.55 * old;
     float turn = wave(20.0);
     float reach = 0.16 + 0.34 * old;
     float thin = 0.045 + 0.075 * old;
@@ -67,11 +69,11 @@ vec3 beam(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float two = exp(-sq((x + reach * sin(turn)) / thin)) * (0.65 - 0.35 * cos(turn));
     float heart = exp(-sq(x / (0.05 + 0.04 * old))) * left * left * left;
     float bead = pow(0.5 + 0.5 * cos(wave(16.0) + (Calm > 0.5 ? 0.0 : Time * 5.0)), 6.0);
-    float haze = exp(-x * x * 7.0) * (0.35 + 0.9 * noise(p * vec3(0.9) + vec3(0.0, 0.0, Time * 0.2)));
+    float haze = exp(-x * x * 7.0) * (0.35 + 0.9 * noise(p * 0.875 + vec3(0.0, 0.0, Time * 0.2)));
     vec3 light = hot * heart * (1.5 + 1.8 * bead);
     light += mix(tint.rgb, hot, 0.45 * left) * (one + two) * (0.75 + 0.9 * bead) * (0.25 + 0.75 * left);
     light += mix(deep, tint.rgb, left) * haze * 0.30 * left;
-    light += hot * grains(p, 1.7, 0.55) * exp(-x * x * 4.0) * left * 2.2;
+    light += hot * grains(p, 1.75, 0.55) * exp(-x * x * 4.0) * left * 2.2;
     return light;
 }
 
@@ -79,22 +81,22 @@ vec3 beam(float x, float left, vec3 p, vec3 hot, vec3 deep) {
 vec3 blast(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
     vec3 q = p - vec3(0.0, Time * 0.35, 0.0);
-    float big = noise(q * 0.9);
-    float fine = noise(q * 2.7 + 5.0);
+    float big = noise(q * 0.875);
+    float fine = noise(q * 2.6875 + 5.0);
     float blow = 0.5 + 0.5 * cos(wave(84.0) + (big - 0.5) * 5.0);
     float edge = abs(x) * (1.15 - 0.35 * blow) + (fine - 0.5) * 0.5;
     float fire = (1.0 - smoothstep(0.25, 0.85, edge)) * smoothstep(0.30 + 0.45 * old, 0.75 + 0.35 * old, 0.45 * big + 0.45 * fine + 0.35 * blow);
     vec3 heat = mix(deep * 0.7, tint.rgb, smoothstep(0.15, 0.55, left));
     heat = mix(heat, tint.rgb * 1.3 + vec3(0.25, 0.22, 0.02), smoothstep(0.70, 1.0, left) * fire);
-    float ember = grains(q + vec3(0.0, Time * 0.6, 0.0), 2.4, 0.35) * (1.0 - smoothstep(0.55, 0.95, abs(x)));
+    float ember = grains(q + vec3(0.0, Time * 0.6, 0.0), 2.375, 0.35) * (1.0 - smoothstep(0.55, 0.95, abs(x)));
     return heat * fire * (0.25 + 1.15 * left * left) + (tint.rgb + vec3(0.35, 0.15, 0.0)) * ember * left * 3.0;
 }
 
 // Silk: soft threads of light side by side that sway and part as they go, and thin flat discs of pressure across them.
 vec3 column(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
-    float sway = noise(p * 0.22 - vec3(0.0, Time * 0.08, 0.0)) - 0.5;
-    float soft = noise(p * 0.7 + vec3(0.0, Time * 0.15, 0.0));
+    float sway = noise(p * 0.25 - vec3(0.0, Time * 0.08, 0.0)) - 0.5;
+    float soft = noise(p * 0.6875 + vec3(0.0, Time * 0.15, 0.0));
     float at1 = x + sway * (0.25 + 0.75 * old);
     // Threads of two sizes; where both meet it shines.
     float wide = pow(0.5 + 0.5 * cos(at1 * 9.0 + sway * 5.0), 3.0);
@@ -116,12 +118,12 @@ vec3 column(float x, float left, vec3 p, vec3 hot, vec3 deep) {
 // Cold gas: small separate puffs of pale mist with ice glinting in them.
 vec3 puff(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
-    float soft = noise(p * 1.6);
-    float fine = noise(p * 4.2 + 3.0);
+    float soft = noise(p * 1.625);
+    float fine = noise(p * 4.1875 + 3.0);
     float bit = 0.5 + 0.5 * cos(wave(150.0) + soft * 4.0);
     float mist = exp(-x * x * (4.5 - 2.0 * old)) * smoothstep(0.35 + 0.30 * old, 0.95, 0.4 * bit + 0.4 * soft + 0.4 * fine);
     vec3 pale = mix(tint.rgb, vec3(0.78, 0.93, 1.0), 0.5);
-    float ice = grains(p, 3.4, 0.45) * (1.0 - smoothstep(0.5, 0.9, abs(x)));
+    float ice = grains(p, 3.375, 0.45) * (1.0 - smoothstep(0.5, 0.9, abs(x)));
     return pale * mist * left * 1.15 + (pale + 0.3) * ice * left * 2.8;
 }
 

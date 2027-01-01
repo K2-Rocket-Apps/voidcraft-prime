@@ -182,6 +182,46 @@ class ThrusterTrailHistoryTest {
                 history.snapshot(2).stream().map(ThrusterTrailHistory.Trail::shipId).toList()), "none flickers");
     }
 
+    @Test
+    void aBiggerEngineTakesOneSmallStreakAndRestartsNone() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        var sources = new java.util.ArrayList<ThrusterTrailHistory.Source>();
+        for (int ship = 0; ship < ThrusterTrailHistory.MAX_TRACKS; ship++) {
+            sources.add(sized(100 + ship, 0, 0.9 - 0.01 * ship));
+        }
+        history.advance(1, sources);
+        for (int ship = 0; ship < ThrusterTrailHistory.MAX_TRACKS; ship++) {
+            sources.set(ship, sized(100 + ship, 2, 0.9 - 0.01 * ship));
+        }
+        sources.add(sized(7, 2, 9.0));
+        history.advance(2, sources);
+
+        var kept = history.snapshot(2);
+        assertEquals(ThrusterTrailHistory.MAX_TRACKS, kept.size());
+        assertTrue(kept.stream().anyMatch(trail -> trail.shipId() == 7), "the big one that lights up");
+        assertTrue(kept.stream().noneMatch(trail -> trail.shipId() == 99 + ThrusterTrailHistory.MAX_TRACKS),
+                "in the place of the smallest");
+        assertTrue(kept.stream().allMatch(trail -> trail.shipId() == 7 || trail.points().size() == 2),
+                "and the others go on");
+    }
+
+    @Test
+    void aCutEnginesStreakIsGoneInTheNextFrameOfTheSameTick() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        history.advance(1, List.of(source(0, 0)));
+        history.advance(2, List.of(source(4, 0)));
+        history.advance(2, List.of(source(4, 0)));
+        assertEquals(1, history.snapshot(2).size(), "a second frame changes nothing while it burns");
+        history.advance(2, List.of());
+        assertTrue(history.snapshot(2).isEmpty());
+    }
+
+    private static ThrusterTrailHistory.Source sized(long ship, double x, double radius) {
+        return new ThrusterTrailHistory.Source(ship, ModelPoint.ORIGIN, BURN,
+                new ThrusterTrailHistory.WorldPoint(x, 0, ship),
+                new ThrusterTrailHistory.Kind(ThrusterPlumeStyle.Palette.CYAN, 0, radius, 3.4, 60));
+    }
+
     private static ThrusterTrailHistory.Source source(double x, double z) {
         return new ThrusterTrailHistory.Source(7, ModelPoint.ORIGIN, BURN,
                 new ThrusterTrailHistory.WorldPoint(x, 0, z));
