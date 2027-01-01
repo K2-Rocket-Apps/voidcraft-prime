@@ -61,7 +61,12 @@ public final class CrashPatchBuilder {
     /** A shield or a deferred loss without a first-side block contributes to the sum without a guessed address. */
     public static CrashPatch.Group fromStep(long step, ContactGroup group, Map<BodyId, ShipId> ships,
             Map<BodyId, Grid> grids, byte cause) {
-        return collect(step, group, ships, patch -> patch.impact().map(impact -> {
+        return fromPatches(step, group.patches(), group.rest(), ships, grids, cause);
+    }
+
+    static CrashPatch.Group fromPatches(long step, List<ContactPatch> patches, PatchSum rest,
+            Map<BodyId, ShipId> ships, Map<BodyId, Grid> grids, byte cause) {
+        return collect(step, patches, rest, ships, patch -> patch.impact().map(impact -> {
             Grid grid = grids.get(patch.contact().first());
             if (grid == null) {
                 throw new IllegalArgumentException("missing grid for body " + patch.contact().first());
@@ -73,18 +78,16 @@ public final class CrashPatchBuilder {
     /** Uses the solver's order for ties. Only retained patches need cell lookups. */
     public static CrashPatch.Group build(long step, ContactGroup group, Map<BodyId, ShipId> ships,
             Function<ContactPatch, Surface> locate) {
-        return collect(step, group, ships, patch -> Optional.of(locate.apply(patch)));
+        return collect(step, group.patches(), group.rest(), ships, patch -> Optional.of(locate.apply(patch)));
     }
 
-    private static CrashPatch.Group collect(long step, ContactGroup group, Map<BodyId, ShipId> ships,
-            Function<ContactPatch, Optional<Surface>> locate) {
-        List<ContactPatch> contacts = group.patches();
+    private static CrashPatch.Group collect(long step, List<ContactPatch> contacts, PatchSum rest,
+            Map<BodyId, ShipId> ships, Function<ContactPatch, Optional<Surface>> locate) {
         if (contacts.size() > CrashPatch.LIMIT) {
             contacts = new ArrayList<>(contacts);
             contacts.sort(Comparator.comparingDouble(ContactPatch::work).reversed());
         }
         List<CrashPatch> selected = new ArrayList<>(Math.min(contacts.size(), CrashPatch.LIMIT));
-        PatchSum rest = group.rest();
         int count = rest.patches();
         int lost = rest.cellsLost();
         double crushed = rest.crushing();
