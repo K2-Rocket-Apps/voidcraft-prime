@@ -47,7 +47,8 @@ final class Hooks {
         final int otherRow;
         /** Shear impulse over a full part and work available before it tears free. */
         final double maximum;
-        final double available;
+        final Budget tooth;
+        double request;
         final WorldVector gap;
         final double force;
         final Budget budget;
@@ -62,7 +63,7 @@ final class Hooks {
         boolean creeps;
 
         Pull(Touching pair, Hook hook, int number, Mover driver, boolean driverTears, int row, int otherRow,
-                double maximum, double available, WorldVector gap, double force, Budget budget) {
+                double maximum, Budget tooth, WorldVector gap, double force, Budget budget) {
             this.pair = pair;
             this.hook = hook;
             this.number = number;
@@ -73,7 +74,7 @@ final class Hooks {
             this.row = row;
             this.otherRow = otherRow;
             this.maximum = maximum;
-            this.available = available;
+            this.tooth = tooth;
             this.gap = gap;
             this.force = force;
             this.budget = budget;
@@ -150,7 +151,7 @@ final class Hooks {
                 double along = projected / speed;
                 double left = Math.max(0, hook.depth * hook.depth - gap.dot(gap));
                 double distance = Math.sqrt(along * along + left) - along;
-                wanted = Math.min(maximum, Math.min(available, force * distance) / speed);
+                wanted = Math.min(maximum, Math.min(tooth.left, force * distance) / speed);
             }
             return speed;
         }
@@ -269,6 +270,7 @@ final class Hooks {
         Budget budget = budgets.computeIfAbsent(owner, missing -> new HashMap<>()).computeIfAbsent(cell,
                 missing -> new Budget((1.0 - owner.cells.wearAt(cell.x(), cell.y(), cell.z())) * materials.crush[row]));
         // Each sample pulls only until it has withdrawn, even when the centroid is stationary.
+        Budget tooth = new Budget(work);
         double force = materials.shear[row] * hook.area / 4;
         double most = force * dt;
         double[] u = turn(taker, span.caughtU());
@@ -288,7 +290,7 @@ final class Hooks {
             turning(solve, number, driver, solve.armOne, 0.5 * dt);
             turning(solve, number, taker, solve.armTwo, -0.5 * dt);
             pulls.add(new Pull(pair, hook, number, driver, driverTears, row, driverTears ? takerRow : driverRow,
-                    most, work / 4, offsets[point], force, budget));
+                    most, tooth, offsets[point], force, budget));
         }
         return hook.clear != 15;
     }
@@ -428,6 +430,7 @@ final class Hooks {
     boolean limit(PushSolve solve) {
         boolean again = false;
         for (Pull pull : pulls) {
+            pull.tooth.asked = 0.0;
             pull.budget.asked = 0.0;
             pull.budget.pressed = 0.0;
         }
@@ -440,10 +443,16 @@ final class Hooks {
         for (Pull pull : pulls) {
             double speed = pull.work(solve);
             pull.traction(solve);
-            if (pull.active) {
-                pull.budget.asked += pull.wanted * speed;
-            }
+            pull.request = pull.active ? pull.wanted * speed : 0;
+            pull.tooth.asked += pull.request;
             again |= pull.active != solve.shear[pull.number];
+        }
+        // Each point has a quarter of the shear force. Only points still pulling
+        // share the remaining tear work, in proportion to what they can spend.
+        for (Pull pull : pulls) {
+            double share = pull.tooth.asked > pull.tooth.left ? pull.tooth.left / pull.tooth.asked : 1.0;
+            pull.wanted *= share;
+            pull.budget.asked += pull.request * share;
         }
         for (Pull pull : pulls) {
             Budget budget = pull.budget;
