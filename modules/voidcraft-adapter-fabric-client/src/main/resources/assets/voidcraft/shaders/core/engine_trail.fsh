@@ -27,7 +27,7 @@ const float REPEAT = 256.0;
 // The camera's place starts over every 4096 m (EngineFireRenderer.STREAK_REPEAT). The noise comes round after 256 of its
 // cells, so each scale it is asked at is a whole number of sixteenths: then nothing moves as that happens.
 float noise(vec3 p) {
-    vec3 i = floor(p);
+    vec3 i = mod(floor(p), 256.0);
     vec3 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
     vec2 rg = textureLod(Noise, (i.xy + vec2(37.0, 17.0) * i.z + f.xy + 0.5) / 256.0, 0.0).yx;
