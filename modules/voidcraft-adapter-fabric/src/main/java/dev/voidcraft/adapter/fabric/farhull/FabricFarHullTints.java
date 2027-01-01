@@ -1,6 +1,10 @@
 package dev.voidcraft.adapter.fabric.farhull;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -21,6 +25,8 @@ public final class FabricFarHullTints {
     /** The answer for a block that is not drawn. */
     public static final int INVISIBLE = -1;
     private static final int GLASS = 0x8fb8d8;
+    private static final String COLOURS = "/voidcraft/far-hull-colours.properties";
+    private static final Map<String, Integer> SEEN = seen();
     private static final Map<String, Integer> CACHE = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> SEE_THROUGH = new ConcurrentHashMap<>();
 
@@ -61,6 +67,28 @@ public final class FabricFarHullTints {
         });
     }
 
+    /** @return whether the colour of its texture is known, so that the map's rough one is not needed */
+    static boolean textured(String namespace, String path) {
+        return SEEN.containsKey(namespace + ":" + path);
+    }
+
+    /** What each block's textures come to, seen from too far off to tell them apart; empty when it cannot be read. */
+    private static Map<String, Integer> seen() {
+        Properties lines = new Properties();
+        try (InputStream file = FabricFarHullTints.class.getResourceAsStream(COLOURS)) {
+            if (file != null) {
+                lines.load(file);
+            }
+        } catch (IOException unreadable) {
+            lines.clear();
+        }
+        Map<String, Integer> colours = new HashMap<>();
+        for (String id : lines.stringPropertyNames()) {
+            colours.put(id, Integer.parseInt(lines.getProperty(id), 16));
+        }
+        return Map.copyOf(colours);
+    }
+
     private static int compute(String namespace, String path) {
         ResourceLocation id = ResourceLocation.tryBuild(namespace, path);
         if (id == null) {
@@ -75,12 +103,15 @@ public final class FabricFarHullTints {
         if (state.isAir() || state.getRenderShape() == RenderShape.INVISIBLE) {
             return INVISIBLE;
         }
+        // Coloured glass keeps its colour; a plain window is seen by the light behind it.
+        boolean stained = path.contains("stained_glass");
         boolean glass = path.contains("glass") || path.contains("window") || path.contains("canopy");
         boolean engine = "voidcraft".equals(namespace) && (path.contains("thruster") || path.contains("engine")
                 || path.contains("nozzle"));
         boolean lit = state.getLightEmission() > 0 || glass || engine;
         MapColor map = block.defaultMapColor();
-        int rgb = glass ? GLASS : map == null || map.col == 0 ? 0x707070 : map.col & 0xffffff;
+        int rough = map == null || map.col == 0 ? 0x707070 : map.col & 0xffffff;
+        int rgb = glass && !stained ? GLASS : SEEN.getOrDefault(namespace + ":" + path, rough);
         return rgb | (lit ? LIT : 0);
     }
 }
