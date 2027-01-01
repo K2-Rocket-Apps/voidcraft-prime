@@ -354,7 +354,10 @@ lies down in her plate, and it turned her over running free between the two catc
 at the surge; her first beam had latched on her Helm console, 1.6 m above it). Stone ballast over her deck lifts her
 centre of mass onto the engine's line, and she carries the space Tug's twelve thrusters and two more generators to
 feed them. The bow beams pull above the Tug's own centre of mass, so she still sags about 15 degrees while they hold,
-and at the end both pilots press ALL STOP until each is level and still.
+and at the end both pilots press ALL STOP until each is level and still. In Bringing her in the Tug carries the
+Drone ahead on her bow beam; in space her pilot opens the throttle to 25 % for that burn, since at full thrust (about
+15 m/s^2) she closed on the 167 t Drone faster than the beam could push her away and rammed her at 12 to 14 m/s in
+every live run, once cutting her own bow conduit row so that she could not stop.
 
 ## Trying it: `scenario capture`
 

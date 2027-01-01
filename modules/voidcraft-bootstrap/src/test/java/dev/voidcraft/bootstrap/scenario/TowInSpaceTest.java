@@ -145,6 +145,44 @@ class TowInSpaceTest {
     }
 
     @Test
+    @DisplayName("bringing her in, in space, weighed as the engine weighs them: the Tug's carry burn never runs her bow"
+            + " into the Drone her beam holds ahead")
+    void theCarryKeepsTheDroneOffHerBow() {
+        // Live in space the carry's full-throttle burn (about 15 m/s^2) closed on the 167 t Drone faster than the bow
+        // beam could push her away, and rammed her at 12 to 14 m/s in every run (31 December); at 18:04 the ram cut
+        // the Tug's bow conduit row and she could not stop. In process at full throttle the hulls overlapped by 4 m.
+        TractorFilmScenario.Film film = TractorFilmScenario.Film.BRINGIN;
+        ScenarioHarness harness = inSpace();
+        harness.blockMass = ScenarioHarness.VS_MASSES;
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TractorFilmScenario(film)),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start(film.id(), new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        double bow = TractorFilmScenario.filmTug(true).blocks().keySet().stream()
+                .mapToInt(dev.voidcraft.model.space.BlockCell::z).max().orElseThrow() + 1.0;
+        double stern = TowScenario.drone().blocks().keySet().stream()
+                .mapToInt(dev.voidcraft.model.space.BlockCell::z).min().orElseThrow();
+        double touching = bow - stern;
+        double[] closest = {Double.MAX_VALUE};
+        harness.runUntil(manager, 20_000, () -> {
+            if (atStep(run, "carry") && run.context().ships().size() >= 2) {
+                double tug = harness.world.frameOf(run.context().ships().get(0).key()).worldAnchor().z();
+                double drone = harness.world.frameOf(run.context().ships().get(1).key()).worldAnchor().z();
+                closest[0] = Math.min(closest[0], drone - tug);
+            }
+            return run.lifecycle().ended();
+        });
+        String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run);
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        assertTrue(closest[0] >= touching + 1.0, "the Drone came within " + closest[0] + " m of the Tug's anchor; her"
+                + " bow touches at " + touching + " m\n" + transcript);
+        manager.stop();
+    }
+
+    @Test
     @DisplayName("bringing her in, in space: a Tug left pitching and rolling as her pilot presses ALL STOP still comes"
             + " to rest, and the film runs to its end")
     void theFilmTugStopsTurningInSpace() {

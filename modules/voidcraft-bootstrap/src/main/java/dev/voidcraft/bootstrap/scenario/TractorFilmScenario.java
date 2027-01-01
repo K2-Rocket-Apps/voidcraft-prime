@@ -209,7 +209,7 @@ public final class TractorFilmScenario implements ScenarioDefinition {
         switch (film) {
             case TOWLINE -> towLine(steps, tug, ahead, tally, inSpace);
             case PUSHOFF -> pushOff(steps, tug, ahead, tally);
-            case BRINGIN -> bringIn(steps, tug, ahead, tally);
+            case BRINGIN -> bringIn(steps, tug, ahead, tally, inSpace);
         }
         return steps;
     }
@@ -255,12 +255,18 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     }
 
     private static void bringIn(List<ScenarioStep> steps, CrewedShip tug, CrewedShip drone,
-            TowScenario.Tally tally) {
+            TowScenario.Tally tally, boolean inSpace) {
         steps.add(TowScenario.engage("catch", tug, E1, "E1", TractorMode.HOLD, drone, TowScenario.Expect.latched(),
                 tally));
         steps.add(TowScenario.engage("reel", tug, E1, "E1", TractorMode.PULL, drone,
                 TowScenario.Expect.link(link -> link.beamLength() <= BEHAVIOUR.minStandoffMetres() + 1.0,
                         "reeled in to the standoff"), tally));
+        if (inSpace) {
+            // The Drone is carried ahead, on the bow beam's spring. In space the Tug's two main engines give her about
+            // 15 m/s^2, faster than the beam can push the 167 t Drone away, and she rammed it at 13 m/s (live, 31
+            // December, every run in space): her pilot opens the throttle only as far as the beam can keep pace.
+            steps.add(throttle("carry-throttle", tug, CARRY_THROTTLE_PERCENT));
+        }
         steps.add(CombatSteps.helmBurn("carry", tug, TowScenario.TOW_BURN_METRES, 100));
         steps.add(TowScenario.settle("tug-steadies", tug));
         steps.add(releaseAll("release", tug, drone));
@@ -275,6 +281,29 @@ public final class TractorFilmScenario implements ScenarioDefinition {
     private static dev.voidcraft.model.space.WorldPoint anchorOf(ScenarioRun run, CrewedShip ship) {
         return new ScenarioReadouts(run.context().systems()).frame(ship.ship(run.context()))
                 .map(frame -> frame.worldAnchor()).orElse(dev.voidcraft.model.space.WorldPoint.ORIGIN);
+    }
+
+    /** How far the Tug's pilot opens the throttle to carry the Drone ahead of her in space. */
+    static final int CARRY_THROTTLE_PERCENT = 25;
+
+    /** The pilot sets the Helm's throttle and the step waits for it to drain. */
+    static ScenarioStep throttle(String label, CrewedShip side, int percent) {
+        ScenarioBuild.Holder<CrewAction> press = new ScenarioBuild.Holder<>();
+        return ScenarioStep.of(ScenarioLifecycle.RUNNING, label, side + "'s pilot to set the throttle to " + percent
+                + " %", 40,
+                r -> press.value = r.context().crew().throttle(side.pilot(), percent),
+                r -> {
+                    Optional<CommandAcknowledgement> drained = r.context().crew().drainOf(press.value);
+                    if (drained.isEmpty()) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    if (drained.orElseThrow().status() != CommandStatus.APPLIED) {
+                        return StepOutcome.fail(press.value.describe() + " -> " + drained.orElseThrow().status());
+                    }
+                    r.beat(side + ": pilot sets the throttle to " + percent + " %");
+                    return StepOutcome.DONE;
+                },
+                r -> r.context().crew().drainReport(press.value));
     }
 
     /** The gunner sets the ship's tractor level and the step waits for the ship to carry it. */
