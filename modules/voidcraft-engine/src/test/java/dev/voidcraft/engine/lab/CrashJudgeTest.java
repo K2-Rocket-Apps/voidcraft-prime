@@ -79,6 +79,24 @@ class CrashJudgeTest {
     }
 
     @Test
+    void aContactEntryWithNoImpulseCannotBeReportedAsAnOutwardPush() {
+        var hit = HandMadeRun.fair(4.1, true).judge.finish();
+        assertTrue(hit.text().contains("direct change +0.000 m/s"), hit::text);
+        assertTrue(hit.text().contains("first over limit step 2"), hit::text);
+        assertTrue(hit.has(Fault.Kind.BOUNCED));
+        var quiet = HandMadeRun.fair(3.9, true).judge.finish();
+        assertFalse(quiet.text().contains("first over limit"), quiet::text);
+    }
+
+    @Test
+    void aFragmentNamesTheSpeedThatItsPercentageUses() {
+        var pair = HandMadeRun.fair(3.9).judge.finish().meeting().meeting();
+        var hit = new MeetingReport(pair, 2, 18.7, 23.6, 2.83, 3.07, 1, 100, 100, Optional.empty());
+        assertTrue(hit.toString().contains("12.0% of 23.60 m/s"), hit::toString);
+        assertTrue(hit.toString().contains("met at 18.7 m/s"), hit::toString);
+    }
+
+    @Test
     void aRotationOnlyCountsFromTheStepOnWhichTheyPart() {
         CrashReport report = HandMadeRun.turning(3, 75, 3).judge.finish();
         assertEquals(List.of(Fault.Kind.BOUNCED), report.faults().stream().map(Fault::kind).toList());
