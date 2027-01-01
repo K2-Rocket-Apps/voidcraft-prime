@@ -115,6 +115,9 @@ allow voidcraft-adapter-vs            voidcraft-domain
 allow voidcraft-adapter-vs            voidcraft-persistence
 
 allow voidcraft-adapter-engine-client voidcraft-model
+allow voidcraft-adapter-engine-client voidcraft-contract
+allow voidcraft-adapter-vs-client     voidcraft-adapter-engine-client
+allow voidcraft-adapter-fabric-client voidcraft-adapter-engine-client
 allow voidcraft-adapter-vs-client     voidcraft-model
 allow voidcraft-adapter-vs-client     voidcraft-contract
 

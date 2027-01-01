@@ -1,22 +1,33 @@
 package dev.voidcraft.bootstrap.engine;
 
+import dev.voidcraft.adapter.fabric.VoidcraftBuildIdentity;
+import dev.voidcraft.bootstrap.engine.own.OwnShipEngine;
 import dev.voidcraft.bootstrap.engine.vs.VsShipEngine;
 
-/**
- * Which ship engine this build plays on: the one line to change for another, and the only class that names a binding.
- *
- * <p>The boundary rules ({@code confine} in {@code module-rules.txt}) refuse the engine's adapter anywhere on the
- * server side outside the binding's own package, and refuse the binding outside this one.
- */
+/** Only initialize the binding selected by the packaged descriptor. */
 public final class ShipEngines {
 
-    private static final ShipEngine SELECTED = new VsShipEngine();
+    private static final class Old {
+        static final ShipEngine INSTANCE = new VsShipEngine();
+    }
+
+    private static final class Own {
+        static final ShipEngine INSTANCE = new OwnShipEngine();
+    }
 
     private ShipEngines() {
     }
 
-    /** @return the engine */
+    static ShipEngine choose(boolean own) {
+        return own ? Own.INSTANCE : Old.INSTANCE;
+    }
+
+    private static final class Build {
+        static final ShipEngine INSTANCE = choose(VoidcraftBuildIdentity.ownEngine());
+    }
+
+    /** @return the engine for the lifetime of this build */
     public static ShipEngine selected() {
-        return SELECTED;
+        return Build.INSTANCE;
     }
 }

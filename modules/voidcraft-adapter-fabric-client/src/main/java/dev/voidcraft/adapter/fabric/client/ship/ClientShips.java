@@ -1,20 +1,30 @@
 package dev.voidcraft.adapter.fabric.client.ship;
 
-/**
- * Where the client gets its {@link ClientShipEngine}: one engine, chosen here.
- *
- * <p>The engine is a constant rather than something installed at start-up, so a renderer that asks for it every frame
- * costs what the direct static call did, and nothing can ask too early.
- */
-public final class ClientShips {
+import dev.voidcraft.adapter.fabric.VoidcraftBuildIdentity;
 
-    private static final ClientShipEngine ENGINE = new VsClientShipEngine();
+/** Select once, before the first client access, without linking the unused renderer. */
+public final class ClientShips {
+    private static final class Old {
+        static final ClientShipEngine INSTANCE = new VsClientShipEngine();
+    }
+
+    private static final class Own {
+        static final OwnClientShipEngine INSTANCE = new OwnClientShipEngine();
+    }
 
     private ClientShips() {
     }
 
+    static ClientShipEngine choose(boolean own) {
+        return own ? Own.INSTANCE : Old.INSTANCE;
+    }
+
+    private static final class Build {
+        static final ClientShipEngine INSTANCE = choose(VoidcraftBuildIdentity.ownEngine());
+    }
+
     /** @return the engine that moves and draws ships on this client */
     public static ClientShipEngine engine() {
-        return ENGINE;
+        return Build.INSTANCE;
     }
 }

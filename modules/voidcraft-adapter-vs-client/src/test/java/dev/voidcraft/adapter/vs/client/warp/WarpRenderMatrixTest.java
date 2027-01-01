@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs.client.warp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.engine.client.draw.WarpRenderMatrix;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import org.joml.Matrix4d;

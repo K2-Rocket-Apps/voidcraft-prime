@@ -1,4 +1,4 @@
-package dev.voidcraft.adapter.vs.client.warp;
+package dev.voidcraft.adapter.engine.client.draw;
 
 import dev.voidcraft.contract.warp.WarpRenderMotion;
 import org.joml.Matrix4d;
@@ -9,8 +9,7 @@ import org.joml.Vector3dc;
 
 /**
  * The one transform a warp render motion gives a hull ({@link WarpRenderMotion#at}'s numbers), in plain
- * JOML: shared by the engine's own ships ({@link VsWarpRenderMotion}, through Valkyrien Skies' transform) and by the
- * far hulls of Issue #999, so the two draw a warping ship the same way.
+ * JOML. The near renderer in either engine and the far renderer use the same transform.
  *
  * <p>A body placed at {@code position}, turned by {@code rotation} and scaled by {@code scaling} about its model point
  * {@code pivot} ({@code T(position) R S T(-pivot)}, the engine's ship-to-world) is drawn, under offsets
@@ -131,7 +130,7 @@ public final class WarpRenderMatrix {
     }
 
     /** @return her model point she is stretched about: her middle when it is told, as she is then turned about it */
-    static Vector3dc about(Vector3dc pivot, double[] o) {
+    public static Vector3dc about(Vector3dc pivot, double[] o) {
         return o.length > 10 ? new Vector3d(o[8], o[9], o[10]) : pivot;
     }
 }

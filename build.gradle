@@ -521,6 +521,11 @@ processResources {
         geckolib_version      : project.geckolib_version
     ]
     inputs.properties(expansions)
+    // Both packages expose the same named block weights to ship design and the flight prototype.
+    from("modules/voidcraft-bootstrap/src/main/resources/data/valkyrienskies/vs_mass") {
+        include "*.json"
+        into "data/voidcraft/ship_mass"
+    }
     inputs.property("shipEngine", shipEngine)
     filesMatching("fabric.mod.json") {
         expand(expansions)
