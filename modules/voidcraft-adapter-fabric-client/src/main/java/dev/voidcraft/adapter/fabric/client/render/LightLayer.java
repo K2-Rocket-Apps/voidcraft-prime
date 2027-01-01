@@ -190,6 +190,14 @@ public final class LightLayer {
     public static void drawsLast(WorldRenderEvents.Last drawn) {
         WorldRenderEvents.LAST.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_SUNLIGHT);
         WorldRenderEvents.LAST.register(AFTER_SUNLIGHT, drawn);
+        laidOver();
+    }
+
+    /**
+     * Has the light of every view laid over the world at its end, for something that draws into it earlier than last.
+     * Called once more it does nothing.
+     */
+    public static void laidOver() {
         if (!laysOver) {
             laysOver = true;
             WorldRenderEvents.START.register(context -> now().book.begin());

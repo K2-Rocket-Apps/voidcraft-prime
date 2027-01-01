@@ -14,7 +14,7 @@ import org.lwjgl.system.MemoryUtil;
 /**
  * One ship's {@link HullSkin} on the GPU (Issue #600): every exterior face once, as four identical vertices carrying
  * the face's cell (local to the skin's origin, so a float holds it exactly however far out the shipyard puts her) and
- * its direction in the colour's red byte. {@code voidcraft:hull_skin} places the corners and computes every animation
+ * its direction in the colour's red byte. {@code hull_armour.vsh} places the corners and computes every animation
  * from uniforms, so the mesh is written once a build, off the render thread, and never again until her hull changes.
  *
  * <p>Its indices are Minecraft's shared sequential quad index buffer, bound again at every draw because it grows (and
