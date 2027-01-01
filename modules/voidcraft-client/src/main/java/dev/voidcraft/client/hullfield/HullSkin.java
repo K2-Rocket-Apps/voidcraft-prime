@@ -114,6 +114,7 @@ public final class HullSkin {
     private final int[] y;
     private final int[] z;
     private final byte[] direction;
+    private final byte[] beside;
     private final int[] colour;
     private final Emitter[] emitters;
     private final int count;
@@ -124,12 +125,13 @@ public final class HullSkin {
     private final int faceZMin;
     private final int faceZMax;
 
-    private HullSkin(int[] x, int[] y, int[] z, byte[] direction, int[] colour, Emitter[] emitters, int count,
-            Snapshot snapshot) {
+    private HullSkin(int[] x, int[] y, int[] z, byte[] direction, byte[] beside, int[] colour,
+            Emitter[] emitters, int count, Snapshot snapshot) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.direction = direction;
+        this.beside = beside;
         this.colour = colour;
         this.emitters = emitters;
         this.count = count;
@@ -231,6 +233,7 @@ public final class HullSkin {
         int[] fy = new int[capacity];
         int[] fz = new int[capacity];
         byte[] fd = new byte[capacity];
+        byte[] fb = new byte[capacity];
         int[] fc = new int[capacity];
         int faces = 0;
         for (int cz = 0; cz < sz; cz++) {
@@ -241,6 +244,7 @@ public final class HullSkin {
                         continue;
                     }
                     int grownIndex = (cx + 1) + strideY * (cy + 1) + strideZ * (cz + 1);
+                    byte beside = beside(snapshot, cx, cy, cz);
                     for (int d = 0; d < 6; d++) {
                         int[] dir = DIRECTIONS[d];
                         if (!outside[grownIndex + dir[0] + strideY * dir[1] + strideZ * dir[2]]) {
@@ -252,12 +256,14 @@ public final class HullSkin {
                             fy = Arrays.copyOf(fy, larger);
                             fz = Arrays.copyOf(fz, larger);
                             fd = Arrays.copyOf(fd, larger);
+                            fb = Arrays.copyOf(fb, larger);
                             fc = Arrays.copyOf(fc, larger);
                         }
                         fx[faces] = cx + snapshot.minX();
                         fy[faces] = cy + snapshot.minY();
                         fz[faces] = cz + snapshot.minZ();
                         fd[faces] = (byte) d;
+                        fb[faces] = beside;
                         fc[faces] = snapshot.colour()[index];
                         faces++;
                     }
@@ -265,7 +271,24 @@ public final class HullSkin {
             }
         }
         return new HullSkin(Arrays.copyOf(fx, faces), Arrays.copyOf(fy, faces), Arrays.copyOf(fz, faces),
-                Arrays.copyOf(fd, faces), Arrays.copyOf(fc, faces), emitters.clone(), faces, snapshot);
+                Arrays.copyOf(fd, faces), Arrays.copyOf(fb, faces), Arrays.copyOf(fc, faces), emitters.clone(),
+                faces, snapshot);
+    }
+
+    /** Which of a cell's six neighbours are hull; the cell's place is counted from the box's corner. */
+    private static byte beside(Snapshot snapshot, int cx, int cy, int cz) {
+        int bits = 0;
+        for (int d = 0; d < 6; d++) {
+            int nx = cx + DIRECTIONS[d][0];
+            int ny = cy + DIRECTIONS[d][1];
+            int nz = cz + DIRECTIONS[d][2];
+            if (nx >= 0 && ny >= 0 && nz >= 0 && nx < snapshot.sizeX() && ny < snapshot.sizeY()
+                    && nz < snapshot.sizeZ()
+                    && snapshot.solid()[nx + snapshot.sizeX() * (ny + snapshot.sizeY() * nz)]) {
+                bits |= 1 << d;
+            }
+        }
+        return (byte) bits;
     }
 
     /** @return how many faces */
@@ -313,6 +336,14 @@ public final class HullSkin {
      */
     public int direction(int face) {
         return direction[face];
+    }
+
+    /**
+     * @param face a face
+     * @return which of its cell's neighbours are hull: a bit each, in the order of {@link #DIRECTIONS}
+     */
+    public int beside(int face) {
+        return beside[face];
     }
 
     /**

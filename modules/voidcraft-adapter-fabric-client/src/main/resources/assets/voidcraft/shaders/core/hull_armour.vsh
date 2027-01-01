@@ -2,8 +2,9 @@
 
 // The armour of a polarized ship (ADR-0148), a face of her hull at a time: which cells the server counts energised,
 // how long ago the front went by, and which hits are near enough to mark them. The mesh is uploaded once a build: four
-// identical vertices a face, with the face's cell and its direction. What a face is lit by is decided by its cell
-// alone, in the very lines of dev.voidcraft.client.hullfield.HullSkinLook; what it looks like is hull_armour.fsh's.
+// identical vertices a face, with the face's cell, its direction and its neighbours. What a face is lit by is decided
+// by its cell alone, in the very lines of dev.voidcraft.client.hullfield.HullSkinLook; what it looks like is
+// hull_armour.fsh's.
 
 in vec3 Position;
 in vec4 Color;
@@ -29,6 +30,8 @@ uniform vec4 RippleC[32];
 out vec3 at;
 flat out vec3 cell;
 flat out int face;
+// Which of the cell's six neighbours are hull, a bit each, in the order of OUT.
+flat out int beside;
 flat out int lit;
 // The hits that reach this face, a bit each.
 flat out int marks;
@@ -42,6 +45,7 @@ const vec3 OUT[6] = vec3[6](vec3(1, 0, 0), vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0
 
 void main() {
     face = int(Color.r * 255.0 + 0.5);
+    beside = int(Color.g * 255.0 + 0.5);
     cell = Position;
     int corner = gl_VertexID % 4;
     float a = corner == 1 || corner == 2 ? 1.0 : 0.0;

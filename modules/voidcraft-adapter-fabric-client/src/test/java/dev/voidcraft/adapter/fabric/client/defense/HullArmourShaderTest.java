@@ -167,6 +167,28 @@ class HullArmourShaderTest {
     }
 
     @Test
+    @DisplayName("a face's colour carries its direction in red and its neighbours in green, as the shader reads them")
+    void whatTheColourCarries() {
+        boolean[] solid = new boolean[27];
+        // The middle cell, with a neighbour towards +x and one towards -z.
+        solid[13] = true;
+        solid[14] = true;
+        solid[4] = true;
+        HullSkin skin = HullSkin.build(new HullSkin.Snapshot(0, 0, 0, 3, 3, 3, solid, new int[27]), List.of());
+        int seen = 0;
+        for (int face = 0; face < skin.size(); face++) {
+            int colour = HullSkinMesh.colour(skin, face);
+            assertEquals(skin.direction(face), colour & 0xFF);
+            assertEquals(0xFF, colour >>> 24);
+            if (skin.x(face) == 1 && skin.y(face) == 1 && skin.z(face) == 1) {
+                assertEquals(0b100001, colour >> 8 & 0xFF);
+                seen++;
+            }
+        }
+        assertEquals(4, seen);
+    }
+
+    @Test
     @DisplayName("with more hits than sparks are drawn for, the newest throw them, whichever ship they struck")
     void newestSparks() {
         List<HullArmour.Sparks> hits = new ArrayList<>();
