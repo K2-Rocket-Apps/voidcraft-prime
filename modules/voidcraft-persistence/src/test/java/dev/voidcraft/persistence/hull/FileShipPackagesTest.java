@@ -113,6 +113,25 @@ final class FileShipPackagesTest {
     }
 
     @Test
+    void aNewerSnapshotCanFollowTwoPendingMovesWithoutRegressing() throws IOException {
+        var store = new FileShipPackages(world);
+        var live = ship(1, 1);
+        store.save(List.of(live));
+        var temp = file(live).resolveSibling(live.header().id() + ".vship.tmp");
+        var next = temp.resolveSibling(temp.getFileName() + ".new");
+        Files.write(temp, write(ship(1, 2)));
+        Files.write(next, write(ship(1, 4)));
+        assertThrows(IOException.class, () -> store.save(List.of(ship(1, 3))));
+        assertArrayEquals(write(ship(1, 2)), Files.readAllBytes(temp));
+        assertArrayEquals(write(ship(1, 4)), Files.readAllBytes(next));
+        var latest = ship(1, 5);
+        store.save(List.of(latest));
+        assertEquals(latest, store.load(live.header().id()));
+        assertFalse(Files.exists(next));
+        assertFalse(Files.exists(temp));
+    }
+
+    @Test
     void damagedAndFuturePackagesAreNeverSilentlyReplaced() throws IOException {
         var store = new FileShipPackages(world);
         var live = ship(1, 1);
