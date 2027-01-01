@@ -907,7 +907,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                         .map(invalidations::offerRegion)
                         .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
                 state.committed(ship, value.queued().id());
-                int forwarded = continueRefusedRay(value, refused);
+                int forwarded = continueRay(value, settled.plan().energy().leftoverExit());
                 int queuedSecondaries = enqueueSecondaries(
                         value.bound(), value.queued().request().provenance(), settled);
                 traceCommit(
@@ -1172,7 +1172,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 bodies,
                 queued.request().blastShell());
         DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit,
-                hit.kind() == DamageKind.RAY ? entry : hit.impact());
+                hit.kind() == DamageKind.RAY ? entry : hit.impact(),
+                suffix || queued.request().ingress() == DamageIngress.PRIMARY);
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());
         }
@@ -1194,7 +1195,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     private List<BodyInterception.Body> bodiesOnWalk(
             BoundFrame bound, QueuedDamage queued, WorldPoint impact, Optional<WorldVector> incoming) {
         DamageRequest request = queued.request();
-        if (request.causeRef().startsWith("ax07/probe/")) return List.of();
+        if (request.rayContactsLeft() == 0 || request.causeRef().startsWith("ax07/probe/")) return List.of();
         if (request.kind().enumeratesVolume() || incoming.isEmpty()
                 || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) {
             return List.of();
@@ -1231,6 +1232,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         }
         List<BodyInterception.Body> inside = new ArrayList<>();
         for (dev.voidcraft.model.weapon.EntityImpactPort.BodyHit hit : hits) {
+            if (inside.size() >= request.rayContactsLeft()) break;
             BodyInterception.Body body = hit.body();
             int left = body.capacity() - personnelDrawn.getOrDefault(body.reservation(), 0);
             if (body.entry() <= 1.0e-9 || left <= 0) {
@@ -1262,7 +1264,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                             .filter(request.blastCrew().get()::contains).isEmpty()) continue;
             // Keep both layers with the wearer, even when the field protrudes beyond the hull extent.
             var target = bound.frame().toModel(hit.ownerPoint()).containingCell();
-            if (!extent.orElseThrow().contains(target)) continue;
+            if (request.blastCrew().isEmpty() && !extent.orElseThrow().contains(target)) continue;
             if (request.blastShell().isPresent()) {
                 var origin = bound.frame().toModel(centre).containingCell();
                 long dx = (long) target.x() - origin.x(), dy = (long) target.y() - origin.y();
@@ -1327,20 +1329,21 @@ public final class DamageEngine implements ShipLifecycleListener {
         return refused;
     }
 
-    /** One bounded continuation behind the paid prefix. A callback exception never enters this path. */
-    private int continueRefusedRay(Resolved value, int refused) {
+    /** Only the settled remainder reaches the next contact. Each handoff consumes at least one contact. */
+    private int continueRay(Resolved value, int remainder) {
         DamageRequest parent = value.queued().request();
-        if (refused == 0 || parent.ingress() != DamageIngress.PRIMARY || value.tail().isEmpty()) return 0;
+        if (remainder == 0 || value.tail().isEmpty()) return 0;
         var tail = value.tail().orElseThrow();
         var bound = value.bound();
         var frame = bound.frame();
         var ray = new DamageRequest(bound.ship(), bound.version(), frame.toWorld(tail.anchor()),
-                frame.toWorld(tail.entry()), Optional.of(frame.toWorld(tail.heading())), refused,
+                frame.toWorld(tail.entry()), Optional.of(frame.toWorld(tail.heading())), remainder,
                 parent.attackerFrequencyDeciGhz(), DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX,
                 0, tail.cells(), parent.causeRef(), mintRequestSequence(bound.ship()), parent.provenance(),
-                Optional.empty(), Optional.empty(), parent.shieldSource());
+                Optional.empty(), Optional.empty(), parent.shieldSource(), Optional.empty(), Optional.empty(),
+                parent.rayContactsLeft() - value.personnel().size());
         return state.continueRay(ray, tail.anchor(), tail.entry(), tail.heading(), tick).isAvailable()
-                ? refused : 0;
+                ? remainder : 0;
     }
 
     private int enqueueSecondaries(BoundFrame bound, Optional<DamageProvenance> provenance, DamageCommit committed) {

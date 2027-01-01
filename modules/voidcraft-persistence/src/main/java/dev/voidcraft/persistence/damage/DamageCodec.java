@@ -41,9 +41,9 @@ public final class DamageCodec {
      * a build from before the source can still read it; a schema 7 or older request reads as
      * {@link ShieldHitSource#OTHER}.
      */
-    // Version 9 adds the physical ray entry and explicit blast ownership. Keep older
-    // encodings byte-for-byte for queues that have neither extension.
-    static final int CURRENT_VERSION = 9;
+    // Version 9 adds physical ray entry and blast ownership. Version 10 persists
+    // remaining contacts for a continued ray. Simpler queues keep the earlier encoding.
+    static final int CURRENT_VERSION = 10;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -63,6 +63,9 @@ public final class DamageCodec {
         if (snapshot.queued().stream().map(QueuedDamage::request)
                 .anyMatch(r -> r.ingress() == DamageIngress.INTERNAL_RAY_SUFFIX
                         || r.rayEntry().isPresent() || r.blastCrew().isPresent())) {
+            version = 9;
+        }
+        if (snapshot.queued().stream().anyMatch(q -> q.request().ingress() == DamageIngress.INTERNAL_RAY_SUFFIX)) {
             version = CURRENT_VERSION;
         }
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -88,6 +91,7 @@ public final class DamageCodec {
                 && decoded.version() != 6
                 && decoded.version() != 7
                 && decoded.version() != 8
+                && decoded.version() != 9
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -292,6 +296,7 @@ public final class DamageCodec {
                 }
             }
         }
+        if (version >= 10) out.writeByte(request.rayContactsLeft());
     }
 
     private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
@@ -375,7 +380,9 @@ public final class DamageCodec {
                 blastShell,
                 shieldSource,
                 entry,
-                crew);
+                crew,
+                version >= 10 ? in.readUnsignedByte()
+                        : dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT);
     }
 
     private static void writeContact(DataOutputStream out, ContactSource source) throws IOException {

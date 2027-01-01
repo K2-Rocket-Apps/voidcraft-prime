@@ -153,7 +153,7 @@ class DamagePersistenceTest {
                             new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
             var codec = new DamageCodec();
             var bytes = codec.encode(queue);
-            assertEquals(9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+            assertEquals(shot == continuation ? 10 : 9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
             assertEquals(queue, codec.decode(bytes));
             assertArrayEquals(bytes, codec.encode(codec.decode(bytes)));
         }

@@ -214,6 +214,16 @@ public final class DamagePipeline {
         return enter;
     }
 
+    /** Preserve the physical line through the first voxel, including grazing entries near a face. */
+    private static ModelPoint rayAnchor(ModelPoint entry, ModelVector unit, ModelPoint fallback) {
+        BlockCell first = fallback.containingCell();
+        double near = cellEntryMetres(entry, unit, first);
+        double far = cellExitMetres(entry, unit, first);
+        if (far <= near) return fallback;
+        ModelPoint contact = entry.plus(unit.scaled(near + Math.min(1e-6, (far - near) * .5)));
+        return contact.containingCell().equals(first) ? contact : fallback;
+    }
+
     private static double inset(double value, int cell) {
         return Math.max(cell + 1e-6, Math.min(cell + 1 - 1e-6, value));
     }
@@ -316,6 +326,11 @@ public final class DamagePipeline {
 
     /** The voxel walk starts just inside its first cell. Distances start at the physical surface. */
     DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit, dev.voidcraft.model.space.WorldPoint entry) {
+        return resolve(origin, hit, entry, false);
+    }
+
+    DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit, dev.voidcraft.model.space.WorldPoint entry,
+            boolean commitBodies) {
         lastPersonnel = List.of();
         lastTail = Optional.empty();
         Objects.requireNonNull(origin, "origin");
@@ -367,7 +382,7 @@ public final class DamagePipeline {
         if (hit.kind().enumeratesVolume() && hit.blastRadiusCells() > config.maxBlastRadiusCells()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, hit.ship()));
         }
-        DamageResult<DamagePlan> resolved = resolveOccupied(hit, view, entry);
+        DamageResult<DamagePlan> resolved = resolveOccupied(hit, view, entry, commitBodies);
         if (!resolved.isAvailable()) {
             return resolved;
         }
@@ -769,7 +784,7 @@ public final class DamagePipeline {
     }
 
     private DamageResult<DamagePlan> resolveOccupied(DamageHit hit, BoundView view,
-            dev.voidcraft.model.space.WorldPoint entry) {
+            dev.voidcraft.model.space.WorldPoint entry, boolean commitBodies) {
         ModelPoint origin;
         ModelPoint distanceOrigin;
         try {
@@ -802,6 +817,9 @@ public final class DamagePipeline {
             geometryClipped = ExplosionVolume.ballCellCount(hit.blastRadiusCells()) > cells.size();
         } else {
             int scanLimit = Math.min(maxScan, hit.maxTravelCells());
+            if (!distanceOrigin.equals(origin) && direction.length() > 0) {
+                origin = rayAnchor(distanceOrigin, direction.scaled(1 / direction.length()), origin);
+            }
             cells = GridTraversal.walk(origin, direction, scanLimit);
             // A production ray has a declared end. Only the server scan cap, not reaching that
             // end, is truncation. A zero vector is a deliberate point hit.
@@ -874,21 +892,21 @@ public final class DamagePipeline {
                     shares.add(new BodyInterception.Share(body, absorbed));
                     personnel = Math.addExact(personnel, absorbed);
                     remaining -= absorbed;
-                }
-                if (remaining <= 0) {
-                    // A refused living-body callback can leave an unspent share after hull commit.
-                    // Preserve the unvisited suffix only. Its first voxel must survive round trips
-                    // through the ship frame, including exact face hits at far coordinates.
-                    if (hit.kind() == DamageKind.RAY && unitLength > 0
-                            && shares.get(shares.size() - 1).body().field().isEmpty()) {
-                        double stop = bodies.get(nextBody - 1).entry() * travel;
+                    if (commitBodies && hit.kind() == DamageKind.RAY && unitLength > 0 && body.field().isEmpty()) {
+                        // A living body can still refuse during its hurt callback. Delay the next
+                        // contact until that answer, so the wall is charged for armour exactly once.
+                        double stop = body.entry() * travel;
                         ModelPoint resume = distanceOrigin.plus(unit.scaled(stop + Math.min(1e-6,
                                 (cellEntry - stop) * .5)));
                         ModelPoint contact = origin.plus(unit.scaled(cellEntryMetres(origin, unit, cell)));
                         ModelPoint anchor = new ModelPoint(inset(contact.x(), cell.x()),
                                 inset(contact.y(), cell.y()), inset(contact.z(), cell.z()));
                         lastTail = Optional.of(new RayTail(anchor, resume, unit, cells.size() - visited + 1));
+                        break;
                     }
+                }
+                if (lastTail.isPresent()) break;
+                if (remaining <= 0) {
                     spentAllEnergy = true;
                     break;
                 }
@@ -940,10 +958,10 @@ public final class DamagePipeline {
         }
         // Bodies past the last solid cell the walk struck take what got through, but only as far as the walk really
         // looked: the far side of the last cell it visited, which a diagonal ray reaches well short of its cell count.
-        truncated = truncated || (remaining > 0 && geometryClipped);
+        truncated = truncated || (lastTail.isEmpty() && remaining > 0 && geometryClipped);
         double walked = radial ? travel : lastVisited == null ? 0.0
                 : cellExitMetres(distanceOrigin, unit, lastVisited);
-        while (!truncated && nextBody < bodies.size() && remaining > 0
+        while (lastTail.isEmpty() && !truncated && nextBody < bodies.size() && remaining > 0
                 && bodies.get(nextBody).entry() * travel <= walked) {
             BodyInterception.Body body = bodies.get(nextBody++);
             int absorbed = Math.min(remaining, body.capacity());
@@ -959,7 +977,7 @@ public final class DamagePipeline {
         // ceiling, or because the cells it was allowed to sample ran out. Both drop work that a
         // complete resolve would have done, and an operator cannot tell them from a clean stop
         // unless the plan records it.
-        truncated = truncated || (!spentAllEnergy && geometryClipped);
+        truncated = truncated || (lastTail.isEmpty() && !spentAllEnergy && geometryClipped);
         EnergyAccount energy = shield.withHull(armorSpent, toughnessSpent, remaining, stopped, personnel);
         SplitObservation split;
         if (emptied.isEmpty()) {

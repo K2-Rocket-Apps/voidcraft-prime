@@ -1125,7 +1125,61 @@ class DamageEngineIntegrationTest {
         assertEquals(0, f.engine().state().queuedCount(f.ship()));
     }
 
+    @Test
+    void partialAndConsecutiveRefusalsReachTheWallAsOnePacket() {
+        for (int refusals : List.of(1, 2)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var port = new FieldPort();
+            port.bodyRefuses = true;
+            port.extraBody = refusals == 2;
+            f.engine().useEntities(port);
+            var seen = new java.util.ArrayList<dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome>();
+            f.engine().addOutcomeObserver(seen::add);
+            var base = f.request(27, DamageKind.RAY, 0, 1L);
+            var frame = f.world().frameOf(f.ship());
+            var heading = frame.toWorld(new ModelVector(0, -1, 0));
+            var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+            var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                    Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                    base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+            f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+            f.resolveAndCommit();
+            for (int i = 0; i < 3 && f.engine().state().queuedCount(f.ship()) > 0; i++) {
+                f.nextTick();
+                f.resolveAndCommit();
+            }
+            assertEquals(refusals, f.engine().personnelFailures());
+            assertEquals(1 + refusals, seen.size());
+            assertEquals(dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT - 1 - refusals,
+                    seen.get(refusals).queued().request().rayContactsLeft());
+            for (int i = 0; i < refusals; i++) {
+                assertEquals(10, seen.get(i).forwarded());
+                assertEquals(0, seen.get(i).availableExit());
+            }
+            var finalEnergy = seen.get(refusals).plan().orElseThrow().energy();
+            assertEquals(10, finalEnergy.incoming());
+            assertEquals(10, finalEnergy.armorSpent() + finalEnergy.toughnessSpent() + finalEnergy.stopped());
+            assertEquals(16, port.spent);
+            assertEquals(1, port.published);
+        }
+    }
+
+    @Test
+    void explicitlyScreenedWearerBeyondTheRoofReceivesTheShipsResidual() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.aboveRoof = true;
+        f.engine().useEntities(port);
+        var blast = f.request(500, DamageKind.BLAST, 2, 1L).withBlastCrew(java.util.Set.of(new UUID(0, 101)));
+        f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        private boolean extraBody;
+        private boolean aboveRoof;
         @Override
         public Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
             return Optional.of(new UUID(0, bodyId));
@@ -1141,7 +1195,8 @@ class DamageEngineIntegrationTest {
                 Optional<DamageProvenance> provenance) {
             var point = new WorldPoint(centre.x(), centre.y() + radius, centre.z());
             var contact = new BodyInterception.Contact(new UUID(1, 2), point);
-            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), point, centre));
+            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), point,
+                    aboveRoof ? point : centre));
         }
 
         private int queries;
@@ -1154,7 +1209,10 @@ class DamageEngineIntegrationTest {
                 PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
             queries++;
             start = from;
-            if (bodyRefuses && spent > 0) return List.of();
+            if (bodyRefuses && spent > 0) {
+                if (extraBody && queries == 2) return List.of(new BodyHit(new BodyInterception.Body(102, .02, 6), to));
+                return List.of();
+            }
             var contact = new BodyInterception.Contact(new UUID(1, 2), to);
             var field = new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to);
             return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .30, 6), to))
@@ -1163,7 +1221,7 @@ class DamageEngineIntegrationTest {
 
         @Override
         public boolean valid(DimensionKey dimension, BodyInterception.Share share) {
-            return (share.body().field().isPresent() || bodyRefuses) && spent == 0;
+            return share.body().field().isPresent() ? spent == 0 : bodyRefuses;
         }
 
         @Override
