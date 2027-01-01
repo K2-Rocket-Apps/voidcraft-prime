@@ -86,4 +86,29 @@ class LooseTipTest {
             assertEquals(body.cells(), resumed.view().body(id).cells());
         });
     }
+
+    @Test
+    void anEmptySectionHintCannotChangeTheTimingOfAnUnrelatedImpact() {
+        var checked = Small.region(new GroundSource() {
+            @Override
+            public GroundState state(int x, int y, int z) {
+                return GroundState.EMPTY;
+            }
+
+            @Override
+            public int material(int x, int y, int z) {
+                return 0;
+            }
+        });
+        var empty = Small.region(GroundSource.space());
+        for (var run : List.of(checked, empty)) {
+            Small.add(run, ONE, BodyKind.HULL, box(ARMOR, 21, 1, 1), at(0, 0, 0.98, 0));
+            Small.add(run, TWO, BodyKind.HULL, box(ARMOR, 4, 1, 4), at(17, 0, -3.03, 30));
+            assertTrue(run.removeCell(ONE, new BlockCell(12, 0, 0)));
+        }
+        var expected = empty.step(StepInput.NONE);
+        var actual = checked.step(StepInput.NONE);
+        assertEquals(expected.view().bodies(), actual.view().bodies());
+        assertEquals(expected.changes(), actual.changes());
+    }
 }

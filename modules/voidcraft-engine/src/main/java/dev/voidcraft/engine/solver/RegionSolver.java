@@ -759,8 +759,7 @@ public final class RegionSolver {
             if (!start.idle && !start.held && start.nearGround
                     && (first == null || start.group < first.group)
                     && (cells.sawUnknown() || start.solved && done.get(start.group).sawUnknownGround())
-                    && touchesUnknown(start.solved ? done.get(start.group).mover(start.rank)
-                            : start.moved(start.alone), cells.unknown())) {
+                    && touchesUnknown(start, done.get(start.group), cells.unknown())) {
                 first = start;
             }
         }
@@ -787,6 +786,24 @@ public final class RegionSolver {
         // A fixed end of a tow is idle but shares the very same solve. It cannot rerun on its own.
         starts.stream().filter(start -> start.crash == crash && (!start.idle || start.solved))
                 .forEach(start -> start.hold(HeldReason.GROUND_UNKNOWN));
+    }
+
+    /** Until the step is accepted, newly separated wrecks travel from the same pose as their parent. */
+    private static boolean touchesUnknown(Start start, GroupStep group, GroundCells unknown) {
+        if (!start.solved) {
+            return touchesUnknown(start.moved(start.alone), unknown);
+        }
+        Mover parent = group.mover(start.rank);
+        if (touchesUnknown(parent, unknown)) {
+            return true;
+        }
+        for (Breakup.Piece piece : group.pieces()) {
+            if (piece.parent == parent && touchesUnknown(new Mover(piece.body, start.rank, Outside.NONE, false,
+                    parent.started), unknown)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether a body touches a cell on its way through the step. */
