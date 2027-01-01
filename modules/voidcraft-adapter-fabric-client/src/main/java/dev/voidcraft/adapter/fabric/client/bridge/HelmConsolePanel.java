@@ -11,6 +11,7 @@ import dev.voidcraft.client.bridge.ConsoleSpacing;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleText;
 import dev.voidcraft.client.bridge.ConsoleTypography;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.helm.HelmConsoleView;
 import dev.voidcraft.client.helm.HelmNavView;
 import dev.voidcraft.client.helm.ShipAttitude;
@@ -613,6 +614,23 @@ public final class HelmConsolePanel {
      */
     public static Slot throttleSlider() {
         return new Slot(LEFT_X + BAR_OFFSET, readingRows().get(THROTTLE_ROW), COLUMN_WIDTH - BAR_OFFSET, ROW);
+    }
+
+    /** Include each setting once. The first and second power pips both request the minimum allocation. */
+    public static void instrumentControls(List<Focus> targets, int left, int top, Page page) {
+        Slot slider = throttleSlider();
+        for (int step = 0; step <= 20; ++step) {
+            int x = slider.x() + Math.round(step * (slider.width() - 1) / 20f);
+            targets.add(new Focus(left + x - 1, top + slider.y(), 3, slider.height()));
+        }
+        if (page == Page.FLIGHT) {
+            for (PowerFamily family : PowerFamily.values()) {
+                for (int i = PowerDistribution.MIN_PIPS; i <= PowerDistribution.MAX_PIPS; ++i) {
+                    Slot pip = powerPip(family, i);
+                    targets.add(new Focus(left + pip.x(), top + pip.y(), pip.width(), pip.height()));
+                }
+            }
+        }
     }
 
     /**

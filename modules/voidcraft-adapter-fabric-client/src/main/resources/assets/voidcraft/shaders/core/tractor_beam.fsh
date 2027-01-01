@@ -151,8 +151,9 @@ void main() {
         wind += exp(-back * back * 24.0) * exp(-sq((x - 0.36) * 6.0)) * 0.6;
         float ring = exp(-sq((fract((s / R * 0.5 - Time * 2.6 * way) * 0.32) - 0.5) * 7.0)) * exp(-sq((x - 0.8) * 3.0));
         float front = exp(-sq((s - last) / (R * 0.55))) * Reach.z * exp(-x * x * 1.5);
+        // Only its middle comes straight out of the emitter: the wider, the further out it begins, or a flat start shows from aside.
         float root = exp(-sq((s - first) / (R * 0.7))) * 0.9;
-        float inside = smoothstep(1.5, 1.1, x) * smoothstep(0.0, R * 0.4, s - first + R * 0.2);
+        float inside = smoothstep(1.5, 1.1, x) * smoothstep(0.0, R * 0.7, s - first + R * (0.3 - 0.9 * x * x));
         float flicker = 1.0 + (1.0 - calm) * strain * 0.25 * sin(Time * 37.0 + s * 0.3 + seed) * n;
         // The film is never this near. From a few metres its light would hide the emitter, the hull and the beam itself.
         // So close up its haze thins, and what is left is the bright line down its middle and the strands round it.

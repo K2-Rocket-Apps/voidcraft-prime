@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.transporter;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.TransporterConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.audio.CombatAudioClient;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
@@ -45,7 +47,7 @@ import net.minecraft.world.entity.player.Inventory;
  * its camera reported to the server so the projection over the console mirrors it for the crew around it.
  */
 public final class TransporterConsoleScreen extends AbstractContainerScreen<TransporterConsoleMenu>
-        implements AuditedScreen {
+        implements AuditedScreen, FocusSurface {
 
     private static final int TEAL = 0x3FE0C5;
     private static final int GREEN = 0x60EB82;
@@ -1405,5 +1407,16 @@ public final class TransporterConsoleScreen extends AbstractContainerScreen<Tran
             case SUPERCAPITAL -> "SC";
             case STRATEGIC -> "ST";
         };
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        clickables.forEach(key -> targets.add(new Focus(key.x(), key.y(), key.w(), key.h())));
+    }
+
+    @Override
+    public Focus hologram() {
+        Rect r = hologramArea();
+        return listView ? null : new Focus(r.x(), r.y(), r.width(), r.height());
     }
 }

@@ -1,5 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleAlertStrip;
@@ -31,7 +36,8 @@ import org.lwjgl.glfw.GLFW;
  * {@code T} track, {@code +}/{@code −} zoom, {@code R} reset. Every press goes to the server through the
  * seat's own lease; the console changes nothing itself.
  */
-public final class ViewscreenConsoleScreen extends AbstractContainerScreen<ViewscreenConsoleMenu> {
+public final class ViewscreenConsoleScreen extends AbstractContainerScreen<ViewscreenConsoleMenu>
+        implements FocusSurface {
 
     private static final int PANEL_BORDER = 0xFF40C8E0;
     private static final int HEADING_COLOR = 0xFFA0E8F8;
@@ -142,8 +148,9 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
             graphics.drawCenteredString(font, note, width / 2, y + pictureHeight / 2 - 4,
                     ConsolePalette.TEXT_PRIMARY);
         }
-        Component keys = ConsoleChrome.fit(font, Component.translatable(ViewerKeys.HOTKEYS).copy()
-                .append("  ·  ").append(Component.translatable(ViewerKeys.CONTROLS)), width - 8);
+        Component keys = ConsoleChrome.fit(font, Gamepad.active() ? Gamepad.prompt(ViewerKeys.CONTROLS, Action.BACK)
+                : Component.translatable(ViewerKeys.HOTKEYS).copy()
+                        .append("  ·  ").append(Component.translatable(ViewerKeys.CONTROLS)), width - 8);
         graphics.fill(0, height - 20, width, height, 0xC0081018);
         graphics.drawString(font, keys, 4, height - 14, ConsolePalette.TEXT_INFO, false);
     }
@@ -199,5 +206,13 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
             return true;
         }
         return super.charTyped(character, modifiers);
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (!full) {
+            panel.controls(targets);
+            targets.add(new Focus(leftPos + imageWidth - FULL_KEY_WIDTH - 6, topPos + 3, FULL_KEY_WIDTH, 12));
+        }
     }
 }

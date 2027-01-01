@@ -60,6 +60,7 @@ public final class LightLayer {
 
     private static final ResourceLocation AFTER_SUNLIGHT = new ResourceLocation("voidcraft", "light_after_sunlight");
     private static final ResourceLocation LAID_OVER = new ResourceLocation("voidcraft", "light_laid_over");
+    private static final ResourceLocation FINISHED = new ResourceLocation("voidcraft", "light_finished");
     private static boolean laysOver;
 
     /** How many times smaller than the view each glow picture is: a near glow, then a wide one. */
@@ -195,6 +196,16 @@ public final class LightLayer {
             WorldRenderEvents.LAST.addPhaseOrdering(AFTER_SUNLIGHT, LAID_OVER);
             WorldRenderEvents.LAST.register(LAID_OVER, context -> now().layOver());
         }
+    }
+
+    /**
+     * Has something that reads the finished picture of the world, a recorder, called once every light is laid over it.
+     */
+    public static void finished(WorldRenderEvents.Last reader) {
+        WorldRenderEvents.LAST.addPhaseOrdering(Event.DEFAULT_PHASE, AFTER_SUNLIGHT);
+        WorldRenderEvents.LAST.addPhaseOrdering(AFTER_SUNLIGHT, LAID_OVER);
+        WorldRenderEvents.LAST.addPhaseOrdering(LAID_OVER, FINISHED);
+        WorldRenderEvents.LAST.register(FINISHED, reader);
     }
 
     /** Lays the light of this view over the world, when anything was drawn into it. */

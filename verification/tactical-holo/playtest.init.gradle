@@ -10,6 +10,9 @@ gradle.beforeProject { p ->
         }
         p.loom.runs.named("client") { run ->
             run.runDir("run/" + world)
+            if (p.hasProperty("controllerTour")) {
+                run.vmArg("-Dvoidcraft.controllerTour=true")
+            }
             run.vmArg("-Dvoidcraft.tactical.world=" + world)
             run.vmArg("-Dvoidcraft.tactical.smoke=" + p.findProperty("tacticalSmoke"))
             if (p.findProperty("tacticalSmoke") == "true" && System.getenv("VOIDCRAFT_TACTICAL_PAIR") == "host") {
@@ -23,6 +26,8 @@ gradle.beforeProject { p ->
         def prepare = p.tasks.register("prepareTacticalPlaytest", Sync) { t ->
             t.from(here) {
                 include "TacticalPlaytest.java.txt", "FleetProbe.java.txt"
+                include "ControllerTour.java.txt"
+                rename "ControllerTour.java.txt", "ControllerTour.java"
                 rename "FleetProbe.java.txt", "FleetProbe.java"
                 rename "TacticalPlaytest.java.txt", "TacticalPlaytest.java"
             }

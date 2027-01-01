@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.warp;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleButton;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleChrome;
@@ -34,7 +36,7 @@ import net.minecraft.util.FormattedCharSequence;
  * carry the EMERGENCY WARP key. It must be held for {@link #HOLD_NANOS}, so it is never pressed by accident; letting go
  * sooner cancels it. It sends {@code /warp emergency}, and the server decides whether this seat may give it.</p>
  */
-public final class WarpPanelScreen extends Screen {
+public final class WarpPanelScreen extends Screen implements FocusSurface {
 
     /** How long the EMERGENCY WARP key must be held. */
     static final long HOLD_NANOS = 2_000_000_000L;
@@ -576,6 +578,11 @@ public final class WarpPanelScreen extends Screen {
         }
     }
 
+    /** Same camera toggle as the keyboard shortcut while the panel is open. */
+    public void watch() {
+        WarpCamera.toggle();
+    }
+
     /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
@@ -583,5 +590,13 @@ public final class WarpPanelScreen extends Screen {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (flies()) {
+            Rect key = layout.hold();
+            targets.add(new Focus(left + key.x(), top + key.y(), key.width(), key.height()));
+        }
     }
 }

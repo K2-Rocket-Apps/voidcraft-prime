@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -13,7 +14,6 @@ import java.nio.file.Path;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -57,8 +57,8 @@ final class WarpFilm {
             stage();
         }
         if (film || Boolean.getBoolean("voidcraft.warp.times")) {
-            // Registered after the warp's own last pass, so it is in the picture.
-            WorldRenderEvents.LAST.register(context -> {
+            // After the warp's own last pass and every light laid over the world, so they are in the picture.
+            LightLayer.finished(context -> {
                 if (RenderPass.secondary()) {
                     views++;
                     return;

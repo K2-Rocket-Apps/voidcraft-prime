@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.contract.tactical.BankHold;
 import dev.voidcraft.contract.tactical.BankReadiness;
@@ -61,7 +64,8 @@ final class HoloBattlespace {
         pen.caption(Component.translatable("voidcraft.tactical.holo.tank.caption", TacticalHoloFrame.range(range),
                 Component.translatable("voidcraft.tactical.holo.key.camera." + screen.tank.tankMode)), centre.x() + 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.LEFT);
-        pen.caption(Component.translatable("voidcraft.tactical.holo.tank.hint"), centre.right() - 6,
+        pen.caption(Gamepad.prompt("voidcraft.tactical.holo.tank.hint", Action.ZOOM_OUT, Action.ZOOM_IN),
+                centre.right() - 6,
                 centre.bottom() - 11, HoloPen.DIM, HoloPen.RIGHT);
         InterferenceBand band = f.contacts.jamming().band();
         if (band != InterferenceBand.NONE) {

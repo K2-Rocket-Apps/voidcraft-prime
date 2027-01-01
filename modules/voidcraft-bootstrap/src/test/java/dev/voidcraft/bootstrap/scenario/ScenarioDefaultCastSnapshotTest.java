@@ -34,7 +34,7 @@ class ScenarioDefaultCastSnapshotTest {
     // (ADR-0058 Amendment); without those three lines it hashes to the old fb8937d4...
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-        "tow, 5ee6fb6e52c9c6c1680420e0b78ba5b81ee4bfdfde6373932f94c1ebecdbc3d1",
+        "tow, 556f237ebcebd2e08bba5eacb55c1c1bb0cd5208d4009407d0cdca54bb6737ab",
         "capture, d5cdc3f3ae8740fc742facf8a02c5945951583ed1a90fbe58859a62c91ea8621",
         "dogfight, 049ad144d106d0178de6c9c14856e106614f4ed41799089878af5ebf66c6a21d",
         "ambush, e084b7257294a9ed3f9c5e023471bfd8c0431bc8494621d4391064e01a51e5c7",

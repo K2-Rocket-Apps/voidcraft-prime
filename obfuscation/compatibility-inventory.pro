@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 14 mixin configs, 112 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 14 mixin configs, 115 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -23,6 +23,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerTransitionMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ClientPacketListenerWarpLeaseMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ConnectionServerHeardMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.ContainerFocusAccessor { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityGravityPickingMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherDissolveMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.EntityRenderDispatcherTransportMixin { *; }  # voidcraft.client.mixins.json
@@ -55,6 +56,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererTerrainLodMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererWeatherMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LightTextureSpaceTintMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.ListFocusAccessor { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.LocalPlayerGravityPoseMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MinecraftFrameClockMixin { *; }  # voidcraft.client.mixins.json
@@ -64,6 +66,7 @@
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MinecraftSeatMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MouseHandlerPersonalMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.MouseHandlerSeatMixin { *; }  # voidcraft.client.mixins.json
+-keep class dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.PlayerTravelGravityMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.RebuildTaskAppearanceMixin { *; }  # voidcraft.client.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.ReceivingLevelScreenTransitionMixin { *; }  # voidcraft.client.mixins.json
@@ -444,6 +447,8 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.computer.LumenOverlayScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.defense.DefenseConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.gamepad.FieldGuide
+-keepnames class dev.voidcraft.adapter.fabric.client.gamepad.Settings
 -keepnames class dev.voidcraft.adapter.fabric.client.hangar.HangarScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.match.MatchResultsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuScreen

@@ -65,6 +65,9 @@ public final class SeatCanopyHud {
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
         holds(graphics, minecraft, width, height, accessibility, cockpit);
+        if (dev.voidcraft.adapter.fabric.client.gamepad.Gamepad.active()) {
+            return; // SeatWheel supplies the current device's controls, including the way out.
+        }
         if (FighterFlightInput.active()) {
             String style = minecraft.font.plainSubstrByWidth(
                     FighterFlightInput.styleHint().getString(), width - 12);

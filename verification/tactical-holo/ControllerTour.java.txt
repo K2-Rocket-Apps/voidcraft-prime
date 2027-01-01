@@ -1,0 +1,309 @@
+package dev.voidcraft.adapter.fabric.client.gamepad;
+
+import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
+import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
+import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import dev.voidcraft.client.gamepad.Focus;
+import dev.voidcraft.client.gamepad.Pad.Sample;
+import dev.voidcraft.contract.seat.SeatCommand;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/** Only compiled into the live witness. No fake screens or reports. Replay at the GLFW sample boundary. */
+public final class ControllerTour {
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/controller-tour");
+    private record Stop(String name, int x, int z, Direction side) {
+    }
+
+    private static final List<Stop> STOPS = List.of(
+            new Stop("helm_console", -2, 16, Direction.NORTH),
+            new Stop("captain_console", 0, 12, Direction.SOUTH),
+            new Stop("science_console", -5, 14, Direction.EAST),
+            new Stop("engineering_console", 5, 14, Direction.WEST),
+            new Stop("damage_control_console", -5, 11, Direction.EAST),
+            new Stop("viewscreen_console", 2, 12, Direction.SOUTH),
+            new Stop("operations_console", -2, 12, Direction.SOUTH),
+            new Stop("computer_station", 5, 12, Direction.WEST),
+            new Stop("automation_console", -5, 12, Direction.EAST),
+            new Stop("defense_console", -5, 13, Direction.EAST),
+            new Stop("transporter_console", 4, 7, Direction.SOUTH),
+            new Stop("conn_seat", 0, 14, Direction.NORTH));
+
+    private BlockPos origin;
+    private int tick;
+    private int passed;
+    private boolean flying;
+    private boolean disconnected;
+    private boolean panels;
+    private int samples;
+    private boolean looked;
+    private int waiting;
+    private int retries;
+
+    /** Feed samples before SeatInput's normal END tick. Only this isolated test client has a hidden window. */
+    public void flight(Minecraft client) {
+        if (flying && SeatClientState.seated()) {
+            client.setWindowActive(true);
+            Gamepad.dispatch(client, 15, Sample.IDLE);
+            Gamepad.profile().look = true;
+            float yaw = client.player.getYRot();
+            Gamepad.dispatch(client, 15, new Sample(0, -.25, .12, .45, 0, 0, .6));
+            looked |= client.player.getYRot() != yaw && Gamepad.stick().translateX() == 0;
+            samples++;
+        } else if (panels && SeatClientState.seated()) {
+            panels = false;
+            client.setWindowActive(true);
+            press(client, 14); // Orders
+            press(client, 14); // Panels
+            // Leave the selection for SeatInput to consume at the end of this tick.
+            Gamepad.dispatch(client, 15, new Sample(1, 1, 0, 0, 0, 0, 0));
+        } else if (disconnected) {
+            client.setWindowActive(true);
+            Gamepad.dispatch(client, -1, Sample.IDLE);
+        } else if (SeatClientState.seated()) {
+            // Let the real helm observe neutral on a focused tick before asking for any thrust.
+            client.setWindowActive(true);
+            Gamepad.dispatch(client, 15, Sample.IDLE);
+        }
+    }
+
+    // Observe what the client actually sent after lease, neutral and autopilot checks, without a runtime test hook.
+    private static SeatCommand.FlightStick sent() {
+        try {
+            var last = FighterFlightInput.class.getDeclaredField("last");
+            last.setAccessible(true);
+            return (SeatCommand.FlightStick) last.get(null);
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException("Cannot inspect the outgoing flight command", missing);
+        }
+    }
+
+    public void station(BlockPos tactical) {
+        origin = tactical.offset(-2, 0, -16);
+    }
+
+    private static void press(Minecraft client, int physical) {
+        Gamepad.dispatch(client, 15, Sample.IDLE);
+        Gamepad.dispatch(client, 15, new Sample(1 << physical, 0, 0, 0, 0, 0, 0));
+        Gamepad.dispatch(client, 15, Sample.IDLE);
+    }
+
+    private static void shot(Minecraft client, String name) {
+        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(),
+                message -> LOG.info("PADTEST shot {} {}", name, message.getString()));
+    }
+
+    public boolean run(Minecraft c, long ship) {
+        if (tick == 0 && !(c.screen instanceof TacticalHoloScreen)) {
+            return false;
+        }
+        Gamepad.profile().strength = 0;
+        // Let the real station firmware finish its initial power-on sequence.
+        if (tick == 0 && waiting++ < 80) {
+            return true;
+        }
+        tick++;
+        if (c.screen != null) {
+            // The hidden window has no native focus. Keep the decoded device active for screen renders.
+            Gamepad.dispatch(c, 15, Sample.IDLE);
+            Gamepad.dispatch(c, 15, new Sample(0, .02, 0, 0, 0, 0, 0));
+        }
+        switch (tick) {
+            case 20 -> {
+                var holo = (TacticalHoloScreen) c.screen;
+                LOG.info("PADTEST tactical {}", holo.harnessState());
+                press(c, 3);
+            }
+            case 22 -> shot(c, "tablet-setup");
+            case 23 -> {
+                press(c, 0);
+                if (!Gamepad.profile().tabletReady) {
+                    throw new IllegalStateException("Tablet setup did not complete");
+                }
+                LOG.info("PADTEST tablet initial setup complete");
+            }
+            case 25, 37 -> press(c, 12);
+            case 26 -> { shot(c, "tablet"); press(c, 1); }
+            case 32 -> press(c, 7);
+            case 38 -> { shot(c, "orders"); press(c, 1); }
+            case 43 -> press(c, 1);
+            case 48 -> {
+                c.options.toggleCrouch().set(true);
+                c.options.toggleSprint().set(true);
+                Gamepad.dispatch(c, 15, Sample.IDLE);
+                for (int i = 0; i < 2; ++i) {
+                    Gamepad.dispatch(c, 15, new Sample(2 | 1 << 9, 0, 0, 0, 0, 0, 0));
+                    if (!c.options.keyShift.isDown() || !c.options.keySprint.isDown()) {
+                        throw new IllegalStateException("Vanilla toggle changed a held movement key");
+                    }
+                }
+                Gamepad.dispatch(c, -1, Sample.IDLE);
+                if (c.options.keyShift.isDown() || c.options.keySprint.isDown()) {
+                    throw new IllegalStateException("Disconnect left movement toggled");
+                }
+                c.options.toggleCrouch().set(false);
+                c.options.toggleSprint().set(false);
+                LOG.info("PADTEST vanilla toggle and disconnect passed");
+            }
+            case 53 -> press(c, 6);
+            case 59 -> {
+                if (!(c.screen instanceof FieldGuide)) {
+                    throw new IllegalStateException("Wrist display did not open");
+                }
+                press(c, 12);
+                press(c, 0);
+            }
+            case 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76 -> {
+                Gamepad.dispatch(c, 15, Sample.IDLE);
+                Gamepad.dispatch(c, 15, new Sample(0, 0, 0, .55, -.2, 0, .65));
+            }
+            case 77 -> { shot(c, "wrist"); press(c, 1); }
+            case 80 -> press(c, 6);
+            case 82 -> press(c, 6);
+            case 84 -> {
+                if (!(c.screen instanceof Settings)) {
+                    throw new IllegalStateException("Controller settings did not open");
+                }
+                press(c, 12);
+                press(c, 0);
+            }
+            case 86 -> { shot(c, "settings"); press(c, 1); }
+            case 88 -> press(c, 1);
+            default -> { }
+        }
+        if (tick < 90) {
+            return true;
+        }
+        int index = (tick - 90) / 70;
+        int step = (tick - 90) % 70;
+        if (index >= STOPS.size()) {
+            LOG.info("PADTEST finished {}/{} stops", passed, STOPS.size());
+            if (passed != STOPS.size()) {
+                throw new IllegalStateException("Missing live stations");
+            }
+            c.stop();
+            return true;
+        }
+        Stop stop = STOPS.get(index);
+        BlockPos block = origin.offset(stop.x, 0, stop.z);
+        if (step == 0) {
+            waiting = 0;
+            if (c.screen != null) {
+                c.screen.onClose();
+            }
+            if (stop.name.equals("conn_seat")) {
+                var server = c.getSingleplayerServer();
+                var dimension = c.level.dimension();
+                server.execute(() -> {
+                    var level = server.getLevel(dimension);
+                    if (level.isEmptyBlock(block) && level.isEmptyBlock(block.above())) {
+                        level.setBlockAndUpdate(block, dev.voidcraft.adapter.fabric.seat.SeatRegistrations
+                                .CONN_SEAT_BLOCK.defaultBlockState());
+                    }
+                });
+            }
+            var at = block.relative(stop.side);
+            var p = new Vector3d(at.getX() + .5, at.getY() + .1, at.getZ() + .5);
+            VsClientShipTransforms.tickShipToWorld(c.level, ship).orElseThrow().transformPosition(p);
+            c.player.connection.sendCommand(String.format(Locale.ROOT, "tp @s %.4f %.4f %.4f", p.x, p.y, p.z));
+        }
+        if (step == 19) {
+            // A busy integrated server may still be processing the walk to the next console.
+            var position = c.player.getEyePosition();
+            var local = new org.joml.Matrix4d(VsClientShipTransforms.tickShipToWorld(c.level, ship).orElseThrow())
+                    .invert().transformPosition(new Vector3d(position.x, position.y, position.z));
+            if (Vec3.atCenterOf(block).distanceToSqr(local.x, local.y, local.z) > 16 && waiting++ < 160) {
+                --tick;
+                return true;
+            }
+            waiting = 0;
+            String found = BuiltInRegistries.BLOCK.getKey(c.level.getBlockState(block).getBlock()).getPath();
+            LOG.info("PADTEST {} found {}", stop.name, found);
+            if (found.equals(stop.name)) {
+                c.gameMode.useItemOn(c.player, InteractionHand.MAIN_HAND, new BlockHitResult(
+                        Vec3.atCenterOf(block), stop.side, block, false));
+            }
+        }
+        if (step == 42 && c.screen == null && !SeatClientState.seated() && retries++ < 2) {
+            tick -= step + 1;
+            return true;
+        }
+        if (step == 42 && c.screen != null) {
+            retries = 0;
+            var targets = new ArrayList<Focus>();
+            if (c.screen instanceof FocusSurface surface) {
+                surface.controls(targets);
+            }
+            long widgets = c.screen.children().stream().filter(w -> w instanceof AbstractWidget).count();
+            press(c, 12);
+            LOG.info("PADTEST {} screen={} controls={} active={}", stop.name,
+                    c.screen.getClass().getSimpleName(), targets.size() + widgets, Gamepad.active());
+            if (targets.size() + widgets > 0 && Gamepad.active()) {
+                passed++;
+            }
+        }
+        if (step == 43) {
+            shot(c, stop.name);
+        }
+        if (step == 52 && c.screen != null) {
+            press(c, 1);
+        }
+        if (stop.name.equals("conn_seat") && SeatClientState.seated()) {
+            if (step == 34) {
+                flying = true;
+            }
+            if (step == 51) {
+                var command = sent();
+                LOG.info("PADTEST flight token={} look={} sent={}", SeatHelmWords.tokenHeld(), looked, command);
+                if (looked && samples > 10 && SeatHelmWords.tokenHeld().orElse(0) == 1 && command != null
+                        && command.stick().equals(Gamepad.stick()) && command.stick().translateZ() > 0) {
+                    passed++;
+                }
+                flying = false;
+                disconnected = true;
+            }
+            if (step == 61) {
+                var command = sent();
+                LOG.info("PADTEST disconnected samples={} sent={}", samples, command);
+                if (Gamepad.manual() || command == null || !command.stick().equals(SeatCommand.Stick.CENTRED)) {
+                    throw new IllegalStateException("Disconnect left thrust active");
+                }
+                disconnected = false;
+                panels = true;
+            }
+            if (step == 65) {
+                if (panels || SeatClientState.mode() != dev.voidcraft.client.seat.SeatMode.POWER) {
+                    throw new IllegalStateException("Orders did not select the Power panel");
+                }
+                int verified = 0;
+                for (var choice : SeatWheel.Choice.values()) {
+                    if (choice.seatKey() == null) {
+                        continue;
+                    }
+                    String key = "key.voidcraft.seat." + choice.seatKey();
+                    if (java.util.Arrays.stream(c.options.keyMappings).noneMatch(k -> k.getName().equals(key))) {
+                        throw new IllegalStateException("Unregistered seat control " + key);
+                    }
+                    verified++;
+                }
+                LOG.info("PADTEST Orders selected Power, verified {} registered seat bindings", verified);
+            }
+        }
+        return true;
+    }
+}

@@ -92,7 +92,9 @@ tested implementation. Its invertibility test is relative to the tensor's own sc
 
 **Clamps.** `|F| ≤ F_max × strength × served × health × range falloff × latch ramp` and
 `|F| ≤ a_max × min(m_S, m_T)`, `a_max` = 20 m/s² (the Helm stick's). Range falloff is full to R/2,
-linear to 40 % at R, held there to the 1.1 R break. The force ramps in over 20 ticks after a latch. The
+linear to 40 % at R, held there to the 1.1 R break. The force ramps in over 20 ticks after a latch; strain is
+counted against the cap without the ramp (amended 31 December 2026: counted against the ramp, a beam that took
+a hull already running tore off in its first ticks, `TractorLatchRampTest`). The
 damping torque is capped at the force cap × 4 m.
 
 **Stability** (`TractorStabilityTest`, which re-derives the plan's table from the exact
@@ -495,6 +497,55 @@ hull from a heavy free one (five rows) to a settled pair. `TractorSpringMathTest
 momentum term, the applied-force carry, the fresh start and the held-hull cap. `TowOnTheGroundTest` and `TractorScenarioIntegrationTest` run
 unchanged: reeled in to 13.0 m, towed 24.8 m, pushed clear at 94 m; the corvette still tears free at
 35 m.
+
+## Amendment, 31 December 2026: a group's beams share its load
+
+Tractor v2's plan (section 3.2) said the beams on one hull share its load. `TractorSystem.solve` prepares every link
+(`prepareLink`: its caps, ramped and full), puts the links of one (source, target) pair **and one mode** in a bucket,
+and solves each bucket together (`solveGroup`):
+
+- **The group's caps are the sums of its beams' caps**, force and acceleration alike: the spring (or tether, or dock)
+  is solved once against `Σ min(cap_i, accelerationCap_i)` with the ramp, and the strain is judged against the sum of
+  the full caps. Each beam pulls `share_i = min(cap_i, accelerationCap_i) / Σ` of the result (force, torque, both
+  wrenches, the heat it makes, the force a polarized hull resists). N beams therefore pull N times one beam, on a
+  light hull too: the 20 m/s² acceleration cap is per beam, as it was before the rule, not per group. It is one
+  spring of one beam's stiffness with N beams' strength; its standing load (a DOCK, a sagging HOLD) winds up at one
+  beam's rate. `TractorGroupPullTest` compares the pull with 1, 2, 3 and 6 beams on a light (20 t / 50 t) and a
+  heavy (2,000 t) pair with the code before the rule; `TractorGroupCapStabilityTest` runs 1 to 6 beams on 1 t to
+  100 t hulls at 0.05, 0.25 and 0.5 s steps to rest.
+- **Shares follow the ramped caps, strain the full caps**, so a beam still ramping in carries only what it can give
+  and never takes pull from the beams already holding. A beam that joins a group already holding (by hand, or
+  called) is started where the others are: the same error from rest (the same spring stretch, the same tow slack,
+  the same dock rest) and the same load integral, so the group's ask does not fall back to zero when it joins.
+  `TractorGroupJoinTest` is the proof, tick by tick: the total never drops under the lead's alone while a helper
+  ramps in, by hand or called, and the beams left keep their pull when one is released or trips on heat.
+- **A beam that lets go is re-solved out in the same pass.** When a beam faults (out of range, heat, power), or the
+  group strains out, the survivors are solved again on the same tick without it, so the ship never has a tick with a
+  beam's share missing. When the group is past its limit (any of its beams: each solves its own spring from its own
+  cell), **one** beam goes, chosen from all of them in a fixed order: the one with the least full cap (caps within
+  1 % are equal), then the one that latched last, then the highest link id. It goes at the group's strain, and the
+  others get their anti-cascade grace (10 ticks at half the strain rate, held under the limit) in that same pass.
+  Before, all the beams of a group reached the limit together and all snapped on one tick. `TractorGroupCascadeTest`
+  runs 2, 3 and 6 beams and unequal strengths: every strain out is at least 10 ticks after the one before, in that
+  order.
+- **Beams in different modes on one hull do not share.** A HOLD beside a PUSH on the same hull is two buckets: each
+  pulls as it would alone (`TractorGroupModesTest`).
+
+Alone, `share = 1` and nothing changes. `TractorGroupShareTest` is the first proof: at 35 m/s one beam tears off and
+gives up as before, two that take her on one tick hold her, two at 10 % still give up, and the one left after a beam
+goes pulls the whole load. `TractorEmitterClassesIntegrationTest` finds light, standard and capital beams each pulling
+the same fraction of their own caps.
+
+An earlier text of this amendment said the group pulled "as one beam with the caps together" and that the stability
+was re-proved with shares; the first version applied the acceleration cap to the whole group, so on a light hull N
+beams pulled like one (Tractor review, 31 December 2026). That is corrected above.
+
+In the same change three faults in calling help after a snap were fixed, and one rule added. The warm lead was
+offered to itself as its own helper; the group ended on the tick its lead snapped, so the call never ran; and a
+group with no beam left bound neither hull's view, so it had no aim and found no candidate. The rule: a lead torn
+off by strain (`OVERSTRAINED`) calls at least one helper, even when the load is under one beam's headroom, since
+one beam has just shown it cannot hold her. `TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheLeadItself`
+is the proof.
 
 ## Consequences and limits
 
