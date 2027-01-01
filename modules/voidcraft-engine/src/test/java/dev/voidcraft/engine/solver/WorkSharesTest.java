@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -95,6 +96,34 @@ final class WorkSharesTest {
         shares.open();
         shares.choose(List.of(replacement));
         assertFalse(replacement.held);
+    }
+
+    @Test
+    void moreWritersThanThousandthsCannotStarveTheFirstCrash() {
+        var shares = new WorkShares(new RegionConfig(1, 1, 15, 2000, 10, 2000, 1, 24), new ContactBook());
+        var groups = new ArrayList<WorkShares.Crash>();
+        for (int id = 1; id <= 1001; id++) {
+            var crash = new WorkShares.Crash();
+            crash.bodies.add(new BodyId(id));
+            crash.solved = true;
+            groups.add(crash);
+        }
+        shares.open();
+        shares.choose(groups);
+        for (var crash : groups) {
+            shares.did(crash, crash.bodies, 1, true, 1, RegionConfig.STEP, true);
+        }
+        shares.close();
+        for (int tick = 1; tick <= 2; tick++) {
+            shares.open();
+            shares.choose(groups);
+            shares.close();
+            long left = groups.stream().mapToLong(crash -> shares.known(crash.first().value()).toWrite).sum();
+            assertEquals((1001 - tick) * 1000L, left);
+        }
+        for (var crash : groups) {
+            assertTrue(shares.known(crash.first().value()).toWrite < 1000, "starved " + crash.first());
+        }
     }
 
     @Test
