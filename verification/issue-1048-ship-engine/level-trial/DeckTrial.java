@@ -2,9 +2,11 @@ package dev.voidcraft.trial;
 
 import dev.voidcraft.adapter.fabric.aboard.ShipCellShapes;
 import dev.voidcraft.engine.live.BodySlide;
+import dev.voidcraft.engine.live.DeckStep;
 import dev.voidcraft.model.block.BlockCollisionBox;
 import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
@@ -61,6 +63,9 @@ final class DeckTrial {
             checkPath(deck, "ladder", false, false, false);
             put(deck, BASE, Blocks.AIR.defaultBlockState());
             checkPlate(deck);
+            follow(deck, 0);
+            follow(deck, 0.125);
+            duct(deck);
         }
         int after = host.getChunkSource().getLoadedChunksCount();
         if (after != loaded) throw new AssertionError("Host chunk count " + loaded + " -> " + after);
@@ -108,6 +113,70 @@ final class DeckTrial {
         }
     }
 
+    private static List<BodySlide.Shape> nearby(ShipLevel level, BlockRegion area) {
+        if (area.cellCount() > 256) throw new AssertionError("unexpected probe volume " + area);
+        var boxes = new ArrayList<BodySlide.Shape>();
+        // Include neighbours whose shapes can extend into the swept cells. Never load a column.
+        for (int x = area.min().x() - 1; x <= area.max().x() + 1; x++) {
+            for (int z = area.min().z() - 1; z <= area.max().z() + 1; z++) {
+                if (!level.hasChunk(x >> 4, z >> 4)) continue;
+                for (int y = area.min().y() - 1; y <= area.max().y() + 1; y++) {
+                    if (ShipBand.contains(x, y, z)) boxes.addAll(shapes(level, new BlockPos(x, y, z)));
+                }
+            }
+        }
+        return boxes;
+    }
+
+    private static ShipFrame platePose(int tick) {
+        var turn = Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(tick));
+        var roll = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(Math.min(tick, 60)));
+        var orientation = Rotation.normalized(turn.y() * roll.z(), turn.y() * roll.w(),
+                turn.w() * roll.z(), turn.w() * roll.w());
+        return new ShipFrame(WORLD, ShipBand.PIVOT, new WorldPoint(tick, 72, 0), orientation, 1);
+    }
+
+    private static void follow(ShipLevel deck, double stride) {
+        var half = new WorldVector(0.3, 0.9, 0.3);
+        var feet = ShipBand.PIVOT;
+        double distance = 0;
+        double worst = 0;
+        for (int tick = 1; tick <= 1200; tick++) {
+            double dx = (tick - 1) / 80 % 2 == 0 ? stride : -stride;
+            distance += dx;
+            var result = DeckStep.move(platePose(tick), feet, half, new ModelVector(dx, -0.08, 0),
+                    area -> nearby(deck, area));
+            feet = result.feet();
+            var expected = ShipBand.PIVOT.plus(new ModelVector(distance, 0, 0));
+            double error = feet.minus(expected).length();
+            if (!result.onDeck() || result.slide().embedded() || error > 0.01) {
+                throw new AssertionError("deck tick " + tick + " stride=" + stride + " error=" + error + " " + result);
+            }
+            worst = Math.max(worst, error);
+        }
+        System.out.println("LEVEL_TRIAL CONTINUOUS ticks=1200 stride=" + stride + " worstMetres=" + worst);
+    }
+
+    private static void duct(ShipLevel deck) {
+        for (int x = -11; x <= -7; x++) put(deck, BASE.offset(x, 1, 7), Blocks.IRON_BLOCK.defaultBlockState());
+        var start = ShipBand.PIVOT.plus(new ModelVector(-10.5, 0, 7.5));
+        var stride = new ModelVector(0.125, -0.08, 0);
+        var tall = DeckStep.move(platePose(0), start, new WorldVector(0.3, 0.9, 0.3), stride,
+                area -> nearby(deck, area));
+        if (!tall.slide().embedded()) throw new AssertionError("standing in a one-block duct");
+        var feet = start;
+        for (int i = 0; i < 32; i++) {
+            var result = DeckStep.move(platePose(0), feet, new WorldVector(0.3, 0.3, 0.3), stride,
+                    area -> nearby(deck, area));
+            if (!result.onDeck() || result.slide().embedded()) throw new AssertionError("duct step " + i);
+            feet = result.feet();
+        }
+        if (feet.minus(start).minus(new ModelVector(4, 0, 0)).length() > 1e-8) {
+            throw new AssertionError("blocked crawl " + feet);
+        }
+        System.out.println("LEVEL_TRIAL DUCT standing=blocked crawl=4");
+    }
+
     private static void checkPlate(ShipLevel deck) {
         for (int x = -16; x < 16; x++) {
             for (int z = -16; z < 16; z++) {
@@ -121,11 +190,7 @@ final class DeckTrial {
         }
         double worst = 0;
         for (int tick = 0; tick <= 1200; tick++) {
-            var turn = Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(tick));
-            var roll = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(Math.min(tick, 60)));
-            var orientation = Rotation.normalized(turn.y() * roll.z(), turn.y() * roll.w(),
-                    turn.w() * roll.z(), turn.w() * roll.w());
-            var frame = new ShipFrame(WORLD, ShipBand.PIVOT, new WorldPoint(tick, 72, 0), orientation, 1);
+            var frame = platePose(tick);
             var up = frame.toWorld(new ModelVector(0, 1, 0));
             var centre = frame.worldAnchor().plus(up.scaled(2));
             var body = standing(centre.x(), centre.y() - 0.9, centre.z());
