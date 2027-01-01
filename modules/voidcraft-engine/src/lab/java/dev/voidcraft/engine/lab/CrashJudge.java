@@ -314,6 +314,7 @@ public final class CrashJudge {
             Map<String, List<String>> told) {
         if (change instanceof Change.CellLost gone) {
             JudgeBody body = bodies.get(gone.body());
+            double wear = body == null ? 0.0 : body.wear.getOrDefault(gone.cell(), 0.0);
             MaterialRow row = body == null ? null : body.take(gone.cell());
             if (row == null) {
                 fault(Fault.Kind.CELLS_AND_WEIGHT, gone.body() + " lost " + gone.cell() + ", which was not there");
@@ -321,9 +322,10 @@ public final class CrashJudge {
             }
             tell(told, body.label, "lost " + gone.cell());
             lost.merge(root(body.label), 1, Integer::sum);
-            damaged(body.label, gone.contact(), gone.cause(), row, damageNow);
+            damaged(body.label, gone.contact(), gone.cause(), row, wear, damageNow);
             return 1;
         } else if (change instanceof Change.GroundLost gone) {
+            double wear = ground.wear.getOrDefault(gone.cell(), 0.0);
             int row = ground.take(gone.cell());
             if (row == 0) {
                 fault(Fault.Kind.CELLS_AND_WEIGHT, "ground " + gone.cell() + " broke, and there was none that may");
@@ -331,7 +333,7 @@ public final class CrashJudge {
             }
             tell(told, nameOf(gone.by()), "broke ground " + gone.cell());
             damaged(nameOf(gone.by()), Optional.of(new ContactId(gone.by(), Optional.empty(), 1)), gone.cause(),
-                    table.row(row), damageNow);
+                    table.row(row), wear, damageNow);
             return 1;
         } else if (change instanceof Change.GroundDamaged worn) {
             if (!ground.damage(worn.cell(), worn.wear(), worn.depth())) {
@@ -532,12 +534,15 @@ public final class CrashJudge {
     }
 
     private void damaged(String label, Optional<ContactId> contact, LossCause cause, MaterialRow row,
-            Map<Watch, Double> damageNow) {
+            double wear, Map<Watch, Double> damageNow) {
+        // A tear costs only what prior crushing has not already paid. A caller adds no damage.
+        double prior = wear * row.crushWork();
         if (cause == LossCause.TAKEN) {
+            damage += prior;
             return;
         }
         double joules = cause == LossCause.TORN ? row.tearWork() : row.crushWork();
-        damage += joules;
+        damage += Math.max(prior, joules);
         String one = counted(label);
         Set<String> names = new HashSet<>(Set.of(one));
         contact.ifPresent(id -> {
