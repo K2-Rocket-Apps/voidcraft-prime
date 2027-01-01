@@ -23,7 +23,7 @@ final class PadFilm {
     record Held(long until, int buttons, double[] axes) {
     }
 
-    private static final boolean ON = Boolean.getBoolean("voidcraft.warp.film");
+    static final boolean ON = Boolean.getBoolean("voidcraft.warp.film");
     private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/pad-film");
     private static final Held REST = new Held(Long.MAX_VALUE, 0, new double[6]);
 

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.client.gamepad.Pad.Layout;
 import dev.voidcraft.client.gamepad.Pad.Sample;
 import dev.voidcraft.client.gamepad.Pad.Tune;
@@ -43,9 +44,9 @@ final class PadArt {
     private PadArt() {
     }
 
-    /** @return seconds, wrapped so that a shader's float never grows coarse */
-    static float time() {
-        return (float) ((System.nanoTime() - START) / 1e9 % 3600);
+    /** @return seconds, wrapped so that a shader's float never grows coarse; still for who wants less motion */
+    static float time(boolean still) {
+        return still ? 0 : (float) ((System.nanoTime() - START) / 1e9 % 3600);
     }
 
     private static void set(ShaderInstance shader, String name, float... values) {
@@ -67,7 +68,7 @@ final class PadArt {
         g.flush();
         try {
             set(shader, "Size", (float) w, (float) h);
-            set(shader, "Time", time());
+            set(shader, "Time", time(AccessibilityHolder.get().motionReduced()));
             set(shader, "Accent", .31f, .88f, 1);
             uniforms.accept(shader);
             RenderSystem.enableBlend();

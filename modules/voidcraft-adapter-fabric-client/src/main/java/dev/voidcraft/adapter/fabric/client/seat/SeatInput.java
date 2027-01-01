@@ -35,6 +35,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -262,7 +263,7 @@ public final class SeatInput {
             SeatNetworking.send(new SeatCommand.Stand());
             return;
         }
-        if (screenOpen || !minecraft.isWindowActive()) {
+        if (screenOpen || !Gamepad.listening(minecraft)) {
             // A screen takes the keys away (vanilla lifts them), so the stick is centred and the server told: the
             // ship must not go on accelerating or turning on the last demand while chat or a menu is open.
             if (!FighterFlightInput.active() && !Arrays.equals(lastStick, NEUTRAL)) {
@@ -288,8 +289,7 @@ public final class SeatInput {
             }
             switch (choice) {
                 case FLIGHT, COMBAT, POWER, SENSORS, SYSTEMS -> SeatClientState.mode(SeatMode.valueOf(choice.name()));
-                case RETICLE -> reticleTarget(player).ifPresent(token -> SeatNetworking.send(
-                        new SeatCommand.Designate(token)));
+                case RETICLE -> targetAhead(player);
                 case FIRE_GROUP -> SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
                 case ENGINE -> allocate(PowerFamily.ENGINES);
                 case WEAPONS -> allocate(PowerFamily.WEAPONS);
@@ -369,7 +369,7 @@ public final class SeatInput {
                     BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET));
         }
         while (targetReticle.consumeClick()) {
-            reticleTarget(player).ifPresent(token -> SeatNetworking.send(new SeatCommand.Designate(token)));
+            targetAhead(player);
         }
         power(powerEngines, PowerFamily.ENGINES);
         power(powerShields, PowerFamily.SHIELDS);
@@ -499,6 +499,16 @@ public final class SeatInput {
         if (!Arrays.equals(axes, lastStick)) {
             SeatNetworking.send(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));
             lastStick = axes;
+        }
+    }
+
+    /** Asks for the contact at the reticle, or says that there is none, so that the order is never silent. */
+    private static void targetAhead(LocalPlayer player) {
+        OptionalLong token = reticleTarget(player);
+        if (token.isPresent()) {
+            SeatNetworking.send(new SeatCommand.Designate(token.getAsLong()));
+        } else {
+            player.displayClientMessage(Component.translatable("message.voidcraft.seat.nothing_ahead"), true);
         }
     }
 

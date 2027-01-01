@@ -218,6 +218,11 @@ public final class Gamepad {
         return !stick.equals(SeatCommand.Stick.CENTRED) || stopping();
     }
 
+    /** Whether the game takes input now: its window is in front, or a filmed controller plays, which needs no focus. */
+    public static boolean listening(Minecraft client) {
+        return client.isWindowActive() || PadFilm.ON && device == PadFilm.DEVICE;
+    }
+
     public static SeatWheel wheel() {
         return WHEEL_MENU;
     }
@@ -247,9 +252,13 @@ public final class Gamepad {
         return true;
     }
 
+    /** The pad is not in use any more, however that came: the mouse, another window, or the plug pulled out. */
     private static void release() {
         active = false;
         letGo();
+        if (Minecraft.getInstance() != null) {
+            NAV.handOver(Minecraft.getInstance());
+        }
     }
 
     /** Lets go of everything the pad holds down in the game. */

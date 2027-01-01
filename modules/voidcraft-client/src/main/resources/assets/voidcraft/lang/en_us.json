@@ -3058,6 +3058,7 @@
   "entity.voidcraft.nullstar": "Nullstar Warhead",
   "message.voidcraft.seat.seated": "Seated. Chair exit and control-release keys are shown on your HUD",
   "message.voidcraft.seat.occupied": "Someone is already sitting here",
+  "message.voidcraft.seat.nothing_ahead": "No contact ahead. Turn towards one, or choose Next target.",
   "message.voidcraft.seat.released": "Control released. You are still seated; press Take Control to resume",
   "message.voidcraft.seat.cannot_sit": "There is no room to sit here",
   "key.categories.voidcraft.seat": "Voidcraft Command Seat",

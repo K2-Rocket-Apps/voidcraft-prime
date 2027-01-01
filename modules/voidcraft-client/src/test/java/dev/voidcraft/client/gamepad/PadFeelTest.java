@@ -312,4 +312,19 @@ class PadFeelTest {
         assertEquals(600, Profile.load(file).lookX);
         assertEquals(25, Profile.load(file).cursor);
     }
+
+    @Test
+    @DisplayName("settings that can't be read are put aside, not written over; a first start leaves nothing behind")
+    void unreadableProfileIsKept(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path file = dir.resolve("pad.properties");
+        String newer = "look.x=333\nlayout=A_PAD_OF_THE_FUTURE\n";
+        java.nio.file.Files.writeString(file, newer);
+        assertEquals(new Profile().lookX, Profile.load(file).lookX);
+        new Profile().save(file);
+        assertEquals(newer, java.nio.file.Files.readString(dir.resolve("pad.properties.unreadable")));
+        Profile.load(dir.resolve("none.properties"));
+        try (var all = java.nio.file.Files.list(dir)) {
+            assertEquals(2, all.count());
+        }
+    }
 }

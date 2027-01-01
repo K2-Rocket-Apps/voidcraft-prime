@@ -57,7 +57,8 @@ void main() {
     vec3 glass = mix(vec3(0.010, 0.050, 0.085), vec3(0.030, 0.125, 0.185), rise * rise);
     glass += Accent * cells * 0.05 * rise;
     vec3 hot = mix(Accent * 0.20, Accent * 0.78, rise) + cells * Accent * 0.12;
-    float sweep = exp(-pow((fract(Time * 0.55) * 1.5 - 0.25 - rise) * 5.0, 2.0));
+    float from = (fract(Time * 0.55) * 1.5 - 0.25 - rise) * 5.0;
+    float sweep = exp(-from * from);
     hot += Accent * sweep * 0.25;
     float edge = min(min(r - inner, outer - r), gap - 0.011);
     float rim = 1.0 - smoothstep(0.0, 0.012 + aa, edge);

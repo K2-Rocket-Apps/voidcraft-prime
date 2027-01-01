@@ -38,6 +38,16 @@ class PadArtResourcesTest {
         return stream;
     }
 
+    @Test
+    @DisplayName("nothing moves for who wants less motion, and no shader takes a power of what may be negative")
+    void stillAndSafe() throws IOException {
+        assertEquals(0, PadArt.time(true));
+        for (PadShaders.Part part : PadShaders.Part.values()) {
+            String source = read("/assets/voidcraft/shaders/core/" + part.file + ".fsh");
+            assertFalse(Pattern.compile("pow\\([^;]*, 2\\.0\\)").matcher(source).find(), part.file);
+        }
+    }
+
     private static String read(String path) throws IOException {
         try (InputStream stream = open(path)) {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);

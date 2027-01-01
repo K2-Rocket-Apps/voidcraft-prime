@@ -34,7 +34,8 @@ void main() {
     float inside = 1.0 - smoothstep(-aa, 0.0, d);
     float edge = 1.0 - smoothstep(0.55, 0.55 + aa, abs(d + 0.55));
     float cells = 1.0 - smoothstep(0.015, 0.06, comb(p / 11.0));
-    float band = exp(-pow((uv.x * 0.7 + uv.y * 0.3 - fract(Time * 0.045) * 1.6 + 0.3) * 7.0, 2.0));
+    float from = (uv.x * 0.7 + uv.y * 0.3 - fract(Time * 0.045) * 1.6 + 0.3) * 7.0;
+    float band = exp(-from * from);
     vec3 color = mix(vec3(0.022, 0.088, 0.130), vec3(0.006, 0.030, 0.052), uv.y);
     color += Accent * (cells * Grid * (0.030 + 0.10 * band) + band * 0.022);
     color += Accent * exp(d * 0.30) * 0.10;

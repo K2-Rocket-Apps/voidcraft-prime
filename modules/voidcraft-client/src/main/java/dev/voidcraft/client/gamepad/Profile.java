@@ -7,6 +7,7 @@ import dev.voidcraft.client.gamepad.Pad.Sample;
 import dev.voidcraft.client.gamepad.Pad.Tune;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.EnumMap;
@@ -214,7 +215,16 @@ public final class Profile {
                 }
             }
             return result;
+        } catch (NoSuchFileException first) {
+            return new Profile();
         } catch (IOException | IllegalArgumentException unreadable) {
+            // Put aside, not lost: the next save would write over it.
+            try {
+                Files.move(path, path.resolveSibling(path.getFileName() + ".unreadable"),
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException held) {
+                // It can't be moved either; the defaults still let the pad work.
+            }
             return new Profile();
         }
     }
