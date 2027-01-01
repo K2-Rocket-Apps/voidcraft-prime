@@ -25,7 +25,12 @@ include 6,396 direct calls and 14 method references. Looking only for direct inv
 ten readers. For example, BlockGetter.getBlockStates uses a method reference to read each position in a
 stream. The compiler records the target of that reference in the bootstrap arguments of invokedynamic.
 
+The [reader list](world-reader-calls.tsv) records 5,367 distinct combinations of reader and query. Each
+row includes the planned policy. Look up the full query signature in the query table for the reason.
+
 `build/reports/ship-engine/world-readers.tsv` lists each reader and the distinct queries it invokes.
+`world-reader-changes.tsv` in the same directory reports additions as `unlisted` and removals as `stale`.
+A change of policy appears as both. The comparison catches changes of caller even when the totals match.
 `world-readers.txt` reports calls, references, reader count and missing or stale decisions. The report is
 advisory in Phase 3. A decision describes routing intent. It does not demonstrate that the implementation
 takes that path.

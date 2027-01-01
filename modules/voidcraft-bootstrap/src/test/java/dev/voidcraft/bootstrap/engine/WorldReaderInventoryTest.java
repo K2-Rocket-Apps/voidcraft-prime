@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.engine;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -187,6 +188,29 @@ final class WorldReaderInventoryTest {
                 "getBlockStates reads blocks through a method reference");
     }
 
+    private static List<String> differences(List<String> expected, List<String> actual) {
+        var unseen = new TreeSet<>(actual);
+        var retired = new TreeSet<>(expected);
+        unseen.removeAll(new HashSet<>(expected));
+        retired.removeAll(new HashSet<>(actual));
+        var delta = new ArrayList<String>();
+        unseen.forEach(row -> delta.add("unlisted\t" + row));
+        retired.forEach(row -> delta.add("stale\t" + row));
+        return delta;
+    }
+
+    @Test
+    void reportCallerChangesEvenWhenEveryQuestionIsClassifiedAndTheTotalsMatch() {
+        String query = "\tgetBlockState(Lnet/minecraft/core/BlockPos;)"
+                + "Lnet/minecraft/world/level/block/state/BlockState;";
+        String unchanged = "same()V" + query + "\tship-blocks";
+        String removed = "old()V" + query + "\tship-blocks";
+        String added = "new()V" + query + "\tship-blocks";
+        assertEquals(List.of("unlisted\t" + added, "stale\t" + removed),
+                differences(List.of(unchanged, removed), List.of(added, unchanged)));
+        assertTrue(differences(List.of(removed, unchanged), List.of(unchanged, removed)).isEmpty());
+    }
+
     @Test
     void reportTheReadersAndEveryMissingDecision() throws IOException {
         var questions = questions();
@@ -215,6 +239,9 @@ final class WorldReaderInventoryTest {
             }
         }
         Files.write(REPORTS.resolve("world-readers.tsv"), rows);
+        var baseline = Files.readAllLines(INVENTORY.resolve("world-reader-calls.tsv"));
+        var delta = differences(baseline, rows);
+        Files.write(REPORTS.resolve("world-reader-changes.tsv"), delta);
         var missing = new TreeSet<>(questions);
         missing.removeAll(planned.keySet());
         var stale = new TreeSet<>(planned.keySet());
@@ -222,8 +249,9 @@ final class WorldReaderInventoryTest {
         var report = List.of("classes " + scan.parents.size(), "world questions " + questions.size(),
                 "call sites " + sites, "direct call sites " + (sites - references), "method references " + references,
                 "reader methods " + readers.size(), "missing decisions " + missing,
-                "stale decisions " + stale);
+                "stale decisions " + stale, "reader changes " + delta.size());
         Files.write(REPORTS.resolve("world-readers.txt"), report);
         report.forEach(System.out::println);
+        delta.forEach(System.out::println);
     }
 }
