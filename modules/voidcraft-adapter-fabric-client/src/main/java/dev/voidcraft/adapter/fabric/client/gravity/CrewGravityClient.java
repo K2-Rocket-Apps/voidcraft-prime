@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -307,12 +308,13 @@ public final class CrewGravityClient {
      * @return true when this handled the tick and vanilla travel must not run
      */
     public static boolean travel(LocalPlayer player, Vec3 input) {
-        Level level = player.level();
+        Level host = player.level();
         // The server's own gates (CrewGravityHook.mayBeHeld): a sleeper is not stood on the deck.
         boolean wanted = serverHeld && !player.isPassenger() && !player.isSpectator() && !player.isFallFlying()
                 && !player.isSleeping();
-        Optional<Matrix4dc> transform = wanted
-                ? ClientShips.engine().tickShipToWorld(level, serverShip)
+        Optional<ClientLevel> deck = wanted ? storage(host, serverShip) : Optional.empty();
+        Optional<Matrix4dc> transform = deck.isPresent()
+                ? ClientShips.engine().tickShipToWorld(host, serverShip)
                 : Optional.empty();
         if (transform.isEmpty()) {
             if (active && wanted && ship == serverShip && transformMissing < TRANSFORM_GRACE_TICKS) {
@@ -328,8 +330,9 @@ public final class CrewGravityClient {
         }
         transformMissing = 0;
         Matrix4dc shipToWorld = transform.get();
+        ClientLevel level = deck.orElseThrow();
         if (!active || ship != serverShip) {
-            Boarded boarded = board(player, shipToWorld);
+            Boarded boarded = board(player, shipToWorld, level);
             if (boarded == Boarded.WAITING) {
                 // Placed aboard her, but her new transform is not here yet: still where the server put them.
                 player.setDeltaMovement(Vec3.ZERO);
@@ -501,7 +504,7 @@ public final class CrewGravityClient {
      * where they board. The world point the move carried was hers on the tick the server decided
      * it; a ship under way has since carried her deck on past it.
      */
-    private static Boarded board(LocalPlayer player, Matrix4dc shipToWorld) {
+    private static Boarded board(LocalPlayer player, Matrix4dc shipToWorld, ClientLevel level) {
         Vector3d boarding;
         Optional<ModelPoint> placedAt = PLACEMENT.on(serverShip);
         if (placedAt.isPresent()) {
@@ -526,7 +529,6 @@ public final class CrewGravityClient {
             boarding = new Vector3d(localEye.x(), localEye.y() - player.getEyeHeight(), localEye.z());
         }
         PLACEMENT.spent();
-        Level level = player.level();
         for (double lift = 0; lift <= BOARDING_LIFT_LIMIT; lift += 0.125) {
             if (level.noCollision(box(player, boarding.x(), boarding.y() + lift, boarding.z()))) {
                 boarding.y += lift;
@@ -558,6 +560,10 @@ public final class CrewGravityClient {
 
     /** What one boarding attempt did. */
     private enum Boarded { YES, NO, WAITING }
+
+    private static Optional<ClientLevel> storage(Level host, long id) {
+        return host instanceof ClientLevel client ? ClientShips.engine().storageLevel(client, id) : Optional.empty();
+    }
 
     private static boolean overDeck(Level level, Vector3d localFeet, double reach) {
         ModelPoint point = new ModelPoint(localFeet.x(), localFeet.y(), localFeet.z());
@@ -616,7 +622,7 @@ public final class CrewGravityClient {
         // Over her deck, Valkyrien Skies goes on carrying them with her hull, so the hull's own
         // velocity is not theirs to keep as well: handing it over too would count her motion twice and
         // fling them along the deck at her speed. Only off her deck do they leave with it.
-        if (!overDeck(player.level(), feet, DECK_SEARCH_CELLS)) {
+        if (storage(player.level(), ship).filter(level -> overDeck(level, feet, DECK_SEARCH_CELLS)).isEmpty()) {
             Optional<Vector3d> carried = ClientShips.engine().worldVelocityAt(player.level(), ship,
                     player.getX(), player.getEyeY(), player.getZ());
             carried.ifPresent(perSecond -> world.add(perSecond.x() / 20.0, perSecond.y() / 20.0,
@@ -732,7 +738,7 @@ public final class CrewGravityClient {
 
     /**
      * Minecraft's own collision, including its step up onto a stair or slab, run against the ship's
-     * blocks where they are stored: unrotated, in her shipyard.
+     * unrotated blocks in the level that stores them.
      */
     static Vec3 collide(Level level, AABB box, Vec3 movement, boolean grounded) {
         Vec3 moved = movement.lengthSqr() == 0.0
