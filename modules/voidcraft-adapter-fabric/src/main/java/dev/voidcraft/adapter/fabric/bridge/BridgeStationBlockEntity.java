@@ -2068,7 +2068,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (order != null && (held.isEmpty() || held.get().token() != token)) {
             return;
         }
-        var handle = host.shipHandle(gateway, dimensionOf(server), cellOf(worldPosition));
+        var handle = host.shipHandle(gateway, PlacedBlocks.at(server, worldPosition));
         if (handle.isEmpty()) {
             return;
         }
@@ -2092,7 +2092,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         }
         var ship = host.ship().orElseThrow();
         var current = BridgeStationBridge.statusSource().flatMap(source -> source.aimState(session.get(), ship, role));
-        var handle = host.shipHandle(gateway, dimensionOf(server), cellOf(worldPosition));
+        var handle = host.shipHandle(gateway, PlacedBlocks.at(server, worldPosition));
         if (handle.isEmpty() || current.isEmpty() || current.get().token() != token) {
             return;
         }
