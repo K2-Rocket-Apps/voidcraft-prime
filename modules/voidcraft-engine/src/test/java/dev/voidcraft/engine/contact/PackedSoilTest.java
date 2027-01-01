@@ -240,6 +240,30 @@ class PackedSoilTest {
         }
     }
 
+    @Test
+    void identicalGroundColumnsKeepEqualWearWhenTheWholeFootStops() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 2, 60, 1), at(0.02, 0));
+        for (int i = 0; i < 150; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var end = step.view().body(ONE);
+            if (Math.abs(start.y() - centre(region).y()) > 1e-10 || step.groups().isEmpty()
+                    || step.groups().get(0).ledger().motionBefore() < 1) {
+                continue;
+            }
+            var contacts = step.changes().stream().filter(Change.GroundDamaged.class::isInstance)
+                    .map(Change.GroundDamaged.class::cast).toList();
+            assertEquals(2, contacts.size());
+            assertEquals(contacts.get(0).wear(), contacts.get(1).wear(), 1e-6);
+            assertEquals(0, end.motion().velocity().length(), 1e-6);
+            var next = region.step(StepInput.NONE);
+            assertTrue(next.changes().stream().noneMatch(Change.GroundDamaged.class::isInstance));
+            return;
+        }
+        throw new AssertionError("The two columns never caught the falling plate");
+    }
+
     /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */
     @Test
     void aLightBodyHardlyDigsIn() {
