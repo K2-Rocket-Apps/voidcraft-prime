@@ -36,11 +36,15 @@ final class ShipPackageCodecTest {
     private static final UUID RIDER = new UUID(101, 201);
 
     static ShipHeader header(long owner, long save, Optional<ShipHeader.Transfer> transfer) {
+        return header(928, owner, save, transfer);
+    }
+
+    static ShipHeader header(long serial, long owner, long save, Optional<ShipHeader.Transfer> transfer) {
         var region = RegionId.local(new DimensionKey("voidcraft", "space"));
         var pose = new HullPose(region, 11, 12, 13, 0, 0, 0, 1, -4.5, 0, 1, 0, 0.3, 0);
         int x = ShipBand.ORIGIN_XZ;
         var box = new CellBox(x - 10, 1270, x - 5, x + 10, 1290, x + 40);
-        return new ShipHeader(3465, new ShipId(18, 928), 401, new ShipKey(302), "Zephyr", pose, box, 140,
+        return new ShipHeader(3465, new ShipId(18, serial), serial + 1, new ShipKey(serial + 2), "Zephyr", pose, box, 140,
                 List.of(RIDER, new UUID(9, 4)), owner, save, 2, 6, "fleet", 17, transfer,
                 OptionalLong.of(28), Optional.of("endeavour3"), "today", "test-194", 1000, 4900,
                 new ModelPoint(x + 2.5, 1282.25, x + 1.5));
