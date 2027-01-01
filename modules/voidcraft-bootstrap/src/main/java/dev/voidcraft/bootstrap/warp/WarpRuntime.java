@@ -42,6 +42,7 @@ import dev.voidcraft.model.navigation.Lane;
 import dev.voidcraft.model.navigation.PlanStatus;
 import dev.voidcraft.model.navigation.RouteLeg;
 import dev.voidcraft.model.navigation.RoutePlan;
+import dev.voidcraft.model.physics.TeleportTurn;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
 import dev.voidcraft.model.power.ReactorMode;
 import dev.voidcraft.model.power.ReactorStatus;
@@ -3848,9 +3849,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             }
             WarpRecord record = recordOf(entry.getKey());
             Optional<ShipHandle> handle = ships.directory().resolve(entry.getKey()).value();
+            // Native dragging already turns the view on small movements. Both draggers
+            // discard a teleport, so carry the actual change of frame on those turns.
+            Rotation from = a.before();
+            Rotation to = frame.get().rotation();
+            double degrees = TeleportTurn.degrees(from.x(), from.y(), from.z(), from.w(),
+                    to.x(), to.y(), to.z(), to.w());
+            Rotation before = TeleportTurn.teleported(degrees) ? from : to;
             if (record.state() != State.ENGAGING) {
                 // Called off while the engine was turning her: her riders are put back, and she is let go.
-                placeRiders(entry.getKey(), frame.get(), frame.get().rotation());
+                placeRiders(entry.getKey(), frame.get(), before);
                 ships.holdStill(entry.getKey(), false);
                 handle.ifPresent(h -> letGo(h, record, Optional.of(frame.get().worldAnchor())));
                 rosters.remove(entry.getKey());
@@ -3859,11 +3867,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                 continue;
             }
             ships.holdStill(entry.getKey(), true);
-            // Not turned here: a hull turned where she stands carries her riders' facing round with her already
-            // (Valkyrien Skies drags the yaw of those on her, client side). Turning them as well turned them twice:
-            // seen live, 2026-12-27, a -135 degree turn left a pilot 90 degrees off her viewscreen (-270 = +90). The
-            // corridor and lane moves carry her kilometres, where nothing drags them, and those do turn them.
-            placeRiders(entry.getKey(), frame.get(), frame.get().rotation());
+            placeRiders(entry.getKey(), frame.get(), before);
         }
     }
 
