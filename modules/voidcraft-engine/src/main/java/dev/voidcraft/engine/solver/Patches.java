@@ -152,6 +152,7 @@ final class Patches {
         /** A bearing force without a hit turns the body from the start of this part. */
         double turnOffset;
         int number;
+        boolean carriedPressure;
 
         /** A steady load that causes no wear. */
         boolean bears(PushSolve solve, double dt) {
@@ -503,6 +504,12 @@ final class Patches {
      */
     boolean timeArms(Patch patch, double[] holder, double[] owner, double dt) {
         int number = patch.number;
+        // An unloaded candidate has no impulse to move its lever arm. Once this solve
+        // loads the patch, follow the limiting arm even if a later iterate reaches zero.
+        patch.carriedPressure |= solve.push[number] > 0.0;
+        if (!patch.carriedPressure) {
+            return false;
+        }
         double time = when(patch, holder, owner, 0.5);
         Mover a = patch.holder;
         Mover b = patch.owner;

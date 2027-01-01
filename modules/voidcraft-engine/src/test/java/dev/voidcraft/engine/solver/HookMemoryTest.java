@@ -1861,6 +1861,35 @@ class HookMemoryTest {
     }
 
     @Test
+    void anIdlePatchKeepsItsGeometricArmUntilItActuallyCarriesPressure() {
+        var a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 0, Outside.NONE, false);
+        var b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var solve = new PushSolve(new Mover[] {a, b});
+        var patches = new Patches(null, solve);
+        var patch = new Patches.Patch();
+        patch.holder = a;
+        patch.owner = b;
+        patch.closing = 1.5;
+        patch.number = solve.patch(0, 1, 0, 0, 1, 5);
+        patch.enters = 0.125;
+        patch.mean = 0.4;
+        a.after[0] = 2;
+        solve.arm(solve.armOne, patch.number, -a.centre[0], -a.centre[1], -a.centre[2]);
+        solve.arm(solve.armTwo, patch.number, -b.centre[0], -b.centre[1], -b.centre[2]);
+        double[] still = new double[6];
+        assertFalse(patches.timeArms(patch, still, still, 0.01));
+        assertEquals(-a.centre[0], solve.armOne[0], 1e-12);
+        // Once loaded, even the next iterate at zero follows the limiting time of the hit.
+        solve.push[0] = 1;
+        patches.timeArms(patch, still, still, 0.01);
+        solve.push[0] = 0;
+        patches.timeArms(patch, still, still, 0.01);
+        double shift = (0.5 - patch.enters) * 0.01;
+        assertEquals(shift - a.centre[0], solve.armOne[0], 1e-12);
+        assertEquals(-shift - b.centre[0], solve.armTwo[0], 1e-12);
+    }
+
+    @Test
     void zeroCapacityContactHasNoTimingCorrection() {
         PushSolve solve = new PushSolve(new Mover[0]);
         Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
