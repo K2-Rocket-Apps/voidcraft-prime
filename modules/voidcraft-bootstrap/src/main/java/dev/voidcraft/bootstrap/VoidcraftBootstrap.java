@@ -828,7 +828,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
             if (computer != null) {
-                computer.disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                // Fabric can notify disconnect on the connection thread. Lumen's rate,
+                // subscription and seat maps are owned by the server tick (issue #1104).
+                var leaving = handler.getPlayer();
+                server.execute(() -> {
+                    if (lumen != computer) return;
+                    var current = server.getPlayerList().getPlayer(leaving.getUUID());
+                    if (current == null || current == leaving) {
+                        computer.disconnect(ActorKeys.fromUuid(leaving.getUUID()));
+                    }
+                });
             }
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null) {

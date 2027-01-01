@@ -106,6 +106,41 @@ if aboard:
     extras.append(stage)
     data['entrypoints'].setdefault('server',[]).append('dev.voidcraft.bootstrap.gravity.MovingShipStage')
     mod.write_text(json.dumps(data))
+if '--disconnect' in sys.argv:
+    assert course
+    path=resources/'axbench.mixins.json'
+    body=json.loads(path.read_text())
+    body['server']=['DisconnectWitness']
+    path.write_text(json.dumps(body))
+    witness=run/'DisconnectWitness.java'
+    witness.write_text("""package dev.voidcraft.axbench;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+@Mixin(targets="dev.voidcraft.bootstrap.computer.LumenRuntime", remap=false)
+abstract class DisconnectWitness {
+    @Unique private volatile Thread game;
+    @Inject(method="tick",at=@At("HEAD"))
+    private void remember(CallbackInfo ci) {
+        if (game==null) game=Thread.currentThread();
+    }
+    @Inject(method="disconnect",at=@At("RETURN"))
+    private void report(dev.voidcraft.model.actor.ActorKey actor, CallbackInfo ci) {
+        for (String name:new String[]{"AegisPilot","AegisLens"}) {
+            var id=java.util.UUID.nameUUIDFromBytes(("OfflinePlayer:"+name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            if (actor.equals(dev.voidcraft.model.actor.ActorKeys.fromUuid(id))) {
+                System.out.println("PS_EXIT "+name+" onGameThread="+(Thread.currentThread()==game)+" "
+                        +Thread.currentThread().getName());
+                return;
+            }
+        }
+        System.out.println("PS_EXIT unknown actor "+actor);
+    }
+}
+""")
+    extras.append(witness)
 def args(name, tokens):
     path = run / name
     path.write_text('\n'.join('"'+str(t).replace('\\','\\\\')+'"' for t in tokens))
@@ -156,8 +191,8 @@ def command(line):
     time.sleep(.25)
 if __name__=='__main__':
     try:
-        host=launch('server','server',server,cp if aboard else (build/'ps.cp').read_text(),['nogui'],
-                    ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dps.mount='+str(battery)] if aboard else [])
+        host=launch('server','server',server,cp if aboard or '--disconnect' in sys.argv else (build/'ps.cp').read_text(),['nogui'],
+                    ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dps.mount='+str(battery)] if aboard or '--disconnect' in sys.argv else [])
         wait(lambda:'Done (' in (run/'server.log').read_text(errors='replace'))
         # Protect both clients while the second JVM starts on a flat slime chunk.
         command('gamerule doMobSpawning false')
@@ -351,6 +386,12 @@ if __name__=='__main__':
         elif course:
             from evidence import movement
             movement(run)
+            if '--disconnect' in sys.argv:
+                lines=(run/'server.log').read_text(errors='replace')
+                exits=[l.split('PS_EXIT ')[-1] for l in lines.splitlines() if 'PS_EXIT ' in l]
+                assert sorted(exits)==[name+' onGameThread=true Server thread' for name in ('AegisLens','AegisPilot')],exits
+                (run/'disconnect.txt').write_text('\n'.join(exits)+'\n')
+
         elif cloak:
             from evidence import concealment
             concealment(run)

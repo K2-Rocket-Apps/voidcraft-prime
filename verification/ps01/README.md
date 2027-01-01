@@ -269,6 +269,19 @@ The [d6897b59c retry](launcher-d6897b59c.txt) finished with a clean server exit.
 The guided blast spent 60 EU and dealt a lethal 36 EU to the wearer. This
 does not establish a fix for the disconnect crash.
 
+## Simultaneous exit
+
+Run `python verification/ps01/capture.py --course --disconnect`, then
+`python verification/ps01/scale.py --lifecycle`. A mixin installed only in
+the private runtime records the thread of the computer tick. Each named
+player must finish Lumen cleanup once on that same thread. Before the fix
+a probe at entry saw two different Netty threads enter the method. With
+the disconnect change applied to the d6897b59c runtime, the stronger return
+probe saw both calls finish on the server thread. The [two-boot trace](disconnect-1104.txt)
+also covers the same user reconnecting, the recovery lock and the spare
+projector. It does not force an old callback to run after the new login.
+The original exception was intermittent.
+
 ## Camouflage and cloak
 
 Run `python verification/ps01/capture.py --cloak`. At b02625766 the wearer was
