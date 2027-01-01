@@ -1789,6 +1789,11 @@ public final class DevCommands {
         WorldPoint origin = new WorldPoint(position.x, position.y, position.z);
         DevCommandGateway gateway = requireGateway();
         if (ship.isEmpty()) {
+            // A scenario still going refuses before a picker opens, not after the player has chosen in it.
+            Optional<String> refused = gateway.scenarioStartRefusal(scenario);
+            if (refused.isPresent()) {
+                throw new DevCommandGatewayException(refused.get());
+            }
             // ADR-0138: a scenario that casts its ships asks which ship plays each part.
             List<ScenarioRoleOption> roles = gateway.scenarioRoles(scenario);
             if (!roles.isEmpty()) {

@@ -120,8 +120,13 @@ public final class TractorCamera {
         return player == null ? Optional.empty() : ClientShips.engine().shipCarrying(player);
     }
 
-    /** Opens it when there is a beam to watch, or the films to pick from for who may start one. */
-    public static boolean openIfWatchable() {
+    /**
+     * Opens it when there is a beam to watch.
+     *
+     * @param films whether to offer the films to pick from, to who may start one, when there is none
+     * @return whether the view or the list is up
+     */
+    public static boolean openIfWatchable(boolean films) {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (player == null || client.level == null) {
@@ -135,7 +140,7 @@ public final class TractorCamera {
                         .orElse(Double.POSITIVE_INFINITY));
         boolean fresh = FILM.track() != null && now - FILM.told() < FRESH;
         if (pair.isEmpty() && !fresh) {
-            return TractorFilmPicker.open();
+            return films && TractorFilmPicker.open();
         }
         if (pair.isPresent()) {
             BeamLives.Life lead = pair.get().lead();
@@ -185,15 +190,16 @@ public final class TractorCamera {
      * One client tick.
      *
      * @param warp whether there is a warp to watch, which always wins the key
+     * @return whether it has just closed because the player was hurt
      */
-    public static void tick(boolean warp) {
+    public static boolean tick(boolean warp) {
         if (!KEEPER.isOpen()) {
-            return;
+            return false;
         }
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null) {
             close();
-            return;
+            return false;
         }
         double now = seconds();
         int hearts = (int) Math.ceil(client.player.getHealth());
@@ -210,6 +216,7 @@ public final class TractorCamera {
                         .withStyle(ChatFormatting.GRAY), true);
             }
         }
+        return why.filter(TractorCameraKeeper.Close.HURT::equals).isPresent();
     }
 
     /** @return this frame's camera, when the movie is on */

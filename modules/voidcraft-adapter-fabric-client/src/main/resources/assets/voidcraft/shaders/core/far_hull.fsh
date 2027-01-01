@@ -52,7 +52,9 @@ void main() {
     plate *= 1.0 + (hash(floor(into)) - 0.5) * 0.10 * told(1.0, pixel);
     plate *= 1.0 + (hash(floor(into / 4.0) + 7.0) - 0.5) * 0.12 * told(4.0, pixel);
     plate *= 1.0 + (hash(floor(into / 16.0) + 19.0) - 0.5) * 0.10 * told(16.0, pixel);
-    vec3 skin = paint * plate;
+    // In space the ships near by keep the game's own shade on every face of a block, by the way it points on the ship.
+    float block = side.y > 0.5 ? 1.0 : side.y < -0.5 ? 0.5 : abs(side.z) > 0.5 ? 0.8 : 0.6;
+    vec3 skin = paint * plate * mix(1.0, block, Light.z);
 
     float toSun = dot(n, Sun);
     float key = smoothstep(-0.06, 0.55, toSun) * Light.x;
@@ -60,8 +62,11 @@ void main() {
     if (Light.z > 0.5) {
         float own = max(Share.w, smoothstep(Share.x, Share.y, away));
         vec3 light = mix(vec3(0.30, 0.34, 0.45), SunColor * 1.15, key);
+        // A hull of whole blocks is all small steps, which turn some of a lit side away from the sun and some of a dark
+        // side toward it. These cells have lost them: measured on a Tempest at the handover (1 January 2027).
+        vec3 soft = mix(vec3(0.40, 0.41, 0.46), SunColor * 0.89, key);
         // Where that pass still lights her a little, this leaves out just what it will add.
-        lit = skin * (Share.z > 0.5 ? light / mix(light, vec3(1.0), own) : mix(vec3(1.0), light, own));
+        lit = skin * (Share.z > 0.5 ? soft / mix(light, vec3(1.0), own) : mix(vec3(1.0), soft, own));
         // Metal: the sun runs along her where it is thrown toward the eye, and her edge shows against the dark. It
         // comes with distance, whoever lights her, for the ships near by have none; and each plate throws it a little
         // otherwise, so that a whole flat side does not flash white at once.
@@ -77,7 +82,9 @@ void main() {
     }
     lit += (skin + 0.06) * LampColor * (0.3 + 0.7 * max(dot(n, normalize(Lamp - at + vec3(1e-4))), 0.0));
     // Lamps, windows and engines hold their own light, and more of it is seen in the dark.
-    vec3 glow = paint * 1.35 + 0.10;
+    // At the handover they are as bright as the blocks themselves.
+    float carry = Light.z > 0.5 ? smoothstep(600.0, 3000.0, away) : 1.0;
+    vec3 glow = paint * mix(0.85, 1.35, carry) + 0.10 * carry;
     lit = mix(lit, glow, lamp);
     if (Light.z < 0.5) {
         // Air: she pales into the sky a little at a time, and a lamp later than the hull.

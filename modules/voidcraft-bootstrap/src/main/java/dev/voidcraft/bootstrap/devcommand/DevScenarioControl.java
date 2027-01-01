@@ -96,6 +96,14 @@ public interface DevScenarioControl {
 
     /**
      * @param id the scenario
+     * @return why a start would be refused now, asked before a picker opens; empty when it may go ahead
+     */
+    default Optional<String> startRefusal(String id) {
+        return Optional.empty();
+    }
+
+    /**
+     * @param id the scenario
      * @return the roles it casts, each with its ships, the default first; empty when none or unknown
      */
     default List<dev.voidcraft.application.devcommand.ScenarioRoleOption> roles(String id) {

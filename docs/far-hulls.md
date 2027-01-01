@@ -127,7 +127,8 @@ the server resend everything every tick.
 Exactly one owner per ship in the main view: Valkyrien Skies once it holds 90% of her chunk columns for 0.3 s, the
 far pass while it does not, nobody when neither has her. While the far pass owns her, Valkyrien Skies' partial copy
 is hidden. Viewscreens and other secondary passes draw far hulls too, each at the level its own picture calls for. A hull beyond 95% of the view's far plane is drawn
-behind the world with a projection fitted to her, so she is not clipped.
+behind the world with a projection fitted to her, so she is not clipped. One that lies across the far plane is drawn
+both ways, each holding the part the other cuts off.
 
 The renderer is behind `FarHullRenderer` (`FarHullPass.use`). `LitFarHullRenderer` is the one in use: a side to the sun
 and a side in shade, plating that shows as she comes closer, a glint along the metal, windows and engines that hold
@@ -164,7 +165,6 @@ again inside the same budget. The GPU bytes `/voidcraftfar` shows are those the 
 
 - No occlusion: a hull behind a planet or a mountain is still drawn.
 - Off under a shader pack. Under Sodium, Valkyrien Skies' partial copy is hidden through the same path as a cloak.
-- A hull larger than the far plane is drawn with the near projection, so parts of her may be clipped.
 - A dormant ship never scanned while active has no saved shape and is not drawn.
 - The Cosco's scan grid is 128 cells a side: her 520 m hull is drawn in 5 m cells.
 - A cell's share of glow counts every solid block in it, lamps inside the hull included: only at the coarser levels

@@ -14,6 +14,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
 import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.helm.HelmConsolePresentation;
 import dev.voidcraft.client.helm.HelmConsoleView;
@@ -292,6 +293,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             flightView(!HelmFlightView.on());
             return true;
         }
+        if (WarpCamera.keyPressed(keyCode, scanCode)) {
+            return true;
+        }
         if (HelmFlightView.on()) {
             OptionalInt maneuver = HelmFlightView.maneuverFor(keyCode, scanCode);
             if (maneuver.isPresent()) {
@@ -321,9 +325,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos, topPos, title, currentView(),
-                page, accessibility, throttlePreview(),
-                BridgeStationBlockEntity.powerOf(menu.status(BridgeStationBlockEntity.HELM_IDX_POWER)));
+        HoloChrome.batch(graphics, () -> HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos,
+                topPos, title, currentView(), page, accessibility, throttlePreview(),
+                BridgeStationBlockEntity.powerOf(menu.status(BridgeStationBlockEntity.HELM_IDX_POWER))));
     }
 
     /** The panel's readings, re-derived only when what they are read from has changed. */

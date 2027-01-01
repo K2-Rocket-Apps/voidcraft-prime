@@ -272,6 +272,11 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
         }
     }
 
+    /** Whether she is in another ship's bubble: that ship's drive carries her, at that ship's factor. */
+    private static boolean riding() {
+        return WarpChaseClient.chase().join() == WarpChaseView.Join.IN_BUBBLE;
+    }
+
     private void factorName(GuiGraphics graphics, Warp.Progress p) {
         Rect first = layout.factors().get(0);
         int x = left + WarpPanelLayout.EDGE + 2;
@@ -281,7 +286,7 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
                 ? Component.translatable("voidcraft.warp.panel.factor.none")
                 : Component.translatable("voidcraft.warp.panel.factor", p.factor()), room), x, y, TEXT, false);
         if (p.topFactor() > 0) {
-            small(graphics, Component.translatable("voidcraft.warp.panel.factor.top", p.topFactor()), x, y + 10, room,
+            small(graphics, Component.translatable(WarpPanelWords.best(riding()), p.topFactor()), x, y + 10, room,
                     DIM);
         }
     }
@@ -321,11 +326,11 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
         int x = left + at.x() + 8;
         int y = top + at.y() + 5;
         int room = at.width() - 14;
-        MutableComponent heading = failing.isEmpty()
-                ? Component.translatable("voidcraft.warp.panel.checks.good", passed)
-                : Component.translatable("voidcraft.warp.panel.checks.bad", failing.size(), passed);
-        small(graphics, heading, x, y, room, HoloChrome.argb(0xFF, HoloChrome.hot(failing.isEmpty() ? GREEN : RED,
-                0.3)));
+        String words = WarpPanelWords.checks(passed, failing.size(), riding());
+        MutableComponent heading = failing.isEmpty() ? Component.translatable(words, passed)
+                : Component.translatable(words, failing.size(), passed);
+        wrapped(graphics, heading, x, y, room, p.checks().isEmpty() ? 3 : 1, HoloChrome.argb(0xFF,
+                HoloChrome.hot(failing.isEmpty() ? GREEN : RED, 0.3)));
         List<Warp.Check> listed = failing.isEmpty() ? p.checks() : failing;
         int rows = (at.height() - 16) / 9;
         int abreast = listed.size() > rows ? 2 : 1;
@@ -417,6 +422,11 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            // The little picture alone is a few hundred dots.
+            HoloChrome.batch(graphics, () -> tile(graphics));
+        }
+
+        private void tile(GuiGraphics graphics) {
             Warp.Progress p = WarpClient.visuals().current();
             String standing = standing(p);
             boolean set = standing.equals("set");
@@ -525,6 +535,10 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
 
         @Override
         protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            HoloChrome.batch(graphics, () -> step(graphics));
+        }
+
+        private void step(GuiGraphics graphics) {
             Warp.Progress p = WarpClient.visuals().current();
             boolean reach = factor <= p.topFactor();
             active = flies() && reach && dials(p);
@@ -572,8 +586,7 @@ public final class WarpPanelScreen extends Screen implements FocusSurface {
     /** The Warp camera's key works from the panel too: it puts the panel away and looks. */
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (WarpCamera.isToggle(keyCode, scanCode)) {
-            watch();
+        if (WarpCamera.keyPressed(keyCode, scanCode)) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
