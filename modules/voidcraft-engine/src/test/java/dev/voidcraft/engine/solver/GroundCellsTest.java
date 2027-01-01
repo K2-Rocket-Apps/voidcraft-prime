@@ -18,6 +18,7 @@ import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
@@ -107,6 +108,32 @@ class GroundCellsTest {
                 && p.holderY == -21 && p.holderZ == 0 && p.closing > 0).findFirst().orElseThrow();
         assertEquals(4e6, top.giver.strength.push());
         assertEquals(0.1, top.face, 1e-8);
+    }
+
+    @Test
+    void startingTheNextQuarterCannotRestoreTheSideOfACrushedLayer() {
+        // The bottom of the plate is 10 cm above the bottom of the soil block.
+        assertEquals(0.90, exposedSide(0.1, 0.2499, 1), 1e-9);
+        assertEquals(0.65, exposedSide(0.1, 0.25, 1), 1e-9);
+        assertEquals(0.65, exposedSide(0.1, 0.2501, 2), 1e-9);
+        assertEquals(0.40, exposedSide(0.1, 0.5001, 3), 1e-9);
+        assertEquals(0.15, exposedSide(0.1, 0.75, 3), 1e-9);
+        // A dent limits how far the top can move, even if the side itself is badly worn.
+        assertEquals(0.65, exposedSide(0.1, 0.75, 1), 1e-9);
+    }
+
+    @Test
+    void aPlateAboveTheRemainingSoilCannotPressItsSide() {
+        assertEquals(0, exposedSide(0.6, 0.5, 2), 1e-9);
+        assertEquals(0, exposedSide(0.6, 0.5001, 3), 1e-9);
+    }
+
+    private static double exposedSide(double height, double wear, int quarters) {
+        var depth = CellDepth.of(BlockFacing.UP, quarters);
+        var cell = new GroundCells.Damage(false, wear, depth, SHE, 0);
+        var patches = press(-1, height, Map.of(new BlockCell(0, -1, 0), cell));
+        return patches.list.stream().filter(p -> p.owner.ground != null && !p.giver.down && p.closing > 0
+                && p.giver.x == 0 && p.giver.y == -1 && p.giver.z == 0).mapToDouble(p -> p.face).sum();
     }
 
     @Test
