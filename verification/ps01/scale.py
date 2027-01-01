@@ -60,6 +60,9 @@ class Holder:
         self.nonce=None
         self.closed=self.enabled=False
         self.paid=[]
+        self.disclosed={}
+        self.withdrawn=set()
+        self.publicFrames=0
         self.charge=self.heat=self.lock=0
         self.failure=None
         threading.Thread(target=self.run,daemon=True).start()
@@ -100,7 +103,15 @@ class Holder:
                     if len(data) in (20,21) and getattr(self,'owner',None)==data[:20]:
                         self.nonce=None
                         self.enabled=False
-                    if len(data)<92: continue
+                    if len(data) in (20,21):
+                        self.disclosed.pop(data[:20],None)
+                        self.withdrawn.add(data[:20])
+                        continue
+                    if len(data) in (52,80):
+                        self.disclosed[data[:20]]=bool(data[21])
+                        self.publicFrames+=1
+                        continue
+                    if len(data) not in (92,120): raise ValueError(('Invalid Aegis payload size',len(data)))
                     self.owner=data[:20]
                     self.enabled=bool(data[21])
                     self.lock=struct.unpack('>i',data[47:51])[0]
@@ -176,6 +187,10 @@ def start():
 
 try:
     host=start()
+    if '--fleet' in sys.argv:
+        from fleet import verify
+        verify(sys.modules[__name__])
+        sys.exit(0)
     if '--weapons' in sys.argv:
         from weapons import verify
         verify(sys.modules[__name__])

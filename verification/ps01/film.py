@@ -8,10 +8,14 @@ out=Path(__file__).resolve().parents[3]/'PS-01-Gameplay'
 if len(sys.argv)>2: out=out/sys.argv[2]
 out.mkdir(exist_ok=True)
 server=(run/'server.log').read_text(errors='replace')
-assert 'Done (' in server and 'PS01 absorbed=' in server
+transport='PS_CONSOLE ' in server
+if transport:
+    from evidence import transfer
+    transfer(run)
+assert 'Done (' in server and (transport or 'PS01 absorbed=' in server)
 shots=[l for l in server.splitlines() if 'PS01 absorbed=' in l or 'PHASER shot #' in l or 'PERSONNEL ' in l
-       or 'PS_MOUNT ' in l or 'weapon.request_fire' in l or 'PS_RACK ' in l or 'MOVING STAGED' in l or 'Encountered an unexpected exception' in l]
-(out/'committed.txt').write_text('\n'.join(shots))
+       or 'PS_MOUNT ' in l or 'weapon.request_fire' in l or 'launcher.request_launch' in l or 'PS_RACK ' in l or 'MOVING STAGED' in l or 'Encountered an unexpected exception' in l]
+(out/'committed.txt').write_text((run/'transfer.txt').read_text() if transport else '\n'.join(shots))
 ff=sys.argv[1]
 raw={}
 rows={}
@@ -34,7 +38,7 @@ def get(v,t):
 battery = "PS_MOUNT " in server
 duration = int(min(r[-1][2] for r in rows.values()))
 if battery: assert duration>=410, "Missing impact tail"
-for t in [52,150,275,317,335,340,345,360,366,370,380,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
+for t in [52,150,275,317,335,340,345,360,366,370,380,398,430,448,490,540,572,595,606,630,710,823,1026,1214,1355,1432,1510]:
     if t > duration: continue
     for v in rows:
         Image.fromarray(get(v,t)).save(out/f'{v}-{t}.png')
@@ -52,7 +56,7 @@ for split in [False,True]:
         '2560x720' if split else '1280x720','-framerate','20','-i','-',*sound,'-c:v','libx264','-threads','4',
         '-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',str(path)],stdin=subprocess.PIPE)
     for t in range(duration):
-        frame=np.hstack([get(v,t) for v in rows]) if split else get(
+        frame=np.hstack([get(v,t) for v in rows]) if split else get('client',t) if transport else get(
             'observer' if (battery and 312<=t<420) or 110<=t<205 or 300<=t<330 or 380<=t<419 or 480<=t<590 or 796<=t<875 or 1001<=t<1071 or 1200<=t<1240 or 1340<=t<1450 else 'client',t)
         p.stdin.write(frame.tobytes())
     p.stdin.close()

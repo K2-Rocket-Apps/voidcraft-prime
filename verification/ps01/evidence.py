@@ -14,15 +14,73 @@ def rack(log):
                for t,served,wanted,first,last in rows)
     print("Armory partial allocation, outage and restoration",partial[0])
 
+def concealment(run):
+    server=(run/'server.log').read_text(errors='replace')
+    trace=[line for line in server.splitlines() if 'player Aegis' in line and 'hidden=' in line]
+    assert len(trace)>=10,trace
+    labels=['open','camouflage','recover','cloak','visible']
+    for name in ('client','observer'):
+        log=(run/(name+'.log')).read_text(errors='replace')
+        assert 'PS DONE' in log
+        for label in labels:
+            rows=re.findall(r'PS_VIS '+label+r' (\d+) (true|false)',log)
+            expected=name=='client' or label in ('open','recover','visible')
+            assert len(rows)>=3 and all((val=='true')==expected for _,val in rows[:3]),(label,name,rows[:4])
+            trace.append(f'{name} {label} {rows[0][0]} {rows[0][1]}')
+    assert server.count('player AegisPilot ABOARD')>=5
+    assert len(re.findall(r'player AegisLens outside.*hidden=true',server))>=2
+    (run/'disclosure.txt').write_text('\n'.join(trace)+'\n')
+    print('Cloak and camouflage withheld the exterior field',run)
+
+def turning(run):
+    server=(run/'server.log').read_text(errors='replace')
+    frames=[l for l in server.splitlines() if 'pose: at (' in l or 'PS01 absorbed=' in l]
+    impact=[i for i,line in enumerate(frames) if 'PS01 absorbed=' in line]
+    assert len(impact)>=4 and 'remaining=0' in frames[impact[-1]],frames
+    headings=[float(re.search(r'heading ([-\d.]+)',line)[1]) for line in frames[impact[0]:impact[-1]] if 'pose:' in line]
+    assert len(headings)>=2 and abs(math.remainder(headings[-1]-headings[0],360))>=2,headings
+    (run/'turn.txt').write_text('\n'.join(frames)+'\n')
+    print('Confirmed turning during paid contact',headings)
+
+def transfer(run):
+    server=(run/'server.log').read_text(errors='replace')
+    client=(run/'client.log').read_text(errors='replace')
+    observer=(run/'observer.log').read_text(errors='replace')
+    assert 'PS DONE' in client and 'PS DONE' in observer and 'Encountered an unexpected exception' not in server
+    assert 'PS_PRESS 144' in client and 'voidcraft:transporter.energize' in server
+    assert server.count('MOVING STAGED AegisPilot')==2 and (run/'walk').exists()
+    stages=['LOCKED -> ENERGIZING','ENERGIZING -> DEMATERIALIZING','DEMATERIALIZING -> COMMIT',
+            'COMMIT -> MATERIALIZING','MATERIALIZING -> COMPLETING','COMPLETING -> TARGETING']
+    pos=server.index("voidcraft:transporter.energize")
+    for phase in stages:
+        pos=server.index(phase,pos)+len(phase)
+    decks=re.findall(r'PS_TRANSFER (\d+) \(([^)]+)\) ACTIVE Optional\[Status\[ship=(\d+)',client)
+    assert len(decks)>3 and decks[0][2]!=decks[-1][2],decks
+    assert math.dist(*(tuple(map(float,d[1].split(','))) for d in (decks[0],decks[-1])))>50
+    samples=[(int(t),state,int(charge),float(hp)) for t,state,charge,hp in re.findall(
+        r'WEARER (\d+) (\w+ \d+/60) EU +CELL (\d+)/300 .*? HP ([\d.]+)',client) if int(t)>=330]
+    assert len(samples)>40 and all(s[1]=='ACTIVE 60/60' and s[3]==20 for s in samples)
+    assert all(b[2]<=a[2] for a,b in zip(samples,samples[1:])) and samples[0][2]>samples[-1][2]
+    trace=[s for s in server.splitlines() if '(voidcraft/transporter)' in s or 'MOVING STAGED' in s]
+    trace.extend(s.split('[STDOUT]: ')[-1].split(']]')[0] for s in client.splitlines()
+                 if 'PS_TRANSFER ' in s or 'PS_PRESS ' in s or 'WEARER ' in s and re.search(r'WEARER \d+0 ',s))
+    (run/'transfer.txt').write_text('\n'.join(trace)+'\n')
+    print("Transport confirmed",decks[0],decks[-1],samples[0],samples[-1])
+
 def check(run,aboard,eva,reverse,battery=None):
     log=(run/'server.log').read_text(errors='replace')
     assert 'Encountered an unexpected exception' not in log,run
     if battery:
-        assert 'PS_MOUNT ' in log and 'weapon/'+('nullstar' if battery=='nullstar' else 'beam')+'_mount' in log
+        mount = {'array':'weapon/phaser_array','launcher':'launcher/mount'}.get(battery,'weapon/'+battery+'_mount')
+        assert 'PS_MOUNT ' in log and 'type=voidcraft:'+mount+' ' in log
         assert 'was APPLIED' in log and 'PS01 absorbed=' in log
         assert re.search(r'PS01 absorbed=60 .*remaining=0 .*state=(COLLAPSED|OVERHEATED)',log)
         assert 'WEARER 320 ACTIVE 60/60' in (run/'client.log').read_text(errors='replace')
-        assert re.search(r"PERSONNEL .*health 20.0 -> 0.0 killed",log), "Missing body damage"
+        wearer = 'PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took '
+        if battery == 'flak':
+            assert wearer+'19 EU (LETHAL, ship beam): health 20.0 -> 9.2' in log, "Missing flak residual"
+        else:
+            assert re.search(wearer+r".*health 20\.0 -> 0\.0 killed",log), "Missing wearer damage"
         print('Mounted weapon collapse',battery,run)
         return
     assert log.count('PS01 absorbed=')>=3,run
@@ -67,5 +125,12 @@ def check(run,aboard,eva,reverse,battery=None):
 if __name__=='__main__':
     import sys
     scene=sys.argv[2]
-    check(Path(sys.argv[1]),scene in ('endeavour','endeavour5'),scene=='eva',scene in ('endeavour5','reverse'),
-          scene if scene in ('beam','nullstar') else None)
+    if scene=='cloak':
+        concealment(Path(sys.argv[1]))
+        sys.exit(0)
+    if scene=='transport':
+        transfer(Path(sys.argv[1]))
+        sys.exit(0)
+    check(Path(sys.argv[1]),scene in ('endeavour','endeavour5','turn'),scene=='eva',scene in ('endeavour5','reverse'),
+          scene if scene in ('beam','nullstar','array','spinal','flak','launcher') else None)
+    if scene=='turn': turning(Path(sys.argv[1]))

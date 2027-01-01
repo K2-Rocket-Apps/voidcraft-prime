@@ -62,8 +62,11 @@ abstract class Submit {
 ''')
     extras.append(extra)
 strategic='--endeavour5' in sys.argv
-battery=next((s for s in ('beam','nullstar') if '--'+s in sys.argv),None)
-aboard='--endeavour' in sys.argv or strategic or bool(battery)
+battery=next((s for s in ('beam','nullstar','array','spinal','flak','launcher') if '--'+s in sys.argv),None)
+transport='--transport' in sys.argv
+turn='--turn' in sys.argv
+cloak='--cloak' in sys.argv
+aboard=cloak or turn or transport or '--endeavour' in sys.argv or strategic or bool(battery)
 eva='--eva' in sys.argv
 reverse='--reverse' in sys.argv or strategic
 if aboard:
@@ -75,7 +78,15 @@ if aboard:
         +(Path(__file__).with_name('Rack.java.txt')).read_text())
     # Reuse the existing operator-only helper, searching once in the test world during setup.
     source=source.replace('ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);',
-        (Path(__file__).with_name('Lane.java.txt')).read_text())
+        (Path(__file__).with_name('Pad.java.txt' if transport else 'Lane.java.txt')).read_text())
+    if cloak:
+        source=source.replace('if (player.getScoreboardName().equals("AegisPilot")) placeRack(world,lo,hi,lane);',
+            '''if (player.getScoreboardName().equals("AegisLens")) {
+                var at=frame.toWorld(new ModelPoint(lane.getX()+.5,lane.getY()+36,lane.getZ()+.5));
+                player.connection.teleport(at.x(),at.y(),at.z(),0,89);
+                System.out.println("MOVING STAGED AegisLens outside "+at);
+                return 1;
+            }''')
     # The dev spawn command supplies a Voidcraft ship key. The original fixture
     # takes the engine id sent to a client, which can differ after a reload.
     begin=source.index('var key = ships.shipKeyForEngine(')
@@ -138,7 +149,7 @@ def command(line):
 if __name__=='__main__':
     try:
         host=launch('server','server',server,cp if aboard else (build/'ps.cp').read_text(),['nogui'],
-                    ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dps.nullstar='+str(battery=='nullstar').lower()] if aboard else [])
+                    ['-Dfabric.dli.config='+str(run/'launch.cfg'),'-Dps.mount='+str(battery)] if aboard else [])
         wait(lambda:'Done (' in (run/'server.log').read_text(errors='replace'))
         # Protect both clients while the second JVM starts on a flat slime chunk.
         command('gamerule doMobSpawning false')
@@ -153,7 +164,7 @@ if __name__=='__main__':
                 'soundCategory_master:'+('0.7' if name=='client' and os.environ.get('PS01_CAPTURE_AUDIO')=='1'
                     and os.name=='nt' else '0.0')+'\n')
             launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
-                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower(),'-Dps.battery='+str(bool(battery)).lower()])
+                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.cloak='+str(cloak).lower(),'-Dps.turn='+str(turn).lower(),'-Dps.transport='+str(transport).lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower(),'-Dps.battery='+str(bool(battery)).lower()])
             if name=='client': wait(lambda:(run/'joined1').exists())
         wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
         for cmd in [
@@ -168,6 +179,8 @@ if __name__=='__main__':
             'item replace entity AegisLens hotbar.1 with voidcraft:annihilator_player',
             'give AegisLens voidcraft:phaser_power_pack']:
             command(cmd)
+        if transport:
+            command('item replace entity AegisPilot weapon.mainhand with minecraft:air')
         if reverse:
             command("item replace entity AegisPilot weapon.mainhand with voidcraft:personal_shield_projector")
             command("item replace entity AegisPilot weapon.offhand with voidcraft:phaser_pistol")
@@ -181,13 +194,13 @@ if __name__=='__main__':
                 # Survival dose rates that kills the crew before the first shot.
                 command('execute in voidcraft:space run forceload add -1208064 -909120 -1207936 -908880')
                 time.sleep(5)
-                hull='endeavour5' if strategic else 'endeavour'
+                hull='endeavour5' if strategic else 'thessaly' if battery=='spinal' else 'endeavour'
                 command(f'execute in voidcraft:space run voidcraftdev ship spawn {hull} -1208000 100 -909000')
                 pattern=r'spawned as ship#(\d+)'
                 wait(lambda:re.search(pattern,serverText()) or 'Unknown or incomplete command' in serverText(),270)
                 ship=re.search(pattern,serverText())[1]
                 time.sleep(20)
-                if battery:
+                if battery or transport or cloak:
                     command('voidcraftdev helm '+ship+' estop')
                 else:
                     command('voidcraftdev helm '+ship+' up')
@@ -199,13 +212,22 @@ if __name__=='__main__':
                 command(f'execute in voidcraft:space run tp {user} {homeX} 120 {homeZ+z} {angle}')
             if aboard:
                 # Bring the ship to cruise before placing the crew. No further helm changes during combat.
-                if not battery: command('voidcraftdev helm '+ship+' forward')
+                if not (battery or transport or cloak): command('voidcraftdev helm '+ship+' forward')
                 # The strategic engines apply much higher thrust. Use a short tap to
                 # keep relative motion below the placement handoff's corridor width.
                 if not strategic: time.sleep(2)
-                if not battery: command('voidcraftdev helm '+ship+' idle')
+                if not (battery or transport or cloak): command('voidcraftdev helm '+ship+' idle')
                 time.sleep(3)
                 command('voidcraftdev inspect flight '+ship)
+                if transport:
+                    command(f'execute as AegisPilot at @s run movingtest stage {ship} 0 -10 0')
+                    console=r'PS_CONSOLE ([-0-9 ]+) BOW ([-0-9 ]+)'
+                    wait(lambda:re.search(console,serverText()),30)
+                    coords,bow=re.search(console,serverText()).groups()
+                    (run/'console').write_text(coords)
+                    command('execute in voidcraft:space run voidcraftdev ship spawn strake '+bow)
+                    wait(lambda:len(set(re.findall(pattern,serverText())))>=2,220)
+                    time.sleep(22)
                 for who in ['AegisPilot','AegisLens']:
                     command(f'execute as {who} at @s run movingtest stage {ship} 0 0 0')
                 wait(lambda:serverText().count('MOVING STAGED')>=2 or 'error occurred trying' in serverText(),60)
@@ -214,6 +236,31 @@ if __name__=='__main__':
                 command('data get entity AegisPilot Health')
         time.sleep(3)
         (run/'roll').touch()
+        if cloak:
+            wait(lambda:(run/'live').exists(),120)
+            for label,mode in [('open',None),('camouflage','camouflage'),('recover','off'),('cloak','cloak'),('visible','off')]:
+                if mode:
+                    command('voidcraftdev defense '+ship+' stealth '+mode)
+                    time.sleep(11)
+                command('voidcraftdev inspect defense '+ship)
+                (run/label).touch()
+                time.sleep(2)
+            (run/'finish').touch()
+        if turn:
+            wait(lambda:(run/'turn').exists(),150)
+            command('voidcraftdev helm '+ship+' yawleft')
+            until_level=time.monotonic()+65
+            while not (run/'level').exists():
+                if time.monotonic()>until_level: raise RuntimeError('turn timed out')
+                if any(p.poll() is not None for p in procs): raise RuntimeError('lost client while turning')
+                command('voidcraftdev inspect flight '+ship)
+                time.sleep(.45)
+            command('voidcraftdev helm '+ship+' idle')
+        if transport:
+            wait(lambda:(run/'walk').exists() or (run/'finish').exists(),250)
+            if (run/'walk').exists():
+                pad=' '.join(format(float(value),'.3f') for value in (run/'source-pad').read_text().split())
+                command(f'execute as AegisPilot at @s run movingtest stage {ship} '+pad)
         if battery:
             wait(lambda:(run/'fire').exists(),90)
             mount=re.search(r'PS_MOUNT (\d+)',serverText())[1]
@@ -240,7 +287,17 @@ if __name__=='__main__':
         for p in procs: p.wait(timeout=45)
         assert host.returncode==0,run
         from evidence import check
-        check(run,aboard,eva,reverse,battery)
+        if cloak:
+            from evidence import concealment
+            concealment(run)
+        elif transport:
+            from evidence import transfer
+            transfer(run)
+        else:
+            check(run,aboard,eva,reverse,battery)
+            if turn:
+                from evidence import turning
+                turning(run)
     finally:
         for p in procs:
             if p.poll() is None:

@@ -48,6 +48,8 @@ def verify(env):
     command("setblock 1 -59 2 air")
     command("summon arrow 1.23 -58.95 3.6"+arrow)
     until(lambda:first.paid==[5],10)
+    assert first.field==55000
+    after_graze=first.field+first.charge
     passed("Wall precedence and unblocked graze",first.field)
     command("summon arrow 0.5 -58.95 0.8 {Motion:[0.0d,0.0d,1.35d],damage:2.0d}")
     ticks(6)
@@ -58,7 +60,10 @@ def verify(env):
         h.send(env.ids["ServerboundPlayerActionPacket"],env.vi(6)+bytes(10))
     swap(first)
     ticks(7)
-    assert first.field<=55000 and first.charge<295000
+    # A busy JVM can run more than the 60 tick regen delay between two socket reads.
+    # Any recovered field must have been paid for by the same cell.
+    assert first.field+first.charge<=after_graze and first.charge<295000
+    passed("Hand swap conserved combined charge and integrity",after_graze,first.field+first.charge)
     before=first.charge
     first.send(env.ids["ServerboundSetCarriedItemPacket"],struct.pack(">h",1))
     until(lambda:first.nonce is None,8)
@@ -81,13 +86,33 @@ def verify(env):
     assert first.charge==before and not first.enabled
     passed("Round trip through Nether preserved battery",before)
     # A second user connects while the owner is online. Test simultaneous disconnect and reconnect.
+    first.activate()
+    until(lambda:first.enabled)
+    ticks(42)
     peer=env.Holder(1)
     env.bots.append(peer)
     until(lambda:any("PSBot01 joined" in s for s in env.readlog("server")))
     command("tp PSBot01 0.5 -60 3.5 180 0")
-    first.activate()
-    until(lambda:first.enabled)
-    ticks(42)
+    until(lambda:peer.disclosed.get(first.owner),12)
+    assert peer.nonce is None and peer.changes==0
+    passed("Late join received public state only",peer.publicFrames)
+    command("effect give PSBot00 minecraft:invisibility 30 0 true")
+    until(lambda:first.owner in peer.withdrawn and first.owner not in peer.disclosed,12)
+    public=peer.publicFrames
+    ticks(30)
+    assert first.enabled and peer.publicFrames==public
+    command("effect clear PSBot00 minecraft:invisibility")
+    until(lambda:peer.disclosed.get(first.owner),12)
+    peer.withdrawn.clear()
+    command("tp PSBot01 0.5 -60 70.5 180 0")
+    until(lambda:first.owner in peer.withdrawn and first.owner not in peer.disclosed,12)
+    public=peer.publicFrames
+    ticks(30)
+    assert first.enabled and peer.publicFrames==public
+    command("tp PSBot01 0.5 -60 3.5 180 0")
+    until(lambda:peer.disclosed.get(first.owner),12)
+    assert peer.nonce is None and peer.changes==0
+    passed("Visibility and distance withdrew state, then reacquired",peer.publicFrames)
     command("team add allies")
     command("team modify allies friendlyFire false")
     command("team join allies @a")

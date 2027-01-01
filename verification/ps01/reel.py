@@ -30,6 +30,9 @@ cuts=[
     ('range',0,70.2,74.4,"TNT",""),
     ('endeavour',0,2.2,6.3,"Endeavour","Powered flight"),
     ('endeavour',1,14,18.45,"",""),
+    ('transport',0,18.65,23.3,"",""),
+    ('transport',0,23.3,28.5,"Ship-to-ship transport","Endeavour to Strake     /     60 EU maintained"),
+    ('transport',0,28.5,33.25,"",""),
     ('eva',0,10.3,14.85,"EVA","Voidcraft space"),
     ('eva',1,14.85,19.2,"",""),
     ('eva',0,19.2,23.5,"",""),
@@ -43,7 +46,8 @@ with tempfile.TemporaryDirectory(dir=base) as scratch:
     parts=[]
     for i,(scene,cam,start,end,title,sub) in enumerate(cuts):
         directory=base/scene
-        assert 'PS01 absorbed=' in (directory/'committed.txt').read_text(),scene
+        witness='COMMIT -> MATERIALIZING' if scene=='transport' else 'PS01 absorbed='
+        assert witness in (directory/'committed.txt').read_text(),scene
         source=directory/'Two-players.mp4'
         probe=subprocess.run([ff,'-hide_banner','-i',str(source)],capture_output=True,text=True).stderr
         assert '2560x720' in probe,scene

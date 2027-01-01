@@ -1,6 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.personal;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.transporter.TransporterClient;
+import dev.voidcraft.adapter.fabric.transporter.TransporterConsoles;
+import dev.voidcraft.model.transporter.TransporterConsoleView;
+import dev.voidcraft.model.transporter.TransportStage;
 import dev.voidcraft.adapter.fabric.personal.AxMode;
 import dev.voidcraft.adapter.fabric.personal.AxSettings;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations;
@@ -146,6 +150,71 @@ public final class AegisTour implements ClientModInitializer {
         return v==null?"none":v.phase.name();
     }
 
+    private final boolean transport = Boolean.getBoolean("ps.transport");
+    private int nextConsole, action, deadline=1800;
+
+    private void press(int id, int t) {
+        mc.gameMode.handleInventoryButtonClick(mc.player.containerMenu.containerId, id);
+        System.out.println("PS_PRESS "+id+" "+t+" "+mc.player.containerMenu);
+        nextConsole=t+18;
+    }
+
+    private void transfer(int t) {
+        if (!observer && t>=330 && t<deadline && t>=nextConsole) {
+            var view=TransporterClient.view().orElse(null);
+            if (t%20==0) System.out.println("PS_TRANSFER "+t+" "+mc.player.position()+" "+status()+" "+
+                    dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status()+" "+
+                    (view==null ? "no view" : view.stage()+" "+view.target()+" "+view.ships()+" "+view.path()
+                    +" "+view.lastFault()+" "+view.selfCountdownTicks()+" "+view.targetPads()));
+            if (action==0 && mc.screen==null) {
+                try {
+                    var a=Files.readString(shared.resolve("console")).trim().split(" ");
+                    var pos=new net.minecraft.core.BlockPos(Integer.parseInt(a[0]),Integer.parseInt(a[1]),Integer.parseInt(a[2]));
+                    var hit=net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0,0,.5);
+                    var result=mc.gameMode.useItemOn(mc.player,net.minecraft.world.InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.phys.BlockHitResult(hit,net.minecraft.core.Direction.SOUTH,pos,false));
+                    System.out.println("PS_OPEN "+pos+" "+result);
+                    nextConsole=t+50;
+                } catch(Exception e) { throw new IllegalStateException(e); }
+            } else if (view!=null && action==0) {
+                for(int i=0;i<view.ships().size();i++) {
+                    var row=view.ships().get(i);
+                    if (row.relation()!=TransporterConsoleView.Relation.FRIENDLY || row.unavailable().isPresent()) continue;
+                    press(TransporterConsoles.BUTTON_SHIP_BASE+i,t);
+                    action=1;
+                    break;
+                }
+            } else if (view!=null && action==1 && view.target()!=0 && view.targetPads()>0) {
+                press(TransporterConsoles.BUTTON_LOCK,t);
+                action=2;
+            } else if (view!=null && action==2 && view.stage().orElse(null)==TransportStage.LOCKED) {
+                var path=view.path();
+                if (path.exit()>=0 && !path.exitOpen() || path.entry()>=0 && !path.entryOpen()) {
+                    press(TransporterConsoles.BUTTON_REQUEST_WINDOW,t);
+                } else if (view.source()>=0 && view.source()<view.pads().size()) {
+                    press(TransporterConsoles.BUTTON_ENERGIZE_SELF,t);
+                    nextConsole=t+6;
+                    action=3;
+                }
+            } else if (view!=null && action==3 && view.selfCountdownTicks()>0) {
+                var pad=view.pads().get(view.source());
+                mc.player.closeContainer();
+                try {
+                    Files.writeString(shared.resolve("source-pad"),(pad.x()+.5)+" "+(pad.y()+1.01)+" "+(pad.z()+.5));
+                    signal("walk");
+                } catch(Exception e) { throw new IllegalStateException(e); }
+                action=4;
+                deadline=t+300;
+            }
+        }
+        if (!observer && t>=deadline && !has("finish")) signal("finish");
+        if (has("finish")) {
+            recording=false;
+            if (!has(observer?"end2":"end1")) signal(observer?"end2":"end1");
+        }
+        if (has("stop")) end();
+    }
+
     private int attempts;
     private boolean activated;
     private int stable;
@@ -169,7 +238,7 @@ public final class AegisTour implements ClientModInitializer {
             ConnectScreen.startConnecting(mc.screen,mc,ServerAddress.parseString(addr),
                     new ServerData("Aegis qualification",addr,false),false);
         }
-        if (mc.player==null || mc.level==null || (mc.screen!=null && !(battery && phase==3))) return;
+        if (mc.player==null || mc.level==null || (mc.screen!=null && !((battery || transport) && phase==3))) return;
         if (phase==1) {
             phase=2;
             signal(observer?"joined2":"joined1");
@@ -206,10 +275,34 @@ public final class AegisTour implements ClientModInitializer {
             if (t==170 && Boolean.getBoolean("ps.reverse")) {
                 System.out.println("RETURN SHOT " + PersonalWeaponClient.onAttackPressed(mc));
             }
-            if (t==202) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            if (!transport && t==202) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
             if (t==390) mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
             var v=Aegis.views.get(mc.player.getId());
             if (v!=null && t%5==0) System.out.println("WEARER "+t+" "+status()+" "+v.readout+" HP "+mc.player.getHealth());
+        }
+        if (Boolean.getBoolean("ps.cloak")) {
+            if (!observer && t>=330 && status().equals("ACTIVE") && !has("live")) signal("live");
+            if (t%5==0) {
+                var active=Aegis.views.values().stream()
+                        .anyMatch(v->v.actor.getScoreboardName().equals("AegisPilot") && v.phase.name().equals("ACTIVE"));
+                for (String label:new String[]{"visible","cloak","recover","camouflage","open"}) {
+                    if (has(label)) {
+                        System.out.println("PS_VIS "+label+" "+t+" "+active);
+                        break;
+                    }
+                }
+            }
+            if (has("finish")) {
+                recording=false;
+                if (!has(observer?"end2":"end1")) signal(observer?"end2":"end1");
+            }
+            if (has("stop")) end();
+            return;
+        }
+        if (transport) { transfer(t); return; }
+        if (observer && Boolean.getBoolean("ps.turn")) {
+            if (t==278) signal("turn");
+            if (t==450) signal("level");
         }
         if (battery) {
             if (!observer && t>=330 && !has("fire")) signal("fire");

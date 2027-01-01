@@ -172,6 +172,11 @@ The scale fixture uses only loopback clients and its own server.
 | c8764037f | [Six-slot brownout](rack-brownout.txt) | A new branch behind a 4 W emergency cable served four slots. The sixth stayed at 50 EU. Removing the cable froze both sampled cells at 112.5 and 50 EU. Replacing the original feeder restored six slots. The take missed the initial deck position tolerance at tick 100, so it only qualifies charging. |
 | Local follow-up to c8764037f | [Weapon matrix](phaser-settings.txt) | The nine settings, two paid cutting pulses and three maximum shots were resolved by the real server. The final shot passed 6 EU to the wearer after spending 16 EU on the field. |
 
+The [beam](beam-b02625766.txt) and [Nullstar](nullstar-b02625766.txt) were repeated on
+b02625766. Both committed a 60 EU thermal trip and lethal 36 EU crew damage.
+The observer saw the beam strike the hexagonal surface. The Nullstar wave
+killed both clients, so the final shot includes the observer's death screen.
+
 The first 45 m/s strategic take had an obstructed view after staging and is excluded.
 The placement check uses ship-local coordinates up to the last sample before the
 penetrating shot, which can knock the crew member off the original spot. Both clients
@@ -187,10 +192,54 @@ Firing a command alone does not qualify the weapon. Inspect acceptance, the fiel
 debit, any personnel damage and both cameras.
 
 
+## Moving and turning together
+
+Run `python verification/ps01/qualify.py ffmpeg turn`. During incoming fire the
+observer signals the operator to hold yaw left. The server inspection readings
+between the first and last impacts must show a heading change. Both clients
+must retain a deck pose and remain in the staged lane until the penetrating hit.
+The [b02625766 run](turn-b02625766.txt) recorded headings from -16.5 to -85.3
+degrees between impacts. The field absorbed 6, 6, 30 and 18 EU. The wearer
+received 12 EU and rebuilt 16 EU by tick 615. The same run passed the
+four-of-six rack allocation, power cut and restoration checks.
+
+## Observer and Fleet Battle checks
+
+Run `python verification/ps01/scale.py --lifecycle` for a late join while a field is live.
+The second connection must receive the short public payload and never the owner nonce,
+battery or heat. Invisibility and a move 70 m away must each withdraw disclosure, then
+the server must resume updates once visible and in range. The [two-boot trace](lifecycle-b02625766.txt)
+also covers hand swaps, a dimension round trip and recovery after a thermal trip.
+These conditions exercise vanilla visibility. Ship cloaking needs a separate run.
+
+Use `python verification/ps01/scale.py --fleet` on the isolated runtime. Both test
+connections are in Survival before the match. The normal match service holds their
+inventories, boards them on opposite ships and issues its own kits. The operator
+places a projector on the first player only in the disposable match world and
+replays the former lease. The check fails if that enables a field. After abort the
+original projector must return once with no energy increase. On b02625766 the
+[match check](fleet-b02625766.txt) passed and reactivation spent exactly 5000 mEU.
+A first launch hit a concurrent login failure in Minecraft's handshake. The fixture
+now waits for one join before opening the other connection.
+
+## Transporter with an active field
+
+Run `python verification/ps01/qualify.py ffmpeg transport` on the private runtime.
+The operator fixture stages the two crew members and moves the operator from the
+console onto the source pad after the ordinary self countdown begins. The ship
+console, lock, window requests, countdown and crossing use production code.
+`python verification/ps01/evidence.py RUN_DIRECTORY transport` checks the
+ordered server commit stages, separate deck identities, displacement, HP and
+paid maintenance. The first attempt rejected an exponent in the source coordinates.
+Only the second take passed. On 7923fa550 the wearer stayed at 60/60 EU and 20 HP
+from sample 330 to 780 as the cell went from 222 to 199 EU. The second client saw
+an obstructed view of the source bay. The cut uses the wearer throughout this
+scene. See the [transport record](transport.txt).
+
 ## Editing the recordings
 
-After recording all six scenes with audio, place the verified takes under
-`range`, `strategic`, `endeavour`, `eva`, `beam` and `nullstar` in the gameplay
+After recording all seven scenes with audio, place the verified takes under
+`range`, `strategic`, `endeavour`, `eva`, `beam`, `nullstar` and `transport` in the gameplay
 directory. Run `python verification/ps01/reel.py ffmpeg GAMEPLAY_DIRECTORY FONT.ttf`
 to produce the 720p cut. It selects the actual wearer or observer framebuffer
 from the paired clips and uses wearer audio where available. A silent EVA take is labelled on screen. The observer remains
