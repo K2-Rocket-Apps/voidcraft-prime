@@ -83,13 +83,42 @@ public final class TractorTetherMath {
         Objects.requireNonNull(emitter, "emitter");
         Objects.requireNonNull(attachment, "attachment");
         Objects.requireNonNull(behaviour, "behaviour");
-        return solveTether(source, target, emitter, attachment, towLength, loadIntegral, forceCap, behaviour,
+        return solve(source, target, emitter, attachment, towLength, loadIntegral, forceCap,
+                TractorSpringMath.accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()),
+                behaviour);
+    }
+
+    /**
+     * Solves one tow link of a group (tractor v2, plan 3.2): as {@link #solve(TractorSpringMath.Body,
+     * TractorSpringMath.Body, ModelPoint, ModelPoint, double, double, double, TractorBehaviour)}, clamped to the
+     * group's acceleration cap, the sum of its beams'.
+     *
+     * @param source the source ship's pinned body
+     * @param target the target ship's pinned body
+     * @param emitter {@code E}, the emitter cell centre in the source's model space
+     * @param attachment {@code A}, the latched cell centre in the target's model space
+     * @param towLength {@code ℓ}, the tether's length in metres, non-negative
+     * @param loadIntegral {@code w} carried from the last tick; {@link TractorSpringMath#FRESH_LOAD} at a latch
+     * @param forceCap the group's derated cap, newtons
+     * @param accelerationCap the most the group may pull, newtons
+     * @param behaviour the shared behaviour; the tether solves with {@link TractorBehaviour#tether()}
+     * @return the result, as the single beam's
+     */
+    public static TractorSpringMath.Result solve(TractorSpringMath.Body source, TractorSpringMath.Body target,
+            ModelPoint emitter, ModelPoint attachment, double towLength, double loadIntegral, double forceCap,
+            double accelerationCap, TractorBehaviour behaviour) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(emitter, "emitter");
+        Objects.requireNonNull(attachment, "attachment");
+        Objects.requireNonNull(behaviour, "behaviour");
+        return solveTether(source, target, emitter, attachment, towLength, loadIntegral, forceCap, accelerationCap,
                 behaviour.tether());
     }
 
     private static TractorSpringMath.Result solveTether(TractorSpringMath.Body source, TractorSpringMath.Body target,
             ModelPoint emitter, ModelPoint attachment, double towLength, double loadIntegral, double forceCap,
-            TractorBehaviour caps, TractorBehaviour behaviour) {
+            double accelerationCap, TractorBehaviour behaviour) {
         WorldPoint emitterWorld = source.frame().toWorld(emitter);
         WorldPoint attachmentWorld = target.frame().toWorld(attachment);
         WorldVector beam = attachmentWorld.minus(emitterWorld);
@@ -122,8 +151,7 @@ public final class TractorTetherMath {
         double omega = behaviour.omega();
         double stiffness = mu * omega * omega;
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
-        double cap = Math.min(Math.max(0.0, forceCap),
-                TractorSpringMath.accelerationCap(caps, source.mass().massKg(), target.mass().massKg()));
+        double cap = Math.min(Math.max(0.0, forceCap), Math.max(0.0, accelerationCap));
         double opening = relative.dot(along);
         // The spring's own ask: only a taut tether acts, pulling on its stretch and braking a target that
         // closes on its length; inside its length it asks nothing.

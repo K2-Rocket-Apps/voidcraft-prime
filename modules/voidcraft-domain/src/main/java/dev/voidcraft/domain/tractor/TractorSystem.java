@@ -841,23 +841,25 @@ public final class TractorSystem
         Objects.requireNonNull(tick, "tick");
         List<Prepared> ready = new ArrayList<>();
         Map<GroupKey, Double> groupCaps = new HashMap<>();
+        Map<GroupKey, Double> groupAccelerationCaps = new HashMap<>();
         for (Link link : links.values()) {
             if (link.breaking == null) {
                 Prepared prepared = prepareLink(link, tick);
                 if (prepared != null) {
                     ready.add(prepared);
-                    groupCaps.merge(new GroupKey(link.source.ship(), link.target.ship()), prepared.fullCap,
-                            Double::sum);
+                    GroupKey key = new GroupKey(link.source.ship(), link.target.ship());
+                    groupCaps.merge(key, prepared.fullCap, Double::sum);
+                    groupAccelerationCaps.merge(key, prepared.accelerationCap, Double::sum);
                 }
             }
         }
         for (Prepared prepared : ready) {
             // Plan 3.2: a group pulls as one beam with the beams' caps together, each beam taking the share of it
             // its own cap gives. A beam alone has the whole of it; one lost leaves its share to the others next tick.
-            double sum = groupCaps.getOrDefault(
-                    new GroupKey(prepared.link.source.ship(), prepared.link.target.ship()), 0.0);
+            GroupKey key = new GroupKey(prepared.link.source.ship(), prepared.link.target.ship());
+            double sum = groupCaps.getOrDefault(key, 0.0);
             double share = sum > 0.0 && prepared.fullCap > 0.0 ? Math.min(1.0, prepared.fullCap / sum) : 1.0;
-            finishLink(prepared, share, tick);
+            finishLink(prepared, share, groupAccelerationCaps.getOrDefault(key, prepared.accelerationCap), tick);
         }
         planGroups(tick);
         for (EmitterState state : new ArrayList<>(emitters.values())) {
@@ -2534,7 +2536,7 @@ public final class TractorSystem
      * it asks what one beam would, and this beam pulls {@code share} of that and judges its strain by it. Alone, the
      * share is 1 and nothing changes.
      */
-    private void finishLink(Prepared prepared, double share, TickStamp tick) {
+    private void finishLink(Prepared prepared, double share, double groupAccelerationCap, TickStamp tick) {
         Link link = prepared.link;
         EmitterState state = prepared.state;
         TractorTuning tuning = prepared.tuning;
@@ -2551,9 +2553,9 @@ public final class TractorSystem
         TractorSpringMath.Result result;
         if (link.mode == TractorMode.TOW) {
             result = TractorTetherMath.solve(source, target, link.emitter, link.attachment, link.holdLength,
-                    link.loadIntegral, groupCap, behaviour);
+                    link.loadIntegral, groupCap, groupAccelerationCap, behaviour);
         } else if (link.mode == TractorMode.DOCK && link.dock != null) {
-            result = solveDock(link, source, target, groupCap, behaviour);
+            result = solveDock(link, source, target, groupCap, groupAccelerationCap, behaviour);
             if (link.dock.docked && !link.dock.told) {
                 // Tractor v2: the clamps' sound and the film's DOCKED shot, once a docking.
                 link.dock.told = true;
@@ -2563,7 +2565,7 @@ public final class TractorSystem
             result = TractorSpringMath.solve(
                     source, target,
                     new TractorSpringMath.Link(link.emitter, link.holdDirection, link.holdLength, link.attachment),
-                    link.loadIntegral, groupCap, behaviour);
+                    link.loadIntegral, groupCap, groupAccelerationCap, behaviour);
         }
         if (!result.finite()) {
             stageBreak(link, TractorFaultCode.NUMERIC_FAULT);
@@ -2630,7 +2632,7 @@ public final class TractorSystem
      * toward the dock point, and the craft is led and turned to it; the link records how far she has come.
      */
     private TractorSpringMath.Result solveDock(Link link, TractorSpringMath.Body source, TractorSpringMath.Body target,
-            double cap, TractorBehaviour behaviour) {
+            double cap, double accelerationCap, TractorBehaviour behaviour) {
         DockState dock = link.dock;
         TractorDocks.DockPoint point = dock.point;
         WorldPoint referenceWorld = target.frame().toWorld(point.reference());
@@ -2642,7 +2644,7 @@ public final class TractorSystem
         TractorDockMath.Result result = TractorDockMath.solve(source, target,
                 new TractorDockMath.Link(link.emitter, dock.rest, point.dock(), point.dockForward(), point.dockUp(),
                         point.reference(), point.craftForward(), point.craftUp()),
-                link.dockIntegral, cap, behaviour);
+                link.dockIntegral, cap, accelerationCap, behaviour);
         if (result.finite()) {
             link.dockIntegral = result.loadIntegral();
             dock.distance = result.distanceToDockMetres();

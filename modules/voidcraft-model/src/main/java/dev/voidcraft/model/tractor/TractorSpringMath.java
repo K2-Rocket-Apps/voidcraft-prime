@@ -389,7 +389,8 @@ public final class TractorSpringMath {
      * @return the result; {@link Result#finite()} is false if anything was not a number
      */
     public static Result solve(Body source, Body target, Link link, double forceCap, TractorBehaviour behaviour) {
-        return solve(source, target, link, false, 0.0, forceCap, behaviour);
+        return solve(source, target, link, false, 0.0, forceCap,
+                accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()), behaviour);
     }
 
     /**
@@ -407,7 +408,28 @@ public final class TractorSpringMath {
      */
     public static Result solve(Body source, Body target, Link link, double loadIntegral, double forceCap,
             TractorBehaviour behaviour) {
-        return solve(source, target, link, true, loadIntegral, forceCap, behaviour);
+        return solve(source, target, link, true, loadIntegral, forceCap,
+                accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()), behaviour);
+    }
+
+    /**
+     * Solves one link of a group (tractor v2, plan 3.2): as {@link #solve(Body, Body, Link, double, double,
+     * TractorBehaviour)}, but clamped to the acceleration cap the caller gives rather than one beam's. A group of N
+     * beams on one hull pulls as one beam with their caps together, so its acceleration cap is the sum of theirs:
+     * N beams may pull N times what one may, as they could before they shared the load.
+     *
+     * @param source the source ship's pinned body
+     * @param target the target ship's pinned body
+     * @param link what the link holds
+     * @param loadIntegral {@code w} carried from the last tick, metre-seconds; {@link #FRESH_LOAD} at a latch
+     * @param forceCap the group's derated cap, newtons
+     * @param accelerationCap the most the group may pull, newtons: the sum of its beams' {@link #accelerationCap}
+     * @param behaviour the shared behaviour
+     * @return the result; {@link Result#finite()} is false if anything was not a number
+     */
+    public static Result solve(Body source, Body target, Link link, double loadIntegral, double forceCap,
+            double accelerationCap, TractorBehaviour behaviour) {
+        return solve(source, target, link, true, loadIntegral, forceCap, accelerationCap, behaviour);
     }
 
     /**
@@ -574,7 +596,7 @@ public final class TractorSpringMath {
     }
 
     private static Result solve(Body source, Body target, Link link, boolean integrate, double loadIntegral,
-            double forceCap, TractorBehaviour behaviour) {
+            double forceCap, double accelerationCap, TractorBehaviour behaviour) {
         Objects.requireNonNull(source, "source");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(link, "link");
@@ -603,8 +625,7 @@ public final class TractorSpringMath {
         double omega = behaviour.omega();
         double stiffness = mu * omega * omega;
         double damping = 2.0 * behaviour.dampingRatio() * mu * omega;
-        double cap = Math.min(Math.max(0.0, forceCap),
-                accelerationCap(behaviour, source.mass().massKg(), target.mass().massKg()));
+        double cap = Math.min(Math.max(0.0, forceCap), Math.max(0.0, accelerationCap));
         // The load taken up along the beam's own axis only (D13); zero for the bare spring. Its gain is μκr,
         // with r the pair's mobility along the beam over the worst axis's, and the load is the spring's
         // carried impulse less the momentum it bought (see the class comment).

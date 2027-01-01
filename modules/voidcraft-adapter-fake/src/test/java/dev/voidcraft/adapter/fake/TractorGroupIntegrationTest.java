@@ -55,6 +55,31 @@ class TractorGroupIntegrationTest {
     }
 
     /**
+     * The hull runs from the beams until the group's strain passes the call line, then stops; when a helper joins, she
+     * runs again until the larger group warns. Two beams pull twice what one does (plan 3.2), so a load that made one
+     * beam call for help is held by two: to need a third she has to pull harder after the second joins. The source is
+     * held still.
+     */
+    private static final class Runner {
+        private int beams = -1;
+        private int warnedFrom;
+
+        void step(TractorWorld rig, List<TractorGroupEvent> heard) {
+            int now = rig.tractors.linkCount();
+            if (now != beams) {
+                beams = now;
+                warnedFrom = heard.size();
+            }
+            boolean warned = heard.subList(warnedFrom, heard.size()).stream()
+                    .anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
+            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
+                    WorldVector.ZERO);
+            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+            rig.tick();
+        }
+    }
+
+    /**
      * Pulls the hull away while the lead holds, until its strain passes the call line, then lets it be. The source is
      * held still: the 50 t hull would otherwise drag the 20 t one along and never strain.
      */
@@ -84,12 +109,9 @@ class TractorGroupIntegrationTest {
         int from = rig.events.size();
         boolean quick = false;
         boolean called = false;
-        for (int tick = 0; tick < 280 && rig.tractors.linkCount() < 3; tick++) {
-            boolean warned = heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
-            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
-                    WorldVector.ZERO);
-            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
-            rig.tick();
+        Runner runner = new Runner();
+        for (int tick = 0; tick < 400 && rig.tractors.linkCount() < 3; tick++) {
+            runner.step(rig, heard);
             for (BlockCell cell : List.of(new BlockCell(4, 0, 1), new BlockCell(4, 0, 3))) {
                 TractorEmitterSample helper = sampleAt(rig, cell);
                 quick |= (helper.flags() & TractorEmitterSample.QUICK) != 0;
@@ -331,12 +353,9 @@ class TractorGroupIntegrationTest {
         rig.tractors.addGroupHook(heard::add);
         List<Integer> syncs = new ArrayList<>();
         double need = 0.0;
-        for (int tick = 0; tick < 280 && rig.tractors.linkCount() < 3; tick++) {
-            boolean warned = heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
-            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
-                    WorldVector.ZERO);
-            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
-            rig.tick();
+        Runner runner = new Runner();
+        for (int tick = 0; tick < 400 && rig.tractors.linkCount() < 3; tick++) {
+            runner.step(rig, heard);
             dev.voidcraft.domain.tractor.TractorViews.Group now =
                     rig.tractors.groupsOf(rig.source, rig.world.tick()).get(0);
             need = Math.max(need, now.needNewtons());
