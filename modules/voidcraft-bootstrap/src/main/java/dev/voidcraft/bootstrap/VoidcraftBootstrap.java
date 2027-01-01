@@ -6092,7 +6092,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
             matchRuntime = null;
-            crewGravity = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;
@@ -6214,6 +6213,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (stoppingWarp != null) {
                 stoppingWarp.shutdown();
             }
+            crewGravity = null;
             dev.voidcraft.bootstrap.navigation.NavigationRuntime stoppingNavigation = navigation;
             navigation = null;
             if (stoppingNavigation != null) {
@@ -6441,7 +6441,6 @@ public final class VoidcraftBootstrap implements ModInitializer {
             dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.clear();
             dev.voidcraft.adapter.fabric.seat.SeatRegistrations.uninstall();
             dev.voidcraft.adapter.fabric.hangar.HangarRegistrations.clear();
-            crewGravity = null;
             dampers = null;
             crewEffects = null;
             gravityServer = null;
@@ -6563,6 +6562,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             if (stoppingWarp != null) {
                 stoppingWarp.shutdown();
             }
+            crewGravity = null;
             dev.voidcraft.bootstrap.survey.SpaceSurveyRuntime stoppingSurvey = survey;
             survey = null;
             if (stoppingSurvey != null) {

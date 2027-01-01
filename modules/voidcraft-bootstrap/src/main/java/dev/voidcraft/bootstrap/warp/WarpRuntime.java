@@ -278,6 +278,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
             WorldPoint at, long clock) { }
 
     private final MinecraftServer server;
+    private boolean stopped;
     private final Path worldDirectory;
     /**
      * Ships recovery has asked the engine to load from their saved pose, and the warp clock it asked at; empty value
@@ -4013,7 +4014,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         cleanUp(ship);
         records.put(ship, settled(record, State.COOLDOWN, Warp.DropCause.DESTINATION_LOST));
         journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1, Optional.empty(),
-                journal.moveGeneration()));
+                lastPlaced(journal)));
         sources.crewMessage().accept(ship, "Warp stood down: the corridor did not load in 3 minutes, and she never"
                 + " moves without her ground. She has not moved; the field vented.");
         dirty = true;
@@ -5035,7 +5036,7 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
                     cleanUp(ship);
                     records.put(ship, settled(record, State.COOLDOWN, decision.cause()));
                     journals.put(ship, new WarpJournal(ship, record.request(), WarpJournal.Stage.NONE, -1,
-                            Optional.empty(), journal.moveGeneration()));
+                            Optional.empty(), lastPlaced(journal)));
                     sources.crewMessage().accept(ship, "The warp drive was restarted before the bubble formed. The"
                             + " field vented.");
                 }
@@ -5275,6 +5276,16 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      * @param player the player
      */
     public void onDisconnect(ServerPlayer player) {
+        // Fabric can deliver channelInactive on Netty. Only the server can read
+        // the fleet, consume a roster or take a snapshot of a player's feet.
+        if (!server.isSameThread()) {
+            server.execute(() -> onDisconnect(player));
+            return;
+        }
+        ServerPlayer current = server.getPlayerList().getPlayer(player.getUUID());
+        if (stopped || current != null && current != player) {
+            return;
+        }
         // Their client forgets every warp; back aboard, they are told her drive afresh.
         carriedBy.remove(player.getUUID());
         // And their scan picture and chase page: the next scan sends them again however little they changed.
@@ -5284,6 +5295,17 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         UUID id = player.getUUID();
         watches.leave(id);
         resends.removeIf(due -> due.player().equals(id));
+        if (placeOnJoin.remove(id) != null) {
+            // They left again before we could place them. Keep the saved feet.
+            rejoinSince.remove(id);
+            joined.remove(id);
+            return;
+        }
+        rememberAboard(player);
+    }
+
+    private void rememberAboard(ServerPlayer player) {
+        UUID id = player.getUUID();
         // The engine may have fenced the hull and withdrawn its frame. The feet
         // captured immediately before that fence are still in her local grid.
         for (Map.Entry<ShipKey, List<Rider>> entry : rosters.entrySet()) {
@@ -6286,10 +6308,22 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
         return generation;
     }
 
-    /** Writes whatever is pending and stops the writer. */
+    /** Server stop precedes the last disconnections, including floating riders with no deck tag. */
     public void shutdown() {
-        saveNow();
-        store.close();
+        stopped = true;
+        try {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (!placeOnJoin.containsKey(player.getUUID())) {
+                    rememberAboard(player);
+                }
+            }
+        } finally {
+            try {
+                saveNow();
+            } finally {
+                store.close();
+            }
+        }
     }
 
     // -------------------------------------------------------------------------------------------------- facts
