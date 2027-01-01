@@ -43,6 +43,24 @@ class FaceClipTest {
         }
     }
 
+    @Test
+    void aSlidingStripOnlyPushesBetweenItsArrivalAndExit() {
+        FaceClip face = new FaceClip();
+        face.start();
+        face.corner(0.4375, -0.5, 0.0625);
+        face.corner(1.4375, -0.5, 0.0625);
+        face.corner(1.4375, 0.5, 0.0625);
+        face.corner(0.4375, 0.5, 0.0625);
+        face.motion(0.125, 0, 0.125, 0, 0, 0);
+        // The strip reaches z = 0 at t = 1/4. Its width falls linearly from 1/8 to zero at t = 3/4.
+        assertTrue(face.moving(new double[] {-0.5, -0.5, 0}, new double[] {0.5, 0.5, 1},
+                2, 1, 0.125, new double[3]));
+        assertEquals(0.25, face.enters, 1e-12);
+        assertEquals(0.125, face.area, 1e-12);
+        assertEquals(1.0 / 32, face.effective, 1e-12);
+        assertEquals(5.0 / 12, face.mean, 1e-12);
+    }
+
     private static FaceClip crossing(double depth, double tilt, double way, double spin) {
         FaceClip face = new FaceClip();
         face.start();
