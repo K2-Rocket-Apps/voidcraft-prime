@@ -211,6 +211,15 @@ class CrashJudgeTest {
     }
 
     @Test
+    void aBriefSecondImpactBetweenSamplesUsesItsOwnClosingSpeed() {
+        var hop = onRock().rock(0.05, 0, 2).rock(0.01, 0, -2).hitRock(0.001, 0.12);
+        assertEquals(List.of(Fault.Kind.BOUNCED), faults(hop));
+        assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
+        var quiet = onRock().rock(0.05, 0, 2).rock(0.01, 0, -2).hitRock(0.001, 0.08);
+        assertEquals(List.of(), faults(quiet));
+    }
+
+    @Test
     void aSmallerSecondHopCanBeTheWorstShareOfItsOwnLandingSpeed() {
         CrashReport report = onRock().rock(0.05, 0, 2).rock(0.05, 0, -2).rock(-0.01, 0, 0)
                 .rock(0.05, 0, 0.12).judge.finish();

@@ -64,6 +64,7 @@ final class HandMadeRun {
     private WorldVector away = WorldVector.ZERO;
     /** Whether the two push or pull on each other in this step. */
     private boolean joined;
+    private boolean hitRock;
     private boolean otherPush;
     private long step;
 
@@ -101,6 +102,16 @@ final class HandMadeRun {
         WorldVector arm = turn.rotate(new ModelVector(2.5, 2.5, 2.5));
         return new BodyMotion(new WorldPoint(0, middle, 0).plus(arm.scaled(-1)), turn, new WorldVector(0, rising, 0),
                 WorldVector.ZERO);
+    }
+
+    /** A brief impact between two samples leaves the box clear at both ends of the step. */
+    HandMadeRun hitRock(double lowest, double rising) {
+        hitRock = true;
+        try {
+            return rock(lowest, 0, rising);
+        } finally {
+            hitRock = false;
+        }
     }
 
     /** Puts box "a" over the rock. The speed it lost has gone into heat and into the ground. */
@@ -256,6 +267,11 @@ final class HandMadeRun {
                     Optional.of(A.equals(body.id()) ? B : A), WorldVector.ZERO, WorldVector.ZERO));
             if (otherPush && step == 2 && body.id().equals(A)) {
                 pushes = List.of(new ContactSpeedChange(Optional.empty(), AHEAD.scaled(-2.5), WorldVector.ZERO));
+            }
+            if (hitRock && body.id().equals(A)) {
+                double lift = -away.y() / body.mass().kilograms();
+                pushes = List.of(new ContactSpeedChange(Optional.empty(), new WorldVector(0, lift, 0),
+                        WorldVector.ZERO));
             }
             views.put(body.id(), body.view(pushes, outside.getOrDefault(body.id(), List.of()),
                     waiting.contains(body.id()) ? HeldReason.WORK_LIMIT : HeldReason.NONE));
