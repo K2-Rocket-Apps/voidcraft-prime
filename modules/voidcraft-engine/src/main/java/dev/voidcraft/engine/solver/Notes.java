@@ -211,12 +211,16 @@ final class Notes {
     }
 
     void lost(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow, Change change) {
-        Spot spot = named(pair, owner, x, y, z, row, breaker, breakerRow, null);
+        Spot spot = named(pair, owner, x, y, z, row, breaker, breakerRow);
         spot.lost++;
         lost.add(change);
     }
 
     /** The spot of a block that goes or is held although no patch pushed it. */
+    Spot named(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow) {
+        return named(pair, owner, x, y, z, row, breaker, breakerRow, null);
+    }
+
     Spot named(Touching pair, Mover owner, int x, int y, int z, int row, Mover breaker, int breakerRow,
             BlockCell witness) {
         Spot spot = spot(pair, owner, x, y, z);
