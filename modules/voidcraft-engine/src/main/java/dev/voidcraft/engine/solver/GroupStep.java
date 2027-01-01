@@ -953,6 +953,7 @@ final class GroupStep {
             double[] a = between.get(one, two);
             double[] b = between.get(two, one);
             double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
+            patches.list.get(patch).offsetFromMiddle = move;
             double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
             double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
@@ -1017,6 +1018,16 @@ final class GroupStep {
             int number = patch.number;
             double[] before = solve.apart(number, patch.holder.before, patch.giver.owner.before);
             double[] after = solve.apart(number, patch.holder.after, patch.giver.owner.after);
+            // A steady load acts for the whole part. Evaluate the relative speed due to that load
+            // at the instant this impulse acted. The corresponding displacement is in FreeMotion.
+            if (patch.offsetFromMiddle != 0) {
+                if (!patch.holder.still) {
+                    patch.holder.free.adjustMean(before, -patch.offsetFromMiddle);
+                }
+                if (!patch.owner.still) {
+                    patch.owner.free.adjustMean(before, patch.offsetFromMiddle);
+                }
+            }
             for (int axis = 0; axis < 3; axis++) {
                 double mean = 0.5 * (before[axis] + after[axis]);
                 pressed[at] += solve.push[number] * solve.normal[3 * number + axis] * mean;

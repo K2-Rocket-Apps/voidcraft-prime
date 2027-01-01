@@ -250,6 +250,14 @@ public final class FreeMotion {
         return after;
     }
 
+    /** Offset one endpoint of a two-sample mean to account for the time of a contact. */
+    void adjustMean(double[] speed, double fraction) {
+        double scale = 2 * fraction / mass.kilograms();
+        speed[0] += push.x() * scale;
+        speed[1] += push.y() * scale;
+        speed[2] += push.z() * scale;
+    }
+
     /** Adds what each outside force gave in this part of the step. */
     public void report(OutsideSum sum) {
         finish();
@@ -272,7 +280,8 @@ public final class FreeMotion {
             Outside.Load load = outside.loads().get(index);
             WorldVector given = load.load().push().plus(dragPush(index, after.velocity())).scaled(dt);
             WorldVector turned = load.load().turning().plus(dragTurning(index, after.spin())).scaled(dt);
-            sum.add(load.name(), given, turned, given.dot(meanSpeed) + turned.dot(meanSpin));
+            double extra = load.load().push().dot(contactMove) / mass.kilograms();
+            sum.add(load.name(), given, turned, given.dot(meanSpeed) + turned.dot(meanSpin) + extra);
         }
     }
 

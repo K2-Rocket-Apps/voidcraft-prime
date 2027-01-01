@@ -147,6 +147,8 @@ final class Patches {
         /** The shares of this time at which the face enters the block and the mean push acts. */
         double enters;
         double mean;
+        /** Fraction of the part from the actual time of the impulse to the middle. */
+        double offsetFromMiddle;
         int number;
 
         /** A steady load that causes no wear. */
