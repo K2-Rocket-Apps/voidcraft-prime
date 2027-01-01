@@ -31,10 +31,15 @@ final class StoredFleetTest {
     private static final int P = ShipBand.ORIGIN_XZ;
 
     private static ShipHeader hull(int serial, int number, int key) {
-        var pose = new HullPose(RegionId.local(SPACE), 4, 5, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+        return hull(serial, number, key, RegionId.local(SPACE), Optional.empty());
+    }
+
+    private static ShipHeader hull(int serial, int number, int key, RegionId region,
+            Optional<ShipHeader.Transfer> transfer) {
+        var pose = new HullPose(region, 4, 5, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
         var extent = new CellBox(P - 1, 1280, P, P + 4, 1283, P + 3);
         return new ShipHeader(3465, new ShipId(5, serial), number, new ShipKey(key), "Comet", pose, extent, 8,
-                List.of(), 1, 11, 2, 8, "test", 3, Optional.empty(), OptionalLong.empty(), Optional.empty(),
+                List.of(), 1, 11, 2, 8, "test", 3, transfer, OptionalLong.empty(), Optional.empty(),
                 "today", "test", 44, 5000, ShipBand.PIVOT);
     }
 
@@ -67,6 +72,33 @@ final class StoredFleetTest {
         assertEquals(List.of(23L, 24L), fleet.named("Comet"));
         assertTrue(empty.numbers().isEmpty());
         assertTrue(empty.distant().isEmpty());
+    }
+
+    @Test
+    void aForeignSectorInTheSameDimensionCannotPublishALocalShip() {
+        var local = RegionId.local(SPACE);
+        var other = new RegionId(local.universe(), local.realm(), local.system(),
+                new dev.voidcraft.model.space.SectorIndex(1, 0, 0), SPACE);
+        var foreign = hull(11, 24, 2, other, Optional.empty());
+        assertThrows(IOException.class, () -> new StoredFleet(List.of(foreign)));
+    }
+
+    @Test
+    void anUnfinishedMoveRequiresRecoveryBeforeItsHullCanBeAdmitted() {
+        for (var stage : ShipHeader.Stage.values()) {
+            var transfer = new ShipHeader.Transfer(stage, new java.util.UUID(1, 2));
+            var moving = hull(11, 24, 2, RegionId.local(SPACE), Optional.of(transfer));
+            assertThrows(IOException.class, () -> new StoredFleet(List.of(moving)));
+        }
+    }
+
+    @Test
+    void recoveryUsesThePersistentVesselLabelEvenAfterTheCrewRenameTheShip() throws IOException {
+        var ship = hull(11, 24, 2);
+        var plates = new StoredPlates(new StoredFleet(List.of(ship)));
+        assertEquals(List.of(ship.key()), plates.shipsLabelled("test").ships());
+        assertTrue(plates.shipsLabelled("Comet").none());
+        assertEquals(List.of(24L), plates.shipsNamedWithPrefix("Com"));
     }
 
     @Test

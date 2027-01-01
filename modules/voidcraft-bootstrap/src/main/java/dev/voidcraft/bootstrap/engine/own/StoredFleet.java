@@ -4,6 +4,7 @@ import dev.voidcraft.bootstrap.engine.DistantShips.DormantHull;
 import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.model.fault.FaultCode;
 import dev.voidcraft.model.fault.ShipResult;
+import dev.voidcraft.model.hull.RegionId;
 import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.model.ship.ShipHandle;
@@ -35,7 +36,14 @@ final class StoredFleet implements ShipDirectory {
     StoredFleet(List<ShipHeader> headers) throws IOException {
         var seen = new HashSet<ShipId>();
         for (var h : headers) {
-            if (h.arriving() || !seen.add(h.id()) || keys.putIfAbsent(h.key(), h) != null
+            var region = h.pose().region();
+            if (!region.equals(RegionId.local(region.world()))) {
+                throw new IOException("Cannot project a ship from a different region " + h.id());
+            }
+            if (h.transfer().isPresent()) {
+                throw new IOException("Ship transfer recovery is required for " + h.id());
+            }
+            if (!seen.add(h.id()) || keys.putIfAbsent(h.key(), h) != null
                     || numbers.putIfAbsent(h.number(), h) != null) {
                 throw new IOException("Conflicting stored ship identity " + h.id());
             }
@@ -74,7 +82,7 @@ final class StoredFleet implements ShipDirectory {
     }
 
     List<ShipKey> labelled(String label) {
-        return numbers.values().stream().filter(h -> h.name().equals(label)).map(ShipHeader::key).toList();
+        return numbers.values().stream().filter(h -> h.vessel().equals(label)).map(ShipHeader::key).toList();
     }
 
     @Override

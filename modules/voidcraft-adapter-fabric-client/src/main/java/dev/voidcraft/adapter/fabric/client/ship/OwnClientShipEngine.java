@@ -26,6 +26,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -91,11 +92,11 @@ final class OwnClientShipEngine implements ClientShipEngine {
         var removed = views.remove(id);
         if (removed != null) {
             levels.remove(removed.level());
-            carriers.values().removeIf(id::equals);
-            motions.remove(id);
-            if (id.equals(departing)) {
-                forgetWarpPlace();
-            }
+        }
+        carriers.values().removeIf(id::equals);
+        motions.remove(id);
+        if (id.equals(departing)) {
+            forgetWarpPlace();
         }
     }
 
@@ -245,12 +246,19 @@ final class OwnClientShipEngine implements ClientShipEngine {
 
     @Override
     public boolean hidesEntity(Entity entity) {
-        return shipCarrying(entity).filter(this::hides).isPresent();
+        return !(entity instanceof net.minecraft.client.player.LocalPlayer)
+                && shipCarrying(entity).filter(this::hides).isPresent();
     }
 
     @Override
     public boolean hidesPoint(Level level, double x, double y, double z) {
-        return anyHidden.getAsBoolean() && shipsNear(level, x, y, z, 0).stream().anyMatch(hidden::test);
+        if (!anyHidden.getAsBoolean()) {
+            return false;
+        }
+        if (level != host) {
+            return hidesBlock(level, BlockPos.containing(x, y, z));
+        }
+        return shipsNear(level, x, y, z, 0).stream().anyMatch(hidden::test);
     }
 
     @Override
@@ -284,12 +292,31 @@ final class OwnClientShipEngine implements ClientShipEngine {
 
     @Override
     public boolean nearHullLoaded(Level level, long shipId) {
-        return isLoaded(level, shipId);
+        return nearHullCoverage(level, shipId) == 1.0;
     }
 
     @Override
     public double nearHullCoverage(Level level, long shipId) {
-        return isLoaded(level, shipId) ? 1.0 : 0.0;
+        return view(level, shipId).map(v -> coverage(v.columns(), column -> v.level().getChunkSource()
+                .hasChunk(ChunkPos.getX(column), ChunkPos.getZ(column))))
+                .orElse(0.0);
+    }
+
+    static double coverage(LongSet columns, LongPredicate resident) {
+        if (columns.isEmpty()) {
+            return 0.0;
+        }
+        int count = 0;
+        for (var it = columns.iterator(); it.hasNext(); ) {
+            if (resident.test(it.nextLong())) {
+                count++;
+            }
+        }
+        return (double) count / columns.size();
+    }
+
+    boolean hasSupport(int entity) {
+        return carriers.containsKey(entity);
     }
 
     @Override

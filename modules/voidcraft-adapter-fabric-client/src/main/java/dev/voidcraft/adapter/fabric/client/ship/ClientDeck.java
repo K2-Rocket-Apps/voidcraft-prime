@@ -77,8 +77,64 @@ record ClientDeck(HullPose tick, HullPose drawn, CellBox extent) {
             for (var part : shape.toAabbs()) {
                 var block = part.move(pos);
                 if (overlap(block, centre, half, axes)) {
-                    return Optional.of(tick.toWorld(new ModelPoint(clamp(centre.x, block.minX, block.maxX),
-                            clamp(centre.y, block.minY, block.maxY), clamp(centre.z, block.minZ, block.maxZ))));
+                    var spot = witness(block, centre, half, axes);
+                    if (spot.isPresent()) {
+                        return spot.map(tick::toWorld);
+                    }
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** A witness must belong to both boxes. The closest point to the probe centre may miss a thin probe. */
+    static Optional<ModelPoint> witness(AABB block, Vector3d centre, Vector3d half, Vector3d[] axes) {
+        var closest = new Vector3d(clamp(centre.x, block.minX, block.maxX), clamp(centre.y, block.minY, block.maxY),
+                clamp(centre.z, block.minZ, block.maxZ));
+        var delta = new Vector3d(closest).sub(centre);
+        if (Math.abs(delta.dot(axes[0])) <= half.x && Math.abs(delta.dot(axes[1])) <= half.y
+                && Math.abs(delta.dot(axes[2])) <= half.z) {
+            return Optional.of(new ModelPoint(closest.x, closest.y, closest.z));
+        }
+        // Every intersection vertex is a contained corner or an edge crossing the other box's face.
+        var c = block.getCenter();
+        var middle = new Vector3d(c.x, c.y, c.z);
+        var size = new Vector3d(block.getXsize(), block.getYsize(), block.getZsize()).mul(0.5);
+        Vector3d[] unit = {new Vector3d(1, 0, 0), new Vector3d(0, 1, 0), new Vector3d(0, 0, 1)};
+        var hit = clipEdges(middle, size, unit, centre, half, axes);
+        return hit.isPresent() ? hit : clipEdges(centre, half, axes, middle, size, unit);
+    }
+
+    private static Optional<ModelPoint> clipEdges(Vector3d from, Vector3d size, Vector3d[] frame,
+            Vector3d other, Vector3d half, Vector3d[] axes) {
+        var start = new Vector3d();
+        var relative = new Vector3d();
+        for (int i = 0; i < 3; i++) {
+            int u = (i + 1) % 3;
+            int v = (i + 2) % 3;
+            for (int corner = 0; corner < 4; corner++) {
+                start.set(from).fma((corner & 1) == 0 ? -size.get(u) : size.get(u), frame[u])
+                        .fma((corner & 2) == 0 ? -size.get(v) : size.get(v), frame[v]);
+                relative.set(start).sub(other);
+                double lo = -size.get(i);
+                double hi = size.get(i);
+                for (int j = 0; j < 3 && lo <= hi; j++) {
+                    double origin = relative.dot(axes[j]);
+                    double rate = frame[i].dot(axes[j]);
+                    if (rate == 0) {
+                        if (Math.abs(origin) > half.get(j)) {
+                            lo = Double.POSITIVE_INFINITY;
+                        }
+                    } else {
+                        double a = (-half.get(j) - origin) / rate;
+                        double b = (half.get(j) - origin) / rate;
+                        lo = Math.max(lo, Math.min(a, b));
+                        hi = Math.min(hi, Math.max(a, b));
+                    }
+                }
+                if (lo <= hi) {
+                    start.fma((lo + hi) * 0.5, frame[i]);
+                    return Optional.of(new ModelPoint(start.x, start.y, start.z));
                 }
             }
         }

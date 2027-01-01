@@ -33,6 +33,7 @@ public final class ClientShipStore {
         boolean waiting = true;
         HullView pending;
         long jump;
+        long restartTick;
 
         Link(long number, int incarnation, int version) {
             this.number = number;
@@ -139,6 +140,23 @@ public final class ClientShipStore {
         return true;
     }
 
+    /** Bind a RESTART at its event tick, even when finishing the new hull takes several more bundles. */
+    public boolean restart(long packetVisit, int connection, int incarnation, int version) {
+        ShipId id = resolve(packetVisit, connection).orElse(null);
+        if (id == null) {
+            return false;
+        }
+        var link = active.get(id);
+        int latest = link.pending == null ? link.version : link.pending.hullVersion();
+        if (incarnation <= link.incarnation || version < latest) {
+            return false;
+        }
+        link.expect(incarnation, version);
+        link.restartTick = clock.newestTick();
+        requests.remove(id);
+        return true;
+    }
+
     /** A cached hull can finish receiving in the same tick as its APPEAR. */
     public boolean appear(long packetVisit, int connection, HullView view) {
         return reserve(packetVisit, connection, view.ship(), view.number(), view.incarnation(), view.hullVersion())
@@ -187,6 +205,9 @@ public final class ClientShipStore {
             if (!link.waiting) {
                 requests.add(id);
             }
+            if (next.incarnation() > link.incarnation) {
+                link.restartTick = clock.newestTick();
+            }
             link.expect(next.incarnation(), next.hullVersion());
             return false;
         }
@@ -222,7 +243,7 @@ public final class ClientShipStore {
         }
         HullView old = hulls.put(id, next);
         if (old != null && old.incarnation() != next.incarnation()) {
-            link.jump = clock.newestTick();
+            link.jump = link.incarnation == next.incarnation() ? link.restartTick : clock.newestTick();
         }
         link.incarnation = next.incarnation();
         link.version = next.hullVersion();

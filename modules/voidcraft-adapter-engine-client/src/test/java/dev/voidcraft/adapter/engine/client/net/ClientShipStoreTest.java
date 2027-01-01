@@ -191,6 +191,31 @@ final class ClientShipStoreTest {
     }
 
     @Test
+    void anExplicitRestartUsesItsNotificationTickAndRejectsStaleRestarts() {
+        store.bundle(1, 100, 0);
+        store.appear(1, 1, view(A, 10, 2, 5));
+        store.bundle(1, 101, 50_000_000);
+        assertTrue(store.restart(1, 1, 3, 5));
+        store.bundle(1, 106, 300_000_000);
+        assertFalse(store.restart(1, 1, 3, 5));
+        assertFalse(store.restart(1, 1, 4, 4));
+        assertTrue(store.snapshot(1, 1, view(A, 10, 3, 5)));
+        assertEquals(104, store.poseTime(A, 3, 101, 20, false, 300_000_000));
+    }
+
+    @Test
+    void theFirstPoseOfARestartRemainsValidWhenItsSectionsFinishSeveralTicksLater() {
+        store.bundle(1, 100, 0);
+        store.appear(1, 1, view(A, 10, 2, 5));
+        store.bundle(1, 101, 50_000_000);
+        assertFalse(store.update(1, 1, 5, view(A, 10, 3, 6)));
+        store.bundle(1, 105, 250_000_000);
+        assertTrue(store.snapshot(1, 1, view(A, 10, 3, 6)));
+        assertEquals(103, store.poseTime(A, 3, 101, 20, false, 250_000_000));
+        assertThrows(IllegalArgumentException.class, () -> store.poseTime(A, 3, 100, 20, false, 250_000_000));
+    }
+
+    @Test
     void incarnationCannotRewindTheHullCounter() {
         store.appear(1, 1, view(A, 10, 2, 5));
         assertFalse(store.snapshot(1, 1, view(A, 10, 3, 1)));

@@ -53,6 +53,40 @@ final class ClientDeckTest {
     }
 
     @Test
+    void leavingBeforeTheFirstViewCannotCarryARiderOverToTheNextAppearance() {
+        var engine = new OwnClientShipEngine();
+        var id = new dev.voidcraft.model.hull.ShipId(1, 2);
+        engine.supports(7, java.util.Optional.of(id));
+        assertTrue(engine.hasSupport(7));
+        engine.remove(id);
+        assertFalse(engine.hasSupport(7));
+    }
+
+    @Test
+    void loadedCoverageFollowsTheResidentColumnsAtHandover() {
+        var columns = it.unimi.dsi.fastutil.longs.LongSet.of(15L, 16L);
+        assertEquals(0.5, OwnClientShipEngine.coverage(columns, column -> column == 15));
+        assertEquals(0.0, OwnClientShipEngine.coverage(columns, column -> false));
+        assertEquals(1.0, OwnClientShipEngine.coverage(columns, column -> true));
+    }
+
+    @Test
+    void velocitySampleMustLieOnBothTheRotatedProbeAndTheBlock() {
+        var cell = new AABB(0, 0, 0, 1, 1, 1);
+        Vector3d[] axes = {new Vector3d(C, C, 0), new Vector3d(-C, C, 0), new Vector3d(0, 0, 1)};
+        var half = new Vector3d(1, 0.05, 0.1);
+        var centre = new Vector3d(1.5, 1.2, 0.5);
+        assertTrue(ClientDeck.overlap(cell, centre, half, axes));
+        var spot = ClientDeck.witness(cell, centre, half, axes).orElseThrow();
+        var relative = new Vector3d(spot.x(), spot.y(), spot.z()).sub(centre);
+        for (int i = 0; i < axes.length; i++) {
+            double coordinate = relative.get(i) + centre.get(i);
+            assertTrue(coordinate >= -1e-9 && coordinate <= 1 + 1e-9);
+            assertTrue(Math.abs(relative.dot(axes[i])) <= half.get(i) + 1e-9);
+        }
+    }
+
+    @Test
     void cornerOfTheBroadBoxDoesNotCountAsRotatedContact() {
         var cell = new AABB(0, 0, 0, 1, 1, 1);
         Vector3d[] axes = {new Vector3d(C, C, 0), new Vector3d(-C, C, 0), new Vector3d(0, 0, 1)};

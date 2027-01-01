@@ -532,26 +532,31 @@ public final class FarHullRuntime implements FarHullNetworking.Handler {
                 hidden.test(key, NOBODY), away);
     }
 
+    /** A dormant ship can retain its identity without a live handle. Never pair its pose with a recycled mesh. */
+    static boolean matchesStoredShip(Optional<ShipKey> identity, ShipKey cached) {
+        return identity.isEmpty() || identity.orElseThrow().equals(cached);
+    }
+
     private Candidate dormantCandidate(DormantHull hull, long tick) {
         // A ship's epoch moves on with every lifecycle transition, so going dormant changes it: her shape is hers by
         // her key, not by the epoch it was scanned in.
         FarHullShapes.Shape shape = null;
+        var identity = hull.handle().map(ShipHandle::ship).or(() -> ships.shipKeyForEngine(hull.engineId()));
         if (hull.handle().isPresent()) {
             shape = shapes.shape(hull.handle().orElseThrow().ship()).orElse(null);
         }
         if (shape == null) {
             shape = dormantShapes.get(hull.engineId());
-            if (shape != null && hull.handle().isPresent()
-                    && !shape.ship().equals(hull.handle().orElseThrow().ship())) {
-                shape = null; // an engine id given to another ship
+            if (shape != null && !matchesStoredShip(identity, shape.ship())) {
+                shape = null;
             }
             if (shape == null && dormantWanted.contains(hull.engineId())) {
                 readLater(hull.engineId(), tick);
             }
         }
         boolean stealthed = shape != null && shape.stealthed();
-        if (hull.handle().isPresent()) {
-            stealthed |= hidden.test(hull.handle().orElseThrow().ship(), NOBODY);
+        if (identity.isPresent()) {
+            stealthed |= hidden.test(identity.orElseThrow(), NOBODY);
         }
         ShipKey key = shape != null ? shape.ship() : hull.handle().map(ShipHandle::ship).orElse(null);
         ShipEpoch epoch = shape != null ? shape.epoch() : hull.handle().map(ShipHandle::epoch).orElse(null);
