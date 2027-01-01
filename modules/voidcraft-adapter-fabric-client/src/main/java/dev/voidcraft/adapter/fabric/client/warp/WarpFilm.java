@@ -119,7 +119,8 @@ final class WarpFilm {
      * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
      * is looked at, as a player opens the Helm; {@code map}, {@code scan}, {@code survey} and {@code chase} open that
      * screen over the one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code key N}
-     * presses the key with GLFW's number N on the open screen, {@code what} only says what is open, and {@code close}
+     * presses the key with GLFW's number N on the open screen, {@code press WORDS} the button with those words on it as
+     * a click does, {@code what} only says what is open, and {@code close}
      * closes them all.
      */
     private static void open(Minecraft client) {
@@ -143,6 +144,11 @@ final class WarpFilm {
                 LOGGER.info("WARP-FILM screen {}: {}", wanted, taken ? "taken" : "none");
                 return;
             }
+            if (wanted.startsWith("press ")) {
+                boolean found = over != null && press(over, wanted.substring(6));
+                LOGGER.info("WARP-FILM screen {}: {}", wanted, found ? "pressed" : "none");
+                return;
+            }
             switch (wanted) {
                 case "what" -> { }
                 case "use" -> net.minecraft.client.KeyMapping.click(net.fabricmc.fabric.api.client.keybinding.v1
@@ -164,6 +170,18 @@ final class WarpFilm {
         } catch (IOException busy) {
             LOGGER.warn("WARP-FILM could not open a screen", busy);
         }
+    }
+
+    /** Presses the first button of a screen that has those words and may be pressed. */
+    private static boolean press(net.minecraft.client.gui.screens.Screen on, String words) {
+        for (var child : on.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractButton button && button.active
+                    && button.visible && button.getMessage().getString().equalsIgnoreCase(words)) {
+                button.onPress();
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Filming only: a take has no overlay in it, so {@code warp-shot.txt} asks for one picture of the whole screen. */

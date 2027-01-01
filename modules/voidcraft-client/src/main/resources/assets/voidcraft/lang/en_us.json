@@ -1108,7 +1108,7 @@
   "voidcraft.tractor_movie.view.both": "View: both emitters",
   "voidcraft.tractor_movie.hint": "TRACTOR MOVIE    %s %s change view    %s back to the bridge",
   "voidcraft.tractor_movie.warp": "She is going to warp: press the same key again to watch.",
-  "voidcraft.warp_camera.nothing": "Nothing to watch: no warp charging or under way, and no tractor beam near you.",
+  "voidcraft.warp_camera.nothing": "Nothing to watch yet: this opens once your warp drive is charging, or with a tractor beam near you.",
   "key.categories.voidcraft": "Voidcraft",
   "key.categories.voidcraft.bug_recorder": "Voidcraft: Bug Recorder",
   "key.voidcraft.bug_recorder": "Open the Bug Recorder",
