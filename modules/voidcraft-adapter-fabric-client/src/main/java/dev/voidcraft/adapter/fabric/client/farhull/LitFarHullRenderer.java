@@ -6,9 +6,9 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import dev.voidcraft.adapter.fabric.client.space.SpaceSunlightPass;
 import dev.voidcraft.model.farhull.FarHullLevel;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector3f;
@@ -95,7 +95,7 @@ public final class LitFarHullRenderer implements FarHullRenderer {
 
     /** Registers the shader. Called once at client start. */
     static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             loaded = null;
             try {
                 context.register(new ResourceLocation("voidcraft", "far_hull"),
