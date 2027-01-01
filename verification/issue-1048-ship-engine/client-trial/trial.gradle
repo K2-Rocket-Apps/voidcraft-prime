@@ -1,0 +1,33 @@
+// Opt-in renderer experiment. The game and the normal verification tasks never load this jar.
+gradle.projectsEvaluated {
+    def p = gradle.rootProject
+    def fixture = p.file('verification/issue-1048-ship-engine/client-trial')
+    def output = p.layout.buildDirectory.dir('client-trial')
+    def compile = p.tasks.register('compilePlateTrial', JavaCompile) {
+        dependsOn p.tasks.named('clientClasses')
+        source p.fileTree(fixture) { include '*.java' }
+        classpath = p.sourceSets.client.runtimeClasspath
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+        destinationDirectory = output.map { it.dir('classes') }
+    }
+    def named = p.tasks.register('namedPlateTrialJar', Jar) {
+        dependsOn compile
+        destinationDirectory = output
+        archiveFileName = 'named.jar'
+        from(compile.flatMap { it.destinationDirectory })
+        from(fixture) { include 'fabric.mod.json' }
+    }
+    def loom = p.plugins.getPlugin('fabric-loom').class.classLoader
+    def remapper = loom.loadClass('net.fabricmc.loom.task.RemapJarTask')
+    p.tasks.register('plateTrialJar', remapper) {
+        group = 'verification'
+        description = 'Assembles a client-only Fabric drawing probe outside both Voidcraft jars.'
+        dependsOn named
+        inputFile = named.flatMap { it.archiveFile }
+        classpath.from(p.sourceSets.client.compileClasspath)
+        destinationDirectory = output
+        archiveFileName = 'platetrial.jar'
+        addNestedDependencies = false
+    }
+}
