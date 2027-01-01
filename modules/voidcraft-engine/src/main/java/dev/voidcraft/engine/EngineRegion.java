@@ -9,6 +9,7 @@ import dev.voidcraft.engine.body.CarriedLoad;
 import dev.voidcraft.engine.body.CellDepth;
 import dev.voidcraft.engine.body.CellUse;
 import dev.voidcraft.engine.body.EngineBody;
+import dev.voidcraft.engine.body.Foot;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.contact.PlaneSums;
@@ -43,6 +44,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 
 /**
  * A piece of space with bodies in it. It steps them 60 times a second and says what changed. It has no static state:
@@ -392,17 +394,45 @@ public final class EngineRegion {
         return true;
     }
 
-    /** A refused final loss leaves this same body in the world, at its last published pose and age. */
-    public void keepLastCell(BodyView previous, BlockCell cell, BlockTypeId block) {
-        BodyId id = previous.id();
-        if (bodies.containsKey(id) || id.value() > lastId) {
-            throw new IllegalArgumentException("expected a consumed body");
+    /** The pre-loss state of one block. The shell and carried loads are shared across the cells of a ship. */
+    public record LostCell(BodyView owner, BlockCell cell, BlockTypeId block, CellDepth depth, double wear,
+            Optional<Foot> foot, List<CarriedLoad> loads) {
+        public LostCell {
+            loads = List.copyOf(loads);
         }
-        var cells = BodyCells.builder().put(cell.x(), cell.y(), cell.z(), table.number(block, Place.HULL)).build();
-        var start = new BodyStart(id, previous.kind(), cells, previous.motion(), List.of(), List.of());
-        var kept = new EngineBody(start, table);
-        kept.lived(previous.finishedSteps(), 0, 0, 0);
-        bodies.put(id, kept);
+    }
+
+    private void rememberCell(BodyId owner, BlockCell cell, Consumer<LostCell> losses) {
+        EngineBody source = body(owner);
+        int x = cell.x();
+        int y = cell.y();
+        int z = cell.z();
+        var block = table.row(source.materialAt(x, y, z)).block();
+        losses.accept(new LostCell(view.body(owner), cell, block, source.depthAt(x, y, z),
+                source.wearAt(x, y, z), Optional.ofNullable(source.foot(x, y, z)), source.loads()));
+    }
+
+    /** A refused physical write leaves the block with its current owner, including any landing foot. */
+    public void restoreCell(LostCell loss, BodyView previous) {
+        BodyId id = loss.owner().id();
+        BlockCell cell = loss.cell();
+        if (!id.equals(previous.id()) || id.value() > lastId) {
+            throw new IllegalArgumentException("expected a known owner");
+        }
+        int material = table.number(loss.block(), Place.HULL);
+        EngineBody kept = bodies.get(id);
+        if (kept == null) {
+            var cells = BodyCells.builder().put(cell.x(), cell.y(), cell.z(), material).build();
+            var start = new BodyStart(id, previous.kind(), cells, previous.motion(), loss.loads(), List.of());
+            kept = new EngineBody(start, table);
+            kept.lived(previous.finishedSteps(), 0, 0, 0);
+            bodies.put(id, kept);
+        } else if (!kept.place(cell, material)) {
+            return;
+        }
+        kept.foot(cell, loss.foot().orElse(null));
+        kept.damage(cell, loss.wear(), loss.depth());
+        wake(kept, WakeCause.CHANGED);
         changed.add(id);
         givenBack++;
         publish();
@@ -482,7 +512,7 @@ public final class EngineRegion {
      * as it was before, and the step can be done again.
      */
     public StepResult step(StepInput input) {
-        return step(input, false);
+        return step(input, false, null);
     }
 
     /** Takes the force frames that are newer. A push that was not given yet is given with the next one. */
@@ -517,7 +547,7 @@ public final class EngineRegion {
     /**
      * One step for every body that need not wait. Returns null when all of them wait, and then nothing has happened.
      */
-    private StepResult step(StepInput input, boolean limited) {
+    private StepResult step(StepInput input, boolean limited, Consumer<LostCell> losses) {
         take(input.forces());
         Map<BodyId, OutsideLoad> enginesNow = new HashMap<>();
         Map<BodyId, Outside> pushes = new HashMap<>();
@@ -559,6 +589,17 @@ public final class EngineRegion {
             }
             engines.put(id, enginesNow.getOrDefault(id, OutsideLoad.NONE));
         });
+        if (losses != null) {
+            for (Change change : outcome.changes()) {
+                if (change instanceof Change.CellLost loss && loss.cause() != LossCause.TAKEN) {
+                    rememberCell(loss.body(), loss.cell(), losses);
+                } else if (change instanceof Change.Debris debris) {
+                    for (BlockCell cell : debris.cells().cells()) {
+                        rememberCell(debris.body(), cell, losses);
+                    }
+                }
+            }
+        }
         bodies.clear();
         bodies.putAll(outcome.bodies());
         lastId = Math.max(lastId, bodies.isEmpty() ? 0 : bodies.lastKey().value());
@@ -625,12 +666,17 @@ public final class EngineRegion {
      * first step of a tick, the failure is thrown.
      */
     public TickResult tick(StepInput input) {
+        return tick(input, null);
+    }
+
+    /** Record only removed cells for a server that can refuse writes. The worker owns the collector until join. */
+    public TickResult tick(StepInput input, Consumer<LostCell> losses) {
         List<StepResult> steps = new ArrayList<>();
         solver.open();
         StepInput now = input;
         for (int count = 0; count < config.stepsPerTick(); count++) {
             try {
-                StepResult result = step(now, true);
+                StepResult result = step(now, true, losses);
                 if (result != null) {
                     steps.add(result);
                     now = now.after(result.faces());

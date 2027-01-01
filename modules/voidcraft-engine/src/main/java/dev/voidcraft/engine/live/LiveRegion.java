@@ -7,10 +7,12 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +40,7 @@ public final class LiveRegion {
     }
 
     private final Map<BodyId, ShipTime> restored = new HashMap<>();
+    private final Map<DamageBatch.Address, EngineRegion.LostCell> removed = new HashMap<>();
     private Submission pending;
     private long seal = -1;
     private DamageWrites writes;
@@ -69,9 +72,11 @@ public final class LiveRegion {
 
     /** Raw solver memory and the still visible side of a partially completed step belong to one save. */
     public record Snapshot(EngineRegion.Snapshot solver, EngineClock clock, StepResult deferred,
-            Map<BodyId, ShipTime> recalled, long seal, DamageWrites.Snapshot writes, Optional<Delivery> delivery) {
+            Map<BodyId, ShipTime> recalled, long seal, DamageWrites.Snapshot writes, Optional<Delivery> delivery,
+            Map<DamageBatch.Address, EngineRegion.LostCell> removed) {
         public Snapshot {
             recalled = Map.copyOf(recalled);
+            removed = Map.copyOf(removed);
             var next = delivery.map(Delivery::clock).orElse(clock);
             if (solver.step() != deferred.step() || next.view().step() != solver.step()
                     || delivery.isEmpty() != writes.waiting().isEmpty() || writes.newest() > seal
@@ -90,6 +95,7 @@ public final class LiveRegion {
             live.delivery = delivery.orElse(null);
             live.completed.restore(delivery.map(Delivery::clock).orElse(clock).view(), deferred);
             live.restored.putAll(recalled);
+            live.removed.putAll(removed);
             return live;
         }
     }
@@ -101,7 +107,7 @@ public final class LiveRegion {
             throw new IllegalStateException("open the sealed tick before saving");
         }
         return new Snapshot(region.snapshot(), published, completed.snapshot(region.view()), restored,
-                seal, writes.snapshot(), Optional.ofNullable(delivery));
+                seal, writes.snapshot(), Optional.ofNullable(delivery), removed);
     }
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
@@ -175,7 +181,8 @@ public final class LiveRegion {
             before = EngineClock.begin(current, clocks);
         }
         StepInput reserved = completed.reserve(active);
-        FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(reserved));
+        FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(reserved, cell ->
+                removed.put(new DamageBatch.Address(cell.owner().id(), cell.cell()), cell)));
         executor.execute(job);
         pending = new Submission(job, before, committed);
         seal = number;
@@ -242,26 +249,39 @@ public final class LiveRegion {
         }
         var discarded = new HashSet<Change>();
         var retained = new HashSet<BodyId>();
+        var skipped = new HashSet<DamageBatch.Address>();
         for (var edit : result.refused()) {
-            if (edit.change() instanceof Change.CellLost loss) {
-                BodyId owner = edit.body();
-                if (region.view().bodies().containsKey(owner)) {
-                    region.giveBack(owner, loss.cell(), loss.block());
+            var change = edit.change();
+            if (change instanceof Change.CellLost || change instanceof Change.Debris) {
+                // edit.body() addresses the world at the seal. The solver already handed these cells to the child.
+                BodyId owner = change.body();
+                var key = new DamageBatch.Address(owner, edit.cell());
+                var loss = removed.get(key);
+                boolean consumed = !region.view().bodies().containsKey(owner);
+                if (loss != null) {
+                    var previous = delivery.before().view().bodies().getOrDefault(owner, loss.owner());
+                    region.restoreCell(loss, previous);
+                } else if (!consumed && change instanceof Change.CellLost block) {
+                    region.giveBack(owner, edit.cell(), block.block());
                 } else {
-                    region.keepLastCell(delivery.before().view().body(owner), loss.cell(), loss.block());
+                    throw new IllegalStateException("missing pre-loss state for " + key);
+                }
+                if (consumed) {
                     retained.add(owner);
                 }
             }
-            if (edit.ground()) {
-                region.groundChanged(List.of(edit.cell()));
-            }
-            discarded.add(edit.change());
         }
-        for (var edit : result.stale()) {
-            if (edit.ground()) {
-                region.groundChanged(List.of(edit.cell()));
+        for (var edits : List.of(result.refused(), result.stale())) {
+            for (var edit : edits) {
+                if (edit.ground()) {
+                    region.groundChanged(List.of(edit.cell()));
+                }
+                if (edit.change() instanceof Change.Debris debris) {
+                    skipped.add(new DamageBatch.Address(debris.body(), edit.cell()));
+                } else {
+                    discarded.add(edit.change());
+                }
             }
-            discarded.add(edit.change());
         }
         var steps = new ArrayList<StepResult>();
         for (var step : delivery.tick().steps()) {
@@ -272,6 +292,17 @@ public final class LiveRegion {
                 if (discarded.contains(change)
                         || change instanceof Change.Removed && retained.contains(change.body())) {
                     continue;
+                }
+                if (change instanceof Change.Debris debris && !skipped.isEmpty()) {
+                    var kept = debris.cells().cells().stream().filter(cell ->
+                            !skipped.contains(new DamageBatch.Address(debris.body(), cell))).toList();
+                    if (kept.isEmpty()) {
+                        continue;
+                    }
+                    if (kept.size() != debris.cells().count()) {
+                        change = new Change.Debris(debris.step(), debris.body(), debris.brokenBy(),
+                                CellMask.of(kept), debris.velocity(), debris.spin());
+                    }
                 }
                 if (step.origins().containsKey(i)) {
                     origins.put(accepted.size(), step.origins().get(i));
@@ -307,7 +338,7 @@ public final class LiveRegion {
             var times = new HashMap<>(delivery.clock().times());
             for (var id : revised.bodies().keySet()) {
                 if (!times.containsKey(id)) {
-                    times.put(id, delivery.before().time(id));
+                    times.put(id, delivery.before().next(revised, delivery.tick()).time(id));
                 }
             }
             var clock = new EngineClock(completed.reconcile(last, revised), times);
@@ -325,6 +356,8 @@ public final class LiveRegion {
         committed.run();
         committed = () -> { };
         restored.clear();
+        var unfinished = completed.unfinished();
+        removed.keySet().removeIf(address -> !unfinished.contains(address.body()));
         published = delivery.clock();
         var result = delivery.tick();
         delivery = null;

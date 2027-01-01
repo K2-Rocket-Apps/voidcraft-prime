@@ -6,10 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.StepResult;
+import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.body.CarriedLoad;
+import dev.voidcraft.engine.body.CellDepth;
+import dev.voidcraft.engine.body.CellMask;
+import dev.voidcraft.engine.contact.LossCause;
+import dev.voidcraft.engine.contact.Strut;
 import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
@@ -18,6 +25,7 @@ import dev.voidcraft.engine.lab.LabHull;
 import dev.voidcraft.engine.lab.LabTables;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -25,6 +33,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.Executors;
@@ -289,6 +298,108 @@ class LiveRegionTest {
                 .view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).cells(), live.view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).mass(), live.view().body(SHIP).mass());
+    }
+
+    private static DamageWrites.Blocks refuse(BlockCell denied) {
+        return new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                return true;
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return !edit.cell().equals(denied);
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertTrue(allowed(edit));
+            }
+        };
+    }
+
+    @Test
+    void restoringTheOnlyBlockRetainsItsCargoAndLandingFoot() {
+        var wall = LabGround.wall(region.table(), false);
+        var ships = new EngineRegion(RegionConfig.STANDARD, region.table(), wall, List.of());
+        var motion = new BodyMotion(new WorldPoint(9, -5, -1.01), Rotation.IDENTITY,
+                new WorldVector(0, 0, 200), WorldVector.ZERO);
+        var mass = region.view().body(SHIP).mass();
+        var cargo = new CarriedLoad("equipment", 5, mass.centre(), mass.inertia());
+        var cell = new BlockCell(0, 0, 0);
+        var foot = new Strut(cell, BlockFacing.DOWN, 0.1, 10000, 1);
+        var plate = BodyStart.hull(SHIP, region.start(SHIP).cells(), motion);
+        ships.add(new BodyStart(SHIP, plate.kind(), plate.cells(), motion, List.of(cargo), List.of(foot)));
+        var game = new LiveRegion(ships, Runnable::run);
+        var loadedMass = game.view().body(SHIP).mass();
+        game.seal(7, StepInput.NONE, true);
+        game.openWorld(refuse(cell), batch -> assertEquals(1, batch.refused().size())).orElseThrow();
+        var saved = game.snapshot().restore(region.table(), wall, List.of(), Runnable::run);
+        assertEquals(loadedMass, saved.view().body(SHIP).mass());
+        var retained = saved.snapshot().solver().bodies().get(0);
+        assertEquals(List.of(cargo), retained.loads());
+        assertEquals(List.of(foot), retained.struts());
+    }
+
+    @Test
+    void aPartlyDeniedFragmentKeepsTheOtherWriteAcrossRestart() {
+        var config = new RegionConfig(1, 3, 15, 1000, 100000, 1000000, 1, 32);
+        var hull = new EngineRegion(config, region.table(), GroundSource.space(), List.of());
+        hull.add(region.start(SHIP));
+        var first = new BlockCell(1, 0, 0);
+        var second = new BlockCell(2, 0, 0);
+        var plate = LabTables.block("voidcraft:hull_plating");
+        var debris = new Change.Debris(0, SHIP, Optional.empty(), CellMask.of(List.of(first, second)),
+                WorldVector.ZERO, WorldVector.ZERO);
+        var step = new StepResult(hull.view(), List.of(debris), List.of(), List.of());
+        var tick = new TickResult(List.of(step), List.of());
+        var writes = new DamageWrites(1);
+        writes.enqueue(7, tick);
+        var next = EngineClock.begin(hull.view(), Map.of());
+        var delivery = new LiveRegion.Delivery(tick, next, next);
+        var lost = new EngineRegion.LostCell(hull.view().body(SHIP), second, plate, CellDepth.NONE, 0.2,
+                Optional.empty(), List.of());
+        var pending = new LiveRegion.Snapshot(hull.snapshot(), next, live.snapshot().deferred(),
+                Map.of(), 7, writes.snapshot(), Optional.of(delivery),
+                Map.of(new DamageBatch.Address(SHIP, second), lost));
+        var one = pending.restore(region.table(), GroundSource.space(), List.of(), Runnable::run);
+        assertTrue(one.openWorld(refuse(second), batch -> assertEquals(1, batch.written())).isEmpty());
+        var two = one.snapshot().restore(region.table(), GroundSource.space(), List.of(), Runnable::run);
+        var delivered = two.openWorld(refuse(second), batch -> assertEquals(1, batch.refused().size())).orElseThrow();
+        var fragment = (Change.Debris) delivered.steps().get(0).changes().get(0);
+        assertEquals(List.of(first), fragment.cells().cells());
+        assertEquals(2, two.view().body(SHIP).cells());
+        var restored = two.snapshot().solver().restore(region.table(), GroundSource.space(), List.of());
+        assertEquals(0.2, restored.wear(SHIP, second), 1e-6);
+        assertTrue(two.snapshot().removed().isEmpty());
+    }
+
+    @Test
+    void aDeniedLossIsAddressedToTheParentButBelongsToTheSurvivingChild() {
+        BodyId child = new BodyId(2);
+        BlockCell lost = new BlockCell(1, 0, 0);
+        BlockCell intact = new BlockCell(2, 0, 0);
+        var plate = LabTables.block("voidcraft:hull_plating");
+        var cells = dev.voidcraft.engine.body.BodyCells.builder()
+                .put(2, 0, 0, region.table().number(plate, dev.voidcraft.engine.material.Place.HULL)).build();
+        region.add(BodyStart.hull(child, cells, BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
+        var mask = CellMask.of(List.of(lost, intact));
+        var split = new Change.Split(0, SHIP, child, Optional.empty(), mask, CellMask.EMPTY,
+                WorldVector.ZERO, WorldVector.ZERO);
+        var loss = new Change.CellLost(0, child, lost, plate, LossCause.CRUSHED, Optional.empty(), Optional.empty());
+        var step = new StepResult(region.view(), List.of(split, loss), List.of(), List.of());
+        var tick = new TickResult(List.of(step), List.of());
+        var writes = new DamageWrites(region.config().worldBlocksPerTick());
+        writes.enqueue(7, tick);
+        var next = EngineClock.begin(region.view(), Map.of());
+        var delivery = new LiveRegion.Delivery(tick, next, live.clock());
+        var snap = new LiveRegion.Snapshot(region.snapshot(), live.clock(), live.snapshot().deferred(),
+                Map.of(), 7, writes.snapshot(), Optional.of(delivery), Map.of());
+        var loaded = snap.restore(region.table(), GroundSource.space(), List.of(), Runnable::run);
+        loaded.openWorld(refuse(lost), batch -> assertEquals(SHIP, batch.refused().get(0).body())).orElseThrow();
+        assertEquals(1, loaded.view().body(SHIP).cells());
+        assertEquals(2, loaded.view().body(child).cells());
     }
 
     @Test
