@@ -1,6 +1,8 @@
 package dev.voidcraft.engine.solver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.body.BodyId;
@@ -68,6 +70,12 @@ class GroundCellsTest {
     }
 
     @Test
+    void aDiagonalCornerOutsideTheDownwardConeDoesNotPackSoil() {
+        assertFalse(Giving.down(0.9, 1.0, 0.9));
+        assertTrue(Giving.down(0.6, 1.0, 0.6));
+    }
+
+    @Test
     void aPackedShaftTakesTheVerticalFaceEvenWhenItsCentreIsOffToTheSide() {
         var patches = press(-21, 0.8, shaft(-20, SHE));
         // The pressure is vertical. The packed 6.3 MN column can crush the 4 MN plate.
@@ -87,6 +95,20 @@ class GroundCellsTest {
         assertEquals(2, contacts.size());
         double planned = contacts.stream().mapToDouble(g -> g.planned * g.share / g.strength.crush()).sum();
         assertEquals(1 - contacts.get(0).wear, planned, 1e-10);
+    }
+
+    @Test
+    void aPackedTopAndAPlainSideShareWearEvenWhenTheWorkPerCellDiffers() {
+        var kept = shaft(-3, SHE);
+        kept.put(new BlockCell(0, -4, 0), new GroundCells.Damage(false, 0.9999, CellDepth.NONE, SHE, 3));
+        var patches = press(-4, 0.9, kept);
+        patches.limit();
+        var loaded = patches.order.stream().filter(g -> g.owner.ground != null && g.x == 0
+                && g.y == -4 && g.z == 0 && g.planned > 0).toList();
+        assertEquals(2, loaded.size());
+        assertEquals(1.5e6, loaded.stream().mapToDouble(g -> g.strength.crush()).sum());
+        double spent = loaded.stream().mapToDouble(g -> g.planned * g.share / g.strength.crush()).sum();
+        assertEquals(1 - loaded.get(0).wear, spent, 1e-10);
     }
 
     @Test

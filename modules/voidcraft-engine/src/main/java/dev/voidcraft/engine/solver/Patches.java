@@ -69,6 +69,8 @@ final class Patches {
         int nextZ;
         int nextRow;
         Strength next;
+        /** The other pressure on the same soil cell, when both its top and side are loaded. */
+        Giver across;
         private Allowance backing;
         private double extra;
         /** Joules of its own work this time. */
@@ -76,6 +78,17 @@ final class Patches {
         /** The patch that did the most work, and that work. */
         Patch most;
         double mostWork;
+
+        /** Direct work, in joules. Two directions share one fraction of remaining wear. */
+        double reserved() {
+            double left = (1 - wear) * strength.crush();
+            if (across != null && planned > 0 && across.planned > 0) {
+                double own = planned / strength.crush();
+                double other = across.planned / across.strength.crush();
+                return left * (own / (own + other));
+            }
+            return left + (foot == null ? 0 : foot.left() * strength.push() * face);
+        }
 
         Giver(Block block, boolean in, Giving giving) {
             this.owner = block.owner;
@@ -202,11 +215,16 @@ final class Patches {
             double dx = pair.apart[3 * at];
             double dy = pair.apart[3 * at + 1];
             double dz = pair.apart[3 * at + 2];
-            boolean oneGives = giving.oneGives(pair, oneHolds, giving.one(pair, at),
-                    pair.one.cells.wearAt(ax, ay, az), otherHolds, giving.other(pair, at),
-                    pair.other.cells.wearAt(bx, by, bz));
+            Strength first = giving.one(pair, at);
+            double wornA = pair.one.cells.wearAt(ax, ay, az);
+            double wornB = pair.other.cells.wearAt(bx, by, bz);
+            boolean soil = pair.other.ground != null && pair.other.ground.soft(rowB);
+            Strength side = soil ? giving.strength(pair.other, bx, by, bz, rowB, false) : giving.other(pair, at);
+            boolean lateral = giving.oneGives(pair, oneHolds, first, wornA, otherHolds, side, wornB);
+            boolean vertical = soil ? giving.oneGives(pair, oneHolds, first, wornA, otherHolds,
+                    giving.strength(pair.other, bx, by, bz, rowB, true), wornB) : lateral;
             double[] r = pair.r;
-            if (oneGives) {
+            if (vertical || lateral) {
                 for (int row = 0; row < 3; row++) {
                     for (int column = 0; column < 3; column++) {
                         turn[3 * row + column] = r[3 * column + row];
@@ -214,10 +232,12 @@ final class Patches {
                 }
                 faces(pair, new Block(pair.one, ax, ay, az, oneHolds), pair.other, bx, by, bz, rowB,
                         -(r[0] * dx + r[3] * dy + r[6] * dz), -(r[1] * dx + r[4] * dy + r[7] * dz),
-                        -(r[2] * dx + r[5] * dy + r[8] * dz), dt);
-            } else {
+                        -(r[2] * dx + r[5] * dy + r[8] * dz), dt, vertical, lateral);
+            }
+            if (!vertical || !lateral) {
                 System.arraycopy(r, 0, turn, 0, 9);
-                faces(pair, new Block(pair.other, bx, by, bz, otherHolds), pair.one, ax, ay, az, rowA, dx, dy, dz, dt);
+                faces(pair, new Block(pair.other, bx, by, bz, otherHolds), pair.one, ax, ay, az, rowA, dx, dy, dz, dt,
+                        !vertical, !lateral);
             }
         }
     }
@@ -227,8 +247,15 @@ final class Patches {
         // A block may hold against one body and give way to another, so the two are kept apart. So are soil that is
         // pushed down and the same soil pushed from the side, and a foot that is pushed in and one that is not.
         long key = block.owner.key(block.x, block.y, block.z) * 4 + (block.holds ? 1 : 0) + (in ? 2 : 0);
-        return givers.computeIfAbsent(block.owner, missing -> new HashMap<>()).computeIfAbsent(key, missing -> {
+        Map<Long, Giver> cells = givers.computeIfAbsent(block.owner, missing -> new HashMap<>());
+        return cells.computeIfAbsent(key, missing -> {
             Giver giver = new Giver(block, in, giving);
+            if (block.owner.ground != null) {
+                giver.across = cells.get(key ^ 2L);
+                if (giver.across != null) {
+                    giver.across.across = giver;
+                }
+            }
             order.add(giver);
             return giver;
         });
@@ -239,7 +266,7 @@ final class Patches {
      * of the second.
      */
     private void faces(Touching pair, Block block, Mover holder, int hx, int hy, int hz, int holderRow, double cx,
-            double cy, double cz, double dt) {
+            double cy, double cz, double dt, boolean vertical, boolean lateral) {
         // Relative spin in the axes of the block that gives.
         double[] r = block.owner.r;
         double sx = holder.before[3] - block.owner.before[3];
@@ -267,8 +294,14 @@ final class Patches {
             if (nx * cx + ny * cy + nz * cz > 0.9) {
                 continue;
             }
+            // Soil pushing up uses its top face. When soil gives, use the actual direction
+            // of the hull face pushing into it. The same choice must decide both strength and wear.
+            boolean down = holder.ground != null ? k == 1 && side > 0 : ny < -GroupStep.STEEP;
+            if (!(down ? vertical : lateral)) {
+                continue;
+            }
             if (soft) {
-                giver = giver(block, ny < -GroupStep.STEEP);
+                giver = giver(block, down);
             } else if (foot != null) {
                 giver = giver(block, Giving.in(foot, -nx, -ny, -nz));
             }
@@ -527,8 +560,7 @@ final class Patches {
     void limit() {
         Map<Backing, Allowance> shared = new HashMap<>();
         for (Giver giver : order) {
-            double left = (1.0 - giver.wear) * giver.strength.crush()
-                    + (giver.foot == null ? 0.0 : giver.foot.left() * giver.strength.push() * giver.face);
+            double left = giver.reserved();
             if (!giver.holds && giver.planned > left) {
                 next(giver);
                 if (giver.nextRow != 0) {
@@ -537,9 +569,10 @@ final class Patches {
                     // wear() carries into this block but cannot take it off until the next part.
                     double room = Math.max(0, 1.0 - 1e-6 - worn);
                     Backing cell = new Backing(giver.owner, giver.nextX, giver.nextY, giver.nextZ);
-                    giver.backing = shared.computeIfAbsent(cell, ignored -> new Allowance(room * giver.next.crush()));
-                    giver.extra = Math.min(more * (giver.planned - left), giver.backing.left);
-                    giver.backing.asked += giver.extra;
+                    // Packed and plain soil spend different joules for the same fraction of a cell.
+                    giver.backing = shared.computeIfAbsent(cell, ignored -> new Allowance(room));
+                    giver.extra = Math.min(more * (giver.planned - left), room * giver.next.crush());
+                    giver.backing.asked += giver.extra / giver.next.crush();
                 }
                 giver.share = left / giver.planned;
             }
@@ -551,7 +584,8 @@ final class Patches {
                     Allowance own = shared.get(new Backing(giver.owner, giver.x, giver.y, giver.z));
                     if (own != null) {
                         double stroke = giver.foot == null ? 0 : giver.foot.left() * giver.strength.push() * giver.face;
-                        own.left = Math.max(0, own.left - Math.max(0, giver.planned - stroke));
+                        double wear = Math.max(0, giver.planned - stroke) / giver.strength.crush();
+                        own.left = Math.max(0, own.left - wear);
                     }
                 }
             }

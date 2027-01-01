@@ -1084,24 +1084,55 @@ final class GroupStep {
         }
         double before = owner.cells.wearAt(giver.x, giver.y, giver.z);
         double wear = before + giver.worked / giver.strength.crush();
+        Patches.Giver across = giver.across;
+        boolean mixed = across != null && across.worked > 0;
+        if (mixed) {
+            // Count the soil cell once, even when both directions exhaust their shares.
+            // Attribute the loss to the strongest contact, independently of visitation order.
+            if (across.mostWork > giver.mostWork || across.mostWork == giver.mostWork && across.down) {
+                return;
+            }
+            wear += across.worked / across.strength.crush();
+        }
         Touching pair = giver.most.pair;
         if (wear < 1.0 - 1e-6) {
-            carry(pair, owner, giver.x, giver.y, giver.z, wear - before, giver.most.holder);
+            if (mixed) {
+                carry(across.most.pair, owner, giver.x, giver.y, giver.z, across.worked / across.strength.crush(),
+                        across.most.holder);
+            }
+            carry(pair, owner, giver.x, giver.y, giver.z,
+                    mixed ? giver.worked / giver.strength.crush() : wear - before, giver.most.holder);
             damage(pair, owner, giver.x, giver.y, giver.z, wear,
                     dent(depth(owner, giver.x, giver.y, giver.z), wear, giver.way));
             return;
         }
-        if (giver.nextRow != 0 && wear > 1.0 && there(owner, giver.nextX, giver.nextY, giver.nextZ)) {
+        if (wear > 1.0) {
+            double excess = wear - 1.0;
+            if (mixed) {
+                double a = Math.max(0, giver.worked - giver.reserved()) / giver.strength.crush();
+                double b = Math.max(0, across.worked - across.reserved()) / across.strength.crush();
+                double side = a + b > 0 ? excess * (b / (a + b)) : 0;
+                spill(across, side);
+                excess -= side;
+            }
+            spill(giver, excess);
+        }
+        takeOff(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow,
+                dent(depth(owner, giver.x, giver.y, giver.z), 1.0, giver.way));
+    }
+
+    private void spill(Patches.Giver giver, double excess) {
+        Mover owner = giver.owner;
+        Touching pair = giver.most.pair;
+        if (giver.nextRow != 0 && excess > 0 && there(owner, giver.nextX, giver.nextY, giver.nextZ)) {
             double next = owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ)
-                    + (wear - 1.0) * giver.strength.crush() / giver.next.crush();
+                    + excess * giver.strength.crush() / giver.next.crush();
             next = Math.min(1.0 - 1e-6, next);
             carry(pair, owner, giver.nextX, giver.nextY, giver.nextZ,
                     next - owner.cells.wearAt(giver.nextX, giver.nextY, giver.nextZ), giver.most.holder);
             damage(pair, owner, giver.nextX, giver.nextY, giver.nextZ, next,
                     dent(depth(owner, giver.nextX, giver.nextY, giver.nextZ), next, giver.way));
         }
-        takeOff(pair, owner, giver.x, giver.y, giver.z, LossCause.CRUSHED, giver.most.holder, giver.most.holderRow,
-                dent(depth(owner, giver.x, giver.y, giver.z), 1.0, giver.way));
     }
 
     /** What a hook took goes on the block that tears. One that is torn right through comes off, and the hook is out. */
