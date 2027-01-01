@@ -97,6 +97,26 @@ class PackedSoilTest {
     }
 
     @Test
+    void aBlockedTiltReturnsTheWorkOfTheRejectedTurn() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN, new Motor(2000));
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 2, 60, 1), at(0.02, 0));
+        double last = 0;
+        for (int i = 0; i < 110; i++) {
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(120, body.cells());
+            double angle = 2 * Math.asin(body.motion().rotation().z());
+            double work = body.outside().stream().filter(load -> load.force().equals("motor"))
+                    .mapToDouble(load -> load.joules()).sum();
+            assertEquals(2000 * (angle - last), work, 1e-7, "step " + step.step());
+            for (var group : step.groups()) {
+                assertEquals(0, group.ledger().energyResidual(), 1e-6);
+            }
+            last = angle;
+        }
+    }
+
+    @Test
     void twoPressesOnTheSameGroundChargeOneWriteAndIncludeTheRetry() {
         var config = new RegionConfig(2, 1, 15, 2000, 200000, 800000, 4000, 24);
         var region = new EngineRegion(config, Small.TABLE, LabGround.soil(Small.TABLE), List.of(Gravity.DOWN));
