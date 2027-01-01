@@ -19,6 +19,7 @@ import dev.voidcraft.engine.rule.BreakRule;
 import dev.voidcraft.engine.rule.BreakRules;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockFacing;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import java.util.HashMap;
@@ -113,6 +114,24 @@ class GroundCellsTest {
 
     @Test
     void aPlateOverFourPackedColumnsGivesToTheSameSupportWhenMakingRoom() {
+        // 45 cm of vertical overlap, 50 cm on each horizontal axis.
+        checkBed(BodyMotion.still(new WorldPoint(0.5, -21 + 0.55, 0.5), Rotation.IDENTITY));
+    }
+
+    @Test
+    void clearingTheLargestOverlapAlsoClearsTheShallowCornersOfTheSameBed() {
+        for (double offset : List.of(0.25, 0.75)) {
+            for (double degrees : List.of(-5.0, 0.0, 5.0)) {
+                var turn = Rotation.ofAxisAngle(0, 0, 1, Math.toRadians(degrees));
+                var bottom = new WorldPoint(offset + 0.5, -21 + 0.60, 1);
+                // The plate bridges the seam. After its bottom gives one quarter of a block,
+                // even its lowest corner is less than 20 cm into any undamaged column.
+                checkBed(BodyMotion.still(bottom.plus(turn.rotate(new ModelVector(-0.5, 0, -0.5))), turn));
+            }
+        }
+    }
+
+    private static void checkBed(BodyMotion state) {
         var kept = new HashMap<BlockCell, GroundCells.Damage>();
         for (int x = 0; x <= 1; x++) {
             for (int z = 0; z <= 1; z++) {
@@ -125,9 +144,6 @@ class GroundCellsTest {
         var materials = new Materials(TABLE);
         var ground = new GroundCells(SOIL, materials, kept, Set.of(SHE));
         var cells = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
-        // 45 cm of vertical overlap, 50 cm along each horizontal axis. The centres alone
-        // suggest a side impact, but the least movement to clear every column is straight up.
-        var state = BodyMotion.still(new WorldPoint(0.5, -21 + 0.55, 0.5), Rotation.IDENTITY);
         var body = new EngineBody(BodyStart.hull(new BodyId(SHE), cells, state), TABLE);
         var plate = new Mover(body.fork(), 0, Outside.NONE, false);
         plate.was = body;
