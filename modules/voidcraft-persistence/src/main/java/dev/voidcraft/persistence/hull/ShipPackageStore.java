@@ -120,6 +120,9 @@ public final class ShipPackageStore implements AutoCloseable {
         var failed = sink.write(batch);
         var messages = new ArrayList<String>();
         synchronized (this) {
+            if (expired) {
+                return;
+            }
             long now = clock.getAsLong();
             for (var ship : batch) {
                 var header = ship.header();
@@ -201,19 +204,44 @@ public final class ShipPackageStore implements AutoCloseable {
         }
     }
 
+    /** The caller watches progress independently. An IO stall can block the writer's own timer. */
     @Override
     public void close() {
         beginStop();
-        boolean interrupted = false;
-        while (worker != null && worker.isAlive()) {
-            try {
-                worker.join();
-            } catch (InterruptedException interruption) {
-                interrupted = true;
-            }
+        if (worker == Thread.currentThread()) {
+            throw new IllegalStateException("a ship writer cannot join itself");
         }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
+        boolean interrupted = false;
+        try {
+            while (worker != null && worker.isAlive()) {
+                long left;
+                boolean stalled;
+                synchronized (this) {
+                    finished();
+                    stalled = expired;
+                    left = NO_PROGRESS - (clock.getAsLong() - lastProgress);
+                }
+                try {
+                    if (stalled) {
+                        worker.interrupt();
+                        worker.join(1000);
+                        if (worker.isAlive()) {
+                            throw new IllegalStateException("ship writer still in IO, keep the world locked");
+                        }
+                    } else if (left > 0) {
+                        TimeUnit.NANOSECONDS.timedJoin(worker, left);
+                    } else {
+                        // The final batch has already drained. Only the thread exit remains.
+                        worker.join(1000);
+                    }
+                } catch (InterruptedException interruption) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
         if (failure != null) {
             throw new IllegalStateException("ship package writer failed", failure);

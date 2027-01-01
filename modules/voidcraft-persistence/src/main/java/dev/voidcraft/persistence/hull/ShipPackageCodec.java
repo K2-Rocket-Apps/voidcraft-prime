@@ -94,7 +94,10 @@ public final class ShipPackageCodec {
         byte[] hash = new byte[HASH_BYTES];
         in.readFully(hash);
         byte[] bytes = in.readNBytes(size);
-        if (bytes.length != size || !MessageDigest.isEqual(hash, digest(bytes))) {
+        if (bytes.length != size) {
+            throw new EOFException("truncated ship header");
+        }
+        if (!MessageDigest.isEqual(hash, digest(bytes))) {
             throw new IOException("damaged ship header");
         }
         var data = new DataInputStream(new ByteArrayInputStream(bytes));
@@ -121,6 +124,8 @@ public final class ShipPackageCodec {
             }
             ShipPackage.checkRequired(entries.stream().map(Entry::name).toList());
             return new Index(header, entries);
+        } catch (EOFException malformed) {
+            throw new IOException("malformed ship part directory", malformed);
         } catch (IllegalArgumentException invalid) {
             throw new IOException(invalid.getMessage(), invalid);
         }
@@ -141,7 +146,11 @@ public final class ShipPackageCodec {
                 throw new IOException("damaged ship part " + entry.name());
             }
             if (ShipPackage.SECTIONED.contains(entry.name())) {
-                ShipSections.verify(payload);
+                try {
+                    ShipSections.verify(payload);
+                } catch (EOFException malformed) {
+                    throw new IOException("malformed ship section " + entry.name(), malformed);
+                }
             }
             parts.put(entry.name(), new ShipPackage.Part(entry.version(), entry.required(), payload));
         }

@@ -3,8 +3,10 @@ package dev.voidcraft.persistence.hull;
 import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.persistence.io.FileReplace;
 import java.io.BufferedOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +19,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** One instance per locked world. Writes are serialized on its package writer, outside the server tick. */
 public final class FileShipPackages {
@@ -120,6 +123,7 @@ public final class FileShipPackages {
         for (var ship : batch) {
             var directory = directory(ship.header());
             try {
+                checkRunning();
                 saveOne(directory, ship);
                 changed.computeIfAbsent(directory, ignored -> new ArrayList<>()).add(ship.header());
             } catch (IOException failure) {
@@ -130,7 +134,8 @@ public final class FileShipPackages {
             try {
                 forceDirectory(entry.getKey());
             } catch (IOException failure) {
-                entry.getValue().forEach(header -> failed.put(header, failure));
+                var uncertain = new IOException("ship replacement awaits directory sync " + entry.getKey(), failure);
+                entry.getValue().forEach(header -> failed.put(header, uncertain));
             }
         }
         return failed;
@@ -167,6 +172,10 @@ public final class FileShipPackages {
 
     private void saveOne(Path directory, ShipPackage ship) throws IOException {
         var header = ship.header();
+        // A delayed retry after aside() must never recreate a ship in the live directory.
+        if (!Files.notExists(file(root.resolve("aside"), header.id()), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("ship is set aside " + header.id());
+        }
         createDirectory(directory);
         Path target = file(directory, header.id());
         // A damaged or unsupported existing package must not be covered up by a good replacement.
@@ -174,29 +183,52 @@ public final class FileShipPackages {
             return; // A retry still forces the directory.
         }
         Path staging = directory.resolve(header.id() + ".vship.tmp");
-        if (Files.notExists(staging, LinkOption.NOFOLLOW_LINKS)) {
-            writeNew(staging, ship);
-        } else {
-            // A blocked replacement may have left either or both of these files. Validate the entire
-            // sequence before moving anything. The live index never treats either as a committed ship.
-            var pending = checked(staging);
-            Path next = staging.resolveSibling(staging.getFileName() + ".new");
-            if (!Files.notExists(next, LinkOption.NOFOLLOW_LINKS)) {
-                var replacement = checked(next);
+        Path next = staging.resolveSibling(staging.getFileName() + ".new");
+        var pending = staged(staging);
+        var replacement = staged(next);
+        if (replacement != null) {
+            if (pending != null) {
                 alreadySaved(pending, replacement);
-                alreadySaved(replacement, ship);
-                forceFile(next);
-                replace.atomically(next, staging);
-                pending = replacement;
             }
-            if (alreadySaved(pending, ship)) {
-                forceFile(staging);
-            } else {
-                writeNew(next, ship);
-                replace.atomically(next, staging);
-            }
+            alreadySaved(replacement, ship);
+            forceFile(next);
+            replace.atomically(next, staging);
+            pending = replacement;
         }
+        if (pending == null) {
+            writeNew(staging, ship);
+        } else if (alreadySaved(pending, ship)) {
+            forceFile(staging);
+        } else {
+            writeNew(next, ship);
+            replace.atomically(next, staging);
+        }
+        checkRunning();
         replace.atomically(staging, target);
+    }
+
+    private static void checkRunning() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("ship save interrupted at shutdown");
+        }
+    }
+
+    private ShipPackage staged(Path path) throws IOException {
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        try {
+            return checked(path);
+        } catch (EOFException truncated) {
+            // Only an interrupted physical write can take this path. Unsupported versions, bad
+            // checksums, structurally invalid parts and permission failures stay where they are.
+            Path incomplete = root.resolve("incomplete");
+            createDirectory(incomplete);
+            FileReplace.move(path, incomplete.resolve(path.getFileName() + "." + UUID.randomUUID()));
+            forceDirectory(incomplete);
+            forceDirectory(path.getParent());
+            return null;
+        }
     }
 
     private static void writeNew(Path staging, ShipPackage ship) throws IOException {
@@ -223,9 +255,7 @@ public final class FileShipPackages {
         }
         checkDirectory(ships());
         var source = file(ships(), id);
-        try (var in = open(source)) {
-            checkPath(source, ShipPackageCodec.header(in), false);
-        }
+        read(source, false);
         Path aside = root.resolve("aside");
         createDirectory(aside);
         if (!Files.notExists(file(aside, id), LinkOption.NOFOLLOW_LINKS)) {
