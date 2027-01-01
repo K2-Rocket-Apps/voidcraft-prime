@@ -106,7 +106,7 @@ def launch(dest, deck=False, cube_fault=False):
         raise RuntimeError(f"Missing deck evidence, see {log}")
     if deck:
         for token in ("CONTINUOUS ticks=1200 stride=0.0 ", "CONTINUOUS ticks=1200 stride=0.125 ",
-                      "DUCT standing=blocked crawl=4"):
+                      "DUCT standing=blocked crawl=4", "EDGE idle=held off=released fall=0.08"):
             if "LEVEL_TRIAL " + token not in text:
                 raise RuntimeError(f"Missing {token} in {log}")
     print("Server saved and exited cleanly")

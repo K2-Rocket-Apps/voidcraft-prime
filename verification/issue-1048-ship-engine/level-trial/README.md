@@ -68,3 +68,9 @@ turns at 20 degrees/s, with roll increasing to 60 degrees in the first three sec
 error against the analytic contact plane was 1.29e-13 m. The host had 2,209 chunks loaded before and
 after the checks. This exercises the real Minecraft states and the movement solver with prescribed poses.
 It does not measure a player's continuous motion, network prediction, rendered frames or tick rate.
+
+At `d316ecc3b` the same command also followed a standing box and a box walking back and forth at
+0.125 m per tick. Both completed 1,200 consecutive steps on the turning plate with zero measured
+local drift. A one-block duct stopped the standing box. A crawling box passed through it for 4 m.
+Each pose is prescribed and the steps run consecutively inside the test. These are solver results
+using real block states. Live player input, rendering and network prediction remain to be tested.

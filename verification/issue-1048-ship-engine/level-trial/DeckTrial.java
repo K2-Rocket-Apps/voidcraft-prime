@@ -66,6 +66,7 @@ final class DeckTrial {
             follow(deck, 0);
             follow(deck, 0.125);
             duct(deck);
+            edge(deck);
         }
         int after = host.getChunkSource().getLoadedChunksCount();
         if (after != loaded) throw new AssertionError("Host chunk count " + loaded + " -> " + after);
@@ -155,6 +156,25 @@ final class DeckTrial {
             worst = Math.max(worst, error);
         }
         System.out.println("LEVEL_TRIAL CONTINUOUS ticks=1200 stride=" + stride + " worstMetres=" + worst);
+    }
+
+    private static void edge(ShipLevel deck) {
+        var half = new WorldVector(0.3, 0.9, 0.3);
+        // Only the last centimetre of the box is still over the last column of the plate.
+        var feet = ShipBand.PIVOT.plus(new ModelVector(16.29, 0, 0.5));
+        var still = DeckStep.move(platePose(0), feet, half, new ModelVector(0, 0, 0), area -> nearby(deck, area));
+        if (!still.onDeck() || !still.feet().equals(feet)) throw new AssertionError("idle at edge " + still);
+        var off = DeckStep.move(platePose(0), feet, half, new ModelVector(0.125, -0.08, 0),
+                area -> nearby(deck, area));
+        if (off.onDeck() || off.slide().embedded() || off.slide().contacts().isEmpty()) {
+            throw new AssertionError("walk past edge " + off);
+        }
+        var fall = DeckStep.move(platePose(0), off.feet(), half, new ModelVector(0, -0.08, 0),
+                area -> nearby(deck, area));
+        if (fall.onDeck() || Math.abs(fall.feet().y() - feet.y() + 0.08) > 1e-8) {
+            throw new AssertionError("fall past edge " + fall);
+        }
+        System.out.println("LEVEL_TRIAL EDGE idle=held off=released fall=0.08");
     }
 
     private static void duct(ShipLevel deck) {
