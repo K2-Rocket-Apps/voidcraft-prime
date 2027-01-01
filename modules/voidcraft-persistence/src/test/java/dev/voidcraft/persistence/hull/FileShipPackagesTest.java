@@ -132,6 +132,97 @@ final class FileShipPackagesTest {
     }
 
     @Test
+    void invalidSectionBytesCannotReplaceAReadablePackage() throws IOException {
+        var store = new FileShipPackages(world);
+        var live = ship(1, 1);
+        store.save(List.of(live));
+        var broken = parts();
+        byte[] data = broken.get("blocks").bytes();
+        data[data.length - 1] ^= 1;
+        broken.put("blocks", new ShipPackage.Part(1, true, data));
+        var next = new ShipPackage(header(1, 2, Optional.empty()), broken);
+        assertThrows(IOException.class, () -> store.save(List.of(next)));
+        assertArrayEquals(write(live), Files.readAllBytes(file(live)));
+        assertEquals(live, store.load(live.header().id()));
+    }
+
+    @Test
+    void settingAsideTheLiveShipBlocksAnOldRetryEvenAfterAReopen() throws IOException {
+        var live = ship(1, 1);
+        var pending = ship(1, 2);
+        var id = live.header().id();
+        var files = new FileShipPackages(world);
+        files.save(List.of(live));
+        var staging = file(live).resolveSibling(id + ".vship.tmp");
+        Files.write(staging, write(pending));
+        files.aside(id, "no berth");
+        var reopened = new FileShipPackages(world);
+        assertThrows(IOException.class, () -> reopened.save(List.of(pending)));
+        assertThrows(IOException.class, () -> reopened.save(List.of(ship(2, 3))));
+        assertTrue(reopened.headers().isEmpty());
+        assertArrayEquals(write(live), Files.readAllBytes(world.resolve("voidcraft/engine/aside/" + id + ".vship")));
+        assertArrayEquals(write(pending), Files.readAllBytes(staging));
+    }
+
+    @Test
+    void settingAsideADamagedShipLeavesItsFileUntouched() throws IOException {
+        var files = new FileShipPackages(world);
+        var live = ship(1, 1);
+        files.save(List.of(live));
+        byte[] bytes = write(live);
+        byte[] cut = Arrays.copyOf(bytes, bytes.length - 1);
+        Files.write(file(live), cut);
+        assertThrows(IOException.class, () -> files.aside(live.header().id(), "no berth"));
+        assertArrayEquals(cut, Files.readAllBytes(file(live)));
+        assertFalse(Files.exists(world.resolve("voidcraft/engine/aside")));
+    }
+
+    @Test
+    void aCutStagingFileIsKeptForRecoveryWithoutBlockingANewerSave() throws IOException {
+        var live = ship(1, 1);
+        var files = new FileShipPackages(world);
+        files.save(List.of(live));
+        var id = live.header().id();
+        var staging = file(live).resolveSibling(id + ".vship.tmp");
+        var next = staging.resolveSibling(id + ".vship.tmp.new");
+        byte[] cut = Arrays.copyOf(write(ship(1, 2)), 18);
+        Files.write(staging, cut);
+        var current = ship(1, 3);
+        new FileShipPackages(world).save(List.of(current));
+        assertEquals(current, files.load(id));
+        Files.write(staging, write(ship(1, 4)));
+        byte[] bytes = write(ship(1, 5));
+        byte[] shortBody = Arrays.copyOf(bytes, bytes.length - 1);
+        Files.write(next, shortBody);
+        var latest = ship(1, 6);
+        new FileShipPackages(world).save(List.of(latest));
+        assertEquals(latest, files.load(id));
+        assertEquals(List.of(latest.header()), files.headers());
+        try (var paths = Files.list(world.resolve("voidcraft/engine/incomplete"))) {
+            var kept = paths.toList();
+            assertEquals(2, kept.size());
+            var first = Files.readAllBytes(kept.get(0));
+            var second = Files.readAllBytes(kept.get(1));
+            assertArrayEquals(cut, first.length < second.length ? first : second);
+            assertArrayEquals(shortBody, first.length > second.length ? first : second);
+        }
+    }
+
+    @Test
+    void aFutureStagingVersionAndItsLivePredecessorStayUntouched() throws IOException {
+        var live = ship(1, 1);
+        var files = new FileShipPackages(world);
+        files.save(List.of(live));
+        var staging = file(live).resolveSibling(live.header().id() + ".vship.tmp");
+        byte[] future = write(ship(1, 2));
+        ByteBuffer.wrap(future).putInt(4, 2);
+        Files.write(staging, future);
+        assertThrows(IOException.class, () -> files.save(List.of(ship(1, 3))));
+        assertArrayEquals(future, Files.readAllBytes(staging));
+        assertArrayEquals(write(live), Files.readAllBytes(file(live)));
+    }
+
+    @Test
     void damagedAndFuturePackagesAreNeverSilentlyReplaced() throws IOException {
         var store = new FileShipPackages(world);
         var live = ship(1, 1);
