@@ -133,7 +133,7 @@ final class TractorConsoleDesk {
         full &= view.signal() && view.watching();
         return new TractorConsoleView(view.level(), view.groups(), row, view.tiles(), tile, page, view.blips(),
                 view.cones(), view.mapRange(), view.strength(), view.length(), view.cameIn(), view.live(), view.lit(),
-                view.signal(), view.watching(), view.replay());
+                view.signal(), view.watching(), view.replay(), view.aimedAt(), view.reaching(), view.refusal());
     }
 
     private static int place(int size, IntPredicate is) {

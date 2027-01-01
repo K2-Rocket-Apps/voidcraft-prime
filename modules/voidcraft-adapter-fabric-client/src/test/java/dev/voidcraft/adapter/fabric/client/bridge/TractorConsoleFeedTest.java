@@ -43,6 +43,7 @@ import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.List;
@@ -421,5 +422,70 @@ class TractorConsoleFeedTest {
                 press(in, Key.WEAKER, OptionalInt.empty(), OptionalInt.of(2), 5).ids(), "from the last page it wraps");
         assertEquals(List.of(OperationsGroupButtons.shipSwitchId(TractorEmitterSwitch.ARM, true)),
                 press(in, Key.ARM, OptionalInt.empty(), OptionalInt.empty(), 0).ids(), "nothing picked: every one");
+    }
+
+    /** Two free emitters, T1 facing her bow and T2 her stern, and a designated hull {@code ahead} m off her bow. */
+    private static Inputs aimedAhead(double ahead, List<Emitter> emitters, TractorShipReadiness strip) {
+        List<TractorEmitterReadiness> rows = List.of(idle(1, cycle(TractorEmitterPhase.COLD, 0, 0, 0)),
+                idle(2, cycle(TractorEmitterPhase.COLD, 0, 0, 0)));
+        return new Inputs(Optional.of(report(rows, strip)), emitters,
+                List.of(contact(7L, 0.0, ahead, IffRelation.NEUTRAL, true)), Map.of(), Map.of(), Optional.empty(), 0);
+    }
+
+    private static Emitter placed(int slot, int facingZ) {
+        TractorEmitterSample sample = sample(slot, TractorEmitterPhase.COLD, TractorMode.RELEASE, 0, 0, 0, 0);
+        return new Emitter(Optional.of(sample), 0.0, 0.0,
+                Optional.of(TractorConsoleFeed.emitterPlace(sample.cell(), 0, 0, facingZ, 0.5, 0.5, 0.5)));
+    }
+
+    @Test
+    @DisplayName("the Aeternum bug: the view names her, counts the emitters that reach her, and says why not")
+    void aimedReachingAndRefusal() {
+        TractorShipReadiness told = TractorShipReadiness.NONE.withRefusal(Optional.of(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 155, 96)));
+        TractorConsoleView near = TractorConsoleFeed.view(aimedAhead(50.0, List.of(placed(1, 1), placed(2, -1)),
+                told), OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.holo.token", 7L)), near.aimedAt());
+        assertEquals(1, near.reaching(), "T1 faces her; T2 faces away");
+        assertEquals("Too far: 155 m, reach 96 m", EnglishWords.of(near.refusal().orElseThrow()));
+
+        TractorConsoleView far = TractorConsoleFeed.view(aimedAhead(TractorTuning.STANDARD.rangeMetres() + 20.0,
+                List.of(placed(1, 1), placed(2, -1)), TractorShipReadiness.NONE), OptionalInt.empty(),
+                OptionalInt.empty());
+        assertEquals(0, far.reaching(), "beyond every reach");
+        assertEquals(Optional.empty(), far.refusal(), "no refusal told, none shown");
+
+        TractorConsoleView blind = TractorConsoleFeed.view(aimedAhead(50.0, List.of(), TractorShipReadiness.NONE),
+                OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(-1, blind.reaching(), "no emitter's place known: it cannot tell");
+        TractorConsoleView none = TractorConsoleFeed.view(towLine(), OptionalInt.empty(), OptionalInt.empty());
+        assertTrue(none.aimedAt().isPresent());
+        assertEquals(-1, TractorConsoleView.NO_SIGNAL.reaching());
+        assertEquals(Optional.empty(), TractorConsoleView.NO_SIGNAL.aimedAt());
+    }
+
+    @Test
+    @DisplayName("more emitters than the report's rows: her samples still join the rows, so cones are drawn")
+    void moreSamplesThanRowsStillJoin() {
+        List<Emitter> three = List.of(placed(1, 1), placed(2, -1), placed(3, 1));
+        TractorConsoleView view = TractorConsoleFeed.view(aimedAhead(50.0, three, TractorShipReadiness.NONE),
+                OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(2, view.cones().size(), "one cone a row");
+        assertEquals(1, view.reaching());
+    }
+
+    @Test
+    @DisplayName("every refusal a seat is told has short English words")
+    void everyRefusalHasWords() {
+        for (TractorOrderRefusal.Reason reason : TractorOrderRefusal.Reason.values()) {
+            String words = EnglishWords.of(TractorConsoleFeed.refusalWords(new TractorOrderRefusal(reason,
+                    reason == TractorOrderRefusal.Reason.OUT_OF_RANGE ? 155 : 0,
+                    reason == TractorOrderRefusal.Reason.OUT_OF_RANGE ? 96 : 0)));
+            assertTrue(!words.isBlank() && words.length() <= 40, reason + ": " + words);
+        }
+        assertEquals("No emitter faces her. Turn the ship.", EnglishWords.of(TractorConsoleFeed.refusalWords(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_ARC, 0, 0))));
+        assertEquals("Too far for our beams", EnglishWords.of(TractorConsoleFeed.refusalWords(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 0, 0))));
     }
 }

@@ -14,6 +14,7 @@ import dev.voidcraft.model.tractor.TractorCatchState;
 import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorShipSettings;
 import dev.voidcraft.model.weapon.WeaponFaultCode;
 import dev.voidcraft.model.weapon.WeaponKind;
@@ -64,14 +65,21 @@ public final class TacticalReadinessCodec {
      * Version 7 (tractor v2, plan 6.2) is version 6 with the strip ending in her groups' rows: a count, and per group
      * {@value #TRACTOR_GROUP_BYTES} bytes (its number, how the seat knows her hull, force and need in kN as ints, sync
      * ticks) and, when the seat holds a contact on her, its token. A report with no tractor section is unchanged.
+     * Version 8 (the owner's Aeternum bug, 1 January 2027) is version 7 with the strip ending in why this seat's
+     * newest order on its designation was refused: its reason plus one (zero for none) and, for a reason, the nearest
+     * emitter's distance and reach in whole metres as two unsigned shorts. A strip with no refusal is one byte longer
+     * than v7's.
      */
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
 
     /** Bytes one tractor row's cycle takes in version 6's cycle section. */
     public static final int TRACTOR_CYCLE_BYTES = 6;
 
-    /** Bytes the ship strip takes with nothing listed and no group: the level and the two counts. */
-    public static final int TRACTOR_STRIP_BYTES = 3;
+    /** Bytes the ship strip takes with nothing listed, no group and no refusal: the level, two counts, a reason. */
+    public static final int TRACTOR_STRIP_BYTES = 4;
+
+    /** Bytes a refusal's distance and reach take after its reason (version 8). */
+    public static final int TRACTOR_REFUSAL_BYTES = 4;
 
     /** Bytes one group row takes in the strip before its optional token (version 7). */
     public static final int TRACTOR_GROUP_BYTES = 11;
@@ -217,6 +225,11 @@ public final class TacticalReadinessCodec {
                 out.writeLong(group.contact().get().value());
             }
         }
+        out.writeByte(strip.refusal().map(refusal -> refusal.reason().ordinal() + 1).orElse(0));
+        if (strip.refusal().isPresent()) {
+            out.writeShort(strip.refusal().get().metres());
+            out.writeShort(strip.refusal().get().reachMetres());
+        }
     }
 
     /** Reads the tractor section into the rows' cycles; returns the strip. */
@@ -255,7 +268,11 @@ public final class TacticalReadinessCodec {
             Optional<ContactToken> contact = named ? Optional.of(new ContactToken(in.readLong())) : Optional.empty();
             groups.add(new TractorGroupReadiness(id, relation, contact, force, need, sync));
         }
-        return new TractorShipReadiness(level, catches, groups);
+        Optional<TractorOrderRefusal.Reason> reason =
+                optionalConstant(TractorOrderRefusal.Reason.values(), in.readUnsignedByte());
+        Optional<TractorOrderRefusal> refusal = reason.isEmpty() ? Optional.empty()
+                : Optional.of(new TractorOrderRefusal(reason.get(), in.readUnsignedShort(), in.readUnsignedShort()));
+        return new TractorShipReadiness(level, catches, groups, refusal);
     }
 
     /**

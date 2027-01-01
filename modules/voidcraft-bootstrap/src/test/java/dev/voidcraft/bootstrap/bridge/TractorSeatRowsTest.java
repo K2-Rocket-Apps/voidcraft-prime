@@ -127,6 +127,42 @@ class TractorSeatRowsTest {
         assertEquals(1, groupReads.get(), "the ship's groups were read once");
     }
 
+    @Test
+    @DisplayName("an Operations seat's strip ends with its own order's refusal; not another's; Tactical none")
+    void eachSeatIsToldItsOwnRefusal() {
+        List<StationSession> sessions = List.of(session(11L, 1L, StationRoles.OPERATIONS),
+                session(12L, 2L, StationRoles.OPERATIONS), session(13L, 3L, StationRoles.TACTICAL));
+        dev.voidcraft.model.tractor.TractorOrderRefusal far = new dev.voidcraft.model.tractor.TractorOrderRefusal(
+                dev.voidcraft.model.tractor.TractorOrderRefusal.Reason.OUT_OF_ARC, 0, 0);
+        TractorSeatRows rows = new TractorSeatRows(ship -> List.of(emitter()), ship -> sessions, SeatContacts.NONE,
+                TractorSeatRows.AimChoice.BORESIGHT, new TractorSeatRows.ShipCycles() {
+                    @Override
+                    public List<dev.voidcraft.model.tractor.TractorEmitterSample> samplesOf(ShipKey ship) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public dev.voidcraft.model.tractor.TractorAutoLevel levelOf(ShipKey ship) {
+                        return dev.voidcraft.model.tractor.TractorAutoLevel.AUTO_GROUP;
+                    }
+
+                    @Override
+                    public List<TractorViews.Catch> catchesOf(ShipKey ship) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public Optional<dev.voidcraft.model.tractor.TractorOrderRefusal> refusalOf(ShipKey ship,
+                            SessionKey seat) {
+                        return seat.equals(new SessionKey(11L, 1L)) ? Optional.of(far) : Optional.empty();
+                    }
+                });
+        assertEquals(Optional.of(far), rows.rowsOf(SHIP, observer(11L, 1L)).strip().refusal());
+        assertEquals(Optional.empty(), rows.rowsOf(SHIP, observer(12L, 2L)).strip().refusal(),
+                "not this seat's order");
+        assertEquals(Optional.empty(), rows.rowsOf(SHIP, observer(13L, 3L)).strip().refusal(), "Tactical has no strip");
+    }
+
     private static TractorViews.Emitter emitter() {
         return new TractorViews.Emitter(new ComponentKey(41L), new BlockCell(0, 1, 0), new ModelVector(1, 0, 0),
                 ComponentOperatingState.OPERATIONAL, 1000, "standard", 1000, 0.0, false, ThermalAlarmLevel.NOMINAL,

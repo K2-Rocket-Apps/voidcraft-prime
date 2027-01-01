@@ -29,6 +29,7 @@ import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -84,13 +85,20 @@ final class TractorConsoleFeed {
     }
 
     /**
-     * Where something is in the ship's own frame, seen from above.
+     * Where something is in the ship's own frame, seen from above, and how high.
      *
      * @param right metres to starboard of the middle of the ship
      * @param ahead metres ahead of it
      * @param bearing where it faces, radians clockwise from the bow; 0 for a contact
+     * @param up metres above the middle of the ship
+     * @param rise for an emitter facing straight up 1, straight down -1, else 0
      */
-    record Place(double right, double ahead, double bearing) {
+    record Place(double right, double ahead, double bearing, double up, int rise) {
+
+        /** A place level with the middle of the ship, facing along the deck. */
+        Place(double right, double ahead, double bearing) {
+            this(right, ahead, bearing, 0.0, 0);
+        }
     }
 
     /**
@@ -182,6 +190,10 @@ final class TractorConsoleFeed {
         List<Integer> acting = acting(tiles, picked, pickedTile);
 
         List<Blip> blips = blipsOf(in, groups, strip);
+        Optional<Contact> aimed = in.contacts().stream().filter(Contact::designated).findFirst();
+        Optional<Component> aimedAt = aimed.map(contact -> tokenName(contact.token()));
+        int reaching = reaching(in, rows, aimed);
+        Optional<Component> refusal = strip.refusal().map(TractorConsoleFeed::refusalWords);
         List<Cone> cones = new ArrayList<>();
         double reach = 0.0;
         for (int index = 0; index < rows.size(); index++) {
@@ -277,7 +289,66 @@ final class TractorConsoleFeed {
         }
         // REPLAY stays dark: no replay is kept yet, so there is nothing to show.
         return new TractorConsoleView(levelOf(strip.level()), groups, group, tiles, tile, 0, blips, cones, mapRange,
-                strength, length, cameIn, live, lit, true, watching, false);
+                strength, length, cameIn, live, lit, true, watching, false, aimedAt, reaching, refusal);
+    }
+
+    /**
+     * How many of her working emitters bear on the seat's designation now: within reach and inside the engage cone,
+     * the test the server makes before it sends an emitter (the owner's Aeternum bug), from where this client knows
+     * they sit and face and where it plots her.
+     *
+     * @return the count, or -1 when it cannot tell: no designated contact with a place, or no emitter's place known
+     */
+    static int reaching(Inputs in, List<TractorEmitterReadiness> rows, Optional<Contact> aimed) {
+        if (aimed.isEmpty()) {
+            return -1;
+        }
+        int known = 0;
+        int bearing = 0;
+        for (int index = 0; index < rows.size(); index++) {
+            Optional<Place> at = emitterAt(in, rows, index).flatMap(Emitter::place);
+            if (at.isEmpty()) {
+                continue;
+            }
+            known++;
+            TractorEmitterReadiness row = rows.get(index);
+            TractorTuning tuning = TractorTuning.forGrade(row.grade());
+            if (row.operational() && bears(at.get(), aimed.get().place(), tuning.rangeMetres(),
+                    tuning.behaviour().engageConeDegrees())) {
+                bearing++;
+            }
+        }
+        return known == 0 ? -1 : bearing;
+    }
+
+    /**
+     * Whether an emitter at one place bears on another: no farther than its reach, and no more than the cone's half
+     * angle off the way it faces.
+     */
+    static boolean bears(Place emitter, Place target, double range, double coneDegrees) {
+        double right = target.right() - emitter.right();
+        double up = target.up() - emitter.up();
+        double ahead = target.ahead() - emitter.ahead();
+        double distance = Math.sqrt(right * right + up * up + ahead * ahead);
+        if (!(distance > 0.0) || distance > range) {
+            return false;
+        }
+        double faceRight = emitter.rise() == 0 ? Math.sin(emitter.bearing()) : 0.0;
+        double faceUp = emitter.rise();
+        double faceAhead = emitter.rise() == 0 ? Math.cos(emitter.bearing()) : 0.0;
+        double cosine = (faceRight * right + faceUp * up + faceAhead * ahead) / distance;
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, cosine)))) <= coneDegrees;
+    }
+
+    /** A refused order in the console's words. */
+    static Component refusalWords(TractorOrderRefusal refusal) {
+        String key = "voidcraft.tactical.tractor.order." + refusal.reason().name().toLowerCase(java.util.Locale.ROOT);
+        if (refusal.reason() != TractorOrderRefusal.Reason.OUT_OF_RANGE) {
+            return Component.translatable(key);
+        }
+        // Measured when it was refused; a refusal the server could not measure again says so without numbers.
+        return refusal.reachMetres() > 0 ? Component.translatable(key, refusal.metres(), refusal.reachMetres())
+                : Component.translatable(key + ".unmeasured");
     }
 
     /**
@@ -310,8 +381,11 @@ final class TractorConsoleFeed {
     }
 
     private static Optional<Emitter> emitterAt(Inputs in, List<TractorEmitterReadiness> rows, int index) {
-        // The samples ride in the same slot order as the rows; only a set as long as the rows is joined to them.
-        return in.emitters().size() == rows.size() ? Optional.of(in.emitters().get(index)) : Optional.empty();
+        // The samples ride in the same slot order as the rows, and the rows are the first emitters aboard: a set at
+        // least as long as the rows is joined to them by place. A ship with more emitters than the report's rows sends
+        // more samples than rows, and is joined all the same; a shorter, partial set is not.
+        return in.emitters().size() >= rows.size() && index < in.emitters().size()
+                ? Optional.of(in.emitters().get(index)) : Optional.empty();
     }
 
     private static Tile tileOf(TractorEmitterReadiness row, Optional<Emitter> seen) {
@@ -578,7 +652,7 @@ final class TractorConsoleFeed {
             double worldY, double worldZ) {
         Vector3d model = shipToWorld.invert(new org.joml.Matrix4d()).transformPosition(
                 new Vector3d(worldX, worldY, worldZ));
-        return new Place(-(model.x - centreX), model.z - centreZ, 0.0);
+        return new Place(-(model.x - centreX), model.z - centreZ, 0.0, model.y - centreY, 0);
     }
 
     /**
@@ -594,6 +668,20 @@ final class TractorConsoleFeed {
         double ahead = cell.z() + 0.5 - centreZ;
         double bearing = facingX == 0 && facingZ == 0 ? 0.0 : Math.atan2(-facingX, facingZ);
         return new Place(right, ahead, bearing);
+    }
+
+    /**
+     * Where an emitter is and faces in the ship's own frame, and how high: what {@link #reaching} needs.
+     *
+     * @param cell its cell, model space
+     * @param facingY the way its block faces, up or down, model space
+     * @param centreY the middle of her blocks, model space
+     */
+    static Place emitterPlace(BlockCell cell, int facingX, int facingY, int facingZ, double centreX, double centreY,
+            double centreZ) {
+        Place flat = emitterPlace(cell, facingX, facingZ, centreX, centreZ);
+        int rise = facingX == 0 && facingZ == 0 ? Integer.signum(facingY) : 0;
+        return new Place(flat.right(), flat.ahead(), flat.bearing(), cell.y() + 0.5 - centreY, rise);
     }
 
     // ---------------------------------------------------------------------------------------------------------

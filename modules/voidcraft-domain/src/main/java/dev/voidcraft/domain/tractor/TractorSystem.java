@@ -52,6 +52,7 @@ import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorGroupEventKind;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorShipSettings;
 import dev.voidcraft.model.tractor.TractorPowerHeatMath;
 import dev.voidcraft.model.tractor.TractorSpringMath;
@@ -122,6 +123,12 @@ public final class TractorSystem
     private final Map<ShipKey, ShipKinematics> views = new LinkedHashMap<>();
     /** The view the last bind pinned, for a crew order at an automatic level on a ship nothing of hers is bound for. */
     private ShipStatePort lastPinned;
+
+    /** Each seat's newest refused order at its designation (the owner's Aeternum bug): at most one a seat. */
+    private final Map<ObserverId, SeatRefusal> seatRefusals = new LinkedHashMap<>();
+
+    /** No more seats than this are told at once; past it, a new refusal waits for old words to lapse. */
+    private static final int MAXIMUM_SEAT_REFUSALS = 1024;
     private final Map<ShipKey, Long> journalSequences = new LinkedHashMap<>();
     private final List<TractorLinkHook> hooks = new ArrayList<>();
     private final List<TractorGroupHook> groupHooks = new ArrayList<>();
@@ -391,6 +398,12 @@ public final class TractorSystem
             Optional<ObserverId> observer,
             Optional<DamageProvenance> principal,
             TickStamp tick) {
+        return toldToTheSeat(ship, aim == TractorAim.DESIGNATED ? observer : Optional.empty(), tick,
+                () -> orderAll(origin, ship, mode, aim, observer, principal, tick));
+    }
+
+    private TractorCommandResult orderAll(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
+            TractorAim aim, Optional<ObserverId> observer, Optional<DamageProvenance> principal, TickStamp tick) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(mode, "mode");
@@ -423,6 +436,11 @@ public final class TractorSystem
                 new ArrayList<>(components.byCapability(ship.ship(), TractorTypes.TRACTOR_EMITTER));
         records.sort((a, b) -> Long.compare(a.key().value(), b.key().value()));
         Volley volley = new Volley();
+        if (aim == TractorAim.DESIGNATED) {
+            volley.observer = observer;
+            volley.ship = ship;
+            volley.target = designated;
+        }
         int applied = 0;
         Optional<TractorFaultCode> first = Optional.empty();
         for (int index = 0; index < Math.min(MAXIMUM_EMITTERS_PER_ORDER, records.size()); index++) {
@@ -969,6 +987,11 @@ public final class TractorSystem
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public TractorCommandResult requestGroup(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
             Optional<ObserverId> observer, Optional<DamageProvenance> principal, TickStamp tick) {
+        return toldToTheSeat(ship, observer, tick, () -> orderGroup(origin, ship, mode, observer, principal, tick));
+    }
+
+    private TractorCommandResult orderGroup(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
+            Optional<ObserverId> observer, Optional<DamageProvenance> principal, TickStamp tick) {
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(mode, "mode");
@@ -1046,7 +1069,7 @@ public final class TractorSystem
             return TractorCommandResult.refused(first.get(), "mode change");
         }
         if (!autoLevelOf(ship.ship()).groups()) {
-            return requestModeAll(origin, ship, mode, TractorAim.DESIGNATED, observer, principal, tick);
+            return orderAll(origin, ship, mode, TractorAim.DESIGNATED, observer, principal, tick);
         }
         // A seat's new order ends its last one that is still looking for an emitter that bears; another seat's stands.
         for (EmitterState state : aboard) {
@@ -1056,6 +1079,8 @@ public final class TractorSystem
         }
         LeadChoice choice = chooseLead(ship, target, resolution.aimPoint().orElseThrow(), Set.of(), tick);
         if (choice.lead() == null) {
+            tellSeat(observer.get(), ship.ship(), Optional.of(target),
+                    TractorOrderRefusal.of(choice.reason(), choice.metres(), choice.reach(), choice.busy()), tick);
             return TractorCommandResult.refused(choice.reason(), "no emitter bears on her");
         }
         LeadOrder order = new LeadOrder(target);
@@ -1619,6 +1644,84 @@ public final class TractorSystem
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(tick, "tick");
         return designations.resolve(observer, ship, tick).target();
+    }
+
+    /**
+     * Why the newest order one seat gave at its designation was refused, while that is worth telling.
+     *
+     * @param observer the seat
+     * @param ship the seat's ship
+     * @param tick now
+     * @return the refusal, empty when there is none to tell
+     */
+    public Optional<TractorOrderRefusal> orderRefusalOf(ObserverId observer, ShipHandle ship, TickStamp tick) {
+        Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(ship, "ship");
+        Objects.requireNonNull(tick, "tick");
+        SeatRefusal told = seatRefusals.get(observer);
+        if (told == null || !told.source().equals(ship.ship())) {
+            return Optional.empty();
+        }
+        if (tick.tick() - told.at() > TractorOrderRefusal.SHOWN_TICKS || !ship.equals(liveHandles.get(ship.ship()))) {
+            seatRefusals.remove(observer);
+            return Optional.empty();
+        }
+        // The words are about the hull the seat designated when it gave the order: designating another ends them, and
+        // an order refused for want of a designation or a lock is answered once the seat has one.
+        if (!designations.resolve(observer, ship, tick).target().equals(told.target())) {
+            seatRefusals.remove(observer);
+            return Optional.empty();
+        }
+        return Optional.of(told.refusal());
+    }
+
+    /**
+     * Runs one crew order and keeps what its seat is told of it: a new order ends the words of the last, and one
+     * refused here is told by the reason it was refused for, about the hull the seat designates.
+     */
+    private TractorCommandResult toldToTheSeat(ShipHandle ship, Optional<ObserverId> observer, TickStamp tick,
+            java.util.function.Supplier<TractorCommandResult> order) {
+        Objects.requireNonNull(observer, "observer");
+        observer.ifPresent(seatRefusals::remove);
+        TractorCommandResult result = order.get();
+        if (observer.isPresent() && result.refusal().isPresent() && !seatRefusals.containsKey(observer.get())) {
+            TractorDesignations.Resolution designated = designations.resolve(observer.get(), ship, tick);
+            tellSeat(observer.get(), ship.ship(), designated.target(),
+                    refusalAt(ship, designated, result.refusal().get(), tick), tick);
+        }
+        return result;
+    }
+
+    /**
+     * An order's refusal as its seat is told it: out of range says how far the nearest emitter is and how far it
+     * reaches, measured now.
+     */
+    private TractorOrderRefusal refusalAt(ShipHandle ship, TractorDesignations.Resolution designated,
+            TractorFaultCode code, TickStamp tick) {
+        if (code == TractorFaultCode.OUT_OF_RANGE && designated.target().isPresent()
+                && designated.aimPoint().isPresent()) {
+            LeadChoice nearest = chooseLead(ship, designated.target().get(), designated.aimPoint().get(), Set.of(),
+                    tick);
+            if (nearest.reason() == TractorFaultCode.OUT_OF_RANGE) {
+                return TractorOrderRefusal.of(code, nearest.metres(), nearest.reach(), false);
+            }
+        }
+        return TractorOrderRefusal.of(code, 0.0, 0.0, false);
+    }
+
+    private void tellSeat(ObserverId observer, ShipKey source, Optional<ShipKey> target, TractorOrderRefusal refusal,
+            TickStamp tick) {
+        if (seatRefusals.size() >= MAXIMUM_SEAT_REFUSALS && !seatRefusals.containsKey(observer)) {
+            seatRefusals.values().removeIf(told -> tick.tick() - told.at() > TractorOrderRefusal.SHOWN_TICKS);
+            if (seatRefusals.size() >= MAXIMUM_SEAT_REFUSALS) {
+                return;
+            }
+        }
+        seatRefusals.put(observer, new SeatRefusal(source, target, refusal, tick.tick()));
+    }
+
+    /** A seat's refused order: its ship, the hull it designated then, why, and when. */
+    private record SeatRefusal(ShipKey source, Optional<ShipKey> target, TractorOrderRefusal refusal, long at) {
     }
 
     /**
@@ -3296,6 +3399,13 @@ public final class TractorSystem
             pending.volley.bore = true;
             settle(pending.volley, tick);
         }
+        if (!pending.automatic && pending.called == null && pending.observer.isPresent()) {
+            // The crew's order reached an emitter that takes it: there is no refusal to tell its seat.
+            SeatRefusal told = seatRefusals.get(pending.observer.get());
+            if (told != null && told.source().equals(state.id.ship())) {
+                seatRefusals.remove(pending.observer.get());
+            }
+        }
         TractorEmitterMachine.Signal signal = machine.engage(pending.mode,
                 quickEligible(state.id.ship(), latch.target().ship(), tick.tick()), latch.target().ship(),
                 tick.tick(), pending.automatic);
@@ -3951,6 +4061,7 @@ public final class TractorSystem
                 return;
             }
             recordFault(state, pending.mode, order.best, tick);
+            tellOrderEnded(pending.observer, pending.ship, Optional.of(order.target), order.best, tick);
             return;
         }
         if (pending != null && pending.volley != null) {
@@ -3960,10 +4071,32 @@ public final class TractorSystem
             } else {
                 recordFault(state, pending.mode, code, tick);
             }
-            settle(pending.volley, tick);
+            Volley volley = pending.volley;
+            volley.best = moreUseful(volley.best, code);
+            settle(volley, tick);
+            if (volley.outstanding == 0 && !volley.bore && volley.ship != null) {
+                // The master order's last emitter said no, and none of them latched: its seat is told why.
+                tellOrderEnded(volley.observer, volley.ship, volley.target, volley.best, tick);
+            }
             return;
         }
         recordFault(state, pending == null ? TractorMode.HOLD : pending.mode, code, tick);
+    }
+
+    /**
+     * An order that went out to the emitters ended with none of them taking it: its seat is told by the most useful
+     * reason, while the seat still designates the hull it was given for.
+     */
+    private void tellOrderEnded(Optional<ObserverId> observer, ShipHandle ship, Optional<ShipKey> target,
+            TractorFaultCode code, TickStamp tick) {
+        if (observer.isEmpty() || code == null) {
+            return;
+        }
+        TractorDesignations.Resolution designated = designations.resolve(observer.get(), ship, tick);
+        if (!designated.target().equals(target)) {
+            return;
+        }
+        tellSeat(observer.get(), ship.ship(), target, refusalAt(ship, designated, code, tick), tick);
     }
 
     /**
@@ -4192,6 +4325,11 @@ public final class TractorSystem
         int outstanding;
         boolean bore;
         final List<SatOut> satOut = new ArrayList<>();
+        /** For an order at a seat's designation: the seat, its ship and the hull, told when none of it latches. */
+        Optional<ObserverId> observer = Optional.empty();
+        ShipHandle ship;
+        Optional<ShipKey> target = Optional.empty();
+        TractorFaultCode best;
     }
 
     /**
