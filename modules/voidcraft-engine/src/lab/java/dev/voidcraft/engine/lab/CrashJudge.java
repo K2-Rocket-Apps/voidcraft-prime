@@ -504,8 +504,10 @@ public final class CrashJudge {
         Watch found = null;
         for (Watch watch : (Iterable<Watch>) all()::iterator) {
             boolean first = names.contains(watch.meeting.first());
-            boolean second = watch.meeting.second().map(names::contains).orElse(names.size() == 1);
-            if (first && second || found == null && about(watch.meeting, one)) {
+            boolean second = watch.meeting.second().map(names::contains)
+                    .orElse(names.size() == 1 && contact.flatMap(ContactId::second).isEmpty());
+            // Damage at a known third-party contact still counts globally. It cannot start another meeting.
+            if (first && second || contact.isEmpty() && found == null && about(watch.meeting, one)) {
                 found = watch;
             }
         }
