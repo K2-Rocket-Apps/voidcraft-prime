@@ -5,6 +5,7 @@ import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyKind;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyView;
+import dev.voidcraft.engine.body.CellMask;
 import dev.voidcraft.engine.body.ContactSpeedChange;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
@@ -19,6 +20,7 @@ import dev.voidcraft.engine.material.MaterialRow;
 import dev.voidcraft.engine.material.MaterialTable;
 import dev.voidcraft.engine.material.Place;
 import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.BlockFacing;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
@@ -100,6 +102,8 @@ public final class CrashJudge {
     private double unpaid;
     private double thrown;
     private double paidForBreaking;
+    private double paidForCuts;
+    private final Map<BodyId, Double> joints = new HashMap<>();
     private double outsideWork;
     private double outsideGiven;
     private double outsidePush;
@@ -239,6 +243,7 @@ public final class CrashJudge {
     /** Looks at one finished step. */
     public void step(StepResult result) {
         step = result.step();
+        joints.clear();
         Optional<String> bad = Numbers.firstBad(result);
         if (bad.isPresent()) {
             fault(Fault.Kind.NOT_A_NUMBER, bad.get());
@@ -404,11 +409,41 @@ public final class CrashJudge {
         told.computeIfAbsent(body, name -> new ArrayList<>()).add(what);
     }
 
+    /**
+     * Count intact joints crossing a piece's boundary before removing it from the judge's copy.
+     * A disconnected piece costs nothing. The next piece cannot count these same joints again.
+     */
+    private void cut(BodyId id, JudgeBody parent, CellMask mask, List<BlockCell> leaving) {
+        long work = 0;
+        BlockFacing[] faces = BlockFacing.values();
+        for (BlockCell cell : leaving) {
+            int row = parent.row(cell.x(), cell.y(), cell.z());
+            if (row == 0) {
+                continue;
+            }
+            for (BlockFacing face : faces) {
+                BlockCell next = face.neighbourOf(cell);
+                if (!mask.contains(next)) {
+                    int other = parent.row(next.x(), next.y(), next.z());
+                    if (other != 0) {
+                        work += Math.min(Math.round(table.row(row).tearWork()),
+                                Math.round(table.row(other).tearWork()));
+                    }
+                }
+            }
+        }
+        if (work > 0) {
+            joints.merge(id, work * scene.config().snapWork(), Double::sum);
+        }
+    }
+
     private void split(Change.Split split, Map<BodyId, BodyMotion> before) {
         JudgeBody parent = bodies.get(split.parent());
         List<int[]> cells = new ArrayList<>();
         BlockCell first = null;
-        for (BlockCell cell : split.cells().cells()) {
+        var leaving = split.cells().cells();
+        cut(split.parent(), parent, split.cells(), leaving);
+        for (BlockCell cell : leaving) {
             int row = parent.row(cell.x(), cell.y(), cell.z());
             if (row == 0) {
                 fault(Fault.Kind.CELLS_AND_WEIGHT, split.parent() + " split off " + cell + ", which was not there");
@@ -458,7 +493,11 @@ public final class CrashJudge {
     private int debris(Change.Debris debris, Map<String, List<String>> told) {
         JudgeBody parent = bodies.get(debris.parent());
         int count = 0;
-        for (BlockCell cell : debris.cells().cells()) {
+        var leaving = debris.cells().cells();
+        if (parent != null) {
+            cut(debris.parent(), parent, debris.cells(), leaving);
+        }
+        for (BlockCell cell : leaving) {
             if (parent == null || parent.take(cell) == null) {
                 fault(Fault.Kind.CELLS_AND_WEIGHT, debris.parent() + " lost " + cell + " as debris, which was not"
                         + " there");
@@ -599,7 +638,15 @@ public final class CrashJudge {
             away = away.plus(ledger.momentumAway());
             unpaid += ledger.unpaidDamage();
             thrown += ledger.spent(EnergyLine.DEBRIS);
-            paidForBreaking += ledger.spent(EnergyLine.CRUSHING) + ledger.spent(EnergyLine.TEARING);
+            double tear = ledger.spent(EnergyLine.TEARING);
+            paidForBreaking += ledger.spent(EnergyLine.CRUSHING) + tear;
+            if (tear > 0 && !joints.isEmpty()) {
+                double cut = 0;
+                for (BodyId id : group.bodies()) {
+                    cut += joints.getOrDefault(id, 0.0);
+                }
+                paidForCuts += Math.min(cut, tear);
+            }
         }
         double after = motion();
         WorldVector momentumAfter = momentum();
@@ -1031,7 +1078,8 @@ public final class CrashJudge {
         // What thrown blocks took along did not slow anybody, and heat is no damage. The engine's own sum is not
         // trusted: no more can have been paid than the motion that is gone.
         double slowed = motionAtStart + outsideWork - takenOut - motionNow - thrown;
-        double paid = Math.max(0.0, Math.min(slowed, paidForBreaking));
+        // The same joule cannot break a joint and pay a second time for cell damage.
+        double paid = Math.max(0.0, Math.min(slowed, paidForBreaking) - paidForCuts);
         double unpaidShare = all <= 0.0 ? 0.0 : Math.max(unpaid, all - paid) / all;
         double stake = outsideGiven;
         double push = outsidePush;
