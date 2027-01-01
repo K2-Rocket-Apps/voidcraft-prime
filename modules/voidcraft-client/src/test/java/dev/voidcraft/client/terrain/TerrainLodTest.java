@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
@@ -152,6 +153,58 @@ class TerrainLodTest {
         plan.selectReady(128, new HashSet<>(plan.requests())::contains, drawable::add, uncovered::add);
         assertEquals(plan.requests(), drawable);
         assertEquals(roots.subList(128, roots.size()), uncovered);
+    }
+
+    @Test
+    void aServerCapCanExcludeTheRootAndOneOuterSectionWithoutHidingTheInnerSections() {
+        double x = 0.5;
+        double z = -77.5;
+        int maximum = 24;
+        int chunks = TerrainLodPlan.coverageChunks(10, maximum, 117);
+        var plan = TerrainLodPlan.around(0, -5, 10, chunks);
+        var ready = new HashSet<Tile>();
+        for (Tile tile : plan.requests()) {
+            double dx = tile.x() + tile.blocks() / 2.0 - x;
+            double dz = tile.z() + tile.blocks() / 2.0 - z;
+            if (Math.hypot(dx, dz) <= maximum * 16) {
+                ready.add(tile);
+            }
+        }
+        var drawn = new ArrayList<Tile>();
+        var missing = new ArrayList<Tile>();
+        plan.selectReady(640, ready::contains, drawn::add, missing::add);
+        assertTrue(ready.containsAll(drawn));
+        assertTrue(drawn.size() <= 640);
+        assertTrue(drawn.stream().anyMatch(tile -> tile.z() >= 0));
+        // All the leaves inside the view can be ready even when their parent's centre is out of range.
+        assertTrue(missing.isEmpty());
+        drawn.clear();
+        ready.removeIf(tile -> tile.blocks() < 256);
+        plan.selectReady(640, ready::contains, drawn::add, missing::add);
+        assertTrue(ready.containsAll(drawn));
+        assertTrue(drawn.stream().anyMatch(tile -> tile.z() >= 0));
+        assertEquals(2, missing.size());
+        for (Tile hole : missing) {
+            assertTrue(hole.radialDistanceSquared(x, z) > (double) plan.overlap() * plan.overlap(), hole.toString());
+        }
+    }
+
+    @Test
+    void aPartialRegionCannotDisplaceItsReadyParentOrExceedItsDrawSlots() {
+        var plan = TerrainLodPlan.around(0, 0, 10, 24);
+        var first = plan.regions().get(0);
+        var section = first.sections().get(0).parent();
+        var ready = new HashSet<>(List.of(section, first.root()));
+        var drawn = new ArrayList<Tile>();
+        var missing = new ArrayList<Tile>();
+        plan.selectReady(640, ready::contains, drawn::add, missing::add);
+        assertEquals(List.of(first.root()), drawn);
+        ready.remove(first.root());
+        drawn.clear();
+        missing.clear();
+        plan.selectReady(plan.regions().size(), ready::contains, drawn::add, missing::add);
+        assertTrue(drawn.isEmpty());
+        assertTrue(missing.contains(first.root()));
     }
 
     @Test

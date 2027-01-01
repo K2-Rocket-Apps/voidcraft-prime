@@ -173,15 +173,19 @@ public record TerrainLodPlan(List<Region> regions, List<Tile> requests, int over
                     extra = child.selectReady(extra, ready, draw, uncovered);
                 }
             } else if (sectionCost >= 0 && sectionCost <= extra
-                    && sections.stream().allMatch(section -> ready.test(section.parent()))) {
+                    && (!ready.test(root) || sections.stream().allMatch(section -> ready.test(section.parent())))) {
+                // A remote radius can exclude a root and an outer section indefinitely. When no root is
+                // available, keep the inner sections and limit the fade to the nearest actual hole.
                 extra -= sectionCost;
                 for (Section section : sections) {
                     int cost = section.leaves().size() - 1;
                     if (cost <= extra && section.leaves().stream().allMatch(ready)) {
                         section.leaves().forEach(draw);
                         extra -= cost;
-                    } else {
+                    } else if (ready.test(section.parent())) {
                         draw.accept(section.parent());
+                    } else {
+                        uncovered.accept(section.parent());
                     }
                 }
             } else if (ready.test(root)) {
