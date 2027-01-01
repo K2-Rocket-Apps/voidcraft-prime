@@ -130,6 +130,7 @@ public final class CrashJudge {
         double closing;
         double separation;
         MeetingReport.Peak peak;
+        MeetingReport.Peak firstOver;
         /** The same with nothing taken off for two that hang together and turn as one. */
         double centresApart;
         /** They hang together, and turn so fast that they would come apart like that if they let go. */
@@ -833,6 +834,9 @@ public final class CrashJudge {
             separation(watch, rate);
             if (watch.share() > previous) {
                 watch.peak = peak(watch, rate, result);
+                if (watch.firstOver == null && watch.separation > SEPARATION * watch.hitBefore + 1e-9) {
+                    watch.firstOver = watch.peak;
+                }
             }
         }
         watch.rate = rate;
@@ -845,27 +849,31 @@ public final class CrashJudge {
         List<MeetingReport.Push> others = new ArrayList<>();
         String first = pair.first();
         String second = pair.second().orElse("the ground");
-        otherPushes(others, result, first, second, pair.along().scaled(-1));
+        double direct = pushes(others, result, first, second, pair.along().scaled(-1));
         if (pair.second().isPresent()) {
-            otherPushes(others, result, second, first, pair.along());
+            direct += pushes(others, result, second, first, pair.along());
         }
         others.sort(Comparator.comparing(MeetingReport.Push::on).thenComparing(MeetingReport.Push::by));
         return new MeetingReport.Peak(step, pair, among(joined, pair), -watch.rate, -rate,
-                Math.max(0, -rate - watch.separation), others);
+                Math.max(0, -rate - watch.separation), direct, watch.hitBefore, others);
     }
 
-    private void otherPushes(List<MeetingReport.Push> into, StepResult result, String name, String partner,
+    private double pushes(List<MeetingReport.Push> into, StepResult result, String name, String partner,
             WorldVector axis) {
         BodyView view = result.view().bodies().get(ids.get(name));
         if (view == null) {
-            return;
+            return 0;
         }
+        double direct = 0;
         for (ContactSpeedChange push : view.fromContacts()) {
             String by = push.other().map(id -> labels.getOrDefault(id, id.toString())).orElse("the ground");
-            if (!partner.equals(by)) {
+            if (partner.equals(by)) {
+                direct += axis.dot(push.velocity());
+            } else {
                 into.add(new MeetingReport.Push(by, name, axis.dot(push.velocity())));
             }
         }
+        return direct;
     }
 
     private static boolean among(Set<String> pairs, Meeting meeting) {
@@ -1068,7 +1076,8 @@ public final class CrashJudge {
         Watch worst = meeting.all().stream().max(Comparator.comparingDouble(Watch::share)).orElseThrow();
         return new MeetingReport(meeting.meeting, meeting.touchedAt, meeting.closing, worst.hitBefore,
                 worst.separation, meeting.all().stream().mapToDouble(watch -> watch.centresApart).max().orElseThrow(),
-                meeting.depth, meeting.allDamage, meeting.allClosing, Optional.ofNullable(worst.peak));
+                meeting.depth, meeting.allDamage, meeting.allClosing, Optional.ofNullable(worst.peak),
+                Optional.ofNullable(worst.firstOver));
     }
 
     private double worn(JudgeBody body) {
