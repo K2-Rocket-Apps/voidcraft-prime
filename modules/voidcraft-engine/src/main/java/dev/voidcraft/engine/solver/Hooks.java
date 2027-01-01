@@ -149,16 +149,24 @@ final class Hooks {
                 // Solve |gap + distance * direction| = depth for the exit ahead.
                 // A point near the rim can still travel a full chord on its way back in.
                 double inward = Math.min(0.0, parting);
+                // Taking up slack is free along the normal. Sliding during that time still
+                // moves the tooth towards the rim. Start the chord where traction begins.
+                double free = slack > LOOSE && parting > 0 && force > 0
+                        ? Math.min(maximum / force, slack / parting) : 0;
                 double projected = 0;
+                double squared = 0;
                 for (int axis = 0; axis < 3; axis++) {
                     double mean = 0.5 * (before[axis] + after[axis]);
-                    double slip = mean - inward * solve.normal[3 * number + axis];
+                    double normal = solve.normal[3 * number + axis];
+                    double slip = mean - inward * normal;
                     double offset = axis == 0 ? gap.x() : axis == 1 ? gap.y() : gap.z();
+                    offset += free * (mean - parting * normal);
                     projected += slip * offset;
+                    squared += offset * offset;
                 }
                 double along = projected / speed;
-                double left = Math.max(0, hook.depth * hook.depth - gap.dot(gap));
-                double distance = Math.sqrt(along * along + left) - along;
+                double left = hook.depth * hook.depth - squared;
+                double distance = left <= 0 ? 0 : Math.sqrt(along * along + left) - along;
                 wanted = Math.min(maximum, Math.min(tooth.left, force * distance) / speed);
             }
             // A partially paid press can carry this point past its buried anchor.
