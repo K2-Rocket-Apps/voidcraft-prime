@@ -99,6 +99,45 @@ public final class EngineRegion {
         this.solver = new RegionSolver(config, table, ground);
     }
 
+    /** One region saved between ticks. Input snapshots are supplied afresh on reload. */
+    public record Snapshot(RegionConfig config, long step, long lastId, long goneTwice, long givenBack,
+            List<BodyStart> bodies, List<GroupMemory> groups, List<Change> between) {
+        public Snapshot {
+            bodies = List.copyOf(bodies);
+            groups = List.copyOf(groups);
+            between = List.copyOf(between);
+        }
+
+        public EngineRegion restore(MaterialTable table, GroundSource ground, List<OutsideForce> outside) {
+            var region = new EngineRegion(config, table, ground, outside);
+            region.step = step;
+            bodies.forEach(region::add);
+            groups.forEach(region::recall);
+            region.lastId = Math.max(region.lastId, lastId);
+            region.goneTwice = goneTwice;
+            region.givenBack = givenBack;
+            // Rebuilding the hulls is not a second set of additions by the caller.
+            region.between.clear();
+            region.between.addAll(between);
+            region.publish();
+            return region;
+        }
+    }
+
+    public Snapshot snapshot() {
+        Set<BodyId> saved = new HashSet<>();
+        List<GroupMemory> groups = new ArrayList<>();
+        for (BodyId id : bodies.keySet()) {
+            if (!saved.contains(id)) {
+                GroupMemory group = remember(id);
+                groups.add(group);
+                saved.addAll(group.bodies());
+            }
+        }
+        return new Snapshot(config, step, lastId, goneTwice, givenBack,
+                bodies.values().stream().map(EngineBody::start).toList(), groups, between);
+    }
+
     public RegionConfig config() {
         return config;
     }

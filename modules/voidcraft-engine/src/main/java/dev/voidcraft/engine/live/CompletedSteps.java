@@ -43,6 +43,28 @@ final class CompletedSteps {
         this.patches = patches;
     }
 
+    /** Only accumulated inputs to crew and propulsion need a second copy of a pose. */
+    StepResult snapshot(RegionView current) {
+        var totals = new TreeMap<BodyId, BodyView>();
+        motion.forEach((id, accumulated) -> {
+            BodyView body = current.bodies().get(id);
+            if (body != null) {
+                totals.put(id, accumulated.pose(body));
+            }
+        });
+        return new StepResult(new RegionView(current.step(), totals), changes, groups, spent, frozen.keySet());
+    }
+
+    void restore(RegionView published, StepResult saved) {
+        for (BodyId id : saved.unfinished()) {
+            frozen.put(id, published.bodies().get(id));
+        }
+        changes.addAll(saved.changes());
+        groups.addAll(saved.groups());
+        spent.addAll(saved.faces());
+        saved.view().bodies().forEach((id, body) -> motion.computeIfAbsent(id, unused -> new Movement()).add(body));
+    }
+
     /** Pending shield debits are invisible to the caller, but cannot be spent again. */
     StepInput reserve(StepInput input) {
         if (spent.isEmpty() || input.faces().isEmpty()) {
@@ -211,6 +233,10 @@ final class CompletedSteps {
 
         BodyView finish(BodyView last) {
             add(last);
+            return pose(last);
+        }
+
+        BodyView pose(BodyView last) {
             return copy(last, List.copyOf(contacts.values()), List.copyOf(outside.values()), last.held());
         }
     }

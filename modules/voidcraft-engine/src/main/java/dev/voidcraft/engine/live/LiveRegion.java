@@ -4,9 +4,14 @@ import dev.voidcraft.engine.EngineRegion;
 import dev.voidcraft.engine.RegionConfig;
 import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.force.OutsideForce;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.material.MaterialTable;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -48,6 +53,36 @@ public final class LiveRegion {
         this.executor = Objects.requireNonNull(executor, "executor");
         this.completed = new CompletedSteps(region.config().patchesPerGroup());
         this.published = EngineClock.begin(region.view(), saved);
+    }
+
+    /** Raw solver memory and the still visible side of a partially completed step belong to one save. */
+    public record Snapshot(EngineRegion.Snapshot solver, EngineClock clock, StepResult deferred,
+            Map<BodyId, ShipTime> recalled) {
+        public Snapshot {
+            recalled = Map.copyOf(recalled);
+            if (solver.step() != deferred.step() || clock.view().step() != solver.step()) {
+                throw new IllegalArgumentException("inconsistent region save");
+            }
+        }
+
+        public LiveRegion restore(MaterialTable table, GroundSource ground, List<OutsideForce> outside,
+                Executor executor) {
+            EngineRegion region = solver.restore(table, ground, outside);
+            LiveRegion live = new LiveRegion(region, executor);
+            live.published = clock;
+            live.completed.restore(clock.view(), deferred);
+            live.restored.putAll(recalled);
+            return live;
+        }
+    }
+
+    /** Call after opening the last tick, on the server thread. */
+    public Snapshot snapshot() {
+        checkOwner();
+        if (pending != null) {
+            throw new IllegalStateException("open the sealed tick before saving");
+        }
+        return new Snapshot(region.snapshot(), published, completed.snapshot(region.view()), restored);
     }
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */

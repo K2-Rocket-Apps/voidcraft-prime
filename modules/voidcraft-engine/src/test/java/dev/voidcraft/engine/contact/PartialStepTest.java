@@ -41,7 +41,7 @@ class PartialStepTest {
         live.seal(StepInput.NONE, true);
         live.open().orElseThrow();
         assertTrue(region.view().body(ONE).cells() < live.view().body(ONE).cells());
-        var resumed = reload(region, live);
+        var resumed = live.snapshot().restore(Small.TABLE, GroundSource.space(), List.of(), Runnable::run);
         assertEquals(live.view().body(ONE).cells(), resumed.view().body(ONE).cells());
         assertEquals(live.clock(), resumed.clock());
         int lost = 0;
@@ -56,20 +56,6 @@ class PartialStepTest {
                     .filter(change -> change instanceof Change.CellLost).count()).sum();
         }
         assertTrue(lost > 0);
-    }
-
-    private static LiveRegion reload(EngineRegion region, LiveRegion live) {
-        var restored = new EngineRegion(region.config(), Small.TABLE, GroundSource.space(), List.of());
-        for (var id : region.view().bodies().keySet()) {
-            restored.add(region.start(id));
-        }
-        var left = new java.util.TreeSet<>(region.view().bodies().keySet());
-        while (!left.isEmpty()) {
-            var group = region.remember(left.first());
-            restored.recall(group);
-            left.removeAll(group.bodies());
-        }
-        return new LiveRegion(restored, Runnable::run, live.clock().times());
     }
 
     @Test
