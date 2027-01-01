@@ -221,6 +221,31 @@ class SplitTest {
     }
 
     @Test
+    void detachedCellsCostTheSameWorkWhetherTheyFallTogetherOrApart() {
+        EngineRegion region = region(bar(31), TUMBLING);
+        region.removeCell(Small.ONE, z(7));
+        var tick = region.tick(StepInput.NONE);
+        assertEquals(7, debris(tick.steps().get(0)).get(0).cells().count());
+        assertEquals(1, tick.work().size());
+        assertEquals(7, tick.work().get(0).solverWork());
+    }
+
+    @Test
+    void theWorkOfSplittingCountsCellsInBothWrecksAndDebris() {
+        EngineRegion region = new EngineRegion(RegionConfig.STANDARD.withWrecks(3, 32), Small.TABLE,
+                GroundSource.space(), List.of());
+        Small.add(region, Small.ONE, BodyKind.HULL, bar(31), TUMBLING);
+        region.removeCell(Small.ONE, z(3));
+        region.removeCell(Small.ONE, z(28));
+        var tick = region.tick(StepInput.NONE);
+        StepResult first = tick.steps().get(0);
+        assertEquals(3, splits(first).get(0).cells().count());
+        assertEquals(2, debris(first).get(0).cells().count());
+        assertEquals(1, tick.work().size());
+        assertEquals(5, tick.work().get(0).solverWork());
+    }
+
+    @Test
     void aSmallPieceIsDebrisAndSaysWhereItFlies() {
         EngineRegion region = region(bar(31), TUMBLING);
         region.removeCell(Small.ONE, z(7));

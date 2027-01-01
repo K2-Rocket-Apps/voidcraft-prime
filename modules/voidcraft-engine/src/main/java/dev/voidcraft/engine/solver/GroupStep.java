@@ -190,7 +190,12 @@ final class GroupStep {
 
     /** Contacts, and cells that came off or changed. */
     long work() {
-        return contacts + changes.size();
+        // Debris has one event per piece. Wreck events are emitted later, after they have body ids.
+        long work = contacts + changes.size() - breakup.debris.size() + breakup.lost;
+        for (Breakup.Piece piece : breakup.pieces) {
+            work += piece.cells.count();
+        }
+        return work;
     }
 
     int hullBlocks() {
