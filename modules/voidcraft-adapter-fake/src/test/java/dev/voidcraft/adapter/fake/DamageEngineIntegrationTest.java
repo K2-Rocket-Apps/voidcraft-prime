@@ -600,7 +600,7 @@ class DamageEngineIntegrationTest {
                 "the second found the face already down and was spent at the skin (today's rule; see above)");
     }
 
-    /** A second plate cell well inside her edges, two cells from {@link #MIDDLE}, out of reach of its blast. */
+    /** A second plate cell well inside her edges, three cells from {@link #MIDDLE}, out of reach of its blast. */
     private static final BlockCell SECOND = new BlockCell(10, 8, 7);
 
     private static WorldPoint cellPoint(Fixture fixture, BlockCell cell) {

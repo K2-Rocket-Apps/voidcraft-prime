@@ -232,8 +232,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     }
 
     /**
-     * How many rounds that broke through had no hull search because the tick's {@link #CARRY_CELLS_PER_TICK} budget
-     * was spent; their leftover was spent at the skin.
+     * How many rounds that met a face of her bubble had no hull search because the tick's
+     * {@link #CARRY_CELLS_PER_TICK} budget was spent. The search runs before the damage engine decides whether the
+     * face breaks, so this counts rounds whose face then held as well as those that broke it, whose leftover was
+     * spent at the skin.
      */
     public long carryBudgetRefusals() {
         return carryBudgetRefusals;
@@ -244,7 +246,10 @@ public final class ProjectileSystem implements ShipLifecycleListener {
         return carryNanos;
     }
 
-    /** How many rounds found her hull behind the face but something of another ship on the way, so did not carry. */
+    /**
+     * How many rounds that met a face of her bubble found her hull behind it but something of another ship on the
+     * way, so would not carry. Like {@link #carryBudgetRefusals()}, it counts rounds whose face then held too.
+     */
     public long carryBlockedByAnotherShip() {
         return carryBlockedByAnotherShip;
     }
