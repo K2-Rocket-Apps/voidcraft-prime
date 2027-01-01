@@ -232,15 +232,20 @@ public final class FreeMotion {
         WorldPoint centre = before.toRegion(mass.centre()).plus(kicked.plus(velocity).scaled(dt / 2.0))
                 .plus(contactMove.scaled(1.0 / mass.kilograms()));
         WorldVector turning = momentum.plus(contactTwist);
+        WorldVector distributed = motorImpulse;
         ModelVector drag = turningDrag();
         if (!nothing(drag)) {
             InertiaTensor own = mass.inertia();
             InertiaTensor slowed = InertiaTensor.rowMajor(own.ixx() + drag.x(), own.ixy(), own.ixz(),
                     own.iyx(), own.iyy() + drag.y(), own.iyz(), own.izx(), own.izy(), own.izz() + drag.z());
-            turning = before.rotation().rotate(own.times(slowed.inverseTimes(before.rotation().unrotate(turning))));
+            WorldVector damped = before.rotation().rotate(
+                    own.times(slowed.inverseTimes(before.rotation().unrotate(turning))));
+            distributed = distributed.plus(damped.minus(turning));
+            turning = damped;
         }
-        // Motors turn throughout the part. Kicks act at its start and each contact has its own timing.
-        WorldVector swing = turning.plus(contactTurn).minus(motorImpulse.scaled(0.5));
+        // Both the motor and its brake act throughout the part. Keep the full change in final
+        // momentum, but use half of each distributed impulse for the angular displacement.
+        WorldVector swing = turning.plus(contactTurn).minus(distributed.scaled(0.5));
         WorldVector spinNow = turned(before.rotation(), swing, true);
         // The axis of an uneven hull moves as she turns. One that tumbles fast is turned in many small parts, or the
         // error of each step would give her energy.
