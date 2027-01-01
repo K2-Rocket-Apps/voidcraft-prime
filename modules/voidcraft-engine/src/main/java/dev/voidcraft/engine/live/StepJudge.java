@@ -29,7 +29,7 @@ public final class StepJudge {
         solved.poses().forEach((ship, pose) -> {
             BodyMotion actual = drawn.poses().get(ship);
             if (actual != null && (pose.pivot().distanceTo(actual.pivot()) > 0.01
-                    || angle(pose.rotation(), actual.rotation()) > 0.05)) {
+                    || beyondTurnLimit(pose.rotation(), actual.rotation()))) {
                 faults.add(Fault.POSE);
             }
         });
@@ -62,8 +62,13 @@ public final class StepJudge {
         }
     }
 
-    private static double angle(Rotation a, Rotation b) {
-        double dot = a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w();
-        return Math.toDegrees(2.0 * Math.acos(Math.min(1, Math.abs(dot))));
+    private static final double TURN_LIMIT = Math.cos(Math.toRadians(0.05) / 2);
+
+    private static boolean beyondTurnLimit(Rotation a, Rotation b) {
+        return Math.abs(dot(a, b)) < TURN_LIMIT * Math.sqrt(dot(a, a) * dot(b, b));
+    }
+
+    private static double dot(Rotation a, Rotation b) {
+        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z() + a.w() * b.w();
     }
 }
