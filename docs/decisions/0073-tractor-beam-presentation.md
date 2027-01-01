@@ -250,3 +250,11 @@ travelling marker has a shape per mode.
   bytes left over after the last field (`BridgeReadoutPacketTest`). A layout that adds a field, as
   D6's tow byte did, is therefore refused by a reader that does not know it, not half-read. A client
   built before that check still misreads a newer readout; mixed builds are unsupported.
+- **A cold ship's console kept no emitters** (the owner's Aeternum bug, 1 January 2027). A client forgets a ship's
+  emitter states `TractorWire.EMITTER_STALE_TICKS` after her last set, and the server refreshed only ships with an
+  emitter not cold, so six seconds after the last change an idle ship's Operations console had no emitter to draw a
+  cone for. A ship with an open Operations seat is now sent them when first watched and every
+  `EMITTER_REFRESH_TICKS`, cold or not (`TractorEmitterPublisher`, `TractorBeamBroadcastHook.watchFrom`). The feed
+  also joins a ship's samples to her rows when she has more emitters than the report's rows, which drew none. The
+  console's view carries the designation's name, how many emitters bear on her and why the seat's order was refused
+  (ADR-0072's amendment of 1 January 2027); how the page shows them is the page's own.

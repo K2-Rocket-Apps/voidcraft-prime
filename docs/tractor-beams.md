@@ -230,9 +230,11 @@ two latch together (`TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheL
 
 **Levels** (`tractor.set_auto_level`): **Manual** (each emitter is the crew's), **Auto group** (the default)
 and **Auto catch**. The Operations console's group keys (`tractor.group`) engage or release the seat's
-designated hull: at Manual every emitter in position takes it, at an automatic level one lead goes (an emitter
-already warm on her first, then ready, booting, cold; then the cooler; then key order) and the group calls the
-rest.
+designated hull: at Manual every emitter in position takes it, at an automatic level one lead goes and the group
+calls the rest. The lead is chosen among the emitters that bear on her now, in reach and inside the engage cone
+(an emitter already warm on her first, then ready, booting, cold; then the cooler; then key order). A lead whose line
+turns out blocked hands the order to the next that bears, each emitter once. With none that bears the order is
+refused at once (ADR-0072's amendment of 1 January 2027).
 
 **Auto catch** (`tractor.auto_catch`): at Auto catch the ship catches the ships on her list (at most eight,
 each with a mode) when they come into reach, one tried a tick and each at most once a second
@@ -248,7 +250,11 @@ file.
 
 **What the console is told.** Tactical readiness v6 carries each row's cycle (phase, percent through it,
 flags, group number, heat) and, to Operations seats only, the ship's level and catch list, each listed ship
-named only as that seat knows her. Lumen has the same keys in `tractor_mode`: with no emitter named, its `mode`
+named only as that seat knows her. Since v8 the strip also ends with why that seat's newest order on its
+designation was refused (`TractorOrderRefusal`: "No emitter faces her. Turn the ship.", "Too far: 155 m, reach
+96 m", "No lock on her yet" and the rest, under `voidcraft.tactical.tractor.order.*`). It is shown until an order
+takes, the seat designates another hull, or 10 s pass. A ship with an Operations seat open on her is sent her
+emitter states every 2 s even when all are cold, so the console keeps their cones. Lumen has the same keys in `tractor_mode`: with no emitter named, its `mode`
 choice is a group key (engage on the designation, `release_all`, the switches, the levels, `catch_<mode>` and
 `uncatch`), so the family stays one tool and the catalog stays under its bound.
 
