@@ -4427,6 +4427,11 @@ public final class WarpRuntime implements dev.voidcraft.domain.warp.WarpCommands
      */
     public void serverTeleport(ServerPlayer player) {
         UUID rider = player.getUUID();
+        // Fabric JOIN precedes vanilla's first position packet. Registration in
+        // PlayerList follows it. Only the registered visit can cancel a return.
+        if (server.getPlayerList().getPlayer(rider) != player) {
+            return;
+        }
         if (placeOnJoin.containsKey(rider)) {
             cancelReturn(rider);
         }
