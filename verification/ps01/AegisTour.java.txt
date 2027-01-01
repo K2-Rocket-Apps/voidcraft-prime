@@ -47,6 +47,8 @@ public final class AegisTour implements ClientModInitializer {
     private ByteBuffer pixels;
     private FileChannel stream;
     private ByteBuffer packed;
+    private final boolean compact = "1".equals(System.getenv("PS01_COMPACT"));
+    private org.lwjgl.stb.STBIWriteCallback writer;
     private final java.util.zip.Deflater deflate = new java.util.zip.Deflater(1);
     private boolean recording;
     private final boolean observer = Boolean.getBoolean("ax.observer");
@@ -67,6 +69,7 @@ public final class AegisTour implements ClientModInitializer {
         recording = false;
         try { if (stream != null) stream.close(); } catch (Exception e) { throw new IllegalStateException(e); }
         if (pixels != null) MemoryUtil.memFree(pixels);
+        if (writer!=null) writer.free();
         deflate.end();
         System.out.println("PS DONE " + frames);
         mc.stop();
@@ -101,22 +104,29 @@ public final class AegisTour implements ClientModInitializer {
             last = stamp;
             var target = mc.getMainRenderTarget();
             if (stream == null) {
-                stream = FileChannel.open(Path.of("capture.zrgb"), StandardOpenOption.CREATE_NEW,
+                stream = FileChannel.open(Path.of(compact?"capture.jpgs":"capture.zrgb"), StandardOpenOption.CREATE_NEW,
                         StandardOpenOption.WRITE);
                 pixels = MemoryUtil.memAlloc(target.width * target.height * 3);
                 packed = ByteBuffer.allocateDirect(pixels.capacity() + 8192);
+                if (compact) writer=org.lwjgl.stb.STBIWriteCallback.create((context, data, size) ->
+                        packed.put(MemoryUtil.memByteBuffer(data, size)));
+                System.out.println("FILM AUDIO " + new java.io.File("wearer.wav").length());
                 System.out.println("FILM SIZE " + target.width + " " + target.height);
             }
             pixels.clear();
             GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
-            // Lossless, independently addressable frames. A single pair of raw streams can exceed 8 GiB.
-            deflate.reset();
-            deflate.setInput(pixels);
-            deflate.finish();
             packed.clear().position(4);
-            while (!deflate.finished()) {
-                if (!packed.hasRemaining()) throw new IllegalStateException("Frame overflow");
-                deflate.deflate(packed);
+            if (compact) {
+                if (org.lwjgl.stb.STBImageWrite.stbi_write_jpg_to_func(writer,0L,target.width,target.height,
+                        3,pixels,88)==0) throw new IllegalStateException("JPEG capture failed");
+            } else {
+                deflate.reset();
+                deflate.setInput(pixels);
+                deflate.finish();
+                while (!deflate.finished()) {
+                    if (!packed.hasRemaining()) throw new IllegalStateException("Frame overflow");
+                    deflate.deflate(packed);
+                }
             }
             packed.putInt(0,packed.position()-4);
             packed.flip();

@@ -1,4 +1,4 @@
-# ADR-0191. Personal shield contacts and paid recovery
+# ADR-0195. Personal shield contacts and paid recovery
 
 Proposed for #1080, with qualification tracked by #1081. Extends ADR-0149 and ADR-0027.
 
@@ -38,8 +38,11 @@ and the body keep their own physical distances. The damage ingress and cause det
 whether a separate crew sweep already owns those contacts. Presentation metadata cannot
 select this path. Vanilla exposure is measured after permission and difficulty checks
 and before armour. A terrain warhead with a native budget uses the fraction of maximum
-vanilla blast exposure for that radius to compute EU at the wearer. Any unpaid fraction
-continues through Minecraft's existing armour calculation. A vanilla-only blast uses
+vanilla blast exposure for that radius to compute EU at the wearer. Exposed players
+share a single budget with ship requests. Native harm uses the existing personnel
+damage types, permission checks and armour. Flak airbursts group an exposed field
+with its wearer before dividing the shell. Crew aboard a hull are left to its plan.
+A ray carries its physical entry separately from the inset mutation anchor. A vanilla-only blast uses
 the personnel HP conversion. An arrow carries partial absorption in its saved state and
 subtracts it from vanilla's final damage to avoid rounding twice. A critical arrow
 rolls its bonus at the first encountered field and carries the same roll through

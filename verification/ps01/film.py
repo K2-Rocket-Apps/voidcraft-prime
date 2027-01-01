@@ -36,10 +36,18 @@ for t in [52,150,275,317,340,398,430,448,572,606,823,1026,1214,1355,1432,1510]:
     if t > duration: continue
     for v in rows:
         Image.fromarray(get(v,t)).save(out/f'{v}-{t}.png')
+sound=[]
+wav=run/'client'/'wearer.wav'
+if wav.exists():
+    start=int(re.search(r'FILM AUDIO (\d+)',(run/'client.log').read_text(errors='replace'))[1])
+    assert start>0 and wav.stat().st_size>start+48000*4
+    offset=max(0,(start-44)/(48000*4)-rows['client'][0][2]/20)
+    sound=['-ss',str(offset),'-i',str(wav),'-map','0:v','-map','1:a','-c:a','aac',
+           '-b:a','192k','-filter:a','apad','-shortest']
 for split in [False,True]:
     path=out/('Two-players.mp4' if split else 'Aegis.mp4')
     p=subprocess.Popen([ff,'-v','error','-y','-f','rawvideo','-pixel_format','rgb24','-video_size',
-        '2560x720' if split else '1280x720','-framerate','20','-i','-','-c:v','libx264','-threads','4',
+        '2560x720' if split else '1280x720','-framerate','20','-i','-',*sound,'-c:v','libx264','-threads','4',
         '-preset','veryfast','-crf','16','-pix_fmt','yuv420p','-movflags','+faststart',str(path)],stdin=subprocess.PIPE)
     for t in range(duration):
         frame=np.hstack([get(v,t) for v in rows]) if split else get(

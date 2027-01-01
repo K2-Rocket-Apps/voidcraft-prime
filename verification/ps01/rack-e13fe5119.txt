@@ -1,0 +1,14 @@
+[06:18:03] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=10 served=1 wanted=1 milli=5000
+[06:18:03] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=20 served=1 wanted=1 milli=10000
+[06:18:14] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=240 served=1 wanted=1 milli=120000
+[06:18:15] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=250 served=1 wanted=1 milli=125000
+[06:18:15] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=260 served=0 wanted=1 milli=125000
+[06:18:17] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=300 served=0 wanted=1 milli=125000
+[06:18:20] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=350 served=0 wanted=1 milli=125000
+[06:18:22] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=400 served=0 wanted=1 milli=125000
+[06:18:24] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=440 served=0 wanted=1 milli=125000
+[06:18:25] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=450 served=0 wanted=1 milli=125000
+[06:18:25] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=460 served=1 wanted=1 milli=130000
+[06:18:27] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=500 served=1 wanted=1 milli=149500
+[06:18:30] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=550 served=1 wanted=1 milli=174500
+[06:18:32] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=600 served=1 wanted=1 milli=199500

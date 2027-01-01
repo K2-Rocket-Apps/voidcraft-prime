@@ -1,7 +1,7 @@
 from pathlib import Path
 import numpy as np, re, sys
 from PIL import Image
-import zlib,struct,functools
+import zlib,struct,functools,io
 build=Path(__file__).resolve().parents[2]/'build'
 run=Path(sys.argv[1]) if __name__=='__main__' and len(sys.argv)>1 else Path((build/'psrun.txt').read_text())
 def info(view):
@@ -10,6 +10,7 @@ def info(view):
     return [(int(i)-1,int(s),float(t),int(n),stage,cam) for i,s,t,n,stage,cam in rows]
 class Frames:
     def __init__(self, path):
+        self.jpeg=path.suffix=='.jpgs'
         self.data=np.memmap(path,mode='r',dtype='u1')
         self.offsets=[]
         n=0
@@ -24,11 +25,16 @@ class Frames:
     @functools.lru_cache(6)
     def decode(self,i):
         start,end=self.offsets[i]
+        if self.jpeg:
+            with Image.open(io.BytesIO(self.data[start:end])) as image:
+                return np.asarray(image.convert('RGB'))
         return np.frombuffer(zlib.decompress(self.data[start:end]),dtype='u1').reshape(720,1280,3)
     def __getitem__(self,index):
         i,vertical=index
         return self.decode(i)[vertical]
 def load(view):
+    compact=run/view/'capture.jpgs'
+    if compact.exists(): return Frames(compact)
     compressed=run/view/'capture.zrgb'
     if compressed.exists(): return Frames(compressed)
     path=run/view/'capture.rgb'

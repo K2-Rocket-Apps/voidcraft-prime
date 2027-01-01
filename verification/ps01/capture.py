@@ -2,7 +2,7 @@
 from pathlib import Path
 import json, re, shutil, socket, subprocess, tempfile, sys
 
-import time
+import time,os
 root = Path(__file__).resolve().parents[2]
 build = root / 'build'
 run = Path(tempfile.mkdtemp(prefix='pslive-', dir=build))
@@ -107,13 +107,22 @@ def launch(name,env,folder,classpath,params,flags):
         '-Dfabric.dli.config='+str(root/'.gradle/loom-cache/launch.cfg' if env=='server' else run/'launch.cfg'),'-Dfabric.dli.env='+env,
         '-Dfabric.dli.main=net.fabricmc.loader.impl.launch.knot.Knot'+env.title(),
         *flags,'-cp',classpath,'net.fabricmc.devlaunchinjector.Main',*params]
-    proc=subprocess.Popen(['java',args(name+'.args',jvm)],cwd=folder,stdout=(run/(name+'.log')).open('w'),
+    env=os.environ.copy()
+    if env.get('PS01_CAPTURE_AUDIO')=='1' and env.get('OS')=='Windows_NT' and name=='client':
+        # The OpenAL file sink is private to this child. No desktop loopback or microphone.
+        ini=folder/'alsoft.ini'
+        ini.write_text('[general]\nchannels=stereo\nsample-type=int16\nfrequency=48000\n'
+                       '[wave]\nfile=wearer.wav\n')
+        env.update(ALSOFT_DRIVERS='wave',ALSOFT_CONF=str(ini))
+    proc=subprocess.Popen(['java',args(name+'.args',jvm)],cwd=folder,env=env,stdout=(run/(name+'.log')).open('w'),
             stderr=subprocess.STDOUT,stdin=subprocess.PIPE)
     procs.append(proc)
     return proc
 def wait(check,timeout=420):
     start=time.monotonic()
     while not check():
+        if shutil.disk_usage(build).free < 125_000_000:
+            raise RuntimeError('Stopping before the capture fills the drive')
         if any(proc.poll() is not None for proc in procs) or time.monotonic()-start>timeout:
             raise RuntimeError('Check failed, see '+str(run))
         time.sleep(.3)
@@ -132,7 +141,9 @@ if __name__=='__main__':
             folder.mkdir(exist_ok=True)
             (folder/'options.txt').write_text('guiScale:2\nonboardAccessibility:false\npauseOnLostFocus:false\n'
                 'renderDistance:4\nsimulationDistance:5\nenableVsync:false\nmaxFps:40\nnarrator:0\ntutorialStep:none\n'
-                'soundCategory_master:0.0\n')
+                'soundCategory_music:0.0\nsoundCategory_record:0.0\n'
+                'soundCategory_master:'+('0.7' if name=='client' and os.environ.get('PS01_CAPTURE_AUDIO')=='1'
+                    and os.name=='nt' else '0.0')+'\n')
             launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
                    ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower()])
             if name=='client': wait(lambda:(run/'joined1').exists())
@@ -159,10 +170,12 @@ if __name__=='__main__':
             def serverText():
                 return (run/'server.log').read_text(errors='replace')
             if aboard:
-                command('execute in voidcraft:space run forceload add -8064 -9120 -7936 -8880')
+                # The original creative deck range was only 12 km from Sol. At
+                # Survival dose rates that kills the crew before the first shot.
+                command('execute in voidcraft:space run forceload add -1208064 -909120 -1207936 -908880')
                 time.sleep(5)
                 hull='endeavour5' if strategic else 'endeavour'
-                command(f'execute in voidcraft:space run voidcraftdev ship spawn {hull} -8000 100 -9000')
+                command(f'execute in voidcraft:space run voidcraftdev ship spawn {hull} -1208000 100 -909000')
                 pattern=r'spawned as ship#(\d+)'
                 wait(lambda:re.search(pattern,serverText()) or 'Unknown or incomplete command' in serverText(),270)
                 ship=re.search(pattern,serverText())[1]
@@ -171,19 +184,22 @@ if __name__=='__main__':
                 time.sleep(1)
                 command('voidcraftdev helm '+ship+' stop')
                 time.sleep(10)
+            homeX,homeZ=(-1207960,-909040) if aboard else (-7960,-9040)
             for user,angle,z in [('AegisPilot','0 0',0),('AegisLens','180 6',6)]:
-                command(f'execute in voidcraft:space run tp {user} -7960 120 {-9040+z} {angle}')
+                command(f'execute in voidcraft:space run tp {user} {homeX} 120 {homeZ+z} {angle}')
             if aboard:
-                time.sleep(6)
+                # Bring the ship to cruise before placing the crew. No further helm changes during combat.
+                command('voidcraftdev helm '+ship+' forward')
+                time.sleep(2)
+                command('voidcraftdev helm '+ship+' idle')
+                time.sleep(3)
+                command('voidcraftdev inspect flight '+ship)
                 for who in ['AegisPilot','AegisLens']:
                     command(f'execute as {who} at @s run movingtest stage {ship} 0 0 0')
                 wait(lambda:serverText().count('MOVING STAGED')>=2 or 'error occurred trying' in serverText(),60)
                 assert serverText().count('MOVING STAGED')>=2,run
-                time.sleep(3)
-                command('voidcraftdev helm '+ship+' forward')
-                time.sleep(8)
-                command('voidcraftdev helm '+ship+' idle')
-                command('voidcraftdev inspect flight '+ship)
+                command('data get entity AegisPilot Inventory')
+                command('data get entity AegisPilot Health')
         time.sleep(3)
         (run/'roll').touch()
         if not (aboard or eva):
@@ -192,31 +208,23 @@ if __name__=='__main__':
             wait(lambda:(run/'blast').exists())
             command('tp AegisLens 0.5 96 10.5 180 5')
             command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
-        wait(lambda:all((run/x).exists() for x in ('end1','end2')))
+        def scene_finished():
+            if aboard:
+                log=serverText()
+                if 'AegisPilot died' in log or 'AegisLens died' in log:
+                    raise RuntimeError('Crew death during deck run '+str(run))
+            return all((run/x).exists() for x in ('end1','end2'))
+        wait(scene_finished)
+        if aboard: command('voidcraftdev inspect flight '+ship)
         command('data get entity AegisPilot Health')
         command('data get entity AegisPilot Inventory')
         (run/'stop').touch()
         time.sleep(3)
         if host.poll() is None: command('stop')
         for p in procs: p.wait(timeout=45)
-        log=(run/'server.log').read_text(errors='replace')
-        assert host.returncode==0 and 'Encountered an unexpected exception' not in log,run
-        assert log.count('PS01 absorbed=')>=3,run
-        assert re.search(r'PS01 absorbed=.*state=(?:COLLAPSED|OVERHEATED)',log),run
-        if reverse:
-            assert re.search(r'PHASER shot #1 PISTOL STANDARD 6 EU end=PERSONNEL',log), "Missing return shot"
-        if aboard or eva:
-            if aboard:
-                for name in ('client','observer'):
-                    assert 'DECK true' in (run/(name+'.log')).read_text(errors='replace')
-            print('Confirmed shield contacts in space',run)
-            sys.exit(0)
-        assert 'Summoned new Arrow' in log
-        arrow = log.split("Summoned new Arrow")[-1]
-        assert "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[0], "Missing arrow contact"
-        assert "Summoned new Primed TNT" in arrow and "PS01 absorbed=" in arrow.split("Summoned new Primed TNT")[-1], "Missing TNT contact"
-        assert log.count("PS01 absorbed=8 ")>=3 and "PS01 absorbed=44 " in log, "Missing beam or torpedo"
-        print('Confirmed field contacts and collapse',run)
+        assert host.returncode==0,run
+        from evidence import check
+        check(run,aboard,eva,reverse)
     finally:
         for p in procs:
             if p.poll() is None:
