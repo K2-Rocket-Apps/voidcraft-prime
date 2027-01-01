@@ -162,6 +162,40 @@ class PersonalWeaponSystemTest {
     }
 
     @Test
+    void maximumRayCrossesCrewAndReportsBothWallsOnceBeforeOpeningTheBreach() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        blocks.placeSolid(new BlockCell(9, 0, 0));
+        var system = system();
+        var reports = new ArrayList<dev.voidcraft.model.personal.AxReport>();
+        system.observeAx(reports::add, () -> 1);
+        var crew = new Bodies(5, 6) {
+            @Override
+            public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                    PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+                if (from.x() >= 5 || to.x() <= 5) return List.of();
+                double entry = (5 - from.x()) / (to.x() - from.x());
+                var body = new BodyInterception.Body(4L, entry, 6);
+                return List.of(new BodyHit(body, new WorldPoint(5, .5, .5)));
+            }
+        };
+        damage.useEntities(crew);
+        var maximum = dev.voidcraft.model.personal.AxProfile.developer(0);
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).stress(maximum, false));
+        assertTrue(system.resolve().get(0).submitted());
+        damage.resolveQueued();
+        damage.commitResolved();
+        assertEquals(List.of(6), ((Bodies) crew).struck);
+        assertEquals(1, reports.size());
+        assertEquals(2, reports.get(0).destroyed());
+        assertTrue(reports.get(0).through());
+        assertTrue(reports.get(0).depth() >= 6);
+        shields.bindActiveFrames(ports, ports, new TickStamp(2L));
+        damage.beginTick(new TickStamp(2L));
+        system.resolve();
+        assertTrue(submitted.stream().anyMatch(r -> r.kind() == dev.voidcraft.model.damage.DamageKind.BLAST));
+    }
+
+    @Test
     void stressIsBoundedAndOnlyChangesShipContact() {
         var maximum = dev.voidcraft.model.personal.AxProfile.preset(3, 0);
         assertEquals(25, maximum.cellsPerTick());

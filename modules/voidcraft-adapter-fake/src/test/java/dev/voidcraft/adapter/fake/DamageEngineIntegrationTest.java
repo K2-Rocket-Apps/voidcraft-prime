@@ -1177,7 +1177,34 @@ class DamageEngineIntegrationTest {
         assertEquals(1, port.published);
     }
 
+    @Test
+    void refusalReachesASecondWearerAcrossTheCorridorWithOrWithoutAFarWall() {
+        for (boolean wall : List.of(true, false)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var frame = f.world().frameOf(f.ship());
+            for (int x = 0; x < (wall ? 9 : 10); x++) {
+                f.world().authorBlockChange(f.ship(), new BlockMutation.RemoveBlock(TARGET.offset(x, 0, 0)));
+            }
+            var port = new FieldPort();
+            port.bodyRefuses = true;
+            port.corridor = frame;
+            f.engine().useEntities(port);
+            var base = f.request(11, DamageKind.RAY, 0, 1L);
+            var heading = frame.toWorld(new ModelVector(1, 0, 0));
+            var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                    Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                    base.ingress(), 0, 10, base.causeRef(), base.sequence());
+            f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+            f.resolveAndCommit();
+            assertEquals(6, port.offered);
+            assertEquals(10, port.spent, "corridor wall " + wall);
+            assertEquals(1, port.published);
+            assertEquals(0, f.engine().state().queuedCount(f.ship()));
+        }
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        private dev.voidcraft.model.space.ShipFrame corridor;
         private boolean extraBody;
         private boolean aboveRoof;
         @Override
@@ -1209,13 +1236,25 @@ class DamageEngineIntegrationTest {
                 PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
             queries++;
             start = from;
+            if (corridor != null) {
+                double a = corridor.toModel(from).x();
+                double b = corridor.toModel(to).x();
+                var hits = new java.util.ArrayList<BodyHit>();
+                if (a < 2 && b >= 2) hits.add(new BodyHit(new BodyInterception.Body(101, (2 - a) / (b - a), 6), to));
+                if (a < 6 && b >= 6) {
+                    var contact = new BodyInterception.Contact(new UUID(1, 2), to);
+                    hits.add(new BodyHit(new BodyInterception.Body(102, (6 - a) / (b - a), 16,
+                            Optional.of(contact)), to));
+                }
+                return hits;
+            }
             if (bodyRefuses && spent > 0) {
                 if (extraBody && queries == 2) return List.of(new BodyHit(new BodyInterception.Body(102, .02, 6), to));
                 return List.of();
             }
             var contact = new BodyInterception.Contact(new UUID(1, 2), to);
-            var field = new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to);
-            return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .30, 6), to))
+            var field = new BodyHit(new BodyInterception.Body(101, .10, 16, Optional.of(contact)), to);
+            return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .15, 6), to))
                     : List.of(field);
         }
 

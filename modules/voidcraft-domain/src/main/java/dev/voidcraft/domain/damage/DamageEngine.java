@@ -831,7 +831,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                         }
                     }
                     if (transactionFault.isEmpty()) {
-                        boolean heavy = !PersonnelCauses.isPersonal(value.queued().request().causeRef());
+                        String cause = submitted.causeRef();
+                        boolean heavy = !PersonnelCauses.isPersonal(cause) || PersonnelCauses.isAnnihilator(cause);
                         for (var share : value.personnel()) {
                             if (share.body().field().isEmpty()) continue;
                             var debit = entities.reserve(value.bound().frame().dimension(), share, heavy);
@@ -907,7 +908,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                         .map(invalidations::offerRegion)
                         .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
                 state.committed(ship, value.queued().id());
-                int forwarded = continueRay(value, settled.plan().energy().leftoverExit());
+                long nextSequence = continueRay(value, settled.plan().energy().leftoverExit());
                 int queuedSecondaries = enqueueSecondaries(
                         value.bound(), value.queued().request().provenance(), settled);
                 traceCommit(
@@ -924,7 +925,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 // The shooter's answer, after the commit observers: it is told only what committed.
                 notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
                         value.queued(), Optional.of(settled.plan()),
-                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick, forwarded));
+                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick, nextSequence));
                 notifyCommitObservers(settled.plan(), null);
             } finally {
                 probe.leave();
@@ -1206,7 +1207,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             return List.of();
         }
         double scale = bound.frame().scale();
-        double fullReach = request.maxTravelCells() * scale;
+        double fullReach = DamagePipeline.rayReach(request.maxTravelCells(),
+                bound.frame().toWorld(queued.localImpact()), impact) * scale;
         var extent = blocks.extentOf(bound.ship());
         if (!extent.isAvailable()) {
             return List.of();
@@ -1317,7 +1319,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             if (share.body().field().isPresent()) continue;
             try {
                 if (entities.commit(value.bound().frame().dimension(), share, effect,
-                        request.origin(), request.provenance(), shipBeam, false)) continue;
+                        request.origin(), request.provenance(), shipBeam,
+                        PersonnelCauses.isAnnihilator(request.causeRef()))) continue;
             } catch (RuntimeException failed) {
                 // The callback may already have applied damage. Reissuing its share risks a double hit.
                 personnelFailures = saturatingAdd(personnelFailures, 1L);
@@ -1330,7 +1333,7 @@ public final class DamageEngine implements ShipLifecycleListener {
     }
 
     /** Only the settled remainder reaches the next contact. Each handoff consumes at least one contact. */
-    private int continueRay(Resolved value, int remainder) {
+    private long continueRay(Resolved value, int remainder) {
         DamageRequest parent = value.queued().request();
         if (remainder == 0 || value.tail().isEmpty()) return 0;
         var tail = value.tail().orElseThrow();
@@ -1343,7 +1346,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 Optional.empty(), Optional.empty(), parent.shieldSource(), Optional.empty(), Optional.empty(),
                 parent.rayContactsLeft() - value.personnel().size());
         return state.continueRay(ray, tail.anchor(), tail.entry(), tail.heading(), tick).isAvailable()
-                ? remainder : 0;
+                ? ray.sequence() : 0;
     }
 
     private int enqueueSecondaries(BoundFrame bound, Optional<DamageProvenance> provenance, DamageCommit committed) {

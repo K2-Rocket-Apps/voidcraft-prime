@@ -224,6 +224,13 @@ public final class DamagePipeline {
         return contact.containingCell().equals(first) ? contact : fallback;
     }
 
+    // A ray may have crossed empty space before its first sample. Use this same
+    // distance to scale both the entity query and the physical contact fractions.
+    static double rayReach(int cells, dev.voidcraft.model.space.WorldPoint anchor,
+            dev.voidcraft.model.space.WorldPoint entry) {
+        return Math.min(DamageConfig.SCAN_CEILING, cells + anchor.minus(entry).length());
+    }
+
     private static double inset(double value, int cell) {
         return Math.max(cell + 1e-6, Math.min(cell + 1 - 1e-6, value));
     }
@@ -817,7 +824,9 @@ public final class DamagePipeline {
             geometryClipped = ExplosionVolume.ballCellCount(hit.blastRadiusCells()) > cells.size();
         } else {
             int scanLimit = Math.min(maxScan, hit.maxTravelCells());
-            if (!distanceOrigin.equals(origin) && direction.length() > 0) {
+            // Ordinary hull fire retains the established cell-centred penetration path. When
+            // ordering personnel against solids, both must use the swept line through the face.
+            if (!hit.bodies().isEmpty() && !distanceOrigin.equals(origin) && direction.length() > 0) {
                 origin = rayAnchor(distanceOrigin, direction.scaled(1 / direction.length()), origin);
             }
             cells = GridTraversal.walk(origin, direction, scanLimit);
@@ -857,7 +866,7 @@ public final class DamagePipeline {
         List<BodyInterception.Body> bodies = new ArrayList<>(hit.bodies());
         bodies.sort(java.util.Comparator.comparingDouble(BodyInterception.Body::entry));
         boolean radial = hit.kind().enumeratesVolume();
-        int travel = radial ? hit.blastRadiusCells() : hit.maxTravelCells();
+        double travel = radial ? hit.blastRadiusCells() : rayReach(hit.maxTravelCells(), hit.impact(), entry);
         int nextBody = 0;
         int personnel = 0;
         List<BodyInterception.Share> shares = new ArrayList<>();
@@ -968,6 +977,17 @@ public final class DamagePipeline {
             shares.add(new BodyInterception.Share(body, absorbed));
             personnel = Math.addExact(personnel, absorbed);
             remaining -= absorbed;
+            if (commitBodies && hit.kind() == DamageKind.RAY && unitLength > 0 && body.field().isEmpty()
+                    && nextBody < bodies.size() && bodies.get(nextBody).entry() * travel <= walked) {
+                // The final stretch can contain more crew even when no further wall is in range.
+                double stop = body.entry() * travel;
+                ModelPoint resume = distanceOrigin.plus(unit.scaled(stop + Math.min(1e-6, (walked - stop) * .5)));
+                int index = cells.indexOf(resume.containingCell());
+                if (index >= 0) {
+                    lastTail = Optional.of(new RayTail(resume, resume, unit, cells.size() - index));
+                    break;
+                }
+            }
         }
         lastPersonnel = List.copyOf(shares);
         if (remaining <= 0) {

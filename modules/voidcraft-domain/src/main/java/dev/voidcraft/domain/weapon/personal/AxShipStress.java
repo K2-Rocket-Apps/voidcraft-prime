@@ -44,7 +44,21 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
     }
 
-    private record Pending(Job job, int spend) { }
+    /** O(1) running report across the settled segments of one physical ray. */
+    private static final class Pending {
+        final Job job;
+        final int spend;
+        ModelPoint wound;
+        ModelPoint last;
+        int damaged, removed, shield, field, armor, components, depth;
+        boolean disconnected, collapsed, truncated;
+
+        Pending(Job job, int spend) {
+            this.job = job;
+            this.spend = spend;
+            last = job.contact;
+        }
+    }
     private final DamageEngine engine;
     private final ArrayDeque<Job> waiting = new ArrayDeque<>();
     private final Map<Key, Pending> pending = new HashMap<>();
@@ -213,9 +227,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
         ShipFrame f = frame.orElseThrow();
         var first = f.toWorld(job.contact);
-        var last = first;
-        int removed = 0;
-        int depth = 0;
+
         if (plan != null) {
             warm.putIfAbsent(job.ship, clock);
             for (var change : plan.integrityChanges()) {
@@ -223,17 +235,30 @@ final class AxShipStress implements DamageOutcomeObserver {
                 var point = new ModelPoint(cell.x() + .5, cell.y() + .5, cell.z() + .5);
                 int d = (int) Math.ceil(Math.sqrt(Math.pow(point.x() - job.contact.x(), 2)
                         + Math.pow(point.y() - job.contact.y(), 2) + Math.pow(point.z() - job.contact.z(), 2)));
-                if (d >= depth) {
-                    last = f.toWorld(point);
-                    depth = d;
+                if (match.wound == null) match.wound = point;
+                if (d >= match.depth) {
+                    match.last = point;
+                    match.depth = d;
                 }
             }
-            removed = (int) plan.mutations().stream().filter(BlockMutation.RemoveBlock.class::isInstance).count();
+            match.removed += (int) plan.mutations().stream()
+                    .filter(BlockMutation.RemoveBlock.class::isInstance).count();
+            match.damaged += plan.integrityChanges().size();
+            match.shield += plan.energy().shieldAbsorbed();
+            match.field += plan.energy().fieldAbsorbed();
+            match.armor += plan.energy().armorSpent();
+            match.components += plan.componentStrikes().size();
+            match.disconnected |= plan.split().verdict() == PartitionVerdict.DISCONNECTED;
+            match.collapsed |= outcome.shield().map(s -> s.collapsedThisImpact()).orElse(false);
+            match.truncated |= plan.truncated();
+            if (outcome.nextSequence() != 0) {
+                pending.put(new Key(request.ship(), outcome.nextSequence()), match);
+                return;
+            }
             if (!job.blast() && !job.shot.probe() && job.profile().multiplier() == AxProfile.max(1)
-                    && removed > 0 && outcome.availableExit() > 0 && radius(job.profile()) > 0) {
+                    && match.removed > 0 && outcome.availableExit() > 0 && radius(job.profile()) > 0) {
                 // Use the first actual wound, not the shield's contact point or the shooter's later aim.
-                var entry = plan.integrityChanges().get(0).cell();
-                var center = new ModelPoint(entry.x() + .5, entry.y() + .5, entry.z() + .5);
+                var center = match.wound;
                 waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, center, job.direction, 0,
                         bands(radius(job.profile())), 0, 1, outcome.availableExit(), clock + 600));
             } else if (job.blast() && job.index + job.step < job.bands.size() && job.remaining > match.spend) {
@@ -251,13 +276,9 @@ final class AxShipStress implements DamageOutcomeObserver {
             }
         }
         observer.accept(new AxReport(job.shot.shooter(), job.shot.dimension(), job.ship.ship().value(),
-                job.profile(), first, last,
-                plan == null ? 0 : plan.integrityChanges().size(), removed,
-                plan == null ? 0 : plan.energy().shieldAbsorbed(), plan == null ? 0 : plan.energy().fieldAbsorbed(),
-                plan == null ? 0 : plan.energy().armorSpent(), plan == null ? 0 : plan.componentStrikes().size(),
-                plan != null && plan.split().verdict() == PartitionVerdict.DISCONNECTED,
-                outcome.shield().map(s -> s.collapsedThisImpact()).orElse(false),
-                plan != null && !job.blast() && !plan.truncated() && removed > 1 && outcome.availableExit() > 0,
-                plan == null, waiting.size() + engine.state().queuedTotal(), depth));
+                job.profile(), first, f.toWorld(match.last), match.damaged, match.removed,
+                match.shield, match.field, match.armor, match.components, match.disconnected, match.collapsed,
+                plan != null && !job.blast() && !match.truncated && match.removed > 1 && outcome.availableExit() > 0,
+                plan == null, waiting.size() + engine.state().queuedTotal(), match.depth));
     }
 }

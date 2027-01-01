@@ -45,7 +45,7 @@ public interface DamageOutcomeObserver {
      * @param shield the struck face's committed impact, present when the request met a shield face
      * @param fault the terminal refusal, present exactly when the request did not commit
      * @param tick the tick it ended in
-     * @param forwarded exit EU already committed to a continuation, unavailable for secondary effects
+     * @param nextSequence server sequence of the continuation holding the entire exit share, or zero
      */
     record DamageOutcome(
             QueuedDamage queued,
@@ -53,19 +53,25 @@ public interface DamageOutcomeObserver {
             Optional<ShieldImpactOutcome> shield,
             Optional<DamageFaultCode> fault,
             TickStamp tick,
-            int forwarded) {
+            long nextSequence) {
 
         public DamageOutcome(QueuedDamage queued, Optional<DamagePlan> plan, Optional<ShieldImpactOutcome> shield,
                 Optional<DamageFaultCode> fault, TickStamp tick) {
             this(queued, plan, shield, fault, tick, 0);
         }
 
+        /** Amount already handed to the next part of this ray. */
+        public int forwarded() {
+            return nextSequence == 0 ? 0 : plan.orElseThrow().energy().leftoverExit();
+        }
+
         public int availableExit() {
-            return plan.map(p -> p.energy().leftoverExit()).orElse(0) - forwarded;
+            return plan.map(p -> p.energy().leftoverExit()).orElse(0) - forwarded();
         }
 
         public DamageOutcome {
-            if (forwarded < 0 || forwarded > plan.map(p -> p.energy().leftoverExit()).orElse(0)) {
+            if (nextSequence < 0 || nextSequence > 0
+                    && (plan.isEmpty() || plan.orElseThrow().energy().leftoverExit() == 0)) {
                 throw new IllegalArgumentException("forwarded energy exceeds the exit share");
             }
             Objects.requireNonNull(queued, "queued");

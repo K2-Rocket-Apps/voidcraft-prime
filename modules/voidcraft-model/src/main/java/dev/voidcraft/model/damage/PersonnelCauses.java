@@ -9,7 +9,7 @@ import java.util.Objects;
  */
 public final class PersonnelCauses {
 
-    /** Every handheld shot's cause starts with this. */
+    /** A handheld phaser shot's cause starts with this. */
     public static final String PREFIX = "personal:";
 
     /** A stun shot's cause starts with this. */
@@ -32,7 +32,12 @@ public final class PersonnelCauses {
      * @return true for a handheld shot
      */
     public static boolean isPersonal(String causeRef) {
-        return causeRef.startsWith(PREFIX);
+        return causeRef.startsWith(PREFIX) || isAnnihilator(causeRef);
+    }
+
+    /** AX-07 stress requests retain the handheld shooter through hull resolution. */
+    public static boolean isAnnihilator(String causeRef) {
+        return causeRef.startsWith("ax07/");
     }
 
     /**
