@@ -53,7 +53,7 @@ public final class AboardTrial {
         boolean ground = player.onGround();
         try {
             var store = new ClientShipStore(1);
-            if (!store.reserve(1, 1, ID, 1, 1, 1) || !store.appear(1, 1,
+            if (!store.appear(1, 1,
                     new HullView(ID, 1, 1, 1, 1, EXTENT, Map.of()))) throw new AssertionError("ship identity");
             engine.connect(host, store);
             var deck = new Deck(game, host);
@@ -62,8 +62,9 @@ public final class AboardTrial {
                 throw new AssertionError("deck isolation");
             }
             System.out.println("ABOARD isolated columns=" + deck.cache.chunks.size() + " host=air");
-            carry(engine, deck, player, false);
-            carry(engine, deck, player, true);
+            carry(engine, deck, player, false, false);
+            carry(engine, deck, player, true, false);
+            carry(engine, deck, player, true, true);
             if (!host.getBlockState(floor).isAir()) throw new AssertionError("host changed");
             System.out.println("ABOARD PASS");
         } catch (Throwable failure) {
@@ -80,16 +81,21 @@ public final class AboardTrial {
         }
     }
 
-    private static void carry(OwnClientShipEngine engine, Deck deck, LocalPlayer player, boolean walk) {
+    private static void carry(OwnClientShipEngine engine, Deck deck, LocalPlayer player, boolean walk, boolean slab) {
         CrewGravityClient.reset();
-        player.setPos(-29.5, 150, -6.5);
+        // The original route along x=0 crosses the half slab at z=-3. The next lane is flat.
+        double lane = walk && !slab ? 2 : 0;
+        var start = new ModelPoint(FEET.x() + lane, FEET.y(), FEET.z());
+        player.setPos(-29.5 + lane, 150, -6.5);
         player.setDeltaMovement(Vec3.ZERO);
         player.setYRot(0);
         player.setXRot(0);
-        CrewGravityClient.onServerState(new CrewGravityPacket.Payload(true, 1, Optional.of(FEET)));
+        CrewGravityClient.onServerState(new CrewGravityPacket.Payload(true, 1, Optional.of(start)));
         double forward = 0;
         double drift = 0;
         int grounded = 0;
+        int onSlab = 0;
+        boolean backDown = false;
         var columns = new LongOpenHashSet(deck.cache.chunks.keySet());
         for (int step = 0; step <= 60; step++) {
             var pose = ScriptedPlate.pose(step);
@@ -98,16 +104,33 @@ public final class AboardTrial {
             if (!CrewGravityClient.travel(player, input)) throw new AssertionError("released at " + step);
             var status = CrewGravityClient.status().orElseThrow();
             forward = status.feetZ() - FEET.z();
-            drift = Math.max(drift, Math.hypot(status.feetX() - FEET.x(), status.feetY() - FEET.y()));
+            double lift = status.feetY() - start.y();
+            double sideways = status.feetX() - start.x();
+            drift = Math.max(drift, Math.hypot(sideways, slab ? 0 : lift));
+            if (slab) {
+                double z = status.feetZ() - BASE.getZ();
+                boolean overlaps = z > -3.3 + 1e-6 && z < -1.7 - 1e-6;
+                if (lift < -1e-6 || lift > 0.5 + 1e-6 || overlaps && Math.abs(lift - 0.5) > 1e-6) {
+                    throw new AssertionError("slab clearance at " + step + " z=" + z + " lift=" + lift);
+                }
+                if (overlaps && status.onGround()) onSlab++;
+                if (z > -1.7 && onSlab > 0 && Math.abs(lift) <= 1e-6 && status.onGround()) backDown = true;
+                if (backDown && Math.abs(lift) > 1e-6) throw new AssertionError("rose after leaving the slab");
+            }
             if (status.ship() != 1 || !walk && Math.abs(forward) > 1e-6) throw new AssertionError("wrong feet");
             if (status.onGround()) grounded++;
             if (step % 30 == 0) {
                 System.out.println("ABOARD walk=" + walk + " step=" + step + " forward=" + forward
-                        + " world=" + player.position());
+                        + " world=" + player.position() + " slab=" + slab + " lift=" + lift);
             }
         }
         System.out.println("ABOARD walk=" + walk + " held=61 grounded=" + grounded + " drift=" + drift);
-        if (grounded < 59 || drift > 1e-6 || walk && forward < 1) throw new AssertionError("deck movement");
+        if (slab) {
+            System.out.println("ABOARD slab grounded=" + onSlab + " returned=" + backDown);
+            if (onSlab == 0 || !backDown || forward < 5 || drift > 1e-6) throw new AssertionError("slab movement");
+        } else if (grounded < 59 || drift > 1e-6 || walk && forward < 1) {
+            throw new AssertionError("deck movement");
+        }
     }
 
     private static final class Deck extends ClientLevel {
