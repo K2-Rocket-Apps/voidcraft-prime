@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
@@ -188,6 +189,38 @@ final class ShipPackageStoreTest {
         files.save(List.of(after));
         assertEquals(after, files.load(before.header().id()));
         assertFalse(Files.exists(temp));
+    }
+
+    @Test
+    void aStalledWriterCannotHideTheStopDeadlineFromItsCaller() throws Exception {
+        var started = new CountDownLatch(1);
+        var parked = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
+        var ship = ship(81, 1, 10);
+        var store = new ShipPackageStore(batch -> {
+            started.countDown();
+            try {
+                parked.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException stopped) {
+                interrupted.countDown();
+                Thread.currentThread().interrupt();
+            }
+            return Map.of(ship.header(), new AccessDeniedException("pinned staging file"));
+        }, nanos::get, warnings::add);
+        store.startWriter();
+        try {
+            store.submit(ship);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            store.beginStop();
+            advance(10_000);
+            store.close();
+            assertEquals(0, interrupted.getCount(), "the blocked file operation must observe shutdown");
+            assertTrue(store.dirty(ship.header().id()));
+            assertTrue(warnings.stream().anyMatch(message -> message.contains("1 ship")));
+        } finally {
+            parked.countDown();
+            store.close();
+        }
     }
 
     @Test
