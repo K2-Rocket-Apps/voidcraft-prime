@@ -776,6 +776,19 @@ final class Hooks {
         hook.distances(gaps);
     }
 
+    /** A pivot can advance one edge while the opposite edge is still buried in its old dent. */
+    private static boolean withdrawingEdge(Hook hook, Mover driver, Mover taker) {
+        Hook end = hook.copy();
+        double[] travel = new double[4];
+        withdrawal(end, driver.body, taker.body, travel);
+        for (int i = 0; i < travel.length; i++) {
+            if ((end.clear & (1 << i)) == 0 && travel[i] <= 0.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Hooks two blocks where they lie now. */
     private void drive(Hook hook, Worn wear) {
         Patches.Patch patch = wear.patch;
@@ -818,6 +831,16 @@ final class Hooks {
                     return;
                 }
                 if (driver == patch.holder) {
+                    if (advance + spread > 0 && withdrawingEdge(hook, driver, pair.against(driver))) {
+                        // Keep the old four points until the retreating edge clears. A fresh
+                        // centroid would assign the advancing corner's slack to both edges.
+                        double area = Math.max(hook.area, patch.face);
+                        unpaid(hook, advance, inward, wear.joules / (pressure * area));
+                        if (patch.face > hook.area && hook.depth > 0) {
+                            hook.area = Math.min(patch.face, volume / hook.depth);
+                        }
+                        return;
+                    }
                     ModelVector delta = point(wear.place).minus(point(hook.place));
                     ModelVector shift = corner(hook.span, delta);
                     advance -= shift.dot(inward);
