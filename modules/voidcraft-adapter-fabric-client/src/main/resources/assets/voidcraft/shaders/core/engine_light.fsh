@@ -65,6 +65,7 @@ float seen(vec4 turn, vec4 eye, vec3 p, vec3 n) {
     return mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
 }
 
+// A flame is long, so it lights a little past the edge of what faces it, and nothing that is turned away.
 vec3 lamp(vec4 at, vec4 tint, vec4 turn, vec4 eye, vec3 p, vec3 n) {
     vec3 to = at.xyz - p;
     float d = length(to);
@@ -72,7 +73,7 @@ vec3 lamp(vec4 at, vec4 tint, vec4 turn, vec4 eye, vec3 p, vec3 n) {
     if (near <= 0.0) {
         return vec3(0.0);
     }
-    return seen(turn, eye, p, n) * tint.rgb * tint.w * near * near * (0.25 + 0.75 * max(0.0, dot(n, to / max(d, 0.01)))) / (0.12 + d / max(at.w, 0.01) * 1.6);
+    return seen(turn, eye, p, n) * tint.rgb * tint.w * near * near * max(0.0, (dot(n, to / max(d, 0.01)) + 0.25) / 1.25) / (0.12 + d / max(at.w, 0.01) * 1.6);
 }
 
 vec3 two(mat4 m, mat4 t, vec3 p, vec3 n) {

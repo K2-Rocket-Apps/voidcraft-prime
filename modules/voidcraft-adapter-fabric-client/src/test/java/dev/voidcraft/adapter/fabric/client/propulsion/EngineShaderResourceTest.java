@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,12 +93,27 @@ class EngineShaderResourceTest {
     }
 
     @Test
+    @DisplayName("with flashes reduced nothing beats or flashes")
+    void calmIsCalm() throws IOException {
+        String fire = stage(EngineShaders.Part.FIRE, "fragment");
+        assertTrue(fire.contains("float soft = Calm > 0.5 ? 0.0 : 1.0;"));
+        assertTrue(fire.contains("mix(0.45, 0.06 + 1.45 * puff, soft)"), "puffs");
+        assertTrue(fire.contains("* Kick.y * soft"), "the flash as a blast snaps on");
+    }
+
+    @Test
     @DisplayName("the flame beats in the time its light does, and raises dust as far as the code looks for ground")
     void theFlameKeepsItsTime() throws IOException {
         String fire = stage(EngineShaders.Part.FIRE, "fragment");
-        for (EngineLook.Act act : EngineLook.Act.values()) {
-            assertTrue(fire.contains(", " + act.beats + ")"), act + " beats " + act.beats + " times a second");
+        // The shader takes the sorts one after the other, in the order of the code.
+        List<Double> beats = new ArrayList<>();
+        Matcher each = Pattern.compile("beat\\(z, [^,]+, ([0-9.]+)\\)").matcher(fire);
+        while (each.find()) {
+            beats.add(Double.valueOf(each.group(1)));
         }
+        assertEquals(Arrays.stream(EngineLook.Act.values()).map(act -> act.beats).toList(), beats);
+        assertEquals(4, EngineFireRenderer.DUST, "the shader takes what is over 3.5 for dust");
+        assertTrue(fire.contains("Act > 3.5 ? vec4(dust(p), 0.0)"));
         assertTrue(fire.contains("const float DUST_REACH = " + EngineLook.DUST_REACH + ";"));
     }
 

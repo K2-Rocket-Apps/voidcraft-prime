@@ -11,6 +11,7 @@ uniform float Calm;
 uniform float Lens;
 uniform vec3 Look;
 // How this sort lives, EngineLook.Act: 0 puffs of cold gas, 1 blasts, 2 a beam that builds up, 3 a heavy column.
+// 4 is no flame but the dust off the ground below a column.
 uniform float Act;
 
 // Where it leaves the hull, seen from the camera, and which way it goes.
@@ -26,9 +27,16 @@ uniform vec4 Kick;
 uniform vec4 Kind;
 // What it blows against: the way out of that surface, and how far off along the jet (a large number for nothing).
 uniform vec4 Wall;
+// Where along the jet the box begins, the colour of the ground, and how much day there is to see it by.
+uniform float From;
+uniform vec3 Ground;
+uniform float Day;
 uniform vec3 Core;
 uniform vec3 Body;
 uniform vec3 Fringe;
+
+// How far below itself, in lengths of its flame, a column still raises dust: EngineLook.DUST_REACH.
+const float DUST_REACH = 1.8;
 
 in vec3 at;
 
@@ -51,9 +59,6 @@ float metres(float depth) {
     return ProjMat[3][2] / (depth * 2.0 - 1.0 + ProjMat[2][2]);
 }
 
-// How far below itself, in lengths of its flame, a column still raises dust: EngineLook.DUST_REACH.
-const float DUST_REACH = 1.8;
-
 float hash(float n) {
     return fract(sin(n * 91.7) * 43758.5);
 }
@@ -69,6 +74,33 @@ float cough() {
 // Where in its beat the gas at this distance is, 0 at the front of each beat: it runs out along the jet.
 float beat(float z, float gap, float rate) {
     return fract(Time * rate - z / gap + Kick.w * 7.0);
+}
+
+// What lies on the ground is blown out from under the flame in a low rolling ring, lit by it.
+vec3 dust(vec3 p) {
+    float R = Size.x;
+    float high = dot(p - Along * Wall.w, Wall.xyz);
+    if (high < -0.05) {
+        return vec3(0.0);
+    }
+    high = max(high, 0.0);
+    vec3 on = p - Along * Wall.w - Wall.xyz * high;
+    float off = length(on);
+    vec3 out1 = on / max(off, 0.01);
+    float flow = Calm > 0.5 ? 0.35 : 1.0;
+    float push = Burn.x * (1.0 - smoothstep(0.7, DUST_REACH, Wall.w / Size.y)) * smoothstep(0.1, 0.9, Burn.y);
+    // It runs out from the middle as the engine lights.
+    float m = off / (Size.z * 0.95 * (0.35 + 0.65 * (1.0 - exp(-1.3 * Burn.y))));
+    vec2 flat1 = vec2(dot(on, normalize(cross(Wall.xyz, vec3(0.31, 0.17, 0.94)))), dot(on, normalize(cross(Wall.xyz, vec3(0.94, 0.17, 0.31)))));
+    float big = noise(vec3(flat1 / R * 0.45, high / R * 0.5 - Time * 0.5 * flow) - vec3(vec2(off / R) * 0.02, 0.0) + Kick.w * 23.0);
+    float round1 = noise(vec3(out1 * 3.1 + Kick.w * 11.0) + vec3(0.0, 0.0, off / R * 0.42 - Time * 2.3 * flow));
+    float fine = noise(vec3(flat1 / R * 1.5, high / R * 1.2) - vec3(0.0, 0.0, Time * 2.6 * flow));
+    float top = R * (0.6 + 2.6 * m);
+    float cloud = smoothstep(0.40, 0.74, big * 0.35 + round1 * 0.45 + fine * 0.20 + 0.14 * (1.0 - high / top));
+    cloud *= exp(-high / top) * smoothstep(0.08, 0.32, m) * (1.0 - smoothstep(0.50, 1.0, m + (big - 0.5) * 0.3));
+    cloud *= 1.0 - smoothstep(0.80, 0.98, off / Size.z);
+    vec3 lit = Ground * (0.10 + 0.55 * Day) + Body * (0.25 + 0.75 * Ground) * 0.9 * (1.0 - min(m, 1.0));
+    return lit * cloud * push;
 }
 
 // The light and the stuff at one place. rgb light a metre gives, w how much is there.
@@ -93,7 +125,7 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
     // The column: bulging and pinching from cell to cell, looser and more torn the further it goes.
     float open = 1.0 + 0.9 * exp(-9.0 * Burn.y) + 0.35 * Kick.y * exp(-5.0 * Kick.x);
     // What each sort does with its gas: how much is here, how hot its heart is, how fast its first front runs.
-    float soft = Calm > 0.5 ? 0.35 : 1.0;
+    float soft = Calm > 0.5 ? 0.0 : 1.0;
     float gas = 1.0;
     float heart = 1.0;
     float rush = 5.0;
@@ -173,7 +205,8 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
         float ring1 = R * (0.7 + 15.0 * Kick.x);
         float shock = exp(-sq((r - ring1) / (0.22 * R))) * exp(-sq((z - 0.45 * R) / (0.30 * R)));
         float flash = exp(-sq(r / (1.1 * R)) - sq((z - 0.5 * R) / (0.9 * R)));
-        light += (Core * shock * 2.2 * exp(-13.0 * Kick.x) + (Core + 0.4) * flash * 2.6 * exp(-20.0 * Kick.x)) * Kick.y * soft;
+        light += (Core * shock * 2.2 * exp(-13.0 * Kick.x) + (Core + 0.4) * flash * 2.6 * exp(-20.0 * Kick.x)) 
+                * Kick.y * soft * (1.0 - smoothstep(0.60, 0.95, r / Size.z));
     }
     float stuff = here * (0.5 + big);
 
@@ -197,22 +230,6 @@ vec4 fire(vec3 p, vec3 side, vec3 up) {
         stuff += sheet;
         // Nothing of the column goes on behind the wall.
     }
-    if (Act > 2.5 && Wall.w < 1.0e3 && high > -0.05) {
-        // What lies on the ground below is blown out from under it in a low rolling ring, lit by the flame.
-        vec3 on = p - Along * Wall.w - Wall.xyz * high;
-        float off = length(on);
-        vec3 off1 = on / max(off, 0.01);
-        float push = thrust * (1.0 - smoothstep(0.7, DUST_REACH, Wall.w / L)) * smoothstep(0.1, 0.9, Burn.y);
-        float far2 = Size.z * (0.35 + 0.65 * (1.0 - exp(-1.3 * Burn.y)));
-        float m = off / far2;
-        float roll1 = noise(vec3(on.xz + on.yy, high * 1.3) / R * 0.55 - off1 * Time * 2.6 + Kick.w * 23.0);
-        float roll2 = noise(vec3(on.xz + on.yy, high * 1.8 - Time * 0.8) / R * 1.25 - off1 * Time * 4.2);
-        float top = R * (0.5 + 2.4 * m);
-        float dust = smoothstep(0.42, 0.78, roll1 * 0.65 + roll2 * 0.35 + 0.16 * (1.0 - high / top))
-                * exp(-high / top) * smoothstep(0.10, 0.35, m) * (1.0 - smoothstep(0.62, 1.0, m + (roll1 - 0.5) * 0.4));
-        light += (vec3(0.46, 0.40, 0.33) * 0.55 + Body * 0.55 * (1.0 - m)) * dust * push * 0.9;
-        stuff += dust * push * 0.5;
-    }
     light *= step(-0.05, high);
     return vec4(light * thin, stuff);
 }
@@ -226,7 +243,7 @@ void main() {
     vec3 o = vec3(dot(-Mouth, side), dot(-Mouth, up), dot(-Mouth, Along));
     vec3 v = vec3(dot(ray, side), dot(ray, up), dot(ray, Along));
     vec3 inv = 1.0 / (v + vec3(1e-6) * (step(vec3(0.0), v) * 2.0 - 1.0));
-    vec3 a = (vec3(-Size.z, -Size.z, -Size.x) - o) * inv;
+    vec3 a = (vec3(-Size.z, -Size.z, From) - o) * inv;
     vec3 b = (vec3(Size.z, Size.z, Size.w) - o) * inv;
     vec3 lo = min(a, b);
     vec3 hi = max(a, b);
@@ -250,13 +267,13 @@ void main() {
     }
     // Fewer looks where it is small on the screen.
     float shown = Size.x / max(length(at), 0.5) * Screen.y;
-    int steps = Lens > 0.5 ? 5 : int(clamp(6.0 + shown * 0.35, 7.0, 20.0));
+    int steps = Lens > 0.5 ? 5 : int(clamp(6.0 + shown * 0.35, Act > 3.5 ? 10.0 : 7.0, 20.0));
     float each = (to - from) / float(steps);
     float jitter = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + (Calm > 0.5 ? 0.0 : fract(Time * 7.0)));
     vec4 sum = vec4(0.0);
     for (int i = 0; i < steps; i++) {
         vec3 p = ray * (from + each * (float(i) + jitter)) - Mouth;
-        sum += fire(p, side, up);
+        sum += Act > 3.5 ? vec4(dust(p), 0.0) : fire(p, side, up);
     }
     sum *= each;
     if (Lens > 0.5) {

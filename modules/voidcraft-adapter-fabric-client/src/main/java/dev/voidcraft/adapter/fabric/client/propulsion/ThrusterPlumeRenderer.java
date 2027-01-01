@@ -73,6 +73,11 @@ public final class ThrusterPlumeRenderer {
     public static final int MAX_QUADS_PER_FRAME = ThrusterPlumeStyle.MAX_QUADS_PER_FRAME
             + ThrusterTrailHistory.MAX_TRAIL_QUADS;
 
+    /** How far before its nozzle an engine's light is taken to come from, metres. */
+    private static final double LIGHT_BEFORE_NOZZLE = 0.5;
+    /** What is blown off water. */
+    private static final int SPRAY = 0xDCE8F0;
+
     private ThrusterPlumeRenderer() {
     }
 
@@ -278,25 +283,28 @@ public final class ThrusterPlumeRenderer {
                 ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
                 : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
         Vector3d wall = new Vector3d();
+        int[] ground = {0};
         double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust())
-                * (look.act() == EngineLook.Act.COLUMN ? EngineLook.DUST_REACH : 1.0), wall);
-        // Its light comes from just outside the nozzle. Her own blocks are asked there, as she is built.
-        double out = nozzleOffsetMetres(block) + Math.min(0.5, 0.5 * clear);
+                * (look.act() == EngineLook.Act.COLUMN ? EngineLook.DUST_REACH : 1.0), wall, ground);
+        // Her own blocks are asked from a fixed place before the nozzle, so that one picture of them lasts.
+        double out = nozzleOffsetMetres(block) + LIGHT_BEFORE_NOZZLE;
         Vector3d source = new Vector3d(sample.exhaustDirection().x(), sample.exhaustDirection().y(),
                 sample.exhaustDirection().z()).normalize().mul(out).add(anchor.x() + sample.position().x(),
                 anchor.y() + sample.position().y(), anchor.z() + sample.position().z());
         EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, source,
-                new Vector3d(along).mul(Math.min(0.5, 0.5 * clear)).add(mouth).sub(camera),
+                new Vector3d(along).mul(LIGHT_BEFORE_NOZZLE).add(mouth).sub(camera),
                 new Quaternionf(anchored.getNormalizedRotation(new Quaterniond()).invert()));
         return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear,
-                hull));
+                ground[0], hull));
     }
 
     /**
      * How far along a jet the first block or water of the world stands in its way, and which way that faces. A ship's
-     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here.
+     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here. Its colour,
+     * for the dust it gives, goes into {@code ground}.
      */
-    private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall) {
+    private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall,
+            int[] ground) {
         Vec3 start = new Vec3(from.x, from.y, from.z);
         Vec3 end = start.add(along.x * length, along.y * length, along.z * length);
         if (Math.max(from.y, end.y) < level.getMinBuildHeight()
@@ -315,6 +323,8 @@ public final class ThrusterPlumeRenderer {
             return Double.POSITIVE_INFINITY;
         }
         wall.set(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ());
+        var on = level.getBlockState(hit.getBlockPos());
+        ground[0] = on.getFluidState().isEmpty() ? on.getMapColor(level, hit.getBlockPos()).col : SPRAY;
         return hit.getLocation().distanceTo(start);
     }
 
