@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.application.gravity.CrewGravityService.Verdict;
+import dev.voidcraft.bootstrap.gravity.CrewGravityHook.Standing;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +62,23 @@ class CrewGravityPlacementTest {
 
     private CrewGravityHook.Placement place(long ship, Optional<Verdict> there, boolean readable) {
         return CrewGravityHook.place(ledger, pilot, ship, there, readable, FEET, client);
+    }
+
+    @Test
+    void aCorrectionRidesWithTheDeckOnlyWhileWaitingForAReport() {
+        WorldPoint at = new WorldPoint(5, 70, 5);
+        Standing waiting = Standing.placed(null, HERS, at, 10);
+        for (int tick = 10; tick < 30; tick++) {
+            waiting = Standing.placed(waiting, HERS, at, tick);
+            assertTrue(waiting.waiting(HERS, at, tick));
+            assertFalse(waiting.waiting(OTHER, at, tick));
+            WorldPoint next = new WorldPoint(at.x() + 5, at.y(), at.z());
+            assertFalse(waiting.waiting(HERS, next, tick), "a player who moved has left that spot");
+            waiting = waiting.carried(next);
+            at = next;
+        }
+        assertFalse(Standing.placed(waiting, HERS, at, 30).waiting(HERS, at, 30));
+        assertTrue(Standing.placed(waiting, OTHER, at, 30).waiting(OTHER, at, 30));
     }
 
     @Test

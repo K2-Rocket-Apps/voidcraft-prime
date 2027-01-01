@@ -81,6 +81,18 @@ class PlacementBoardingTest {
     }
 
     @Test
+    void anIncompleteDeckIsNeverBoardedEvenAfterTheWaitExpires() {
+        ModelPoint edge = new ModelPoint(15.9, 16, 8.5);
+        for (int tick = 0; tick < 650; tick++) {
+            pending.onPayload(true, HERS, Optional.of(edge));
+            assertEquals(tick < 600 ? Step.WAIT : Step.GIVE_UP, pending.deck(HERS, false));
+        }
+        pending.spent();
+        assertEquals(Step.GIVE_UP, pending.deck(HERS, false));
+        assertEquals(Step.BOARD, pending.deck(HERS, true));
+    }
+
+    @Test
     void refreshingAWarpPlacementDoesNotRestartTheDeckWait() {
         placed();
         for (int tick = 0; tick < 600; tick++) {
