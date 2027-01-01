@@ -346,7 +346,16 @@ final class GroupStep {
             return;
         }
         next.sort(Comparator.comparing((Next one) -> one.block().cell(), BY_CELL)
-                .thenComparingInt(one -> one.owner().rank));
+                .thenComparingInt(one -> one.owner().rank)
+                .thenComparing(one -> !one.block().reports()));
+        // Assemble every contribution before removing the cell. A second reference to the
+        // same cell then finds it gone, or waits on its own contact again if the budget ran out.
+        for (Next one : next) {
+            if (one.block().work() > 0) {
+                var plate = new Plate(one.owner(), one.block().cell());
+                shared.computeIfAbsent(plate, absent -> new LinkedHashMap<>()).put(one.pair(), one.block().work());
+            }
+        }
         for (Next one : next) {
             Mover owner = one.owner();
             LiveContact.Waiting block = one.block();
@@ -379,8 +388,14 @@ final class GroupStep {
         double wear = 1.0 - 1e-6;
         carry(pair, owner, x, y, z, wear - owner.cells.wearAt(x, y, z), breaker);
         damage(pair, owner, x, y, z, wear, depth);
-        pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), new BlockCell(x, y, z), cause,
-                breakerRow));
+        var cell = new BlockCell(x, y, z);
+        var work = shared.isEmpty() ? null : shared.remove(new Plate(owner, cell));
+        if (work != null && work.containsKey(pair)) {
+            work.forEach((contact, joules) -> contact.contact.waiting.add(new LiveContact.Waiting(
+                    owner == contact.first(), cell, cause, breakerRow, joules, contact == pair)));
+        } else {
+            pair.contact.waiting.add(new LiveContact.Waiting(owner == pair.first(), cell, cause, breakerRow));
+        }
         full = true;
     }
 

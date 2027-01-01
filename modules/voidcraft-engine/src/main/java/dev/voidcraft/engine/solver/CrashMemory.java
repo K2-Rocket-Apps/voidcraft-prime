@@ -401,6 +401,9 @@ final class CrashMemory {
         for (LiveContact.Waiting block : contact.waiting) {
             out.about(block.first() ? first(two) : second(two)).against(block.first() ? second(two) : first(two))
                     .in(block.cell()).one("waits to come off", block.cause()).plain("broken by row", block.row());
+            if (block.work() > 0) {
+                out.plain("work on shared plate", block.work()).flag("reports plate loss", block.reports());
+            }
         }
         if (!contact.hooks.isEmpty()) {
             out.all(HookMemory.write(contact));
@@ -429,8 +432,12 @@ final class CrashMemory {
             BlockCell cell = in.cell();
             EngineBody owner = here.get(in.body());
             int row = in.small("broken by row");
+            LiveContact.Waiting block = in.comes("work on shared plate")
+                    ? new LiveContact.Waiting(first, cell, cause, row, in.plain("work on shared plate"),
+                            in.flag("reports plate loss"))
+                    : new LiveContact.Waiting(first, cell, cause, row);
             if (has(owner, cell)) {
-                contact.waiting.add(new LiveContact.Waiting(first, cell, cause, row));
+                contact.waiting.add(block);
             }
         }
         HookMemory.read(contact, in.run(HookMemory.NAMES));
