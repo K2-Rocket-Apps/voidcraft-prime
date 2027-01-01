@@ -1,0 +1,58 @@
+package dev.voidcraft.adapter.fabric.client.projectile;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import org.joml.Vector3d;
+import org.junit.jupiter.api.Test;
+
+/** A flank one block thick at z 0 in the far place ships are kept in, struck aslant from in front of it. */
+class FireSightTest {
+
+    private static final int FAR = -28_669_958;
+    private static final double REACH = 5.6;
+    private static final Vector3d STRIKE = at(2, 1.5, -5);
+    private static final Vector3d HULL = at(0, 0, 0.5);
+    private static final Predicate<BlockPos> WHOLE = cell -> cell.getZ() == 0;
+    private static final Predicate<BlockPos> HOLED = WHOLE.and(
+            cell -> Math.abs(cell.getX() - FAR) > 3 || Math.abs(cell.getY()) > 3);
+
+    private static Vector3d at(double x, double y, double z) {
+        return new Vector3d(FAR + x, y, z);
+    }
+
+    private static double share(Vector3d eye, Predicate<BlockPos> blocks) {
+        return FireSight.share(eye, STRIKE, HULL, REACH, blocks);
+    }
+
+    @Test
+    void fromOutsideAllOfItIsSeen() {
+        assertEquals(1.0, share(at(-9, 3, -9), WHOLE), 1e-9);
+        assertEquals(1.0, share(at(-9, 3, -9), cell -> false), 1e-9);
+    }
+
+    /** The corridor behind the plating, beside the hole and not: no wall of hers is lit through her plating. */
+    @Test
+    void behindWholePlatingNoneIs() {
+        assertEquals(0.0, share(at(12, 0, 3.9), WHOLE), 1e-9);
+        assertEquals(0.0, share(at(0, 0, 6), WHOLE), 1e-9);
+        assertEquals(0.0, share(at(20, 0, 2), HOLED), 1e-9, "far along the corridor the hole is out of sight");
+    }
+
+    @Test
+    void throughTheHoleItIs() {
+        assertEquals(1.0, share(at(0, 0, 6), HOLED), 1e-9);
+        double aside = share(at(8, 0, 4), HOLED);
+        assertTrue(aside > 0.0 && aside < 1.0, "part of it: " + aside);
+    }
+
+    /** Nobody that far off sees her inside, and the walk there would be long. */
+    @Test
+    void fromFarOffNothingIsAsked() {
+        assertEquals(1.0, share(at(0, 0, 300), cell -> {
+            throw new AssertionError("asked about " + cell);
+        }), 1e-9);
+    }
+}

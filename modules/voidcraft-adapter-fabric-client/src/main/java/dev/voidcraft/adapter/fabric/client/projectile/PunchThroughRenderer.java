@@ -15,6 +15,7 @@ import java.util.List;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -63,7 +64,7 @@ public final class PunchThroughRenderer {
     }
 
     /** One of them, placed from the camera. */
-    private record Drawn(PunchThroughs.Punch punch, Vector3d strike, Vector3d hull) {
+    private record Drawn(PunchThroughs.Punch punch, Vector3d strike, Vector3d hull, double seen) {
     }
 
     private static void render(WorldRenderContext context) {
@@ -85,7 +86,11 @@ public final class PunchThroughRenderer {
                 Vector3d strike = place.transformPosition(punch.strike()).sub(camera.x, camera.y, camera.z);
                 Vector3d hull = place.transformPosition(punch.hull()).sub(camera.x, camera.y, camera.z);
                 if (Math.min(strike.length(), hull.length()) < FARTHEST) {
-                    drawn.add(new Drawn(punch, strike, hull));
+                    Vector3d eye = place.invert(new Matrix4d())
+                            .transformPosition(new Vector3d(camera.x, camera.y, camera.z));
+                    drawn.add(new Drawn(punch, strike, hull, FireSight.share(eye, punch.strike(), punch.hull(),
+                            punch.reach(), cell -> context.world().getBlockState(cell)
+                                    .isSolidRender(context.world(), cell))));
                 }
             });
         }
@@ -129,7 +134,9 @@ public final class PunchThroughRenderer {
             LightLayer.blend(GlStateManager.DestFactor.ONE);
             for (Drawn one : drawn) {
                 if (one.punch().bursts(now)) {
-                    ball(pass, pass.shader(Part.EMBER, one), one.hull(), one.punch().reach() * 4.0);
+                    ShaderInstance ember = pass.shader(Part.EMBER, one);
+                    ember.safeGetUniform("Seen").set((float) one.seen());
+                    ball(pass, ember, one.hull(), one.punch().reach() * 4.0);
                 }
                 ShaderInstance fire = pass.shader(Part.FIRE, one);
                 if (one.punch().jet(now)) {

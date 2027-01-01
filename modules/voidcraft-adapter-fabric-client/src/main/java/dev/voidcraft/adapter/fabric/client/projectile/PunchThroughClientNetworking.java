@@ -27,9 +27,9 @@ import org.joml.Vector3d;
  * struck ship's transform, quieter the less was left. It is held ({@link PunchThroughSounds}) until the jet reaches
  * the hull, one to four ticks at normal speed, counted on the picture's own clock from the picture's own start, so
  * that it bursts with the picture under {@code /voidcraftdev timescale} too. So it follows the round's own explosion
- * on the bubble rather than being refused that cue's one-a-tick budget. The hull impact the server sends just after, for the same hit, hands its knock to
- * {@link #knock}: it gives way only to an explosion that really plays, and plays when that one is refused, so a
- * carried hit is never silent at her hull.
+ * on the bubble rather than being refused that cue's one-a-tick budget. The hull impact the server sends just after,
+ * for the same hit, hands its knock to {@link #knock}: it gives way only to an explosion that really plays, and plays
+ * when that one is refused, so a carried hit is never silent at her hull.
  */
 public final class PunchThroughClientNetworking {
 

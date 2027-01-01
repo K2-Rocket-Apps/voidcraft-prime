@@ -15,6 +15,8 @@ uniform vec4 Burst;
 uniform vec4 Flight;
 // How light the day is: the fire lights a sunlit hull less.
 uniform float Day;
+// How much of the fire the eye sees past her own blocks, 0 to 1.
+uniform float Seen;
 
 in vec3 ray;
 
@@ -74,6 +76,8 @@ void main() {
             smoothstep(0.55, 0.25, far));
     float beside = length(local.xy);
     faces *= 1.0 - smoothstep(0.55, 1.0, (local.z - reach * 0.35) / (beside + reach * 0.25));
+    // From where her own blocks hide the fire, what is seen is her inside, which it does not light.
+    faces *= smoothstep(0.0, 0.6, Seen);
     // The fire's light on her.
     float glare = exp(-3.4 * age) * (1.0 + 2.0 * (1.0 - Flight.w) * exp(-14.0 * age));
     vec3 light = (plate + 0.035) * vec3(1.0, 0.50, 0.20) * mix(2.6, 0.9, Day) * glare / (0.35 + far * far) * edge * faces;

@@ -84,7 +84,7 @@ vec2 burst(vec3 p, float fine) {
     float size = 0.25 + 0.85 * grown + 0.16 * age;
     vec3 shape = vec3(q.xy, (q.z - 0.30 * grown) * 1.12);
     float r = length(shape) / size;
-    vec3 roll = normalize(shape + 1e-4) * (Flight.z > 0.5 ? 0.2 : 1.0) * (0.9 * grown + 0.35 * age);
+    vec3 roll = normalize(shape + 1e-4) * (Flight.z > 0.5 ? 0.0 : 1.0) * (0.9 * grown + 0.35 * age);
     float lumps = boil(shape * 2.3 - roll + Burst.w * 23.0, fine);
     float skin = r + (lumps - 0.47) * 1.9;
     // It thins out before the ball it is marched in ends.

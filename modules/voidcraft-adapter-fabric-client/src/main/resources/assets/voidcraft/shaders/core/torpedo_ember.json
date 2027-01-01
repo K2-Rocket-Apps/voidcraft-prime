@@ -29,6 +29,7 @@
     {"name": "SideZ", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
     {"name": "Screen", "type": "float", "count": 2, "values": [1.0, 1.0]},
     {"name": "Day", "type": "float", "count": 1, "values": [0.0]},
+    {"name": "Seen", "type": "float", "count": 1, "values": [1.0]},
     {"name": "Look", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
     {"name": "Hull", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
     {"name": "Way", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
