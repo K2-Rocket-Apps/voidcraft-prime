@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.block.BlockCollisionBox;
+import dev.voidcraft.model.hull.ShipBand;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -13,7 +14,6 @@ import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
-import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 final class BodySweepTest {
@@ -83,5 +83,39 @@ final class BodySweepTest {
         assertEquals(1, hit.normal().dot(up), 1e-12);
         var elsewhere = WorldAabb.around(new DimensionKey("minecraft", "the_end"), centre, 0.1);
         assertTrue(new BodySweep(elsewhere, up.scaled(-4), frame).hit(CELL, FULL).isEmpty());
+    }
+
+    @Test
+    void tangentMotionOnTurnedSurfacesStaysClear() {
+        for (int i = 1; i < 180; i++) {
+            var frame = new ShipFrame(WORLD, new ModelPoint(0.5, 1, 0.5), WorldPoint.ORIGIN,
+                    Rotation.ofAxisAngle(1, 2, 3, Math.toRadians(i)), 1);
+            var up = frame.toWorld(new ModelVector(0, 1, 0));
+            double height = 0.1 * (Math.abs(up.x()) + Math.abs(up.y()) + Math.abs(up.z()));
+            var probe = WorldAabb.around(WORLD, WorldPoint.ORIGIN.plus(up.scaled(height)), 0.1);
+            for (int sign : new int[] {-1, 1}) {
+                var move = frame.toWorld(new ModelVector(sign, 0, 0));
+                assertTrue(new BodySweep(probe, move, frame).hit(CELL, FULL).isEmpty(), "roll " + i);
+            }
+        }
+    }
+
+    @Test
+    void horizontalWorldLimitDoesNotEraseAVerticalGap() {
+        var anchor = new WorldPoint(29_999_980, 10, -29_999_980);
+        var frame = new ShipFrame(WORLD, ShipBand.PIVOT, anchor, Rotation.IDENTITY, 1);
+        var cell = new BlockCell(ShipBand.ORIGIN_XZ, (int) ShipBand.PIVOT.y(), ShipBand.ORIGIN_XZ);
+        var centre = anchor.plus(new WorldVector(0.5, 1.25 + 1e-9, 0.5));
+        var body = WorldAabb.around(WORLD, centre, 0.25);
+        var fall = new BodySweep(body, new WorldVector(0, -2e-9, 0), frame);
+        assertEquals(0.5, fall.hit(cell, FULL).orElseThrow().fraction(), 1e-6);
+    }
+
+    @Test
+    void anEarlyHitIsStillRealWhenTheTotalJourneyIsVeryLong() {
+        var foil = new BlockCollisionBox(0.5, 0, 0, 0.500000001, 1, 1);
+        var body = WorldAabb.around(WORLD, new WorldPoint(0.25, 0.5, 0.5), 1e-9);
+        var travel = new BodySweep(body, new WorldVector(20_000_000, 0, 0), FRAME);
+        assertEquals((0.25 - 1e-9) / 20_000_000, travel.hit(CELL, foil).orElseThrow().fraction(), 1e-21);
     }
 }
