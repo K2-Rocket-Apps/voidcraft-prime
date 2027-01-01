@@ -101,6 +101,14 @@ class WarpRejoinTest {
         assertEquals(List.of(FEET + " at " + player.position()), kept);
     }
 
+    @Test
+    void theInitialLoginPositionBeforeRegistrationCannotCancelAnOwedLanding() throws IOException {
+        initialPosition = true;
+        Returning player = rejoined(GROUND);
+        assertEquals(List.of(FEET + " at " + player.position()), kept);
+    }
+
+    private boolean initialPosition;
     private final List<String> kept = new ArrayList<>();
 
     /** Somebody back in the game aboard a ship that made a warp move while they were away and is in {@code now}. */
@@ -327,7 +335,15 @@ class WarpRejoinTest {
         if (away != WhileAway.NONE) {
             set(WarpRuntime.class, runtime, "aligning", java.util.Collections.singletonMap(ship, null));
         }
+        if (initialPosition) {
+            set(PlayerList.class, players, "playersByUUID", Map.of());
+        }
         runtime.onJoin(player);
+        if (initialPosition) {
+            // Fabric JOIN, vanilla placeNewPlayer's first position, then UUID registration.
+            runtime.serverTeleport(player);
+            set(PlayerList.class, players, "playersByUUID", Map.of(WHO, player));
+        }
         if (away != WhileAway.NONE) {
             runtime.placeRejoined();
             assertEquals(List.of(), kept);
