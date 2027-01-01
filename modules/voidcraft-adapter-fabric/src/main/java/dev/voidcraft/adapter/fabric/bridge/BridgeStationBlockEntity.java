@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.bridge;
 
+import dev.voidcraft.application.station.ConsoleSeatLeaves;
 import dev.voidcraft.application.station.PhysicalStationHost;
 import dev.voidcraft.application.station.StationGateway;
 import dev.voidcraft.model.actor.ActorKey;
@@ -946,13 +947,26 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
         if (!(player instanceof ServerPlayer serverPlayer)) {
             return false;
         }
-        // Opened again before the closed screen's seat was left: keep that seat.
-        leavesPending.remove(ActorKeys.fromUuid(player.getUUID()));
-        if (!seatOperator(serverPlayer).isSeated()) {
-            return false;
+        ActorKey actor = ActorKeys.fromUuid(player.getUUID());
+        // Opening the menu first closes the one the player has open, and when that is this console's own (a screen
+        // the client hid without closing it) its close is not a leave: it would leave, on the next tick, the seat
+        // this use has just given (ConsoleSeatLeaves).
+        seatLeaves.reopening(actor);
+        boolean open = false;
+        try {
+            if (!seatOperator(serverPlayer).isSeated()) {
+                return false;
+            }
+            // Opened again before the closed screen's seat was left: keep that seat.
+            seatLeaves.seated(actor);
+            open = serverPlayer.openMenu(this).isPresent();
+            return true;
+        } finally {
+            if (level instanceof ServerLevel serverLevel) {
+                // Seated, or refused, with no screen of this console open: leave it as a closed screen's is left.
+                seatLeaves.reopened(actor, open || !host.sessionOf(actor).isPresent(), serverLevel.getGameTime());
+            }
         }
-        serverPlayer.openMenu(this);
-        return true;
     }
 
     /**
@@ -1282,25 +1296,20 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
             // the press at the next tick's start: leaving now would close the session first and drop the press as
             // LIFECYCLE_INVALIDATED (a lone operator's ENERGIZE SELF, then Esc). So the seat is left on this
             // console's next tick, after that drain; opening the console again before then keeps the seat.
-            leavesPending.put(actor, serverLevel.getGameTime());
+            // A close reported while this console opens again for the same player is the screen being replaced, and
+            // no leave (ConsoleSeatLeaves).
+            seatLeaves.closed(actor, serverLevel.getGameTime());
             return;
         }
         leave(actor);
     }
 
-    /** The seats whose screens closed, by the level time they closed at, left on this console's next tick. */
-    private final java.util.Map<ActorKey, Long> leavesPending = new java.util.HashMap<>();
+    /** The seats whose screens closed, left on this console's next tick; and the reopen in hand, which is none. */
+    private final ConsoleSeatLeaves seatLeaves = new ConsoleSeatLeaves();
 
     private void leavePendingSeats(ServerLevel serverLevel, boolean all) {
-        if (leavesPending.isEmpty()) {
-            return;
-        }
-        long now = serverLevel.getGameTime();
-        for (ActorKey actor : java.util.List.copyOf(leavesPending.keySet())) {
-            if (all || now > leavesPending.get(actor)) {
-                leavesPending.remove(actor);
-                leave(actor);
-            }
+        for (ActorKey actor : seatLeaves.due(serverLevel.getGameTime(), all)) {
+            leave(actor);
         }
     }
 
@@ -2769,7 +2778,7 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      */
     @Override
     public void setRemoved() {
-        if (!leavesPending.isEmpty() && level instanceof ServerLevel serverLevel) {
+        if (!seatLeaves.isEmpty() && level instanceof ServerLevel serverLevel) {
             leavePendingSeats(serverLevel, true);
         }
         super.setRemoved();

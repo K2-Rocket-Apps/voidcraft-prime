@@ -35,7 +35,10 @@ import dev.voidcraft.model.space.ShipBlockSite;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldAabb;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.station.CommandAcknowledgement;
+import dev.voidcraft.model.station.CommandEnvelope;
 import dev.voidcraft.model.station.CommandPayload;
+import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.ControlLease;
 import dev.voidcraft.model.station.ControlSharing;
@@ -53,6 +56,7 @@ import dev.voidcraft.model.station.StationRoles;
 import dev.voidcraft.model.station.StationSeat;
 import dev.voidcraft.model.station.StationSeatDisposition;
 import dev.voidcraft.model.time.TickStamp;
+import dev.voidcraft.model.warp.Warp;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -877,6 +881,119 @@ class PhysicalStationBindingTest {
         console.bind(gateway, OVERWORLD, CONSOLE_CELL, now);
         console.holdSeats(gateway, now);
         return console.reseatCarried(gateway, OVERWORLD, CONSOLE_CELL, now, actor -> attending);
+    }
+
+    // ------------------------------------------------------------------ the seat a console leaves when its screen closes
+
+    /**
+     * What {@code BridgeStationBlockEntity.onUse} does, in its order, against the real gateway: the reopen is marked,
+     * the operator is seated, and the menu opens, which first closes the menu the player already has open (vanilla's
+     * {@code ServerPlayer.openMenu}); {@code oldMenuOf} is the console whose menu that was, if any.
+     */
+    private void use(PhysicalStationHost console, ConsoleSeatLeaves leaves, BlockCell cell, ActorKey actor,
+            Optional<ConsoleSeatLeaves> oldMenuOf) {
+        TickStamp now = stamp();
+        leaves.reopening(actor);
+        assertTrue(console.seat(gateway, actor, OVERWORLD, cell, now).isSeated());
+        leaves.seated(actor);
+        oldMenuOf.ifPresent(old -> old.closed(actor, now.tick()));
+        leaves.reopened(actor, true, now.tick());
+    }
+
+    /** One console tick: the seats whose screens closed before it are left, as the console leaves them. */
+    private void leaveDue(PhysicalStationHost console, ConsoleSeatLeaves leaves) {
+        TickStamp now = stamp();
+        for (ActorKey actor : leaves.due(now.tick(), false)) {
+            console.leave(gateway, actor, now);
+        }
+    }
+
+    private CommandAcknowledgement warpEngage(PhysicalStationHost console, ActorKey actor, StationDescriptor station) {
+        return gateway.submit(new CommandEnvelope(console.sessionOf(actor).orElse(PhysicalStationHost.sessionKeyOf(
+                actor)), tick, StationCommandKinds.WARP_HELM, ship, station.id(), CommandTarget.NONE,
+                new CommandPayload.WarpPayload(Warp.Intent.ENGAGE)), stamp());
+    }
+
+    @Test
+    @DisplayName("using the Helm again while its screen is still open keeps the seat, and the next order is accepted")
+    void usingTheSameConsoleAgainKeepsTheSeat() {
+        // The owner's chase of 2027-01-01: his client hid the Helm's screen without closing its menu, he right-clicked
+        // the Helm again, and every ENGAGE after it was refused: the old menu's close, reported while the new one
+        // opened, left the seat the reopen had just given him on the next tick.
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        ConsoleSeatLeaves leaves = new ConsoleSeatLeaves();
+        StationDescriptor station = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).station().orElseThrow();
+        use(helm, leaves, CONSOLE_CELL, PILOT, Optional.empty());
+        leaveDue(helm, leaves);
+
+        use(helm, leaves, CONSOLE_CELL, PILOT, Optional.of(leaves));
+        leaveDue(helm, leaves);
+        leaveDue(helm, leaves);
+
+        assertTrue(helm.sessionOf(PILOT).isPresent(), "the seat the reopen gave is kept");
+        assertEquals(1, protocol.leasesAt(station.id()).size(), "and its lease");
+        CommandAcknowledgement ack = warpEngage(helm, PILOT, station);
+        assertEquals(CommandStatus.ACCEPTED, ack.status(), ack::toString);
+    }
+
+    @Test
+    @DisplayName("opening another console still gives the first one's seat up, and the new seat keeps its lease")
+    void openingAnotherConsoleGivesTheFirstUp() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        PhysicalStationHost engineering = new PhysicalStationHost(StationRoles.ENGINEERING, ControlSharing.SHARED);
+        ConsoleSeatLeaves helmLeaves = new ConsoleSeatLeaves();
+        ConsoleSeatLeaves engineeringLeaves = new ConsoleSeatLeaves();
+        StationDescriptor helmStation = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).station().orElseThrow();
+        StationDescriptor engineeringStation = engineering.bind(gateway, OVERWORLD, ENGINEERING_CELL, stamp())
+                .station().orElseThrow();
+        use(helm, helmLeaves, CONSOLE_CELL, PILOT, Optional.empty());
+
+        // The Helm's menu closes as Engineering's opens: that close is the Helm's, not Engineering's reopen.
+        use(engineering, engineeringLeaves, ENGINEERING_CELL, PILOT, Optional.of(helmLeaves));
+        leaveDue(helm, helmLeaves);
+        leaveDue(engineering, engineeringLeaves);
+        leaveDue(helm, helmLeaves);
+
+        assertTrue(helm.sessionOf(PILOT).isEmpty(), "the Helm forgets the seat it gave up");
+        assertTrue(protocol.leasesAt(helmStation.id()).isEmpty());
+        assertEquals(1, protocol.leasesAt(engineeringStation.id()).size(), "Engineering's seat is untouched");
+        assertTrue(engineering.sessionOf(PILOT).isPresent());
+    }
+
+    @Test
+    @DisplayName("closing the screen for good leaves the seat on the next tick, and a press before it is decided first")
+    void closingForGoodLeavesOnTheNextTick() {
+        PhysicalStationHost helm = new PhysicalStationHost(StationRoles.HELM, ControlSharing.EXCLUSIVE);
+        ConsoleSeatLeaves leaves = new ConsoleSeatLeaves();
+        StationDescriptor station = helm.bind(gateway, OVERWORLD, CONSOLE_CELL, stamp()).station().orElseThrow();
+        use(helm, leaves, CONSOLE_CELL, PILOT, Optional.empty());
+
+        // A press, then Esc, between the same two ticks: the close does not leave the seat yet.
+        CommandAcknowledgement press = warpEngage(helm, PILOT, station);
+        long closedAt = tick - 1;
+        assertTrue(leaves.closed(PILOT, closedAt));
+        assertEquals(CommandStatus.ACCEPTED, press.status(), press::toString);
+        assertTrue(leaves.due(closedAt, false).isEmpty(), "not in the tick it closed in");
+        assertTrue(helm.sessionOf(PILOT).isPresent(), "the press is drained under a live session");
+
+        leaveDue(helm, leaves);
+        assertTrue(helm.sessionOf(PILOT).isEmpty(), "left on the console's next tick");
+        assertTrue(protocol.leasesAt(station.id()).isEmpty());
+        assertTrue(leaves.isEmpty());
+    }
+
+    @Test
+    @DisplayName("a reopen whose screen did not open leaves the seat, as a closed screen does")
+    void aReopenWithNoScreenLeaves() {
+        ConsoleSeatLeaves leaves = new ConsoleSeatLeaves();
+        leaves.reopening(PILOT);
+        leaves.seated(PILOT);
+        assertFalse(leaves.closed(PILOT, 5), "the screen being replaced");
+        assertTrue(leaves.reopened(PILOT, false, 5), "but nothing replaced it");
+        assertEquals(List.of(PILOT), leaves.due(6, false));
+        // And once the reopen is over, a close is a close again.
+        assertTrue(leaves.closed(PILOT, 7));
+        assertEquals(List.of(PILOT), leaves.due(7, true), "everything, when the console unloads");
     }
 
     private TickStamp stamp() {
