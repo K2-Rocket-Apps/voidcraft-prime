@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * The seats a physical console leaves because their screens closed, and when.
@@ -38,6 +39,36 @@ public final class ConsoleSeatLeaves {
     private final Map<ActorKey, Long> pending = new HashMap<>();
     /** The operators this console is opening again right now. */
     private final Set<ActorKey> reopening = new HashSet<>();
+
+    /**
+     * A use of this console, in the order a physical console takes it: the reopen is marked, the operator is seated,
+     * and only then is the screen opened, which first closes the screen they have open ({@link #closed} of the
+     * console whose screen that was); then the reopen is over, and a seat held with no screen of this console open
+     * over it is left as a closed screen's is.
+     *
+     * @param actor the operator
+     * @param seat seats them; whether they are seated
+     * @param open opens this console's screen for them; whether it opened
+     * @param holdsSeat whether they hold a seat here now
+     * @param now the level time
+     * @return whether they were seated
+     */
+    public boolean use(ActorKey actor, BooleanSupplier seat, BooleanSupplier open, BooleanSupplier holdsSeat,
+            long now) {
+        reopening(actor);
+        boolean opened = false;
+        try {
+            if (!seat.getAsBoolean()) {
+                return false;
+            }
+            // Opened again before the closed screen's seat was left: keep that seat.
+            seated(actor);
+            opened = open.getAsBoolean();
+            return true;
+        } finally {
+            reopened(actor, opened || !holdsSeat.getAsBoolean(), now);
+        }
+    }
 
     /**
      * The operator uses this console again: until {@link #reopened}, a screen of theirs that closes is the one the new

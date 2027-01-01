@@ -944,29 +944,17 @@ public final class BridgeStationBlockEntity extends BlockEntity implements MenuP
      * @return true when the interaction was handled (menu opening is a side effect)
      */
     public boolean onUse(Player player) {
-        if (!(player instanceof ServerPlayer serverPlayer)) {
+        if (!(player instanceof ServerPlayer serverPlayer) || !(level instanceof ServerLevel serverLevel)) {
             return false;
         }
         ActorKey actor = ActorKeys.fromUuid(player.getUUID());
         // Opening the menu first closes the one the player has open, and when that is this console's own (a screen
         // the client hid without closing it) its close is not a leave: it would leave, on the next tick, the seat
-        // this use has just given (ConsoleSeatLeaves).
-        seatLeaves.reopening(actor);
-        boolean open = false;
-        try {
-            if (!seatOperator(serverPlayer).isSeated()) {
-                return false;
-            }
-            // Opened again before the closed screen's seat was left: keep that seat.
-            seatLeaves.seated(actor);
-            open = serverPlayer.openMenu(this).isPresent();
-            return true;
-        } finally {
-            if (level instanceof ServerLevel serverLevel) {
-                // Seated, or refused, with no screen of this console open: leave it as a closed screen's is left.
-                seatLeaves.reopened(actor, open || !host.sessionOf(actor).isPresent(), serverLevel.getGameTime());
-            }
-        }
+        // this use has just given. Seated, or refused, with no screen of this console open, the seat is left as a
+        // closed screen's is (ConsoleSeatLeaves.use, which PhysicalStationBindingTest drives in this order).
+        return seatLeaves.use(actor, () -> seatOperator(serverPlayer).isSeated(),
+                () -> serverPlayer.openMenu(this).isPresent(), () -> host.sessionOf(actor).isPresent(),
+                serverLevel.getGameTime());
     }
 
     /**

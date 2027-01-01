@@ -886,18 +886,17 @@ class PhysicalStationBindingTest {
     // ---------------------------------------------------------------- the seat a console leaves when its screen closes
 
     /**
-     * What {@code BridgeStationBlockEntity.onUse} does, in its order, against the real gateway: the reopen is marked,
-     * the operator is seated, and the menu opens, which first closes the menu the player already has open (vanilla's
+     * {@code BridgeStationBlockEntity.onUse} against the real gateway: {@link ConsoleSeatLeaves#use}, as it calls it,
+     * seating the operator, and opening the menu, which first closes the menu the player already has open (vanilla's
      * {@code ServerPlayer.openMenu}); {@code oldMenuOf} is the console whose menu that was, if any.
      */
     private void use(PhysicalStationHost console, ConsoleSeatLeaves leaves, BlockCell cell, ActorKey actor,
             Optional<ConsoleSeatLeaves> oldMenuOf) {
         TickStamp now = stamp();
-        leaves.reopening(actor);
-        assertTrue(console.seat(gateway, actor, OVERWORLD, cell, now).isSeated());
-        leaves.seated(actor);
-        oldMenuOf.ifPresent(old -> old.closed(actor, now.tick()));
-        leaves.reopened(actor, true, now.tick());
+        assertTrue(leaves.use(actor, () -> console.seat(gateway, actor, OVERWORLD, cell, now).isSeated(), () -> {
+            oldMenuOf.ifPresent(old -> old.closed(actor, now.tick()));
+            return true;
+        }, () -> console.sessionOf(actor).isPresent(), now.tick()), "seated");
     }
 
     /** One console tick: the seats whose screens closed before it are left, as the console leaves them. */
