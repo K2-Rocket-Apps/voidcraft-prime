@@ -33,11 +33,14 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
         if (load.filter(Seat.Load::holds).isEmpty()) {
             // A weak keel can need feet under both ships. Try that before choosing a smaller upper ship.
             // Count the upper gear in the load on the lower feet.
-            Optional<Stack> supported = LabDeck.fit(lower, upper, table, speed).flatMap(riding ->
-                    LabFeet.find(lower, table, speed, LabKeel.onRock(riding.hull(), table).kilograms())
-                            .flatMap(lowest -> Seat.find(lowest.hull(), riding.hull(), table)
-                                    .filter(seat -> seat.x() == 0 && seat.z() == 0 && seat.load().holds())
-                                    .map(seat -> new Stack(lowest, upper, riding, seat, load))));
+            Optional<Stack> supported = LabDeck.fit(lower, upper, table, speed).flatMap(riding -> {
+                double cargo = LabKeel.onRock(riding.hull(), table).kilograms();
+                return LabFeet.find(lower, table, speed, cargo)
+                        .flatMap(lowest -> Seat.supported(lowest.hull(), riding.hull(), table, 0, 0)
+                                .map(seat -> new Stack(lowest, upper, riding, seat, load)))
+                        .map(stack -> stack.balance(lower, table, speed, cargo))
+                        .filter(stack -> stack.seat.load().holds());
+            });
             if (supported.isPresent()) {
                 return supported;
             }
@@ -65,12 +68,12 @@ public record Stack(LabFeet lowest, LabHull upper, LabFeet riding, Seat seat, Op
             Seat.Load load = best.seat.load();
             int count = best.lowest.feet().size();
             int extra = (int) Math.ceil((factor * load.weight() - load.support()) / LabFeet.PUSH);
-            int minimum = best == this ? count : count + extra;
+            int minimum = best == this && load.holds() ? count : count + extra;
             Optional<LabFeet> feet = LabFeet.find(lower, table, speed, onHerBack, Optional.of(load), minimum);
             if (feet.isEmpty()) {
                 break;
             }
-            Optional<Seat> place = seat.refit(feet.get().hull(), upper, table);
+            Optional<Seat> place = Seat.supported(feet.get().hull(), riding.hull(), table, seat.x(), seat.z());
             if (place.isEmpty() || place.get().load().support() / place.get().load().weight()
                     <= load.support() / load.weight()) {
                 break;

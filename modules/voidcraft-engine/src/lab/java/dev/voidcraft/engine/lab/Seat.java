@@ -96,10 +96,13 @@ public record Seat(int x, int z, int height, int cells, double share, Load load)
         }
     }
 
-    /** Recheck the same place after moving or adding feet under the lower ship. */
-    Optional<Seat> refit(LabHull lower, LabHull upper, MaterialTable table) {
+    /**
+     * Keep the deck feet on their backing blocks while sizing the lower feet. The deck must already
+     * hold the cargo. The lower supports may still need more feet before the stack can land.
+     */
+    static Optional<Seat> supported(LabHull lower, LabHull upper, MaterialTable table, int x, int z) {
         return at(new Side(lower, table, true), new Side(lower, table, false), new Side(upper, table, false),
-                x, z, true);
+                x, z, false).filter(seat -> seat.load.deck >= LabKeel.SPARE * seat.load.cargo);
     }
 
     private static Optional<Seat> at(Side back, Side ground, Side keel, int x, int z, boolean level) {
