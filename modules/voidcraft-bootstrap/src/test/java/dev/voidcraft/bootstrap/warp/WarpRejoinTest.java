@@ -21,6 +21,7 @@ import dev.voidcraft.domain.warp.WarpLeg;
 import dev.voidcraft.domain.warp.WarpRecord;
 import dev.voidcraft.model.celestial.CelestialKey;
 import dev.voidcraft.model.planet.PlanetFrames.Motion;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelPoint;
@@ -90,6 +91,7 @@ class WarpRejoinTest {
     private WarpRuntime current;
     private ShipKey vessel;
     private ShipFrame deck;
+    private ShipFrame turned;
     private PlayerList online;
     private final ConcurrentLinkedQueue<TickTask> queue = new ConcurrentLinkedQueue<>();
 
@@ -180,6 +182,42 @@ class WarpRejoinTest {
         set(Entity.class, player, "position", death);
         finishMove();
         assertEquals(death, player.position());
+    }
+
+    @Test
+    void aSnappedEngageTurnCarriesTheBowFacingOfALooseRider() throws Exception {
+        assertAlignment(90, true, -90);
+    }
+
+    @Test
+    void aCancelledEngageStillTurnsTheRiderIfTheDeckActuallyTurned() throws Exception {
+        assertAlignment(90, false, -90);
+    }
+
+    @Test
+    void aSmallAlignmentAlreadyDraggedByTheEngineDoesNotTurnTwice() throws Exception {
+        assertAlignment(15, true, 0);
+    }
+
+    private void assertAlignment(double degrees, boolean engaging, float addedYaw) throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        weightless = true;
+        Rotation after = Rotation.ofAxisAngle(0, 1, 0, Math.toRadians(degrees));
+        turned = new ShipFrame(SPACE, deck.modelAnchor(), deck.worldAnchor(), after, deck.scale());
+        Class<?> alignment = Class.forName(WarpRuntime.class.getName() + "$Aligning");
+        var make = alignment.getDeclaredConstructor(ShipHandle.class, Rotation.class, int[].class);
+        make.setAccessible(true);
+        var pending = make.newInstance(null, deck.rotation(), new int[1]);
+        set(WarpRuntime.class, current, "aligning", new java.util.HashMap<>(Map.of(vessel, pending)));
+        WarpRecord record = new WarpRecord(vessel, engaging ? Warp.State.ENGAGING : Warp.State.COOLDOWN, 1, 0,
+                current.recordOf(vessel).leg(), 0, 0, 0, 0, true, 0, 400, 0, Warp.DropCause.NONE, Warp.Refusal.NONE, 0,
+                Optional.empty());
+        set(WarpRuntime.class, current, "records", new java.util.HashMap<>(Map.of(vessel, record)));
+        var settle = WarpRuntime.class.getDeclaredMethod("settleAligning");
+        settle.setAccessible(true);
+        player.facing = Float.NaN;
+        settle.invoke(current);
+        assertEquals(addedYaw, player.facing, 0.001f);
     }
 
     private void finishMove() throws ReflectiveOperationException {
@@ -403,6 +441,7 @@ class WarpRejoinTest {
                     case "directory" -> fleet.directory();
                     case "blocks" -> fleet.blocks();
                     case "holdStill" -> true;
+                    case "settleWarpMove" -> Optional.of(turned);
                     case "shipMountedBy" -> weightless ? Optional.empty() : Optional.of(ship);
                     case "shipCarrying" -> Optional.empty();
                     default -> null;
@@ -471,6 +510,7 @@ class WarpRejoinTest {
 
         private String in;
         private boolean died;
+        private float facing;
 
         private Returning(MinecraftServer server, ServerLevel level, GameProfile profile) {
             super(server, level, profile);
@@ -488,6 +528,7 @@ class WarpRejoinTest {
 
         @Override
         public void teleportTo(ServerLevel level, double x, double y, double z, float yaw, float pitch) {
+            facing = yaw;
             in = level.dimension().location().toString();
             set(Entity.class, this, "position", new Vec3(x, y, z));
         }
