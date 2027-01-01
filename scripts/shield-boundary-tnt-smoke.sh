@@ -63,6 +63,8 @@ player="ShieldWitness"
 display_number="${SHIELD_BOUNDARY_DISPLAY:-:98}"
 observer_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryObserver.java.txt"
 observer_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/ShieldBoundaryObserver.java"
+ground_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryGround.java.txt"
+ground_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/ShieldBoundaryGround.java"
 render_probe_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryRenderProbe.java.txt"
 render_probe_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldBoundaryRenderProbe.java"
 shield_renderer="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldFieldRenderer.java"
@@ -91,7 +93,7 @@ restore() {
     local xvfb_pid="${xvfb_pid:-$(grep -E '^XVFB_PID=' "${summary_file}" 2>/dev/null | tail -1 | cut -d= -f2-)}"
     [ -n "${client_group}" ] && kill -TERM "-${client_group}" 2>/dev/null
     [ -n "${xvfb_pid}" ] && kill "${xvfb_pid}" 2>/dev/null
-    rm -f "${observer_destination}"
+    rm -f "${observer_destination}" "${ground_destination}"
     rm -f "${render_probe_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     [ -f "${backup_dir}/shield-renderer" ] && cp "${backup_dir}/shield-renderer" "${shield_renderer}"
@@ -100,7 +102,7 @@ restore() {
 }
 trap restore EXIT
 
-if [ -e "${observer_destination}" ] || [ -e "${render_probe_destination}" ] \
+if [ -e "${observer_destination}" ] || [ -e "${ground_destination}" ] || [ -e "${render_probe_destination}" ] \
     || grep -q "ShieldBoundaryObserver.register()" "${client_bootstrap}" \
     || grep -q "ShieldBoundaryRenderProbe" "${shield_renderer}" "${plasma_shield}"; then
     echo "FAIL: a previous shield-boundary observer harness is still installed; restore it first" >&2
@@ -110,6 +112,7 @@ cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${shield_renderer}" "${backup_dir}/shield-renderer"
 cp "${plasma_shield}" "${backup_dir}/plasma-shield"
 cp "${observer_source}" "${observer_destination}"
+cp "${ground_source}" "${ground_destination}"
 cp "${render_probe_source}" "${render_probe_destination}"
 python3 - "${client_bootstrap}" <<'PY'
 import sys
@@ -409,7 +412,9 @@ PY
     observer "camera ${camera_x} ${camera_y} ${camera_z} ${twx} ${camera_target_y} ${twz}" \
         || { echo "stop"; return 0; }
     # Taken by the observer once it has proof the view is drawn: the ship on the line to her and her own section built,
-    # the ground round the camera and the target built, a quarter of the picture unlike its sky, nothing queued, and
+    # the ground round the camera and the target that is in view built (1.20.1 builds nothing outside its culling
+    # frustum: run 53026913708 waited a minute on the chunk behind the camera), a quarter of the picture unlike its
+    # sky, nothing queued, and
     # the picture still for two seconds. Two seconds after the camera was placed, a slow CI client had drawn neither
     # the ship nor most of the ground (runs 51012063687, 51904365605 and 51927788266); and stillness with an empty queue
     # passed a picture of nothing but sky (run 53005145209). The observer gives up at 60 s and says so; 100 s here.
