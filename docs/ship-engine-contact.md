@@ -449,6 +449,12 @@ advanced 10 mm, it can travel back 9 mm before the buried plate pulls on it agai
 their own gaps as the hulls turn. A point that has pulled clear cannot carry a share of the tearing load.
 The solver saves those distances and the released points with the contact.
 
+The footprint can grow as an edge drives into a face. The solver divides crush work by the pressure of the
+giving block to find the volume it paid for. A narrow bite of 0.01 square metre at 0.1 m depth accounts for
+0.001 cubic metre. A further 40 kJ at 4 MN per square metre pays for another 0.01 cubic metre. At 0.11 m
+depth this is a total effective area of 0.1 square metre. The hook retains the existing anchors while the
+middle advances. When a corner advances instead, the new area is still bounded by the paid volume.
+
 When one block breaks, the hook can pass to a plate directly behind it. A gap in the hull ends that continuous
 contact. If the tooth crosses the gap and strikes another plate, crushing that new plate starts a new bite.
 
