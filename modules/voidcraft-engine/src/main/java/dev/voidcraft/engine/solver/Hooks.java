@@ -831,22 +831,20 @@ final class Hooks {
                     return;
                 }
                 if (driver == patch.holder) {
-                    if (advance + spread > 0 && withdrawingEdge(hook, driver, pair.against(driver))) {
-                        // Keep the old four points until the retreating edge clears. A fresh
-                        // centroid would assign the advancing corner's slack to both edges.
-                        double area = Math.max(hook.area, patch.face);
-                        unpaid(hook, advance, inward, wear.joules / (pressure * area));
-                        if (patch.face > hook.area && hook.depth > 0) {
-                            hook.area = Math.min(patch.face, volume / hook.depth);
-                        }
-                        return;
-                    }
                     ModelVector delta = point(wear.place).minus(point(hook.place));
                     ModelVector shift = corner(hook.span, delta);
+                    double centre = advance;
                     advance -= shift.dot(inward);
                     // Follow the same point in the caught plate. Starting from its current world
                     // position instead would forgive all the sideways travel since the first bite.
                     if (advance > 0) {
+                        if (centre + spread > 0 && withdrawingEdge(hook, driver, pair.against(driver))) {
+                            // Keep the old four points until the retreating edge clears. A fresh
+                            // centroid would assign the advancing corner's slack to both edges.
+                            hook.area = Math.min(patch.face, volume / hook.depth);
+                            unpaid(hook, centre, inward, wear.joules / (pressure * hook.area));
+                            return;
+                        }
                         gap = Math.max(0, advance - depth);
                         advance = Math.min(advance, depth);
                         carried = new ModelVector(hook.deepest[0], hook.deepest[1], hook.deepest[2])
