@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+import dev.voidcraft.client.gamepad.Pad.Sample;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.HelmChatCommands;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
@@ -371,6 +374,12 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                         name(minecraft.options.keyJump) + "/" + name(minecraft.options.keyShift)),
                 Component.translatable("voidcraft.helm.flight_view.keys_turn", keys.get(1), keys.get(2),
                         keys.get(3), keys.get(4)));
+        if (Gamepad.active()) {
+            hint = List.of(Component.literal(Gamepad.hint(Action.TABLET, "") + " panel · triggers thrust · "
+                            + Gamepad.hint(Action.NEXT, "") + "/" + Gamepad.hint(Action.PREVIOUS, "") + " lift"),
+                    Component.literal("Left stick steer · Right stick slide/roll · "
+                            + Gamepad.hint(Action.ACCEPT, "") + " stop · " + Gamepad.hint(Action.BACK, "") + " leave"));
+        }
         // The combat HUD keeps the top left (ADR-0094): the strip goes beside it, or under it on a narrow screen.
         int[] hud = HudLayout.reservedBox(minecraft == null ? 2 : minecraft.getWindow().getGuiScale());
         HelmFlightHud.render(new HelmConsoleSurface(graphics, font), HelmFlightHud.Layout.of(width, height, hud[0],
@@ -588,5 +597,32 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             };
             graphics.drawCenteredString(font, warning.get().words(), width / 2, Math.max(2, y), colour);
         }
+    }
+
+    private int lastManeuver = -1;
+
+    /** The console's VIEW uses discrete presets, unlike the analog stick on a command seat. */
+    public boolean padFlight(Sample input) {
+        if (!HelmFlightView.on()) {
+            lastManeuver = -1;
+            return false;
+        }
+        if (Gamepad.pressed(Action.TABLET)) {
+            flightView(false);
+            return true;
+        }
+        HelmManeuvers.Key key = Gamepad.held(Action.ACCEPT) ? HelmManeuvers.ALL_STOP
+                : input.rt() > .2 ? HelmManeuvers.FORWARD : input.lt() > .2 ? HelmManeuvers.BACK
+                : Gamepad.held(Action.NEXT) ? HelmManeuvers.UP : Gamepad.held(Action.PREVIOUS) ? HelmManeuvers.DOWN
+                : input.ly() < -.4 ? HelmManeuvers.PITCH_UP : input.ly() > .4 ? HelmManeuvers.PITCH_DOWN
+                : input.lx() < -.4 ? HelmManeuvers.YAW_LEFT : input.lx() > .4 ? HelmManeuvers.YAW_RIGHT
+                : input.ry() < -.4 ? HelmManeuvers.ROLL_LEFT : input.ry() > .4 ? HelmManeuvers.ROLL_RIGHT
+                : input.rx() < -.4 ? HelmManeuvers.PORT : input.rx() > .4 ? HelmManeuvers.STARBOARD : null;
+        int next = key == null ? -1 : key.buttonId();
+        if (next != lastManeuver && next >= 0) {
+            press(next);
+        }
+        lastManeuver = next;
+        return true;
     }
 }

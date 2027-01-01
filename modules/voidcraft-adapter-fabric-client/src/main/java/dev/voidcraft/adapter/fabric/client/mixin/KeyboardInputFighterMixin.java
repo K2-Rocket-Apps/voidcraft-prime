@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
@@ -13,6 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardInputFighterMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))
     private void voidcraft$dedicatedFighterExit(boolean slowDown, float multiplier, CallbackInfo callback) {
+        Gamepad.move(this, slowDown, multiplier);
         if (FighterFlightInput.active()) {
             shiftKeyDown = FighterFlightInput.exitHeld();
         }

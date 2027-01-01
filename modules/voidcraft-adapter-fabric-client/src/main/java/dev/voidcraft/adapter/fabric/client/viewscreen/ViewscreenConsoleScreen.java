@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.ViewscreenConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.ConsoleAlertStrip;
@@ -31,7 +33,8 @@ import org.lwjgl.glfw.GLFW;
  * {@code T} track, {@code +}/{@code −} zoom, {@code R} reset. Every press goes to the server through the
  * seat's own lease; the console changes nothing itself.
  */
-public final class ViewscreenConsoleScreen extends AbstractContainerScreen<ViewscreenConsoleMenu> {
+public final class ViewscreenConsoleScreen extends AbstractContainerScreen<ViewscreenConsoleMenu>
+        implements FocusSurface {
 
     private static final int PANEL_BORDER = 0xFF40C8E0;
     private static final int HEADING_COLOR = 0xFFA0E8F8;
@@ -199,5 +202,13 @@ public final class ViewscreenConsoleScreen extends AbstractContainerScreen<Views
             return true;
         }
         return super.charTyped(character, modifiers);
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (!full) {
+            panel.controls(targets);
+            targets.add(new Focus(leftPos + imageWidth - FULL_KEY_WIDTH - 6, topPos + 3, FULL_KEY_WIDTH, 12));
+        }
     }
 }

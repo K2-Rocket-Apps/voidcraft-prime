@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
@@ -171,7 +172,7 @@ public final class FighterFlightInput {
             resetSteering();
             return;
         }
-        boolean freeLook = down("free_look");
+        boolean freeLook = down("free_look") || Gamepad.looking();
         if (freeLook != looking) {
             resetSteering();
             if (!freeLook) {
@@ -295,8 +296,11 @@ public final class FighterFlightInput {
         }
         SeatCommand.Stick stick = flying ? new SeatCommand.Stick(left, up,
                 axis("forward", "back"), rotation.pitch(), rotation.yaw(), rotation.roll()) : SeatCommand.Stick.CENTRED;
+        if (flying && Gamepad.active()) {
+            stick = Gamepad.stick();
+        }
         SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, stabilization(),
-                damping(), flying && down("brake"));
+                damping(), flying && (down("brake") || Gamepad.stopping()));
         long now = SeatClientState.tick();
         boolean held = !stick.equals(SeatCommand.Stick.CENTRED) || command.brake();
         if (!command.equals(last) || held && now - lastSent >= 4) {
@@ -505,7 +509,7 @@ public final class FighterFlightInput {
     }
 
     private static int flightKeys() {
-        int mask = 0;
+        int mask = Gamepad.manual() ? 1 << 24 : 0;
         for (int index = 0; index < FLIGHT_KEYS.length; index++) {
             if (index == 9 && style != PilotControlStyle.MOUSE_STRAFE && style != PilotControlStyle.COURSE_CAST
                     || (index == 10 || index == 11) && style != PilotControlStyle.KEYBOARD_HELM

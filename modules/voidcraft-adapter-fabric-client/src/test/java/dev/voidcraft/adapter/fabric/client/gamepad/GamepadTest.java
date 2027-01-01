@@ -83,6 +83,82 @@ class GamepadTest {
     }
 
     @Test
+    void axisAssignmentsArePermutationsAndPromptsRespectPresets(@TempDir Path dir) throws Exception {
+        var profile = new Profile();
+        profile.layout = Layout.PS;
+        profile.axis(0, 2);
+        profile.axis(4, 5);
+        profile.bind(Action.ATTACK, 0);
+        var file = dir.resolve("pad.properties");
+        profile.save(file);
+        var loaded = Profile.load(file);
+        assertArrayEquals(new int[] {2, 1, 0, 3, 5, 4}, loaded.sources);
+        var sample = loaded.sample(0, new double[] {1, 0, -1, 0, 0, 1});
+        assertEquals(-1, sample.lx());
+        assertEquals(1, sample.rx());
+        assertTrue(sample.down(15));
+        assertFalse(sample.down(16));
+        assertEquals("×", loaded.hint(Layout.XBOX, Action.ATTACK, "Mouse"));
+        assertEquals("R2", loaded.hint(Layout.XBOX, Action.JUMP, "Space"));
+        assertEquals(Layout.XBOX, Layout.detect("Xbox Wireless Controller", "Xbox Controller"));
+        assertEquals(Layout.SWITCH, Layout.detect("Nintendo Switch Pro Controller", "Pro Controller"));
+    }
+
+    @Test
+    void lowBatteryNoiseDoesNotRearmAndDigitalTriggersCannotLatchCruise() {
+        var pad = new Pad();
+        Profile profile = new Profile();
+        var idle = profile.sample(0, new double[] {.05, .02, 0, 0, .02, .02});
+        assertTrue(idle.idle());
+        pad.update(0, idle, "seat");
+        assertTrue(pad.update(0, new Sample(8, 0, 0, 0, 0, 0, 0), "seat"));
+        profile.cruise = true;
+        pad.flight(new Sample(0, 0, 0, 0, 0, 0, 1), profile);
+        pad.update(-1, Sample.IDLE, "seat");
+        assertEquals(SeatCommand.Stick.CENTRED, pad.flight(idle, profile));
+        assertEquals(Layout.SWITCH, Layout.detect("Pro Controller", "Nintendo Switch"));
+        assertEquals(Layout.PS, Layout.detect("Sony Interactive Entertainment Wireless Controller", null));
+        assertEquals(Layout.XBOX, Layout.detect("Xbox One Wireless Controller", null));
+    }
+
+    @Test
+    void everyContextHasUniqueBindingsAndSecondaryActionsAreAvailable() {
+        var profile = new Profile();
+        assertEquals(4, profile.button(Action.TACTICAL_WHEEL));
+        assertEquals(5, profile.button(Action.TACTICAL_FIRE));
+        for (int i = 0; i < 4; i++) {
+            var buttons = new java.util.HashSet<Integer>();
+            for (Action action : Action.values()) {
+                if (action.scope == i) {
+                    assertTrue(buttons.add(profile.button(action)), action.name());
+                }
+            }
+        }
+    }
+
+    @Test
+    void tuningCyclesFromFactoryValuesWithoutCrossingTheLimit() {
+        for (Tune tune : new Profile().tunes) {
+            double inner = tune.inner();
+            double outer = tune.outer();
+            for (int i = 0; i < 30; ++i) {
+                inner = Profile.stepDeadzone(inner);
+                outer = Profile.stepDeadzone(outer);
+                new Tune(inner, outer, 1, false, Curve.LINEAR);
+            }
+        }
+    }
+
+    @Test
+    void tacticalShortcutsCannotShadowBackOrSelect() {
+        Profile profile = new Profile();
+        profile.bind(Action.TACTICAL_FIRE, 0);
+        assertNotEquals(profile.button(Action.TACTICAL_FIRE), profile.button(Action.ACCEPT));
+        profile.bind(Action.BACK, 4);
+        assertNotEquals(profile.button(Action.TACTICAL_WHEEL), profile.button(Action.BACK));
+    }
+
+    @Test
     void heldControlsCannotCrossMenusOrHotPlug() {
         var pad = new Pad();
         var held = new Sample(1, 1, 0, 0, 0, 0, 0);

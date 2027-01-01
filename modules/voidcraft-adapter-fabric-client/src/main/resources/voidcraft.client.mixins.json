@@ -31,6 +31,8 @@
     "PlayerTravelGravityMixin",
     "LocalPlayerGravityPoseMixin",
     "MinecraftSeatMixin",
+    "ListFocusAccessor",
+    "ContainerFocusAccessor",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
     "KeyMappingWarpViewMixin",

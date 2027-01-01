@@ -3062,6 +3062,8 @@
   "message.voidcraft.seat.cannot_sit": "There is no room to sit here",
   "key.categories.voidcraft.seat": "Voidcraft Command Seat",
   "key.voidcraft.seat.exterior_fpv": "Exterior first-person view / chair",
+  "voidcraft.controller.setup": "Bindings, stick response, layout and rumble",
+  "key.voidcraft.controller": "Controller settings",
   "key.voidcraft.seat.camera_angle": "Cycle exterior camera angle",
   "voidcraft.seat.camera.title": "EXTERIOR CAMERA · %s",
   "voidcraft.seat.camera.controls": "%s FPV · %s ANGLE",

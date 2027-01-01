@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad;
 import static dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.*;
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 import static dev.voidcraft.adapter.fabric.client.bridge.TargetDesk.*;
@@ -243,6 +245,29 @@ final class BridgeTactical {
     }
 
     private static String t(String key) {
+        if (Gamepad.active()) {
+            String select = Gamepad.hint(Pad.Action.ACCEPT, "");
+            String wheel = Gamepad.hint(Pad.Action.TACTICAL_WHEEL, "");
+            String hint = switch (key) {
+                case "drag_to_orbit_wheel_to_zoom", "drag_to_look_around_scroll_to_zoom" ->
+                        "RIGHT STICK ORBIT   TRIGGERS ZOOM";
+                case "right_drag_to_pan" -> Gamepad.hint(Pad.Action.AIM, "") + " AIM   LEFT STICK MOVE";
+                case "click_a_part_or_drag_a_box" -> select + " PICK PART OR HOLD TO BOX";
+                case "1_6_pages_t_next_ship_r_let_go" -> wheel + " HOLD FOR TARGETS AND FLEET";
+                case "space_fire_g_torpedo_e_fight_all" -> Gamepad.hint(Pad.Action.TACTICAL_FIRE, "")
+                        + " FIRE   " + wheel + " TORPEDO";
+                case "esc_leave_seat" -> Gamepad.hint(Pad.Action.BACK, "") + " LEAVE SEAT";
+                case "orders_at_key" -> Gamepad.hint(Pad.Action.ORDERS, "") + " ORDERS FOR REQUESTS";
+                case "click_fire" -> Gamepad.hint(Pad.Action.TACTICAL_FIRE, "") + " FIRE";
+                case "click_a_gun_to_shoot" -> select + " SELECT A GUN TO SHOOT";
+                case "click_a_side_of_your_ship" -> select + " SELECT A SIDE OF YOUR SHIP";
+                case "fleet_click" -> select + " ONE, THEN THE OTHER";
+                default -> null;
+            };
+            if (hint != null) {
+                return hint;
+            }
+        }
         return Component.translatable("voidcraft.tactical.bridge." + key).getString();
     }
 
@@ -585,10 +610,12 @@ final class BridgeTactical {
         double vesselX = (16 + 1.5 * length(title)) * g.k;
         g.print(vessel(), vesselX, 12 * g.k, g.w - vesselX, 1, blend(CYAN, DIM, .5), 0);
         boolean waiting = screen.fleet().pending() != Action.NONE;
-        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
+        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH),
+                Gamepad.hint(Pad.Action.TABLET, "J"), t("tablet"), null,
                 0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
         Box orders = new Box((int) Math.round(x - 86 * g.k), keyY, g.u(80), keyH);
-        g.capped(orders, "O", t("orders") + (waiting ? " !" : ""), null, waiting ? GOLD : CYAN,
+        g.capped(orders, Gamepad.hint(Pad.Action.ORDERS, "O"), t("orders") + (waiting ? " !" : ""), null,
+                waiting ? GOLD : CYAN,
                 overlay == 3 || waiting, () -> shortcut(GLFW.GLFW_KEY_O));
         double ox = orders.right() - g.u(6), oy = orders.y() + g.u(8);
         g.p.line(ox - 3 * g.k, oy - g.k, ox, oy + 2 * g.k, CYAN, 1, g.k);
@@ -596,7 +623,8 @@ final class BridgeTactical {
         for (HoloPage tab : HoloPage.values()) {
             int i = tab.ordinal();
             Box at = new Box((int) Math.round(x + i * (tw + 2) * g.k), keyY, g.u(tw), keyH);
-            g.capped(at, Integer.toString(i + 1), upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
+            g.capped(at, Gamepad.hint(Pad.Action.ACCEPT, Integer.toString(i + 1)),
+                    upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
                     CYAN, page == tab, () -> show(tab));
         }
         double dt = Math.max(0, Math.min(.05, (f.nowMs - tabTime) * .001));
@@ -646,7 +674,9 @@ final class BridgeTactical {
             };
             int split = labels[i].indexOf(' ');
             if (split > 0) {
-                g.capped(key, labels[i].substring(0, split), labels[i].substring(split + 1), null,
+                String cap = Gamepad.hint(i == 2 ? Pad.Action.TACTICAL_FIRE : Pad.Action.ACCEPT,
+                        labels[i].substring(0, split));
+                g.capped(key, cap, labels[i].substring(split + 1), null,
                         colour[i], selected, actions[i]);
             } else {
                 g.key(key, labels[i], colour[i], selected, actions[i]);

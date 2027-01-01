@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.viewscreen;
 
+import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ViewerButtons;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloChrome;
@@ -280,5 +281,9 @@ public final class ViewerControlPanel {
      */
     public static ConsoleText labelOf(ViewerControl control) {
         return ConsoleText.of(control.labelKey());
+    }
+
+    public void controls(java.util.List<Focus> targets) {
+        layout.keys().values().forEach(r -> targets.add(new Focus(r.x(), r.y(), r.width(), r.height())));
     }
 }

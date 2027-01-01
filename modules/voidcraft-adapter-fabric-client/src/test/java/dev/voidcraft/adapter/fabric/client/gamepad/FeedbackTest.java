@@ -9,6 +9,16 @@ import org.junit.jupiter.api.Test;
 
 class FeedbackTest {
     @Test
+    void onlyKnownGamepadsAreEligibleForRawReports() {
+        assertEquals(Hid.PS5, Hid.identify(0x054c, 0x0ce6));
+        assertEquals(Hid.PS4, Hid.identify(0x054c, 0x09cc));
+        assertEquals(Hid.PRO, Hid.identify(0x057e, 0x2009));
+        assertNull(Hid.identify(0x057e, 0x0ce6));
+        assertNull(Hid.identify(0x054c, 0x1234));
+        assertNull(Hid.identify(0x1234, 0x2009));
+    }
+
+    @Test
     void reportsHaveTransportHeadersMotorsLightsAndBluetoothChecksum() {
         byte[] ds = Reports.sony(true, false, 255, 77, 0xff0000, 2);
         assertEquals(48, ds.length);
