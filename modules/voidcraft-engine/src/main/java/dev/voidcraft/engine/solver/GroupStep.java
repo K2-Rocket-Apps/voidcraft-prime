@@ -977,6 +977,7 @@ final class GroupStep {
             double move = 0.5 - patches.when(patches.list.get(patch), a, b, 0.5);
             patches.list.get(patch).offsetFromMiddle = move;
             double turn = -patches.when(patches.list.get(patch), a, b, 0.0);
+            patches.list.get(patch).turnOffset = 0.5 + turn;
             double x = solve.push[patch] * solve.normal[3 * patch] + solve.slide[3 * patch];
             double y = solve.push[patch] * solve.normal[3 * patch + 1] + solve.slide[3 * patch + 1];
             double z = solve.push[patch] * solve.normal[3 * patch + 2] + solve.slide[3 * patch + 2];
@@ -1049,6 +1050,12 @@ final class GroupStep {
                 if (!patch.owner.still) {
                     patch.owner.free.adjustMean(before, patch.offsetFromMiddle);
                 }
+            }
+            if (!patch.holder.still) {
+                patch.holder.free.adjustTurn(before, -patch.turnOffset, solve.armOne, number);
+            }
+            if (!patch.owner.still) {
+                patch.owner.free.adjustTurn(before, patch.turnOffset, solve.armTwo, number);
             }
             for (int axis = 0; axis < 3; axis++) {
                 double mean = 0.5 * (before[axis] + after[axis]);

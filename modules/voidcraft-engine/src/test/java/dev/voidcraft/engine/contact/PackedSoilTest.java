@@ -75,8 +75,10 @@ class PackedSoilTest {
         double spin = 2000 / body.mass().inertia().izz() / 60;
         assertEquals(spin, body.motion().spin().z(), 1e-10);
         assertEquals(spin / 120, angle, 1e-10);
-        assertEquals(2000 * angle, body.outside().get(0).joules(), 1e-7);
-        assertEquals(0, result.groups().get(0).ledger().energyResidual(), 1e-7);
+        assertTrue(result.groups().isEmpty());
+        double work = body.outside().get(0).joules();
+        assertEquals(2000 * angle, work, 1e-7);
+        assertEquals(0, work - 0.5 * body.mass().inertia().izz() * spin * spin, 1e-7);
     }
 
     @Test

@@ -149,6 +149,8 @@ final class Patches {
         double mean;
         /** Fraction of the part from the actual time of the impulse to the middle. */
         double offsetFromMiddle;
+        /** A bearing force without a hit turns the body from the start of this part. */
+        double turnOffset;
         int number;
 
         /** A steady load that causes no wear. */
