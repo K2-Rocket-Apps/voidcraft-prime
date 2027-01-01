@@ -83,9 +83,12 @@ class PunchThroughSoundsTest {
         // Warden in three pairs, the second raider's at any offset. Each carried hit is told in one tick: the round's
         // own explosion on the bubble and the punch-through, and its hull impact in that tick or the next. The
         // budgets are the real ones: the explosion one a tick and three voices of 48 ticks, the hull's knock its own.
+        int refused = 0;
         for (int offset = 0; offset < 20; offset++) {
             for (int lag = 0; lag <= 1; lag++) {
-                int[] heardAtHull = salvo(offset, lag);
+                Salvo salvo = salvo(offset, lag);
+                int[] heardAtHull = salvo.heardAtHull();
+                refused += salvo.refused();
                 for (int hit = 0; hit < heardAtHull.length; hit++) {
                     assertTrue(heardAtHull[hit] >= 1, "hit " + hit + " was silent at her hull, raider B "
                             + offset + " ticks behind, the hull impact " + lag + " tick(s) after: "
@@ -93,6 +96,13 @@ class PunchThroughSoundsTest {
                 }
             }
         }
+        // Were every explosion let through, no knock would have been held for a refused one, and this would test
+        // nothing of it.
+        assertTrue(refused > 0, "no punch-through's explosion was refused in any case, so no held knock was played");
+    }
+
+    /** What one salvo did: how often each hit was heard at her hull, and how many explosions the budget refused. */
+    private record Salvo(int[] heardAtHull, int refused) {
     }
 
     @Test
@@ -122,12 +132,13 @@ class PunchThroughSoundsTest {
         assertEquals(List.of("pushed out"), knocked, "its explosion will never play, so its knock did");
     }
 
-    private static int[] salvo(int offset, int lag) {
+    private static Salvo salvo(int offset, int lag) {
         CueRateLimiter limiter = new CueRateLimiter();
         PunchThroughSounds sounds = new PunchThroughSounds();
         long[] lands = {0, offset, 20, 20 + offset, 40, 40 + offset};
         double[] metres = {6.0, 135.0, 6.0, 60.0, 6.0, 135.0};
         int[] heard = new int[lands.length];
+        int[] refused = {0};
         long[] now = {0};
         for (long tick = 0; tick < 200; tick++) {
             now[0] = tick;
@@ -154,11 +165,13 @@ class PunchThroughSoundsTest {
                 boolean played = limiter.tryAcquire(CombatCue.EXPLOSION, now[0]);
                 if (played) {
                     heard[(int) Math.round(due.x() / 20.0)]++;
+                } else {
+                    refused[0]++;
                 }
                 return played;
             });
         }
-        return heard;
+        return new Salvo(heard, refused[0]);
     }
 
     /** The picture's clock as a punch-through told in this tick starts, in normal time: where the next frames begin. */
