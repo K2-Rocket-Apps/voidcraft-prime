@@ -633,11 +633,13 @@ final class Hooks {
                 ModelVector inward = pair.against(driver).body.motion().rotation().unrotate(normal);
                 double spread = Math.abs(hook.span.caughtU().dot(inward))
                         + Math.abs(hook.span.caughtV().dot(inward));
-                if (hook.clear == 0 && advance > spread && hook.area > patch.face) {
+                if (hook.clear == 0 && advance > spread && (hook.area >= patch.face || spread == 0.0)) {
                     // Every point is still going in. Move the buried face only along its normal.
                     // Moving its centroid to the new pressure patch would erase sideways withdrawal.
                     // Spread this press's work over the retained area, up to the actual advance.
-                    advance = Math.min(advance, wear.joules / (materials.push[patch.giver.row] * hook.area));
+                    if (hook.area > patch.face) {
+                        advance = Math.min(advance, wear.joules / (materials.push[patch.giver.row] * hook.area));
+                    }
                     hook.depth += advance;
                     hook.deepest = new double[] {hook.deepest[0] + advance * inward.x(),
                             hook.deepest[1] + advance * inward.y(), hook.deepest[2] + advance * inward.z()};
