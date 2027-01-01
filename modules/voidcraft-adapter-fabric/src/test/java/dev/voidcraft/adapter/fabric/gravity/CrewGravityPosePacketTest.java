@@ -22,6 +22,22 @@ class CrewGravityPosePacketTest {
     }
 
     @Test
+    void changingDeckContactIsSentEvenWhenTheFeetStayPut() {
+        ModelPoint feet = new ModelPoint(1, 130, 4);
+        CrewGravityPosePacket.Pose standing = new CrewGravityPosePacket.Pose(6L, feet, 0, true);
+        CrewGravityPosePacket.Pace pace = new CrewGravityPosePacket.Pace();
+        assertEquals(true, pace.due(new CrewGravityPosePacket.Pose(6L, feet, 0, false), 1, 2, 3, 0));
+        assertEquals(true, pace.due(standing, 1, 2, 3, 1));
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        CrewGravityPosePacket.write(buf, standing);
+        assertEquals(standing, CrewGravityPosePacket.read(buf));
+        buf.clear();
+        CrewGravityPosePacket.write(buf, standing);
+        buf.writerIndex(buf.writerIndex() - 1);
+        assertEquals(false, CrewGravityPosePacket.read(buf).grounded());
+    }
+
+    @Test
     void aReportNamesAShipAndAFinitePoint() {
         assertThrows(IllegalArgumentException.class,
                 () -> new CrewGravityPosePacket.Pose(0L, new ModelPoint(0, 0, 0), 0L));

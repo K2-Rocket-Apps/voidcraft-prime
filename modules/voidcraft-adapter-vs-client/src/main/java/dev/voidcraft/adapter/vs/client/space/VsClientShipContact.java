@@ -1,16 +1,23 @@
 package dev.voidcraft.adapter.vs.client.space;
 
 import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.joml.Matrix4dc;
 import org.joml.Vector3d;
 import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
 import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.core.api.world.ClientShipWorld;
 import org.valkyrienskies.mod.api.ValkyrienSkies;
 
 /**
- * Whether a box in the world touches a ship's blocks, for ADR-0107's weightless contact probe.
+ * What a box in the world touches of the ships' blocks, for ADR-0107's weightless contact probe and for the crew a
+ * ship's gravity holds.
  *
  * <p>Ship blocks live in the shipyard, not where the hull is drawn, so the world's own collision
  * query cannot see them. This takes the box into each candidate ship's frame — the axis-aligned
@@ -49,6 +56,42 @@ public final class VsClientShipContact {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Every solid box of the other loaded ships' blocks that a world box may meet, for somebody a ship's gravity holds
+     * (ADR-0079 Amendment 8).
+     *
+     * @param level the client level
+     * @param except the engine id of the ship to leave out
+     * @param box a world-space box
+     * @param found told of each solid: its ship's tick transform, and the box in her frame
+     */
+    public static void solidsOfOthers(Level level, long except, AABB box, BiConsumer<Matrix4dc, AABB> found) {
+        ClientShipWorld ships = ValkyrienSkies.api().getClientShipWorld(Minecraft.getInstance());
+        if (ships != null) {
+            solidsOfOthers(ships.getLoadedShips(), ValkyrienSkies.api().getDimensionId(level), except, box,
+                    inShipyard -> level.getBlockCollisions(null, inShipyard), found);
+        }
+    }
+
+    static void solidsOfOthers(Iterable<? extends Ship> ships, String dimension, long except, AABB box,
+            Function<AABB, Iterable<VoxelShape>> collisions, BiConsumer<Matrix4dc, AABB> found) {
+        for (Ship ship : ships) {
+            AABBic blocks = ship.getShipAABB();
+            if (ship.getId() == except || blocks == null || !dimension.equals(ship.getChunkClaimDimension())) {
+                continue;
+            }
+            // Read from the blocks and the live transform, not from the ship's world box, which can lag a moving hull.
+            AABB inShipyard = toShip(ship.getTransform().getWorldToShip(), box);
+            if (!inShipyard.intersects(blocks.minX(), blocks.minY(), blocks.minZ(), blocks.maxX() + 1,
+                    blocks.maxY() + 1, blocks.maxZ() + 1)) {
+                continue;
+            }
+            for (VoxelShape shape : collisions.apply(inShipyard)) {
+                shape.toAabbs().forEach(solid -> found.accept(ship.getTransform().getShipToWorld(), solid));
+            }
+        }
     }
 
     private static AABB toShip(Matrix4dc worldToShip, AABB box) {

@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -121,6 +122,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.storage.LevelResource;
@@ -556,6 +558,7 @@ public final class VsShipAdapter {
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
                 ACTIVE_BY_SERVER.remove(server);
+                VsCrossingHold.end(server);
                 adapter.detachPhysicsListener();
                 adapter.flushForShutdown();
             }
@@ -1131,12 +1134,22 @@ public final class VsShipAdapter {
      * @return the ship's key, empty when the player is aboard no active ship
      */
     public Optional<ShipKey> shipCarrying(ServerPlayer player) {
+        return aboard(player, null);
+    }
+
+    /** Find the closest carrier and, when requested, collect every match during the same scan. */
+    private Optional<ShipKey> aboard(ServerPlayer player, Map<ShipKey, Double> volumes) {
         Objects.requireNonNull(player, "player");
+        ShipKey mounted = null;
         WorldPoint position = new WorldPoint(player.getX(), player.getY(), player.getZ());
         for (Ship certain : new Ship[] {ValkyrienSkies.api().getShipMountedTo(player),
                 ValkyrienSkies.getShipManagingEntity(player)}) {
             if (certain != null && aboardVolume(certain, position) >= 0.0) {
-                return Optional.of(byEngineId.get(certain.getId()).handle().ship());
+                mounted = byEngineId.get(certain.getId()).handle().ship();
+                if (volumes == null) {
+                    return Optional.of(mounted);
+                }
+                break;
             }
         }
         Ship tightest = null;
@@ -1145,6 +1158,9 @@ public final class VsShipAdapter {
         for (Ship intersecting : ValkyrienSkies.getShipsIntersecting(player.level(),
                 new AABBd(body.minX, body.minY, body.minZ, body.maxX, body.maxY, body.maxZ))) {
             double volume = aboardVolume(intersecting, position);
+            if (volumes != null && volume >= 0.0) {
+                volumes.put(byEngineId.get(intersecting.getId()).handle().ship(), volume);
+            }
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = intersecting;
@@ -1152,7 +1168,10 @@ public final class VsShipAdapter {
         }
         // Always compare the transform fallback: a just-created shuttle the spatial index missed
         // must still beat a neighbouring capital whose inflated world box already hit.
-        Ship byTransform = aboardByTransform(player.serverLevel(), position);
+        Ship byTransform = aboardByTransform(player.serverLevel(), position, volumes);
+        if (mounted != null) {
+            return Optional.of(mounted);
+        }
         if (byTransform != null) {
             double transformVolume = aboardVolume(byTransform, position);
             if (AboardCandidate.tighter(smallest, tightest != null, transformVolume)) {
@@ -1163,13 +1182,35 @@ public final class VsShipAdapter {
     }
 
     /**
+     * Every ship {@link #shipCarrying} would accept for a player, the one it answers first. Aboard is one ship, but
+     * a field reaches past the ship a player is closest to: somebody on a capital's deck beside a parked shuttle is
+     * aboard the shuttle by that rule, and in the capital's gravity.
+     *
+     * @param player the player
+     * @return the ships' keys, the smallest voxel bound first
+     */
+    public List<ShipKey> shipsCarrying(ServerPlayer player) {
+        Map<ShipKey, Double> volumes = new LinkedHashMap<>();
+        Optional<ShipKey> closest = aboard(player, volumes);
+        if (closest.isEmpty()) {
+            return List.of();
+        }
+        volumes.remove(closest.get());
+        List<ShipKey> all = new ArrayList<>();
+        all.add(closest.get());
+        volumes.entrySet().stream().sorted(Map.Entry.comparingByValue()).map(Map.Entry::getKey).forEach(all::add);
+        return List.copyOf(all);
+    }
+
+    /**
      * A ship the spatial index missed whose transform still puts this point inside its voxel bound.
      *
      * @param level the player's level
      * @param position the player's feet
+     * @param volumes all carriers to date, or null when only the closest matters
      * @return the tightest such ship, or null
      */
-    private Ship aboardByTransform(ServerLevel level, WorldPoint position) {
+    private Ship aboardByTransform(ServerLevel level, WorldPoint position, Map<ShipKey, Double> volumes) {
         ServerShipWorld shipWorld = serverShipWorld();
         if (shipWorld == null) {
             return null;
@@ -1182,6 +1223,9 @@ public final class VsShipAdapter {
                 continue;
             }
             double volume = aboardVolume(ship, position);
+            if (volumes != null && volume >= 0.0) {
+                volumes.put(byEngineId.get(ship.getId()).handle().ship(), volume);
+            }
             if (volume >= 0.0 && volume < smallest) {
                 smallest = volume;
                 tightest = ship;
@@ -1228,6 +1272,33 @@ public final class VsShipAdapter {
         }
         VsShipRecord managed = byEngineId.get(mounted.getId());
         return managed == null ? Optional.empty() : Optional.of(managed.handle().ship());
+    }
+
+    /**
+     * The mobs a ship carries: those standing on her deck (or riding something that does) and those in her seats. A
+     * mob on the ground beside a landed hull, or in the air near her, is not one: nothing couples it to her.
+     *
+     * @param ship the ship
+     * @return the living mobs aboard, empty for a ship that is not active and loaded
+     */
+    public List<Mob> mobsAboard(ShipKey ship) {
+        VsShipRecord record = byKey.get(Objects.requireNonNull(ship, "ship"));
+        LoadedServerShip loaded = record == null || record.state() != ShipLifecycleState.ACTIVE ? null
+                : engineShipOf(record);
+        ServerLevel level = record == null ? null : levelOf(record.dimension());
+        if (loaded == null || level == null) {
+            return List.of();
+        }
+        var box = loaded.getWorldAABB();
+        return level.getEntitiesOfClass(Mob.class, new AABB(box.minX(), box.minY(), box.minZ(), box.maxX(),
+                box.maxY(), box.maxZ()).inflate(ABOARD_MARGIN_METRES), mob -> {
+                    if (!mob.isAlive()) {
+                        return false;
+                    }
+                    Ship seated = ValkyrienSkies.api().getShipMountedTo(mob);
+                    return seated != null ? seated.getId() == record.engineId()
+                            : VsEntityDragging.carrier(mob.getRootVehicle()).equals(OptionalLong.of(record.engineId()));
+                });
     }
 
     /**
@@ -2724,6 +2795,11 @@ public final class VsShipAdapter {
         }
 
         @Override public void publish(ShipLifecycleTransition transition) { VsShipAdapter.this.publish(transition); }
+
+        @Override public void hold(VsShipRecord record, boolean still) {
+            if (still) { VsCrossingHold.begin(server, record.engineId()); }
+            else { VsCrossingHold.end(server); }
+        }
 
         /** The source dimension's physics tickets were held for the fence; hand back any the move left behind. */
         @Override public void release(VsShipRecord record) {

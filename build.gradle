@@ -648,6 +648,13 @@ tasks.register("checkCollisionRangeJudge", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("checkCollisionRangeJudge") }
 
+tasks.register("checkPeopleAboardJudge", Exec) {
+    group = "verification"
+    description = "Checks that scripts/people-aboard-smoke.py fails a run whose cases could not be played."
+    commandLine "python3", "-m", "unittest", "scripts/test_people_aboard_smoke.py"
+}
+tasks.named("check") { dependsOn tasks.named("checkPeopleAboardJudge") }
+
 // The new ship engine must fly every ship as these recordings do, so what they say and how they are compared is gated.
 tasks.register("checkShipFlightBaseline", Exec) {
     group = "verification"

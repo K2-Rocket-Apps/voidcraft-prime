@@ -3,9 +3,20 @@
   "package": "dev.voidcraft.adapter.fabric.gravity.mixin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "EntityDeckFrameAccessor",
     "ServerGamePacketListenerGravityMixin",
     "ServerGamePacketListenerPlacementMixin",
-    "LivingEntityPlanetGravityMixin"
+    "LivingEntityPlanetGravityMixin",
+    "FallingEntityPlanetGravityMixin",
+    "DriftingEntityPlanetGravityMixin",
+    "AbstractMinecartPlanetGravityMixin",
+    "BoatPlanetGravityMixin",
+    "AbstractArrowPlanetGravityMixin",
+    "ThrowableProjectilePlanetGravityMixin",
+    "LlamaSpitPlanetGravityMixin",
+    "SquidPlanetGravityMixin",
+    "PlayerHeldCrewTravelMixin",
+    "ServerPlayerDeckHurtMixin"
   ],
   "injectors": {
     "defaultRequire": 1

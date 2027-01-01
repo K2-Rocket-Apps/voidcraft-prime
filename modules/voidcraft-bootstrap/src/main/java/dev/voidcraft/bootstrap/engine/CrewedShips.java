@@ -1,8 +1,10 @@
 package dev.voidcraft.bootstrap.engine;
 
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 
 /** The Ship API plus which players are aboard which ship. Server thread only. */
 public interface CrewedShips extends ShipApi {
@@ -15,6 +17,25 @@ public interface CrewedShips extends ShipApi {
      * @return the ship's key, empty when the player is aboard no active ship
      */
     Optional<ShipKey> shipCarrying(ServerPlayer player);
+
+    /**
+     * Every active ship a player could be said to be aboard, the one {@link #shipCarrying} names first. Aboard is one
+     * ship, but a field reaches past the ship a player is closest to: somebody on a capital's deck beside a parked
+     * shuttle is aboard the shuttle by that rule, and in the capital's gravity.
+     *
+     * @param player the player
+     * @return the ships' keys, the smallest hull first; empty when the player is aboard no active ship
+     */
+    List<ShipKey> shipsCarrying(ServerPlayer player);
+
+    /**
+     * The mobs coupled to a ship, which feel what she does: those standing on her deck or riding something that does,
+     * and those in her seats. A mob on the ground beside a landed hull, or in the air near her, is not one.
+     *
+     * @param ship the ship
+     * @return the living mobs aboard, empty for a ship that is not active and loaded
+     */
+    List<Mob> mobsAboard(ShipKey ship);
 
     /**
      * The active ship whose seat a player rides: a seat is certain, whatever the player's body overlaps (ADR-0148).

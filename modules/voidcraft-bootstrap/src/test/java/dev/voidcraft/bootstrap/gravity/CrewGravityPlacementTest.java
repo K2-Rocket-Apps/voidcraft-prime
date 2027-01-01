@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
 import dev.voidcraft.application.gravity.CrewGravityService.Verdict;
+import dev.voidcraft.bootstrap.gravity.CrewGravityHook.Standing;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.WorldPoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -60,6 +62,40 @@ class CrewGravityPlacementTest {
 
     private CrewGravityHook.Placement place(long ship, Optional<Verdict> there, boolean readable) {
         return CrewGravityHook.place(ledger, pilot, ship, there, readable, FEET, client);
+    }
+
+    @Test
+    void anAcknowledgmentAndItsPositionEchoCanRepeatTheSentPointWhileTheHullMoves() {
+        WorldPoint sent = new WorldPoint(100, 70, 5);
+        WorldPoint ahead = new WorldPoint(105, 70, 5);
+        WorldPoint now = new WorldPoint(110, 70, 5);
+        Standing waiting = Standing.placed(null, HERS, sent, 10).carried(ahead);
+        assertTrue(waiting.waiting(HERS, sent, 11), "vanilla accepts the teleport at its original target");
+        waiting = waiting.carried(now);
+        assertTrue(waiting.waiting(HERS, sent, 12), "the automatic PosRot reply repeats that target");
+        assertTrue(waiting.waiting(HERS, now, 12), "the server can still correct to the current deck");
+        assertFalse(waiting.waiting(HERS, ahead, 12), "a different movement is not the echo");
+        waiting = Standing.placed(waiting, HERS, now, 13);
+        assertFalse(waiting.waiting(HERS, sent, 14), "the newer correction supersedes the old one");
+        assertTrue(waiting.waiting(HERS, now, 14));
+        assertFalse(waiting.waiting(HERS, now, 30), "repeated corrections cannot renew the wait");
+    }
+
+    @Test
+    void aCorrectionRidesWithTheDeckOnlyWhileWaitingForAReport() {
+        WorldPoint at = new WorldPoint(5, 70, 5);
+        Standing waiting = Standing.placed(null, HERS, at, 10);
+        for (int tick = 10; tick < 30; tick++) {
+            waiting = Standing.placed(waiting, HERS, at, tick);
+            assertTrue(waiting.waiting(HERS, at, tick));
+            assertFalse(waiting.waiting(OTHER, at, tick));
+            WorldPoint next = new WorldPoint(at.x() + 5, at.y(), at.z());
+            assertFalse(waiting.waiting(HERS, next, tick), "a player who moved has left that spot");
+            waiting = waiting.carried(next);
+            at = next;
+        }
+        assertFalse(Standing.placed(waiting, HERS, at, 30).waiting(HERS, at, 30));
+        assertTrue(Standing.placed(waiting, OTHER, at, 30).waiting(OTHER, at, 30));
     }
 
     @Test
