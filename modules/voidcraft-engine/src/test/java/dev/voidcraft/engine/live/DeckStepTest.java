@@ -64,6 +64,33 @@ class DeckStepTest {
     }
 
     @Test
+    void walkingOffTheLastBlockReleasesTheDeckDuringTheSameMove() {
+        var start = START.plus(new ModelVector(0.5, 0, 0.5));
+        var tile = new BodySlide.Shape(start.plus(new ModelVector(0, -1, 0)).containingCell(),
+                BlockCollisionBox.FULL_CELL);
+        var ledge = DeckStep.move(pose(0), start, HALF, new ModelVector(0.79, -0.08, 0), r -> List.of(tile));
+        assertTrue(ledge.onDeck(), "last centimetre of the box is still over the edge");
+        var off = DeckStep.move(pose(0), ledge.feet(), HALF, new ModelVector(0.125, -0.08, 0), r -> List.of(tile));
+        assertFalse(off.slide().contacts().isEmpty(), "started the move on the deck");
+        assertFalse(off.onDeck(), "the whole box is beyond the edge");
+        assertEquals(0.125, off.feet().x() - ledge.feet().x(), 1e-8);
+    }
+
+    @Test
+    void supportDependsOnWhereTheBoxEndsEvenWithoutADownwardInput() {
+        for (int tick : List.of(0, 30, 45, 60, 95, 245)) {
+            var frame = pose(tick);
+            var hovering = START.plus(new ModelVector(0, 0.0001, 0));
+            var along = new ModelVector(0.125, 0, 0);
+            var standing = DeckStep.move(frame, START, HALF, new ModelVector(0, 0, 0), DeckStepTest::floor);
+            assertTrue(standing.onDeck(), "stood still at tick " + tick);
+            assertTrue(DeckStep.move(frame, START, HALF, along, DeckStepTest::floor).onDeck());
+            assertFalse(DeckStep.move(frame, hovering, HALF, along, DeckStepTest::floor).onDeck());
+            assertFalse(DeckStep.move(frame, START, HALF, new ModelVector(0, 0.1, 0), DeckStepTest::floor).onDeck());
+        }
+    }
+
+    @Test
     void aStandingBoxDoesNotFitACrawlSpace() {
         var feet = START.plus(new ModelVector(0.5, 0, 0.5));
         var roof = new BodySlide.Shape(feet.plus(new ModelVector(0, 1, 0)).containingCell(),
