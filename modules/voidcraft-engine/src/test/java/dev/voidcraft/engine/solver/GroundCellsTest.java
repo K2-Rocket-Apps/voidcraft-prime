@@ -129,12 +129,21 @@ class GroundCellsTest {
         // suggest a side impact, but the least movement to clear every column is straight up.
         var state = BodyMotion.still(new WorldPoint(0.5, -21 + 0.55, 0.5), Rotation.IDENTITY);
         var body = new EngineBody(BodyStart.hull(new BodyId(SHE), cells, state), TABLE);
-        var plate = new Mover(body, 0, Outside.NONE, false);
+        var plate = new Mover(body.fork(), 0, Outside.NONE, false);
+        plate.was = body;
         var rules = BreakRules.ALL_BREAK;
         var input = new RegionSolver.Input(1, List.of(body), Map.of(), Set.of(), Map.of(), Map.of(), Set.of(),
                 Set.of(), SHE, rules, false, List.of(), List.of());
         var group = new GroupStep(input, 1, false, RegionConfig.STANDARD, new Giving(materials, rules),
                 new ContactBook(), new Marks(), List.of(plate), ground);
+        // Replay a previous step's driven overlap. An arbitrary initial intersection is marked
+        // as a world edit instead and left untouched until the blocks part.
+        var soil = group.pairs.get(0).other;
+        for (int x = 0; x <= 1; x++) {
+            for (int z = 0; z <= 1; z++) {
+                group.marks.motionDid(plate, 0, 0, 0, soil, x, -21, z);
+            }
+        }
         assertTrue(group.run());
         // Each packed column can push at 6.3 MN/m². The 4 MN/m² plate should give.
         assertEquals(CellDepth.of(BlockFacing.DOWN, 1), plate.cells.depthAt(0, 0, 0));
