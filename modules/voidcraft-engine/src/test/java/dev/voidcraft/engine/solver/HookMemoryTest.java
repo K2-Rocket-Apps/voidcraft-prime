@@ -471,6 +471,46 @@ class HookMemoryTest {
     }
 
     @Test
+    void aPartlySpentBackingToothKeepsItsReleasedCornersAcrossTheBreakAndRestart() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var caught = new LiveContact(contact.id, contact.answer);
+        var pair = new Touching(a, b, caught);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.1;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        var u = new ModelVector(0, 0.125, 0);
+        var v = new ModelVector(0, 0, 0.125);
+        front.span = new Hook.Span(u, v, u, v);
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.003;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        back.clear = 5;
+        var materials = new Materials(TABLE);
+        double spent = 0.9 * back.area * materials.tear[b.body.materialAt(1, 0, 0)];
+        back.taken = spent;
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        Hooks.lost(List.of(pair), b, front.second);
+        HookMemory.read(caught, HookMemory.write(caught));
+        assertEquals(1, caught.hooks.size());
+        var bite = caught.hooks.iterator().next();
+        assertEquals(spent, bite.taken, 1e-9);
+        assertEquals(5, bite.clear);
+        assertTrue(Hooks.engaged(bite, a.body, b.body, materials));
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
