@@ -155,7 +155,16 @@ class HookMemoryTest {
         checkSlide(44000, 0.11);
     }
 
+    @Test
+    void aNewPressCannotGiveReleasedPointsTheirOldDepthBack() {
+        checkSlide(38400, 0.1096, 14);
+    }
+
     private void checkSlide(double work, double expectedDepth) {
+        checkSlide(work, expectedDepth, 0);
+    }
+
+    private void checkSlide(double work, double expectedDepth, int released) {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
                 BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
@@ -179,6 +188,9 @@ class HookMemoryTest {
             var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
             hooks.worn(face, solve, slide == 0 ? 400000 : work);
             hooks.hook();
+            if (slide == 0) {
+                caught.hooks.iterator().next().clear = released;
+            }
         }
         assertEquals(1, caught.hooks.size());
         Hook bite = caught.hooks.iterator().next();
@@ -190,6 +202,34 @@ class HookMemoryTest {
         assertEquals(0.11, a.body.motion().pivot().x() + bite.place[0], 1e-9);
         assertEquals(expectedDepth, bite.depth, 1e-9);
         assertEquals(expectedDepth, bite.deepest[0], 1e-9);
+        // At 0.1098 m the 38.4 kJ press has not started pulling on the buried face yet.
+        // One step at 3 mm/s cannot cross the remaining 0.2 mm gap.
+        if (expectedDepth < 0.1098) {
+            a.body.motion(BodyMotion.still(new WorldPoint(-0.8902, 0.04, 0), Rotation.IDENTITY));
+            a.look(a.body.motion());
+            a.before[0] = -0.003;
+            pair.look(new Marks(), 0);
+            Hooks hooks = new Hooks(giving);
+            Mover[] movers = {a, b};
+            PushSolve solve = new PushSolve(movers);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            double[] inertia = {1e8, 0, 0, 0, 1e8, 0, 0, 0, 1e8};
+            double[] inverse = {1e-8, 0, 0, 0, 1e-8, 0, 0, 0, 1e-8};
+            for (Mover mover : movers) {
+                solve.body(mover.index, 1e8, inertia, mover.before, new double[9], new double[9], mover.before);
+            }
+            solve.solve(movers, new double[] {1e8, 1e8}, new double[][] {inverse, inverse});
+            hooks.limit(solve);
+            for (var pull : hooks.pulls) {
+                assertEquals(0, solve.most[pull.number], 1e-9);
+            }
+        }
+        a.body.motion(BodyMotion.still(new WorldPoint(-0.91, 0.04, 0), Rotation.IDENTITY));
+        a.look(a.body.motion());
+        pair.look(new Marks(), 0);
+        Hooks later = new Hooks(giving);
+        later.add(pair, new PushSolve(new Mover[] {a, b}), RegionConfig.STEP);
+        assertEquals(4 - Integer.bitCount(released), later.pulls.size());
     }
 
     @Test
