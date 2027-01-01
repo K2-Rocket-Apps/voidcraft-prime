@@ -23,12 +23,14 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWGamepadState;
 import org.lwjgl.system.MemoryStack;
@@ -57,6 +59,7 @@ public final class Gamepad {
     private static final double MOUSE_UNIT = 0.15;
     private static final double SCOPED = 0.2;
     private static final int HOLD_TICKS = 8;
+    private static final ResourceLocation ON_TOP = new ResourceLocation("voidcraft", "gamepad_on_top");
     private static final int REPEAT_TICKS = 3;
     private static final double STILL_RUNNING = 0.5;
     private static Profile profile = new Profile();
@@ -89,7 +92,9 @@ public final class Gamepad {
                         NAV.draw(shown, graphics, client.font);
                     }
                 }));
-        HudRenderCallback.EVENT.register((graphics, delta) -> {
+        // After every other display, whenever that was registered: a seat's readouts would cross the wheel's words.
+        HudRenderCallback.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, ON_TOP);
+        HudRenderCallback.EVENT.register(ON_TOP, (graphics, delta) -> {
             Minecraft client = Minecraft.getInstance();
             if (active && client.screen == null && client.player != null) {
                 if (COMMANDS_MENU.open()) {
