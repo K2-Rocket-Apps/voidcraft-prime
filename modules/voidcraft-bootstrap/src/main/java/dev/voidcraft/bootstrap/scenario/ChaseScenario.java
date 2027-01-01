@@ -363,6 +363,21 @@ public final class ChaseScenario implements ScenarioDefinition {
         return new Standing(bridge, bridge.offset(0, 1, 60));
     }
 
+    /**
+     * The name a chaser is told by: the Endeavour's story names for the default cast, and the cast hull's own name,
+     * lettered as they are, for any other. Only what the player reads; her steps and ship keys keep the story name.
+     *
+     * @param hull the hull cast
+     * @param index which chaser, 0 first
+     * @return the name
+     */
+    static String shownName(CastHull hull, int index) {
+        if (hull == CastHull.ENDEAVOUR) {
+            return WarpScenario.shipName(index);
+        }
+        return index == 0 ? hull.shipName() : hull.shipName() + " " + (char) ('A' + index);
+    }
+
     private static CastHull hullOf(ScenarioRun run, String role) {
         CastHull hull = CastHull.cast(run, role, QUARRY_ROLE.equals(role) ? QUARRY_HULL : CastHull.ENDEAVOUR);
         if (!HULLS.contains(hull)) {
@@ -378,10 +393,14 @@ public final class ChaseScenario implements ScenarioDefinition {
         List<CrewedShip> ships = new ArrayList<>();
         List<CastHull> hulls = new ArrayList<>();
         List<BlockRegion> footprints = new ArrayList<>();
+        // What the player reads each ship as: the cast hull's name, so one cast to fly Resolution 5 is not told he is
+        // on the Endeavour (the owner, 1 January 2027). The Kestrel is the story's, whatever hull plays her.
+        List<String> shown = new ArrayList<>();
         for (int i = 0; i < places.size(); i++) {
             CastHull hull = hullOf(run, i == chasers ? QUARRY_ROLE : chaserRole(i));
             hulls.add(hull);
             ships.add(new CrewedShip(i == chasers ? QUARRY : WarpScenario.shipName(i)));
+            shown.add(i == chasers ? QUARRY : shownName(hull, i));
             BlockCell at = places.get(i);
             BlockRegion bounds = hull == CastHull.ENDEAVOUR
                     ? BlockRegion.between(WarpScenario.FOOTPRINT.min().offset(-WarpScenario.CENTRE.x(),
@@ -399,7 +418,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         steps.add(pace());
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setting-up", "tell the player it is being set up",
                 r -> told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(ChaseStaging.building(mode,
-                        ships.get(aboard).name(), chasers))));
+                        shown.get(aboard), chasers))));
         steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, WarpScenario.CENTRE, arena(run), footprints));
         // The Kestrel first, so she is ready to go while the chasers are built; then the chasers, one after another.
         steps.addAll(build(hulls.get(chasers), ships.get(chasers), ScenarioShip.keyOf(QUARRY), places.get(chasers),
@@ -412,12 +431,12 @@ public final class ChaseScenario implements ScenarioDefinition {
         steps.add(ScenarioBuild.releaseSpawns());
         List<String> names = new ArrayList<>();
         for (int i = 0; i < chasers; i++) {
-            names.add(ships.get(i).name());
+            names.add(shown.get(i));
         }
         CrewedShip player = ships.get(aboard);
         Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
-            Fly fly = new Fly(orders, kind, ships.get(0).name(), java.util.OptionalDouble.of(run.context().size()));
+            Fly fly = new Fly(orders, kind, shown.get(0), java.util.OptionalDouble.of(run.context().size()));
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "pace-held", "hold the chase's pace for its ships",
                     r -> r.context().resources().hold("the chase's warp pace", () -> fly.paced().forEach(ship ->
                             orders.flyAt(ship, java.util.OptionalDouble.empty())))));

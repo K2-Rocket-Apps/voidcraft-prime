@@ -973,6 +973,20 @@ class ChaseScenarioTest {
         assertTrue(beats.isEmpty(), () -> "nothing told before he is aboard but the setup: " + beats);
     }
 
+    /**
+     * The owner, 1 January 2027: cast to fly Resolution 5, he was told "the Endeavour's Helm". What he reads names
+     * the ship cast for him; the default cast keeps its names.
+     */
+    @Test
+    void heIsToldTheNameOfTheShipCastForHim() {
+        assertEquals("Endeavour", ChaseScenario.shownName(CastHull.ENDEAVOUR, 0));
+        assertEquals("Endeavour B", ChaseScenario.shownName(CastHull.ENDEAVOUR, 1));
+        assertEquals("Resolution 5", ChaseScenario.shownName(CastHull.RESOLUTION_5, 0));
+        assertEquals("Resolution C", ChaseScenario.shownName(CastHull.RESOLUTION, 2));
+        assertTrue(ChaseStaging.aboardHelm(ChaseScenario.shownName(CastHull.RESOLUTION_5, 0), 1)
+                .startsWith("You are at the Resolution 5's Helm."));
+    }
+
     // ---------------------------------------------------------------------------------------------- chase-fly
 
     private static final ShipKey HIS = new ShipKey(100L);
