@@ -72,6 +72,36 @@ class RecordingFileTest {
     }
 
     @Test
+    void aRamPreservesImpactBlocksAndTheWorkOutsideThePatchLimit(@TempDir Path folder) throws IOException {
+        var table = LabTables.named("B");
+        var hull = LabHull.box("box", LabTables.block("voidcraft:hull_plating"), 6, 6, 8);
+        // Keep only one named surface so a second contact has to survive the round trip in the sum.
+        var config = new RegionConfig(1, 3, 15, 2_000, 200_000L, 800_000L, 4_000, 1);
+        var region = new EngineRegion(config, table, GroundSource.space(), List.of());
+        var recorder = new CrashRecording.Recorder("ram", region);
+        for (int id : List.of(1, 2)) {
+            var pose = BodyMotion.still(new WorldPoint(0, 0, id == 1 ? -9 : 0), Rotation.IDENTITY);
+            var start = BodyStart.hull(new BodyId(id), hull.with(table),
+                    pose.moving(new WorldVector(0, 0, id == 1 ? 30 : 0)));
+            region.add(start);
+            recorder.body(new RecordedBody("box" + id, start));
+        }
+        for (int index = 0; index < 12; index++) {
+            recorder.step(region.step(StepInput.NONE));
+        }
+        var file = folder.resolve("ram.gz");
+        var original = recorder.finish();
+        RecordingFile.write(original, file);
+        var read = RecordingFile.read(file);
+        assertEquals(original.steps(), read.steps());
+        var hit = read.steps().stream().filter(s -> !s.patches().isEmpty()).findFirst().orElseThrow();
+        assertEquals(hit.patches().size(), hit.groups().get(0).count());
+        assertTrue(hit.patches().get(0).impact().isPresent());
+        assertTrue(hit.groups().get(0).rest().patches() > 0);
+        assertTrue(hit.groups().get(0).rest().crushing() > 0);
+    }
+
+    @Test
     void whatIsReadIsWhatWasWritten(@TempDir Path folder) {
         CrashRecording recording = record("a box", 60);
         Path file = folder.resolve("a.crash.gz");

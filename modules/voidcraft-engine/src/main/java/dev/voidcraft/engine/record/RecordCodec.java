@@ -2,6 +2,7 @@ package dev.voidcraft.engine.record;
 
 import dev.voidcraft.engine.body.BodyCells;
 import dev.voidcraft.engine.body.CellMask;
+import dev.voidcraft.engine.contact.ContactPatch;
 import dev.voidcraft.model.space.BlockCell;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
@@ -134,9 +135,15 @@ final class RecordCodec {
     static final class Reader {
 
         private final String[] words;
+        private final boolean legacy;
         private int next;
 
         Reader(String line) {
+            this(line, false);
+        }
+
+        Reader(String line, boolean legacy) {
+            this.legacy = legacy;
             this.words = line.split(" ");
         }
 
@@ -220,7 +227,13 @@ final class RecordCodec {
             Object[] values = new Object[parts.length];
             for (int index = 0; index < parts.length; index++) {
                 types[index] = parts[index].getType();
-                values[index] = read(parts[index].getGenericType());
+                if (legacy && raw == ContactPatch.class && parts[index].getName().equals("impact")) {
+                    values[index] = Optional.empty();
+                } else if (legacy && raw == RecordedStep.class && parts[index].getName().equals("groups")) {
+                    values[index] = List.of();
+                } else {
+                    values[index] = read(parts[index].getGenericType());
+                }
             }
             try {
                 return raw.getDeclaredConstructor(types).newInstance(values);

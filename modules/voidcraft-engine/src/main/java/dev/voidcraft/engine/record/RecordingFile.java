@@ -24,7 +24,8 @@ import java.util.zip.GZIPOutputStream;
  */
 public final class RecordingFile {
 
-    private static final String HEADER = "voidcraft-crash 1";
+    private static final String HEADER = "voidcraft-crash 2";
+    private static final String LEGACY = "voidcraft-crash 1";
 
     private RecordingFile() {
     }
@@ -48,7 +49,9 @@ public final class RecordingFile {
     public static CrashRecording read(Path file) throws IOException {
         try (BufferedReader in = new BufferedReader(new InputStreamReader(
                 new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8))) {
-            if (!HEADER.equals(in.readLine())) {
+            String header = in.readLine();
+            boolean legacy = LEGACY.equals(header);
+            if (!legacy && !HEADER.equals(header)) {
                 throw new IOException(file + " is not a crash recording this version can read");
             }
             String title = "";
@@ -59,7 +62,7 @@ public final class RecordingFile {
             List<RecordedStep> steps = new ArrayList<>();
             for (String line = in.readLine(); line != null; line = in.readLine()) {
                 int space = line.indexOf(' ');
-                RecordCodec.Reader value = new RecordCodec.Reader(line.substring(space + 1));
+                RecordCodec.Reader value = new RecordCodec.Reader(line.substring(space + 1), legacy);
                 switch (line.substring(0, space)) {
                     case "title" -> title = value.read(String.class);
                     case "table" -> {
