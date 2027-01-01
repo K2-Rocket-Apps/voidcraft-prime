@@ -16,6 +16,7 @@ import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.body.HeldReason;
 import dev.voidcraft.engine.body.OutsideTotal;
 import dev.voidcraft.engine.contact.ContactGroup;
+import dev.voidcraft.engine.contact.ContactId;
 import dev.voidcraft.engine.contact.FacePool;
 import dev.voidcraft.engine.contact.FaceSpent;
 import dev.voidcraft.engine.contact.Joint;
@@ -213,6 +214,26 @@ public final class RegionSolver {
     /** Reads that back. What is between a body and one that is not here is left out. */
     public void read(MemoryReader in, Map<BodyId, EngineBody> here, long step, List<Runnable> deeds) {
         memory.read(in, here, step, deeds);
+    }
+
+    /** Hooks between bodies, after ownership of any split faces has changed. No impulse is implied. */
+    public List<ContactId> hooked(Map<BodyId, EngineBody> bodies) {
+        List<ContactId> result = new ArrayList<>();
+        for (var pair : book.pairs()) {
+            LiveContact contact = book.get(pair);
+            if (pair.second() != 0 && !contact.hooks.isEmpty()) {
+                EngineBody first = bodies.get(contact.id.first());
+                EngineBody second = bodies.get(contact.id.second().orElseThrow());
+                for (Hook hook : contact.hooks) {
+                    if (Hooks.engaged(hook, first, second, materials)) {
+                        result.add(contact.id);
+                        break;
+                    }
+                }
+            }
+        }
+        result.sort(Comparator.comparing(ContactId::first).thenComparing(id -> id.second().orElseThrow()));
+        return List.copyOf(result);
     }
 
     /** The bodies that lie against a body. */

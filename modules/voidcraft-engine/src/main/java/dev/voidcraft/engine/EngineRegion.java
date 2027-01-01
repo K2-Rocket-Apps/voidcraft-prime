@@ -691,6 +691,6 @@ public final class EngineRegion {
                     outcome.outside().getOrDefault(body.id(), List.of()),
                     waiting.getOrDefault(body.id(), HeldReason.NONE)));
         }
-        view = new RegionView(step, views);
+        view = new RegionView(step, views, solver.hooked(bodies));
     }
 }

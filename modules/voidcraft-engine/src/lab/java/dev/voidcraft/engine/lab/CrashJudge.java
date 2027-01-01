@@ -92,6 +92,7 @@ public final class CrashJudge {
     private final Set<String> touching = new HashSet<>();
     /** Those that push or pull on each other in this step. */
     private final Set<String> joined = new HashSet<>();
+    private final Set<String> hooked = new HashSet<>();
     /** The bodies that touch the ground at the end of this step, and those that did so at any time in it. */
     private final Set<String> grounded = new HashSet<>();
     private final Set<String> hitGround = new HashSet<>();
@@ -263,6 +264,12 @@ public final class CrashJudge {
         lostByStep.add(lostNow);
         hitGround.clear();
         joined.clear();
+        // A hook on a face that changed hands has not yet pulled under the new body's number.
+        // Count the shared turn, without inventing a push or dating a first impact from it.
+        hooked.clear();
+        for (ContactId id : result.view().hooked()) {
+            hooked.add(nameOf(id.first()) + " and " + nameOf(id.second().orElseThrow()));
+        }
         SortedMap<String, String> poses = new TreeMap<>();
         Set<BodyId> moved = new HashSet<>();
         for (BodyView view : result.view().bodies().values()) {
@@ -937,7 +944,8 @@ public final class CrashJudge {
         }
         double before = watch.between;
         watch.between = first.middle().distanceTo(second.middle());
-        return among(joined, watch.meeting) || watch.hangs && Math.abs(watch.between - before) < 1e-7
+        return among(joined, watch.meeting) || among(hooked, watch.meeting)
+                || watch.hangs && Math.abs(watch.between - before) < 1e-7
                 ? AsOne.against(first, second) : WorldVector.ZERO;
     }
 
