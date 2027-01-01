@@ -846,6 +846,31 @@ class HookMemoryTest {
         }
     }
 
+    @Test
+    void twoTornCellsCannotLeaveNegativeCrushingOrEraseAThirdCellsWork() {
+        Mover a = new Mover(box(ONE, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        Touching pair = new Touching(a, b, new LiveContact(new ContactId(ONE, Optional.of(TWO), 1), contact.answer));
+        int row = a.cells.materialAt(0, 0, 0);
+        for (double remaining : List.of(0.0, 1e-12)) {
+            for (int limit : List.of(0, 24)) {
+                Notes notes = new Notes(new Materials(TABLE));
+                Notes.Spot spot = notes.named(pair, a, 0, 0, 0, row, b, row);
+                notes.crushed(spot, a, 0, 0, 0, 1_000_000);
+                notes.crushed(spot, a, 1, 0, 0, 0.1);
+                notes.crushed(spot, a, 2, 0, 0, remaining);
+                notes.torn(a, 0, 0, 0);
+                notes.torn(a, 1, 0, 0);
+                List<ContactPatch> patches = new ArrayList<>();
+                var rest = notes.patches(1, limit, patches);
+                assertEquals(remaining, limit == 0 ? rest.crushing() : patches.get(0).crushing());
+                assertEquals(1_000_000.1, limit == 0 ? rest.tearing() : patches.get(0).tearing());
+                assertEquals(remaining, notes.spent().get(EnergyLine.CRUSHING));
+                assertEquals(1_000_000.1, notes.spent().get(EnergyLine.TEARING));
+            }
+        }
+    }
+
     private static RegionSolver solver() {
         return new RegionSolver(RegionConfig.STANDARD, TABLE, GroundSource.space());
     }
