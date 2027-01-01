@@ -9,6 +9,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
 import dev.voidcraft.adapter.fabric.client.bridge.HoloDropdown;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
 import dev.voidcraft.adapter.fabric.client.mixin.ContainerFocusAccessor;
+import dev.voidcraft.adapter.fabric.client.mixin.ListFocusAccessor;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.gamepad.Pad.Sample;
 import java.util.ArrayList;
@@ -16,7 +17,6 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import dev.voidcraft.adapter.fabric.client.mixin.ListFocusAccessor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -40,6 +40,10 @@ final class Navigation {
     private int y;
     private final TacticalWheel wheel = new TacticalWheel();
     private final Keyboard keyboard = new Keyboard();
+
+    Focus target(Screen screen) {
+        return screen == owner ? focus : null;
+    }
 
     void reset() {
         if (owner != null && heldAt != null && owner == Minecraft.getInstance().screen) {
@@ -152,7 +156,8 @@ final class Navigation {
             }
             return;
         }
-        if (pressed(SETTINGS) && !(screen instanceof Settings)) {
+        // Replacing a live container screen tears down its menu and server subscription.
+        if (pressed(SETTINGS) && !(screen instanceof Settings) && !(screen instanceof AbstractContainerScreen<?>)) {
             client.setScreen(new Settings(screen));
             return;
         }
@@ -233,7 +238,11 @@ final class Navigation {
         } else if (focus != null && Math.abs(input.rx()) > .45) {
             for (var child : screen.children()) {
                 if (child instanceof AbstractSliderButton slider && slider.isMouseOver(focus.cx(), focus.cy())) {
-                    slider.keyPressed(input.rx() < 0 ? GLFW_KEY_LEFT : GLFW_KEY_RIGHT, 0, 0);
+                    int key = input.rx() < 0 ? GLFW_KEY_LEFT : GLFW_KEY_RIGHT;
+                    if (!slider.keyPressed(key, 0, 0)) {
+                        slider.keyPressed(GLFW_KEY_ENTER, 0, 0);
+                        slider.keyPressed(key, 0, 0);
+                    }
                 }
             }
         }
@@ -275,7 +284,14 @@ final class Navigation {
         }
         if (!(screen instanceof CaptainConsoleScreen)) {
             String hint = hint(ACCEPT, "") + " Select   " + hint(BACK, "") + " Back   "
-                    + hint(AIM, "") + (pointer ? " Focus" : " Aim") + "   " + hint(SETTINGS, "") + " Controls";
+                    + hint(AIM, "") + (pointer ? " Focus" : " Aim");
+            if (screen instanceof HelmConsoleScreen helm && helm.flightActive()) {
+                hint = hint(ACCEPT, "") + " Stop   " + hint(TABLET, "") + " Panel   Sticks / triggers  Presets";
+            } else if (screen instanceof Settings) {
+                hint += "   Right stick  Adjust";
+            } else if (!(screen instanceof AbstractContainerScreen<?>)) {
+                hint += "   " + hint(SETTINGS, "") + " Controls";
+            }
             if (screen instanceof TacticalHoloScreen) {
                 hint = hint(ACCEPT, "") + " Select   " + hint(BACK, "") + " Back   " + hint(TABLET, "")
                         + " Tablet   " + hint(ORDERS, "") + " Orders   " + hint(TACTICAL_WHEEL, "")

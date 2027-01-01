@@ -101,6 +101,7 @@ public final class Pad {
     private int edges;
     private Sample previous = Sample.IDLE;
     private double cruise;
+    private boolean suspended;
 
     /** Disarm on ownership changes. Neutral reconnects never steal keyboard focus. */
     public boolean update(int id, Sample current, Object owner) {
@@ -119,6 +120,9 @@ public final class Pad {
             active |= !current.idle();
         } else {
             armed = id >= 0 && current.idle();
+        }
+        if (current.idle()) {
+            suspended = false;
         }
         previous = current;
         return active && armed;
@@ -139,7 +143,21 @@ public final class Pad {
         cruise = 0;
     }
 
+    /** A brake press is a separate physical edge even while autopilot supersedes latched cruise. */
+    public static int flightKeys(SeatCommand.Stick stick, boolean braking) {
+        return (stick.equals(SeatCommand.Stick.CENTRED) ? 0 : 1 << 24) | (braking ? 1 << 25 : 0);
+    }
+
+    public void suspendFlight() {
+        clear();
+        suspended = true;
+    }
+
     public SeatCommand.Stick flight(Sample sample, Profile profile) {
+        if (suspended) {
+            suspended = !sample.idle();
+            return SeatCommand.Stick.CENTRED;
+        }
         double thrust = sample.rt - sample.lt;
         cruise = profile.cruise ? Math.max(-1, Math.min(1, cruise + thrust * .05)) : 0;
         double forward = profile.cruise ? cruise : thrust;

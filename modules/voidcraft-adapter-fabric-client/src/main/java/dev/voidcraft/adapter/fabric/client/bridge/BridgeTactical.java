@@ -728,9 +728,11 @@ final class BridgeTactical {
         int y = box.bottom() - g.u(22);
         int x = box.x() + (int) (box.w() * .42);
         Box buttons = new Box(x, y, box.right() - x - 5, g.u(18));
-        g.key(cell(buttons, 0, 2, y, buttons.h()), t("i_cam"), CYAN, false,
+        g.key(cell(buttons, 0, 2, y, buttons.h()), Gamepad.active() ? Gamepad.hint(Pad.Action.ACCEPT, "")
+                + " CAM" : t("i_cam"), CYAN, false,
                 () -> show(HoloPage.VIEW));
-        g.key(cell(buttons, 1, 2, y, buttons.h()), t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
+        g.key(cell(buttons, 1, 2, y, buttons.h()), Gamepad.active() ? Gamepad.hint(Pad.Action.ACCEPT, "")
+                + " HOLOGRAM" : t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
     }
 
     private void popup() {
@@ -747,11 +749,30 @@ final class BridgeTactical {
             bank(r);
         } else if (overlay == 1) {
             int line = 1;
-            for (String s : List.of(t("drag_to_orbit_wheel_to_zoom"), t("right_drag_to_pan"),
+            var help = Gamepad.active() ? List.of("Right stick   Orbit     Triggers   Zoom",
+                    Gamepad.hint(Pad.Action.AIM, "") + "   Aim with left stick",
+                    Gamepad.hint(Pad.Action.ACCEPT, "") + "   Pick or hold to drag",
+                    Gamepad.hint(Pad.Action.TACTICAL_WHEEL, "") + "   Hold for target and fleet wheel",
+                    Gamepad.hint(Pad.Action.TACTICAL_FIRE, "") + "   Fire or hold fire",
+                    Gamepad.hint(Pad.Action.BACK, "") + "   Back")
+                    : List.of(t("drag_to_orbit_wheel_to_zoom"), t("right_drag_to_pan"),
                     t("click_a_part_or_drag_a_box"), t("1_6_pages_t_next_ship_r_let_go"),
-                    t("space_fire_g_torpedo_e_fight_all"), t("esc_leave_seat"))) {
+                    t("space_fire_g_torpedo_e_fight_all"), t("esc_leave_seat"));
+            for (String s : help) {
                 g.text(s, r.x(), r.y() + g.u(7 + 16 * line++), r.w(), INK);
             }
+        } else if (overlay == 2 && Gamepad.setupTablet()) {
+            g.text("WELCOME ABOARD", r.x(), r.y() + g.u(27), r.w(), INK);
+            g.text("D-pad   Move between controls", r.x(), r.y() + g.u(45), r.w(), INK);
+            g.text(Gamepad.hint(Pad.Action.ACCEPT, "") + "   Open a view, then select an action",
+                    r.x(), r.y() + g.u(60), r.w(), INK);
+            g.text(Gamepad.hint(Pad.Action.ORDERS, "") + "   Orders     "
+                    + Gamepad.hint(Pad.Action.BACK, "") + "   Back", r.x(), r.y() + g.u(75), r.w(), INK);
+            g.text("CHOOSE HELM THROTTLE", r.x(), r.y() + g.u(100), r.w(), CYAN);
+            g.key(cell(r, 0, 2, r.y() + g.u(112), g.u(22)), "HOLD", CYAN, false,
+                    () -> Gamepad.finishTabletSetup(false));
+            g.key(cell(r, 1, 2, r.y() + g.u(112), g.u(22)), "CRUISE", CYAN, false,
+                    () -> Gamepad.finishTabletSetup(true));
         } else if (overlay == 2) {
             for (HoloPage tab : HoloPage.values()) {
                 g.key(cell(r, tab.ordinal(), 2, r.y() + g.u(20), g.u(22)),

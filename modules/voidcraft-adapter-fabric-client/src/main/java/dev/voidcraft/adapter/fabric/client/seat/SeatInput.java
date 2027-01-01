@@ -268,6 +268,9 @@ public final class SeatInput {
             FighterFlightInput.tick(minecraft);
             return;
         }
+        if (Gamepad.wheel().open()) {
+            pendingThrottle += Gamepad.wheel().leverStep();
+        }
         SeatWheel.Choice choice = Gamepad.wheel().take();
         if (choice == SeatWheel.Choice.STAND) {
             FighterFlightInput.release();
@@ -459,12 +462,16 @@ public final class SeatInput {
             lastStick = new int[6];
             return;
         }
+        if (Gamepad.active() && SeatHelmWords.tokenHeld().orElse(0) != 1) {
+            Gamepad.suspendFlight();
+        }
         boolean[] helm = HelmFlightView.attitudeKeysDown();
         StickComposer.Keys keys = StickComposer.Keys.seat(options.keyUp.isDown(), options.keyDown.isDown(),
                 options.keyLeft.isDown(), options.keyRight.isDown(), options.keyDrop.isDown(),
                 options.keyInventory.isDown(), options.keyJump.isDown(), options.keySprint.isDown(), helm);
         if (capitalNeedsNeutral) {
             if (!keys.equals(StickComposer.Keys.NONE) || helm[6] || Gamepad.manual()) {
+                Gamepad.suspendFlight();
                 return;
             }
             capitalNeedsNeutral = false;

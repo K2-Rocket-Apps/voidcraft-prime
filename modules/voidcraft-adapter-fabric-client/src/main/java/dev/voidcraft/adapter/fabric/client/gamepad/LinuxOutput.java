@@ -20,10 +20,17 @@ final class LinuxOutput {
         if (layout == Layout.XBOX) {
             return xbox();
         }
+        return hid(layout, Path.of("/sys/class/hidraw"), Path.of("/dev"));
+    }
+
+    static Motors hid(Layout layout, Path sys, Path dev) throws IOException {
+        if (!Files.isDirectory(sys)) {
+            return Motors.SILENT;
+        }
         Path selected = null;
         Hid kind = null;
         boolean bluetooth = false;
-        try (var nodes = Files.newDirectoryStream(Path.of("/sys/class/hidraw"), "hidraw*")) {
+        try (var nodes = Files.newDirectoryStream(sys, "hidraw*")) {
             for (Path node : nodes) {
                 List<String> props = Files.readAllLines(node.resolve("device/uevent"));
                 for (String line : props) {
@@ -36,7 +43,7 @@ final class LinuxOutput {
                                 return Motors.SILENT;
                             }
                             kind = product;
-                            selected = Path.of("/dev").resolve(node.getFileName());
+                            selected = dev.resolve(node.getFileName());
                             bluetooth = id[0].equals("0005");
                         }
                     }
@@ -79,6 +86,10 @@ final class LinuxOutput {
         if (fd < 0) {
             return Motors.SILENT;
         }
+        return effects(fd, close, ioctl, write);
+    }
+
+    static Motors effects(int fd, NativeCall close, NativeCall ioctl, NativeCall write) {
         return new Motors() {
             private final ByteBuffer effect = Motors.buffer(48).putShort(0, (short) 0x50)
                     .putShort(2, (short) -1).putShort(10, (short) 250);

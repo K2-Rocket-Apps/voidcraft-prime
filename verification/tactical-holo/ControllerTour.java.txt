@@ -1,11 +1,13 @@
 package dev.voidcraft.adapter.fabric.client.gamepad;
 
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalHoloScreen;
+import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatHelmWords;
 import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.gamepad.Pad.Sample;
+import dev.voidcraft.contract.seat.SeatCommand;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -48,6 +50,7 @@ public final class ControllerTour {
     private boolean flying;
     private boolean disconnected;
     private int samples;
+    private boolean looked;
     private int waiting;
     private int retries;
 
@@ -56,11 +59,29 @@ public final class ControllerTour {
         if (flying && SeatClientState.seated()) {
             client.setWindowActive(true);
             Gamepad.dispatch(client, 15, Sample.IDLE);
-            Gamepad.dispatch(client, 15, new Sample(0, -.25, .12, 0, 0, 0, .6));
+            Gamepad.profile().look = true;
+            float yaw = client.player.getYRot();
+            Gamepad.dispatch(client, 15, new Sample(0, -.25, .12, .45, 0, 0, .6));
+            looked |= client.player.getYRot() != yaw && Gamepad.stick().translateX() == 0;
             samples++;
         } else if (disconnected) {
             client.setWindowActive(true);
             Gamepad.dispatch(client, -1, Sample.IDLE);
+        } else if (SeatClientState.seated()) {
+            // Let the real helm observe neutral on a focused tick before asking for any thrust.
+            client.setWindowActive(true);
+            Gamepad.dispatch(client, 15, Sample.IDLE);
+        }
+    }
+
+    // Observe what the client actually sent after lease, neutral and autopilot checks, without a runtime test hook.
+    private static SeatCommand.FlightStick sent() {
+        try {
+            var last = FighterFlightInput.class.getDeclaredField("last");
+            last.setAccessible(true);
+            return (SeatCommand.FlightStick) last.get(null);
+        } catch (ReflectiveOperationException missing) {
+            throw new IllegalStateException("Cannot inspect the outgoing flight command", missing);
         }
     }
 
@@ -89,17 +110,48 @@ public final class ControllerTour {
             return true;
         }
         tick++;
+        if (c.screen != null) {
+            // The hidden window has no native focus. Keep the decoded device active for screen renders.
+            Gamepad.dispatch(c, 15, Sample.IDLE);
+            Gamepad.dispatch(c, 15, new Sample(0, .02, 0, 0, 0, 0, 0));
+        }
         switch (tick) {
             case 20 -> {
                 var holo = (TacticalHoloScreen) c.screen;
                 LOG.info("PADTEST tactical {}", holo.harnessState());
                 press(c, 3);
             }
+            case 22 -> shot(c, "tablet-setup");
+            case 23 -> {
+                press(c, 0);
+                if (!Gamepad.profile().tabletReady) {
+                    throw new IllegalStateException("Tablet setup did not complete");
+                }
+                LOG.info("PADTEST tablet initial setup complete");
+            }
             case 25, 37 -> press(c, 12);
             case 26 -> { shot(c, "tablet"); press(c, 1); }
             case 32 -> press(c, 7);
             case 38 -> { shot(c, "orders"); press(c, 1); }
             case 43 -> press(c, 1);
+            case 48 -> {
+                c.options.toggleCrouch().set(true);
+                c.options.toggleSprint().set(true);
+                Gamepad.dispatch(c, 15, Sample.IDLE);
+                for (int i = 0; i < 2; ++i) {
+                    Gamepad.dispatch(c, 15, new Sample(2 | 1 << 9, 0, 0, 0, 0, 0, 0));
+                    if (!c.options.keyShift.isDown() || !c.options.keySprint.isDown()) {
+                        throw new IllegalStateException("Vanilla toggle changed a held movement key");
+                    }
+                }
+                Gamepad.dispatch(c, -1, Sample.IDLE);
+                if (c.options.keyShift.isDown() || c.options.keySprint.isDown()) {
+                    throw new IllegalStateException("Disconnect left movement toggled");
+                }
+                c.options.toggleCrouch().set(false);
+                c.options.toggleSprint().set(false);
+                LOG.info("PADTEST vanilla toggle and disconnect passed");
+            }
             case 53 -> press(c, 6);
             case 59 -> {
                 if (!(c.screen instanceof FieldGuide)) {
@@ -208,16 +260,19 @@ public final class ControllerTour {
                 flying = true;
             }
             if (step == 51) {
-                LOG.info("PADTEST flight token={} stick={}", SeatHelmWords.tokenHeld(), Gamepad.stick());
-                if (samples > 10 && SeatHelmWords.tokenHeld().orElse(0) == 1 && Gamepad.stick().translateZ() > 0) {
+                var command = sent();
+                LOG.info("PADTEST flight token={} look={} sent={}", SeatHelmWords.tokenHeld(), looked, command);
+                if (looked && samples > 10 && SeatHelmWords.tokenHeld().orElse(0) == 1 && command != null
+                        && command.stick().equals(Gamepad.stick()) && command.stick().translateZ() > 0) {
                     passed++;
                 }
                 flying = false;
                 disconnected = true;
             }
             if (step == 61) {
-                LOG.info("PADTEST disconnected samples={} stick={}", samples, Gamepad.stick());
-                if (Gamepad.manual()) {
+                var command = sent();
+                LOG.info("PADTEST disconnected samples={} sent={}", samples, command);
+                if (Gamepad.manual() || command == null || !command.stick().equals(SeatCommand.Stick.CENTRED)) {
                     throw new IllegalStateException("Disconnect left thrust active");
                 }
             }

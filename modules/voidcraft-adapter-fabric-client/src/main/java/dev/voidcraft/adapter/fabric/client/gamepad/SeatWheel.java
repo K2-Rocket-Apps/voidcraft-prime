@@ -15,12 +15,22 @@ public final class SeatWheel {
     }
 
     private boolean held;
+    private boolean cancelled;
     private boolean orders;
     private int selection = -1;
     private Choice pending;
 
     public boolean open() {
         return held || orders;
+    }
+
+    boolean cancelled() {
+        return cancelled;
+    }
+
+    /** The seat owns the throttle lever and applies the same steps as the keyboard. */
+    public int leverStep() {
+        return Gamepad.pressed(LIFT) ? 100 : Gamepad.pressed(DESCEND) ? -100 : 0;
     }
 
     public Choice take() {
@@ -30,6 +40,7 @@ public final class SeatWheel {
     }
 
     void reset() {
+        cancelled = false;
         held = false;
         orders = false;
         selection = -1;
@@ -43,11 +54,13 @@ public final class SeatWheel {
 
     boolean tick(Sample sample) {
         pending = null;
+        cancelled &= Gamepad.held(STOP);
         if (!open() && !Gamepad.pressed(WHEEL)) {
             return false;
         }
         if (Gamepad.pressed(STOP)) {
             reset();
+            cancelled = true;
             return true;
         }
         held = !orders && Gamepad.held(WHEEL);
@@ -92,5 +105,7 @@ public final class SeatWheel {
         graphics.drawCenteredString(client.font, orders ? Gamepad.hint(FIRE, "") + " Confirm" : "Release",
                 x, y - 6, 0xffffffff);
         graphics.drawCenteredString(client.font, Gamepad.hint(STOP, "") + " Cancel", x, y + 6, 0xff95cded);
+        String lever = Gamepad.hint(DESCEND, "") + " -  Throttle  + " + Gamepad.hint(LIFT, "");
+        graphics.drawCenteredString(client.font, lever, x, y + 20, 0xff95cded);
     }
 }

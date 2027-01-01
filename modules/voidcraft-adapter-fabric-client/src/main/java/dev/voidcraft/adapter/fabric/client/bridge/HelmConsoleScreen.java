@@ -601,6 +601,10 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
 
     private int lastManeuver = -1;
 
+    public boolean flightActive() {
+        return HelmFlightView.on();
+    }
+
     /** The console's VIEW uses discrete presets, unlike the analog stick on a command seat. */
     public boolean padFlight(Sample input) {
         if (!HelmFlightView.on()) {
@@ -611,7 +615,7 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             flightView(false);
             return true;
         }
-        HelmManeuvers.Key key = Gamepad.held(Action.ACCEPT) ? HelmManeuvers.ALL_STOP
+        HelmManeuvers.Key key = Gamepad.pressed(Action.ACCEPT) ? HelmManeuvers.ALL_STOP
                 : input.rt() > .2 ? HelmManeuvers.FORWARD : input.lt() > .2 ? HelmManeuvers.BACK
                 : Gamepad.held(Action.NEXT) ? HelmManeuvers.UP : Gamepad.held(Action.PREVIOUS) ? HelmManeuvers.DOWN
                 : input.ly() < -.4 ? HelmManeuvers.PITCH_UP : input.ly() > .4 ? HelmManeuvers.PITCH_DOWN

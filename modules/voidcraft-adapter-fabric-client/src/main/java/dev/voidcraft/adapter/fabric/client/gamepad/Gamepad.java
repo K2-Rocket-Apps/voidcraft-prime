@@ -3,6 +3,8 @@ package dev.voidcraft.adapter.fabric.client.gamepad;
 import static dev.voidcraft.client.gamepad.Pad.Action.*;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.bridge.HelmConsoleScreen;
+import dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
@@ -44,6 +46,7 @@ public final class Gamepad {
     private static boolean active;
     private static boolean crouching;
     private static int device = -1;
+    private static Object previousOwner;
     private static SeatCommand.Stick stick = SeatCommand.Stick.CENTRED;
 
     private Gamepad() {
@@ -89,6 +92,10 @@ public final class Gamepad {
         return profile.hint(active ? layout : null, action, keyboard);
     }
 
+    public static dev.voidcraft.client.gamepad.Focus focus(Screen screen) {
+        return active ? NAV.target(screen) : null;
+    }
+
     public static boolean active() {
         return active;
     }
@@ -105,12 +112,27 @@ public final class Gamepad {
         return stick;
     }
 
+    public static void suspendFlight() {
+        PAD.suspendFlight();
+        stick = SeatCommand.Stick.CENTRED;
+    }
+
+    public static boolean setupTablet() {
+        return active && !profile.tabletReady;
+    }
+
+    public static void finishTabletSetup(boolean cruise) {
+        profile.cruise = cruise;
+        profile.tabletReady = true;
+        save(profile);
+    }
+
     public static boolean looking() {
         return active && profile.look;
     }
 
     public static boolean stopping() {
-        return held(STOP) && !WHEEL_MENU.open();
+        return held(STOP) && !WHEEL_MENU.open() && !WHEEL_MENU.cancelled();
     }
 
     public static boolean manual() {
@@ -131,7 +153,7 @@ public final class Gamepad {
         sample = Sample.IDLE;
         stick = SeatCommand.Stick.CENTRED;
         crouching = false;
-        HELD.forEach(key -> key.setDown(false));
+        HELD.forEach(key -> ((PadKeyAccessor) key).voidcraft$down(false));
         HELD.clear();
         WHEEL_MENU.reset();
         NAV.reset();
@@ -173,8 +195,11 @@ public final class Gamepad {
             for (int i = 0; i <= GLFW.GLFW_GAMEPAD_BUTTON_LAST; i++) {
                 mask |= state.buttons(i) == GLFW.GLFW_PRESS ? 1 << i : 0;
             }
+            boolean navigating = client.screen != null
+                    ? !(client.screen instanceof HelmConsoleScreen helm && helm.flightActive())
+                    : WHEEL_MENU.open() || SeatClientState.seated() && (mask & 1 << profile.button(WHEEL)) != 0;
             dispatch(client, id, profile.sample(mask, new double[] {state.axes(0), state.axes(1), state.axes(2),
-                    state.axes(3), (state.axes(4) + 1) / 2, (state.axes(5) + 1) / 2}));
+                    state.axes(3), (state.axes(4) + 1) / 2, (state.axes(5) + 1) / 2}, navigating));
         }
     }
 
@@ -183,6 +208,10 @@ public final class Gamepad {
         boolean seated = SeatClientState.seated();
         Object owner = WarpInputGate.holds() ? WarpInputGate.class : screen != null ? screen
                 : seated ? client.player.getVehicle() : client.player;
+        if (owner != previousOwner) {
+            release();
+            previousOwner = owner;
+        }
         device = id;
         boolean ready = PAD.update(id, input, owner);
         if (!ready) {
@@ -218,7 +247,7 @@ public final class Gamepad {
 
     private static void seat(Minecraft client, Sample input) {
         if (WHEEL_MENU.tick(input)) {
-            PAD.clear();
+            suspendFlight();
             return;
         }
         if (pressed(MENU)) {
@@ -294,15 +323,17 @@ public final class Gamepad {
     private static void hold(KeyMapping key, boolean pressed) {
         if (pressed) {
             HELD.add(key);
-            key.setDown(true);
+            ((PadKeyAccessor) key).voidcraft$down(true);
         } else if (HELD.remove(key)) {
-            key.setDown(false);
+            ((PadKeyAccessor) key).voidcraft$down(false);
         }
     }
 
     private static void click(KeyMapping key, Action action) {
-        if (pressed(action)) {
-            KeyMapping.click(KeyBindingHelper.getBoundKeyOf(key));
+        if (pressed(action) && !WarpInputGate.blocks(key)) {
+            // A pad action names one mapping even when keyboard keys are shared or unbound.
+            var mapping = (PadKeyAccessor) key;
+            mapping.voidcraft$clicks(mapping.voidcraft$clicks() + 1);
         }
     }
 }

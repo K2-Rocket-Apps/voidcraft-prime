@@ -159,6 +159,60 @@ class GamepadTest {
     }
 
     @Test
+    void firstBootAndThrottleModeBelongToTheIndividualPilot(@TempDir Path dir) throws Exception {
+        Profile profile = new Profile();
+        assertFalse(profile.tabletReady);
+        profile.tabletReady = true;
+        profile.cruise = true;
+        profile.save(dir.resolve("a.properties"));
+        assertTrue(Profile.load(dir.resolve("a.properties")).tabletReady);
+        assertFalse(Profile.load(dir.resolve("b.properties")).tabletReady);
+    }
+
+    @Test
+    void lowAnalogGainCannotDisableAttackUseOrZoom() {
+        Profile profile = new Profile();
+        profile.tunes[4] = new Tune(.2, .1, .1, true, Curve.SMOOTH);
+        var full = profile.sample(0, new double[] {0, 0, 0, 0, 1, 0});
+        assertEquals(-.1, full.lt(), 1e-6);
+        assertTrue(full.down(profile.button(Action.USE)));
+        assertTrue(full.down(profile.button(Action.ZOOM_OUT)));
+        assertFalse(profile.sample(0, new double[] {0, 0, 0, 0, .19, 0}).down(15));
+    }
+
+    @Test
+    void relinquishingFlightControlClearsCruiseUntilNeutral() {
+        Pad pad = new Pad();
+        Profile profile = new Profile();
+        profile.cruise = true;
+        Sample thrust = new Sample(0, 0, 0, 0, 0, 0, 1);
+        assertTrue(pad.flight(thrust, profile).translateZ() > 0);
+        pad.suspendFlight();
+        assertEquals(SeatCommand.Stick.CENTRED, pad.flight(thrust, profile));
+        assertEquals(SeatCommand.Stick.CENTRED, pad.flight(Sample.IDLE, profile));
+        assertTrue(pad.flight(thrust, profile).translateZ() > 0);
+    }
+
+    @Test
+    void wheelCanStillPointDownToStandWithInvertedLowGainFlightAxes() {
+        Profile p = new Profile();
+        p.tunes[1] = new Tune(.2, 0, .1, true, Curve.LINEAR);
+        var down = new double[] {0, 1, 0, 0, 0, 0};
+        assertEquals(-.1, p.sample(0, down).ly(), 1e-6);
+        assertEquals(1, p.sample(0, down, true).ly());
+        assertTrue(p.sample(0, new double[] {.02, .01, 0, 0, 0, 0}, true).idle());
+    }
+
+    @Test
+    void stopIsANewPhysicalInputEvenDuringCruise() {
+        var handoff = new dev.voidcraft.client.seat.FighterHandoff();
+        int cruise = Pad.flightKeys(new SeatCommand.Stick(0, 0, 80, 0, 0, 0), false);
+        handoff.computerOrder(cruise);
+        assertFalse(handoff.manual(true, cruise, false));
+        assertTrue(handoff.manual(true, Pad.flightKeys(SeatCommand.Stick.CENTRED, true), false));
+    }
+
+    @Test
     void heldControlsCannotCrossMenusOrHotPlug() {
         var pad = new Pad();
         var held = new Sample(1, 1, 0, 0, 0, 0, 0);

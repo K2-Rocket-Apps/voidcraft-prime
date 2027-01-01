@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 /** Paged even at minimum GUI size. A replacement binding swaps positions in its own context. */
 public final class Settings extends Screen {
@@ -48,6 +49,17 @@ public final class Settings extends Screen {
             button(1, 2, "Sneak   " + (profile.toggle ? "Toggle" : "Hold"), () -> profile.toggle = !profile.toggle);
             addRenderableWidget(new AbstractSliderButton(width / 2 - 148, 104, 296, 20,
                     strength(), profile.strength / 100.0) {
+                @Override
+                public boolean keyPressed(int key, int scan, int mods) {
+                    if (Gamepad.active() && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT)) {
+                        value = Math.max(0, Math.min(1, value + (key == GLFW.GLFW_KEY_LEFT ? -.025 : .025)));
+                        applyValue();
+                        updateMessage();
+                        return true;
+                    }
+                    return super.keyPressed(key, scan, mods);
+                }
+
                 @Override
                 protected void updateMessage() {
                     setMessage(strength());

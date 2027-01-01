@@ -74,12 +74,13 @@ try {
     }
     if ($ControllerTour) {
         $log = Join-Path $game 'logs/latest.log'
-        foreach ($expected in @('PADTEST finished 12/12 stops', 'PADTEST disconnected', 'PADTEST flight token=OptionalInt[1]')) {
+        foreach ($expected in @('PADTEST tablet initial setup complete', 'PADTEST finished 12/12 stops',
+                'PADTEST disconnected', 'PADTEST flight token=OptionalInt[1]', 'submitted voidcraft:helm.set_intent')) {
             if (-not (Select-String -SimpleMatch -LiteralPath $log -Pattern $expected -Quiet)) {
                 throw "Controller tour missed $expected. See $log"
             }
         }
-        foreach ($name in @('tablet','orders','wrist','settings','conn_seat')) {
+        foreach ($name in @('tablet-setup', 'tablet', 'orders', 'wrist', 'settings', 'conn_seat')) {
             if (-not (Test-Path -LiteralPath (Join-Path $game "screenshots/$name.png") -PathType Leaf)) {
                 throw "Missing controller capture $name"
             }

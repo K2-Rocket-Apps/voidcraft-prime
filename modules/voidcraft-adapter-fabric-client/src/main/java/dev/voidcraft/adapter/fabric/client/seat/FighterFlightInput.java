@@ -251,6 +251,7 @@ public final class FighterFlightInput {
         }
         boolean control = !released && SeatHelmWords.tokenHeld().orElse(0) == 1;
         if (!control) {
+            Gamepad.suspendFlight();
             resetSteering();
             needsNeutral = true;
             last = null;
@@ -267,11 +268,15 @@ public final class FighterFlightInput {
         if (flying && needsNeutral && neutralKeys()) {
             needsNeutral = false;
         }
+        if (needsNeutral) {
+            Gamepad.suspendFlight();
+        }
         flying &= !needsNeutral;
         boolean automatic = SeatHelmWords.word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_MODE).orElse(0) != 0;
         boolean manual = HANDOFF.manual(automatic, flying ? flightKeys() : 0, flying && !looking && mouseMoved);
         mouseMoved = false;
         if (!manual) {
+            Gamepad.suspendFlight();
             // Even a centred FlightStick cancels autopilot. Do not send neutral or generated correction here.
             resetSteering();
             last = null;
@@ -319,7 +324,7 @@ public final class FighterFlightInput {
         if (entity != client.player || !active() || !takesKeys(client)) {
             return false;
         }
-        if (down("free_look")) {
+        if (down("free_look") || Gamepad.looking()) {
             resetSteering();
             if (SeatChaseView.on()) {
                 SeatChaseView.orbit(yawDelta * 0.15, pitchDelta * 0.15);
@@ -509,7 +514,7 @@ public final class FighterFlightInput {
     }
 
     private static int flightKeys() {
-        int mask = Gamepad.manual() ? 1 << 24 : 0;
+        int mask = dev.voidcraft.client.gamepad.Pad.flightKeys(Gamepad.stick(), Gamepad.stopping());
         for (int index = 0; index < FLIGHT_KEYS.length; index++) {
             if (index == 9 && style != PilotControlStyle.MOUSE_STRAFE && style != PilotControlStyle.COURSE_CAST
                     || (index == 10 || index == 11) && style != PilotControlStyle.KEYBOARD_HELM
@@ -606,6 +611,13 @@ public final class FighterFlightInput {
 
     private static void announce(Minecraft client) {
         if (client.player != null) {
+            if (Gamepad.active()) {
+                var orders = Gamepad.hint(dev.voidcraft.client.gamepad.Pad.Action.COMMANDS, "");
+                var confirm = Gamepad.hint(dev.voidcraft.client.gamepad.Pad.Action.FIRE, "");
+                client.player.displayClientMessage(Component.literal("Flight   /   Stand    " + orders
+                        + "   Orders, point down and press " + confirm), true);
+                return;
+            }
             client.player.displayClientMessage(Component.translatable(fighter
                     ? "message.voidcraft.fighter.settings" : "message.voidcraft.fighter.capital",
                     stabilization() ? "ON" : "OFF", damping() ? "ON" : "OFF",

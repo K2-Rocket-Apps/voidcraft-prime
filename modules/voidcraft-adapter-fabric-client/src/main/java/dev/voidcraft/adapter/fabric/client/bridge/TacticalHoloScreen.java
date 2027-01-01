@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
 import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.client.gamepad.Focus;
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
@@ -582,7 +583,9 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             graphics.fill(0, 0, width, height, 0xFF02070D);
             graphics.flush();
         }
-        TacticalHoloFrame f = gather(graphics, mouseX, mouseY);
+        Focus focus = Gamepad.focus(this);
+        TacticalHoloFrame f = gather(graphics, focus == null ? mouseX : focus.cx(),
+                focus == null ? mouseY : focus.cy());
         frame = f;
         tank.ease(f);
         double scale = f.layout.unit() / minecraft.getWindow().getGuiScale();
@@ -1265,6 +1268,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             return;
         }
         // A modal sheet inserts a full-window dismissal hit after the page. Ignore the controls it covers.
+        int start = targets.size();
         for (int i = frame.keys.size() - 1; i >= 0; i--) {
             var key = frame.keys.get(i);
             var box = key.box();
@@ -1275,6 +1279,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 targets.add(guiBox(box));
             }
         }
+        java.util.Collections.reverse(targets.subList(start, targets.size()));
     }
 
     private Focus guiBox(HoloLayout.Box box) {

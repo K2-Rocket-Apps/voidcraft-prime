@@ -19,6 +19,7 @@ public final class Profile {
     public boolean cruise;
     public boolean look;
     public boolean toggle;
+    public boolean tabletReady;
     public int strength = 65;
     public Layout layout;
     private final EnumMap<Action, Integer> bindings = new EnumMap<>(Action.class);
@@ -33,11 +34,26 @@ public final class Profile {
     }
 
     public Sample sample(int buttons, double[] raw) {
+        return sample(buttons, raw, false);
+    }
+
+    public Sample sample(int buttons, double[] raw, boolean navigating) {
         double[] out = new double[6];
         for (int i = 0; i < out.length; ++i) {
-            out[i] = tunes[i].apply(raw[sources[i]]);
+            Tune tune = tunes[i];
+            if (i < 2 && navigating) {
+                tune = new Tune(tune.inner(), tune.outer(), 1, false, Curve.LINEAR);
+            }
+            out[i] = tune.apply(raw[sources[i]]);
         }
-        int digital = buttons | (Math.abs(out[4]) > .45 ? 1 << 15 : 0) | (Math.abs(out[5]) > .45 ? 1 << 16 : 0);
+        // A low flight gain must never make a digital action (use, fire, zoom) unreachable.
+        int digital = buttons;
+        for (int trigger = 4; trigger <= 5; trigger++) {
+            double pressure = raw[sources[trigger]];
+            if (Double.isFinite(pressure) && pressure > Math.max(.45, tunes[trigger].inner())) {
+                digital |= 1 << (11 + trigger);
+            }
+        }
         return new Sample(digital, out[0], out[1], out[2], out[3], out[4], out[5]);
     }
 
@@ -94,6 +110,7 @@ public final class Profile {
         Properties p = new Properties();
         p.setProperty("cruise", Boolean.toString(cruise));
         p.setProperty("look", Boolean.toString(look));
+        p.setProperty("tabletReady", Boolean.toString(tabletReady));
         p.setProperty("toggle", Boolean.toString(toggle));
         p.setProperty("strength", Integer.toString(strength));
         if (layout != null) {
@@ -124,6 +141,7 @@ public final class Profile {
             p.load(in);
             result.cruise = Boolean.parseBoolean(p.getProperty("cruise"));
             result.look = Boolean.parseBoolean(p.getProperty("look"));
+            result.tabletReady = Boolean.parseBoolean(p.getProperty("tabletReady"));
             result.toggle = Boolean.parseBoolean(p.getProperty("toggle"));
             result.strength = Math.min(100, Math.max(0, Integer.parseInt(p.getProperty("strength", "65"))));
             if (p.containsKey("layout")) {

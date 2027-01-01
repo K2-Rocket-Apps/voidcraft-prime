@@ -29,6 +29,7 @@ interface NativeCall {
         Object output = null;
         for (int i = 0; i < signature.length(); i++) {
             String field = switch (signature.charAt(i)) {
+                case 'b' -> "JAVA_BYTE";
                 case 'i' -> "JAVA_INT";
                 case 'l' -> "JAVA_LONG";
                 case 'p' -> "ADDRESS";

@@ -32,6 +32,7 @@
     "LocalPlayerGravityPoseMixin",
     "MinecraftSeatMixin",
     "ListFocusAccessor",
+    "PadKeyAccessor",
     "ContainerFocusAccessor",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
