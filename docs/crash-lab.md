@@ -32,16 +32,20 @@ folder. Recordings of capital ships are big. Do not commit them.
 
 ## Reading the two debris percentages
 
-The first percentage divides the kinetic energy of debris by the reference used for the balance checks.
+The first percentage divides the energy charged to debris by the reference used for the balance checks.
+This charge includes motion carried away and energy dissipated when a ship accelerates loose blocks.
+For example, a one-tonne ship moving at 10 m/s picks up a stationary tonne at its centre. Both continue
+at 5 m/s. The block carries 12.5 kJ and 25 kJ was dissipated. The charge is 37.5 kJ.
+
 That reference adds the relative energy of the planned pairs and positive outside work. In a pile it can
 be smaller than the debris energy. Two ships flying together at 60 m/s have no closing speed, but blocks
 broken off either ship can carry 60 m/s of forward motion.
 
 The second line compares quantities measured in the same frame. Start with the kinetic energy of all the
 bodies, add net outside work and subtract the motion of surviving bodies and of any bodies taken out by the
-caller. Of that loss, how much left with the debris? The line gives both quantities in MJ and a percentage
+caller. How much of that loss was charged to debris? The line gives both quantities in MJ and a percentage
 when the loss is positive. For two 125 t ships, one at rest and one at 80 m/s, the reference is 200 MJ.
-If two 100 t wrecks continue at 40 m/s, they keep 160 of the original 400 MJ. Debris carrying 40 MJ accounts
+If two 100 t wrecks continue at 40 m/s, they keep 160 of the original 400 MJ. A 40 MJ debris charge accounts
 for 16.7% of the 240 MJ removed, or 20% of the pair reference. Neither percentage changes a pass mark.
 
 ## The judge

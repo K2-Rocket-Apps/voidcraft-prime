@@ -22,8 +22,8 @@ import java.util.TreeMap;
  * @param atStake        reference for residuals, from relative motion at the planned meetings and outside work
  * @param damage         joules of damage, worked out from the material table
  * @param unpaidShare    the share of the damage that slowed nobody
- * @param debrisShare    energy carried by debris divided by the pair reference, which can be smaller
- * @param debrisJoules   kinetic energy carried away by broken blocks in the simulation frame
+ * @param debrisShare    cost of debris divided by the pair reference, which can be smaller
+ * @param debrisJoules   energy lost with loose blocks, including losses while accelerating them
  * @param removedJoules  initial kinetic energy plus net work, less removed bodies and surviving motion
  * @param energyError    the most energy that was missing or too much after any step, as a share of what was at stake
  * @param momentumError  the same for momentum
@@ -80,7 +80,7 @@ public record CrashReport(String title, String table, long steps, List<MeetingRe
                 + " worst overlap %.2f, marked %d%n",
                 atStake / 1e6, damage / 1e6, 100 * unpaidShare, 100 * debrisShare, 100 * energyError,
                 100 * momentumError, worstOverlap, marked));
-        text.append(String.format(Locale.ROOT, "  %.1f MJ in debris of %.1f MJ removed",
+        text.append(String.format(Locale.ROOT, "  %.1f MJ charged to debris of %.1f MJ removed",
                 debrisJoules / 1e6, removedJoules / 1e6));
         if (removedJoules > 0.0) {
             text.append(String.format(Locale.ROOT, " (%.1f%%)", 100.0 * debrisJoules / removedJoules));
