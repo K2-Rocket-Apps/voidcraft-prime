@@ -106,4 +106,94 @@ final class ClientShipStoreTest {
         reconnect.appear(1, 1, view(B, 11, 0, 0));
         assertEquals(Optional.of(B), reconnect.resolve(1, 1));
     }
+
+    @Test
+    void interleavedSectionTransfersPublishInCompletionOrderAndKeepMidCrashEdits() {
+        assertTrue(store.reserve(1, 1, A, 19, 0, 7));
+        assertEquals(Optional.of(A), store.resolve(1, 1));
+        assertEquals(Optional.of(A), store.permanent(19));
+        assertTrue(store.appear(1, 2, view(B, 20, 0, 9)));
+        assertTrue(store.update(1, 1, 7, view(A, 19, 0, 8)));
+        assertTrue(store.update(1, 1, 8, view(A, 19, 0, 10)));
+        assertTrue(store.view(A).isEmpty());
+        assertTrue(store.snapshot(1, 1, view(A, 19, 0, 7)));
+        assertEquals(10, store.view(A).orElseThrow().hullVersion());
+        assertEquals(9, store.view(B).orElseThrow().hullVersion());
+        assertTrue(store.request().isEmpty());
+    }
+
+    @Test
+    void incompleteArrivalCanLeaveAndCannotBeReplacedByLateSections() {
+        store.reserve(1, 1, A, 19, 0, 7);
+        assertThrows(IllegalArgumentException.class, () -> store.reserve(1, 2, A, 20, 0, 7));
+        assertThrows(IllegalArgumentException.class, () -> store.reserve(1, 2, B, 19, 0, 7));
+        assertThrows(IllegalArgumentException.class, () -> store.snapshot(1, 1, view(B, 19, 0, 7)));
+        assertFalse(store.snapshot(1, 1, view(A, 19, 0, 6)));
+        assertTrue(store.leave(1, 1));
+        assertTrue(store.permanent(19).isEmpty());
+        assertTrue(store.appear(1, 2, view(A, 19, 0, 10)));
+        assertFalse(store.snapshot(1, 1, view(A, 19, 0, 11)));
+        assertEquals(10, store.view(A).orElseThrow().hullVersion());
+    }
+
+    @Test
+    void restartAtANewIncarnationJumpsOnlyItsOwnTimeline() {
+        store.bundle(1, 100, 0);
+        store.appear(1, 1, view(A, 10, 2, 5));
+        store.appear(1, 2, view(B, 11, 2, 5));
+        store.bundle(1, 101, 50_000_000);
+        store.snapshot(1, 1, view(A, 10, 3, 5));
+        assertEquals(101, store.poseTime(A, 3, 101, 1, false, 50_000_000));
+        assertEquals(99, store.poseTime(B, 2, 101, 1, false, 50_000_000));
+        assertThrows(IllegalArgumentException.class, () -> store.poseTime(A, 2, 100, 1, false, 50_000_000));
+        store.moveTo(2);
+        assertEquals(99, store.poseTime(B, 2, 101, 1, false, 50_000_000));
+        assertEquals(101, store.poseTime(A, 3, 101, 1, true, 3_000_000_000L));
+        assertEquals(106, store.poseTime(B, 2, 100, 1, false, 3_000_000_000L));
+    }
+
+    @Test
+    void anIncompleteTransferSurvivingAMoveMustResumeOnTheNewVisit() {
+        store.reserve(1, 1, A, 19, 0, 7);
+        store.update(1, 1, 7, view(A, 19, 0, 8));
+        store.moveTo(2);
+        assertFalse(store.snapshot(1, 1, view(A, 19, 0, 7)));
+        assertEquals(Optional.of(A), store.request());
+        assertFalse(store.snapshot(2, 1, view(A, 19, 0, 7)));
+        assertEquals(Optional.of(A), store.request());
+        assertTrue(store.snapshot(2, 1, view(A, 19, 0, 8)));
+        assertTrue(store.request().isEmpty());
+    }
+
+    @Test
+    void anEditBetweenTheResendRequestAndTheLastPieceSurvives() {
+        store.appear(1, 1, view(A, 10, 0, 5));
+        assertFalse(store.update(1, 1, 7, view(A, 10, 0, 8)));
+        assertEquals(Optional.of(A), store.request());
+        assertFalse(store.update(1, 1, 8, view(A, 10, 0, 9)));
+        assertEquals(5, store.view(A).orElseThrow().hullVersion());
+        assertTrue(store.snapshot(1, 1, view(A, 10, 0, 8)));
+        assertEquals(9, store.view(A).orElseThrow().hullVersion());
+        assertTrue(store.request().isEmpty());
+    }
+
+    @Test
+    void twoHolesMustRescheduleOneRequestAndKeepTheLastCompleteHullVisible() {
+        store.appear(1, 1, view(A, 10, 0, 5));
+        store.update(1, 1, 7, view(A, 10, 0, 8));
+        store.request();
+        store.update(1, 1, 9, view(A, 10, 0, 10));
+        assertFalse(store.snapshot(1, 1, view(A, 10, 0, 8)));
+        assertEquals(Optional.of(A), store.request());
+        assertTrue(store.request().isEmpty());
+        assertEquals(5, store.view(A).orElseThrow().hullVersion());
+        assertTrue(store.snapshot(1, 1, view(A, 10, 0, 10)));
+    }
+
+    @Test
+    void incarnationCannotRewindTheHullCounter() {
+        store.appear(1, 1, view(A, 10, 2, 5));
+        assertFalse(store.snapshot(1, 1, view(A, 10, 3, 1)));
+        assertEquals(2, store.view(A).orElseThrow().incarnation());
+    }
 }

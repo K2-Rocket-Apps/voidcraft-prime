@@ -33,6 +33,10 @@ final class ShipPlaybackClock {
         return true;
     }
 
+    long newestTick() {
+        return Math.max(0, newest);
+    }
+
     double time(long now) {
         if (newest < 0) {
             throw new IllegalStateException("no ship tick received");
