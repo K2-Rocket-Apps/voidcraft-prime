@@ -47,8 +47,24 @@ public final class DeckStep {
         var to = feet.plus(new ModelVector(x, y + reach, z));
         List<BodySlide.Shape> shapes = nearby.apply(BlockRegion.between(lower(from), to.containingCell()));
         var slide = BodySlide.resolve(body, frame.toWorld(wanted), frame, shapes);
-        boolean supported = !slide.embedded() && slide.contacts().stream().anyMatch(c -> c.normal().dot(up) > 0.5);
-        return new Result(feet.plus(frame.toModel(slide.travelled())), slide, supported);
+        var end = feet.plus(frame.toModel(slide.travelled()));
+        boolean supported = !slide.embedded() && supported(bounds(frame, end, half), frame, up, shapes);
+        return new Result(end, slide, supported);
+    }
+
+    /** Only an immediate stop against deck gravity at the final position supports the next step. */
+    private static boolean supported(WorldAabb body, ShipFrame frame, WorldVector up, List<BodySlide.Shape> shapes) {
+        var down = new BodySweep(body, up.scaled(-1), frame);
+        for (var shape : shapes) {
+            var contact = down.hit(shape.cell(), shape.box());
+            if (contact.isPresent()) {
+                var hit = contact.orElseThrow();
+                if (hit.fraction() == 0 && hit.penetration() == 0 && hit.normal().dot(up) > 0.5) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static double radius(WorldVector axis, WorldVector half) {
