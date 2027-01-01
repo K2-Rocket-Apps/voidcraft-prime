@@ -182,4 +182,42 @@ class CompletedStepsTest {
         assertEquals(1, result.stale().size());
         assertEquals(0, result.written());
     }
+
+    @Test
+    void aChildLossReadsTheParentSnapshotEvenIfTheSplitWasAlreadyPublished() {
+        var before = view(0, region.view().body(A));
+        var split = new Change.Split(1, A, B, Optional.empty(), CellMask.of(List.of(CELL)), CellMask.EMPTY,
+                WorldVector.ZERO, WorldVector.ZERO);
+        var both = view(1, before.body(A), region.view().body(B));
+        var gone = new Change.CellLost(2, B, CELL, LabTables.block("voidcraft:hull_plating"),
+                LossCause.CRUSHED, Optional.empty(), Optional.empty());
+        var started = new StepResult(both, List.of(split), List.of(), List.of());
+        var partial = new StepResult(view(2, both.body(A), both.body(B)), List.of(gone),
+                List.of(), List.of(), Set.of(B));
+        var tick = buffer.collect(before, new TickResult(List.of(started, partial), List.of()), 23);
+        var prior = tick.steps().get(1).view();
+        var restored = new CompletedSteps(2);
+        restored.restore(prior, buffer.snapshot(partial.view()));
+        var done = new StepResult(view(3, both.body(A), both.body(B)), List.of(), List.of(), List.of());
+        var ready = restored.collect(prior, new TickResult(List.of(done), List.of()), 24);
+        var writes = new DamageWrites(1);
+        writes.enqueue(24, ready);
+        var result = writes.apply(new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                return seal == 23 && edit.body().equals(A);
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return edit.body().equals(B);
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertEquals(B, edit.body());
+            }
+        });
+        assertEquals(1, result.written());
+    }
 }

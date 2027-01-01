@@ -283,7 +283,9 @@ class LiveRegionTest {
         live.open();
         region.removeCell(SHIP, cell);
         live.seal(StepInput.NONE, true);
-        live.open(tick -> assertTrue(region.giveBack(SHIP, cell, plate)));
+        var actual = live.open(tick -> assertTrue(region.giveBack(SHIP, cell, plate))).orElseThrow();
+        assertEquals(region.view().body(SHIP).cells(), actual.steps().get(actual.steps().size() - 1)
+                .view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).cells(), live.view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).mass(), live.view().body(SHIP).mass());
     }
@@ -334,6 +336,26 @@ class LiveRegionTest {
         assertEquals(ships.view().step(), loaded.view().step());
         assertTrue(loaded.openWorld(blocks, ignored -> { }).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> loaded.seal(23, StepInput.NONE, true));
+        long previous = loaded.view().body(SHIP).finishedSteps();
         loaded.seal(24, StepInput.NONE, true);
+        loaded.openWorld(new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                assertEquals(24, seal);
+                return true;
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return true;
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertTrue(seen.add(edit));
+            }
+        }, ignored -> { });
+        assertTrue(loaded.writing() || loaded.view().body(SHIP).finishedSteps() > previous,
+                "admitted writes cannot delay the next solver tick a second time");
     }
 }
