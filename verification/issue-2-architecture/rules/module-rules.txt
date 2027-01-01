@@ -64,6 +64,7 @@ module voidcraft-diagnostics          voidcraft-diagnostics          dev.voidcra
 module voidcraft-adapter-fake         voidcraft-adapter-fake         dev.voidcraft.adapter.fake           allowlist
 # ADR-0183: Voidcraft's own ship engine, in plain Java.
 module voidcraft-engine               voidcraft-engine               dev.voidcraft.engine                 allowlist
+module voidcraft-adapter-engine-client voidcraft-adapter-engine-client dev.voidcraft.adapter.engine.client open
 module voidcraft-adapter-vs           voidcraft-adapter-vs           dev.voidcraft.adapter.vs             open
 module voidcraft-adapter-vs-client    voidcraft-adapter-vs-client    dev.voidcraft.adapter.vs.client      open
 module voidcraft-adapter-fabric       voidcraft-adapter-fabric       dev.voidcraft.adapter.fabric         open
@@ -113,6 +114,7 @@ allow voidcraft-adapter-vs            voidcraft-domain
 # adapter is what supplies the world-save path both need a platform module for.
 allow voidcraft-adapter-vs            voidcraft-persistence
 
+allow voidcraft-adapter-engine-client voidcraft-model
 allow voidcraft-adapter-vs-client     voidcraft-model
 allow voidcraft-adapter-vs-client     voidcraft-contract
 
@@ -385,6 +387,7 @@ permit voidcraft-bootstrap             com.mojang
 # is either leaking authority or will classload a server-only type on a client.
 forbid voidcraft-client                net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-fabric-client net.minecraft.server SERVER_TYPE_IN_CLIENT
+forbid voidcraft-adapter-engine-client net.minecraft.server SERVER_TYPE_IN_CLIENT
 forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIENT
 # Static console mesh preparation reads shared resource interfaces; it never reads a server world.
 # PackType is the shared resource enum; CLIENT_RESOURCES registers the viewscreen reload boundary (#626).

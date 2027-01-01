@@ -257,6 +257,7 @@ sourceSets {
     }
     client {
         java.setSrcDirs([
+            file("modules/voidcraft-adapter-engine-client/src/main/java"),
             file("modules/voidcraft-adapter-vs-client/src/main/java"),
             file("modules/voidcraft-adapter-fabric-client/src/main/java"),
             file("modules/voidcraft-client/src/main/java")
@@ -276,6 +277,7 @@ sourceSets {
     test {
         java.setSrcDirs([
             file("modules/voidcraft-adapter-vs/src/test/java"),
+            file("modules/voidcraft-adapter-engine-client/src/test/java"),
             file("modules/voidcraft-adapter-vs-client/src/test/java"),
             // voidcraft-adapter-fabric had no test root at all, which is why the physical
             // console's own button mapping was the one part of the flight path nothing covered.
