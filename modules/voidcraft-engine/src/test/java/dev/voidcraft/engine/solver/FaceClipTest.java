@@ -33,7 +33,8 @@ class FaceClipTest {
             // and arrives at the plate at 98%, so only one of its two cells can be hit.
             double x = sign > 0 ? 0.991 : 0.009;
             var start = BodyMotion.still(new WorldPoint(x, 0, -10.0098), Rotation.IDENTITY);
-            region.add(BodyStart.hull(new BodyId(1), bow.with(table), start.moving(new WorldVector(0.6 * sign, 0, 0.6))));
+            region.add(BodyStart.hull(new BodyId(1), bow.with(table),
+                    start.moving(new WorldVector(0.6 * sign, 0, 0.6))));
             region.add(BodyStart.hull(new BodyId(2), plate.with(table),
                     BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
             var result = region.step(StepInput.NONE);
