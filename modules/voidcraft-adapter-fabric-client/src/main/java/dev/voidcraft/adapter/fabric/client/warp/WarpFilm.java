@@ -115,15 +115,43 @@ final class WarpFilm {
         }
     }
 
+    private static String sought;
+    private static int looks;
+
+    /** Filming only: looks round, a step a tick, until what is under the crosshair is the block that is sought. */
+    private static void seek(Minecraft client) {
+        if (sought == null || client.player == null || client.level == null) {
+            return;
+        }
+        boolean found = looks > 1 && client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && client.level.getBlockState(
+                        hit.getBlockPos()).getBlock().getDescriptionId().endsWith("." + sought);
+        if (found || looks > 4 * 45) {
+            LOGGER.info("WARP-FILM screen face {}: {}", sought, found ? "found" : "none");
+            sought = null;
+            return;
+        }
+        if (looks == 0) {
+            client.player.turn(0.0, -200.0 / 0.15);
+        } else if (looks == 1) {
+            client.player.turn(0.0, 100.0 / 0.15);
+        } else {
+            client.player.turn(8.0 / 0.15, looks % 45 == 0 ? 15.0 / 0.15 : 0.0);
+        }
+        looks++;
+    }
+
     /**
      * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
      * is looked at, as a player opens the Helm; {@code map}, {@code scan}, {@code survey} and {@code chase} open that
-     * screen over the one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code key N}
+     * screen over the one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code face BLOCK}
+     * looks round until that block, as {@code helm_console}, is under the crosshair, {@code key N}
      * presses the key with GLFW's number N on the open screen, {@code press WORDS} the button with those words on it as
      * a click does, {@code what} only says what is open, and {@code close}
      * closes them all.
      */
     private static void open(Minecraft client) {
+        seek(client);
         Path cue = client.gameDirectory.toPath().resolve("warp-screen.txt");
         if (!Files.exists(cue)) {
             return;
@@ -137,6 +165,11 @@ final class WarpFilm {
                 String[] by = wanted.substring(5).split(" ");
                 client.player.turn(Float.parseFloat(by[0]) / 0.15, Float.parseFloat(by[1]) / 0.15);
                 LOGGER.info("WARP-FILM screen {}: done", wanted);
+                return;
+            }
+            if (wanted.startsWith("face ")) {
+                sought = wanted.substring(5);
+                looks = 0;
                 return;
             }
             if (wanted.startsWith("key ")) {

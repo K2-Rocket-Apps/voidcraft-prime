@@ -3,72 +3,64 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import java.util.Map;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.server.Bootstrap;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /** A panel, a frame or a bar goes to the graphics card in one go, not box by box. */
 class HoloChromeBatchTest {
 
-    @BeforeAll
-    static void theGamesRegistries() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
-    }
-
-    /** Takes every box and sends nothing. */
-    private static final class Kept extends MultiBufferSource.BufferSource {
-        private final BufferBuilder builder;
+    /** Counts the boxes and how often they are sent: the game sends each at once, unless they are drawn managed. */
+    private static final class Counted extends GuiGraphics {
         private int boxes;
+        private int waiting;
+        private int sent;
+        private boolean managed;
 
-        private Kept(BufferBuilder builder) {
-            super(builder, Map.of());
-            this.builder = builder;
+        private Counted() {
+            super(null, null);
+        }
+
+        private void box() {
+            boxes++;
+            waiting++;
+            if (!managed) {
+                flush();
+            }
         }
 
         @Override
-        public VertexConsumer getBuffer(RenderType type) {
-            if (!builder.building()) {
-                builder.begin(type.mode(), type.format());
-            }
-            boxes++;
-            return builder;
+        public void fill(int x0, int y0, int x1, int y1, int z, int argb) {
+            box();
         }
-    }
 
-    /** Counts what is sent. */
-    private static final class Counted extends GuiGraphics {
-        private final Kept kept;
-        private int sent;
-        private int drawn;
+        @Override
+        public void fillGradient(int x0, int y0, int x1, int y1, int from, int to, int z) {
+            box();
+        }
 
-        private Counted(Kept kept) {
-            super(null, kept);
-            this.kept = kept;
+        @Override
+        public void drawManaged(Runnable draw) {
+            managed = true;
+            try {
+                super.drawManaged(draw);
+            } finally {
+                managed = false;
+            }
         }
 
         @Override
         public void flush() {
-            if (kept.boxes > drawn) {
-                sent++;
-                drawn = kept.boxes;
-            }
+            sent += waiting > 0 ? 1 : 0;
+            waiting = 0;
         }
     }
 
-    private final Counted graphics = new Counted(new Kept(new BufferBuilder(1 << 16)));
+    private final Counted graphics = new Counted();
 
     @Test
     void aWholePanelIsSentOnce() {
         HoloChrome.panel(graphics, 20, 20, 300, 200, 0xFF38E1FF, true);
-        assertEquals(1, graphics.sent, "for its " + graphics.kept.boxes + " boxes");
+        assertEquals(1, graphics.sent, "for its " + graphics.boxes + " boxes");
     }
 
     @Test
