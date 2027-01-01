@@ -911,6 +911,10 @@ public final class RegionSolver {
         return body;
     }
 
+    /** Every surviving piece still belongs to its parent's tentative solve until the step is accepted. */
+    private record End(Start start, Mover mover, Reach reach) {
+    }
+
     /**
      * Joins groups whose bodies ended up in each other although nobody saw it coming, because a crash turned one of
      * them aside. Their step is done again from the start. Returns whether there were any.
@@ -919,24 +923,32 @@ public final class RegionSolver {
         if (done.isEmpty() && starts.stream().noneMatch(start -> start.held)) {
             return false;
         }
-        Map<Start, Mover> ends = new HashMap<>();
+        List<End> ends = new ArrayList<>(starts.size());
         for (Start start : starts) {
             Mover end = start.held ? start.mover(start.origin)
                     : start.solved ? done.get(start.group).mover(start.rank) : start.mover(start.alone);
             if (!end.gone) {
                 end.look(start.coasts() ? start.at(RegionConfig.STEP) : end.body.motion());
-                ends.put(start, end);
+                ends.add(new End(start, end, around(start, end)));
+            }
+        }
+        // Breakup already removed these cells from the parent. Wrecks have no shield of their own.
+        for (GroupStep group : done.values()) {
+            for (Breakup.Piece piece : group.pieces()) {
+                Start owner = starts.get(piece.parent.rank);
+                Mover end = new Mover(piece.body, owner.rank, Outside.NONE, false);
+                ends.add(new End(owner, end, around(owner, end)));
             }
         }
         boolean any = false;
-        for (Start one : starts) {
-            for (Start other : starts) {
+        for (End a : ends) {
+            Start one = a.start();
+            for (End b : ends) {
+                Start other = b.start();
                 if (one.rank < other.rank && one.group != other.group && (one.solved || other.solved || one.held
                         || other.held) && !(one.held && other.held) && !(one.idle && other.idle)
-                        && ends.containsKey(one)
-                        && ends.containsKey(other) && around(one, ends.get(one)).meets(around(other, ends.get(other)))
-                        && (inEachOther(ends.get(one), ends.get(other))
-                        || Faces.touch(ends.get(one), ends.get(other)))) {
+                        && a.reach().meets(b.reach())
+                        && (inEachOther(a.mover(), b.mover()) || Faces.touch(a.mover(), b.mover()))) {
                     any = true;
                     discard(starts, done, one.group);
                     discard(starts, done, other.group);
