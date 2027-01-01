@@ -304,6 +304,66 @@ class HookMemoryTest {
     }
 
     @Test
+    void anObliquePartialPressLeavesADifferentGapAtEachEdge() {
+        checkTiltedPress(0.001, false);
+    }
+
+    @Test
+    void aSecondPressCannotReopenTheTwoEngagedCorners() {
+        checkTiltedPress(0.002, true);
+    }
+
+    private void checkTiltedPress(double tilt, boolean again) {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        var caught = new LiveContact(contact.id, contact.answer);
+        var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+        var pair = new Touching(a, b, caught);
+        for (int pass = 0; pass < (again ? 3 : 2); pass++) {
+            if (pass != 0) {
+                double x = pass == 1 ? -0.89 : -0.8902;
+                a.body.motion(BodyMotion.still(new WorldPoint(x, pass == 1 ? 0.04 : 0, 0), Rotation.IDENTITY));
+                a.look(a.body.motion());
+            }
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, pass == 0 ? 400000 : pass == 1 ? 38400 : 1);
+            // At the end of the part the centre moved in 10 mm and the pressure paid for 9.6 mm.
+            if (pass == 1) {
+                var turn = Turn.about(0, 0, 1, Math.toDegrees(tilt));
+                var at = new WorldPoint(0.1, 0.5, 0.5).plus(turn.rotate(new ModelVector(-0.99, -0.46, -0.5)));
+                a.body.motion(BodyMotion.still(at, turn));
+                a.look(a.body.motion());
+            }
+            hooks.hook();
+            var saved = HookMemory.write(caught);
+            HookMemory.read(caught, saved);
+            assertEquals(saved, HookMemory.write(caught));
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        double offset = Math.sin(tilt) / Math.sqrt(12);
+        // The paid 9.6 mm was along the tilted normal. Project it back onto x for the parallel press.
+        double high = again ? 0.0098 - 0.0096 * Math.cos(tilt) - 1.0 / 4e6 : 0.0004 + offset;
+        double low = again ? 0 : 0.0004 - offset;
+        double[] gaps = java.util.stream.IntStream.range(0, 4).mapToDouble(bite::gap).sorted().toArray();
+        for (int i = 0; i < 4; i++) {
+            assertEquals(i < 2 ? low : high, gaps[i], 1e-9, "point " + i);
+        }
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));

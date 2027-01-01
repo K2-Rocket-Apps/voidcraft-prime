@@ -237,6 +237,8 @@ final class Hooks {
     private final Giving giving;
     private final Materials materials;
     private final Map<Mover, Map<BlockCell, Budget>> budgets = new HashMap<>();
+    /** Initial projected depths on a face that has unpaid travel, for this part only. */
+    private final Map<Hook, double[]> startDepths = new HashMap<>();
     private final List<Press> presses = new ArrayList<>();
     private final List<Compression> compression = new ArrayList<>();
     final List<Pull> pulls = new ArrayList<>();
@@ -282,7 +284,7 @@ final class Hooks {
             return false;
         }
         Hook copy = original.copy();
-        withdrawal(copy, driver, taker);
+        withdrawal(copy, driver, taker, null);
         if (copy.holds()) {
             for (int i = 0; i < 4; i++) {
                 if ((copy.clear & (1 << i)) == 0 && copy.gap(i) <= LOOSE) {
@@ -302,7 +304,8 @@ final class Hooks {
         return new ModelPoint(at[0], at[1], at[2]);
     }
 
-    private static WorldVector[] withdrawal(Hook hook, EngineBody driver, EngineBody taker) {
+    private static WorldVector[] withdrawal(Hook hook, EngineBody driver, EngineBody taker,
+            double[] start) {
         // Measure from the real start poses. Extrapolating back from the free half-step
         // counts part of an outside acceleration even when the hook has cancelled it.
         WorldVector apart = driver.motion().toRegion(point(hook.place))
@@ -334,6 +337,9 @@ final class Hooks {
             double a = (point & 1) == 0 ? -1 : 1;
             double b = (point & 2) == 0 ? -1 : 1;
             WorldVector gap = apart.plus(du.scaled(a)).plus(dv.scaled(b));
+            if (start != null) {
+                start[point] = gap.dot(ahead);
+            }
             offsets[point] = gap.minus(ahead.scaled(Math.max(0.0, gap.dot(ahead))));
             if (hook.depth - offsets[point].length() <= LOOSE) {
                 hook.clear |= 1 << point;
@@ -364,7 +370,11 @@ final class Hooks {
         // Use that same caught point for both impulses so the total torque is zero.
         double[] at = placed(taker, hook.deepest);
         double[] way = turned(driver, hook.way);
-        WorldVector[] offsets = withdrawal(hook, driver.body, taker.body);
+        double[] start = hook.slack > 0 ? new double[4] : null;
+        WorldVector[] offsets = withdrawal(hook, driver.body, taker.body, start);
+        if (start != null) {
+            startDepths.put(hook, start);
+        }
         Hook.Span span = hook.span;
         if (!hook.holds() || hook.clear == 15) {
             return hook.clear != 15 && (hook.first != null || hook.second != null);
@@ -742,6 +752,22 @@ final class Hooks {
         return -u * span.caughtU().dot(normal) - v * span.caughtV().dot(normal);
     }
 
+    /** A new press pays for travel at the four corners, keeping the part already paid for at each one. */
+    private void unpaid(Hook hook, double advance, ModelVector inward, double paid) {
+        double[] start = startDepths.get(hook);
+        double[] gaps = new double[4];
+        double u = hook.span.caughtU().dot(inward);
+        double v = hook.span.caughtV().dot(inward);
+        for (int i = 0; i < 4; i++) {
+            if ((hook.clear & (1 << i)) == 0) {
+                double end = advance + ((i & 1) == 0 ? u : -u) + ((i & 2) == 0 ? v : -v);
+                double travel = start == null ? end : Math.min(end, hook.gap(i) + Math.max(0, end - start[i]));
+                gaps[i] = Math.max(0, travel - paid);
+            }
+        }
+        hook.distances(gaps);
+    }
+
     /** Hooks two blocks where they lie now. */
     private void drive(Hook hook, Worn wear) {
         Patches.Patch patch = wear.patch;
@@ -765,7 +791,7 @@ final class Hooks {
                     // Returning to full contact cannot make the previous gap free to embed.
                     if (hook.area > patch.face || hook.slack > 0.0) {
                         double paid = wear.joules / (materials.push[patch.giver.row] * hook.area);
-                        hook.uniform(Math.max(0, advance - paid));
+                        unpaid(hook, advance, inward, paid);
                         advance = Math.min(advance, paid);
                     }
                     hook.depth += advance;
