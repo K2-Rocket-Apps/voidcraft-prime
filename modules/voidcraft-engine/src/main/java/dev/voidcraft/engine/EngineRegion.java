@@ -1,6 +1,7 @@
 package dev.voidcraft.engine;
 
 import dev.voidcraft.engine.body.Activity;
+import dev.voidcraft.engine.body.BodyCells;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyStart;
 import dev.voidcraft.engine.body.BodyView;
@@ -389,6 +390,22 @@ public final class EngineRegion {
         }
         givenBack++;
         return true;
+    }
+
+    /** A refused final loss leaves this same body in the world, at its last published pose and age. */
+    public void keepLastCell(BodyView previous, BlockCell cell, BlockTypeId block) {
+        BodyId id = previous.id();
+        if (bodies.containsKey(id) || id.value() > lastId) {
+            throw new IllegalArgumentException("expected a consumed body");
+        }
+        var cells = BodyCells.builder().put(cell.x(), cell.y(), cell.z(), table.number(block, Place.HULL)).build();
+        var start = new BodyStart(id, previous.kind(), cells, previous.motion(), List.of(), List.of());
+        var kept = new EngineBody(start, table);
+        kept.lived(previous.finishedSteps(), 0, 0, 0);
+        bodies.put(id, kept);
+        changed.add(id);
+        givenBack++;
+        publish();
     }
 
     /** Settle the estimated write budget once every published edit has reached the server thread. */

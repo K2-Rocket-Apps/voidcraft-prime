@@ -260,8 +260,8 @@ final class CompletedSteps {
     RegionView reconcile(RegionView last, RegionView revised) {
         var poses = new TreeMap<>(revised.bodies());
         poses.replaceAll((id, body) -> {
-            var previous = last.body(id);
-            return copy(body, previous.fromContacts(), previous.outside(), previous.held());
+            var previous = last.bodies().get(id);
+            return previous == null ? body : copy(body, previous.fromContacts(), previous.outside(), previous.held());
         });
         return new RegionView(last.step(), poses);
     }

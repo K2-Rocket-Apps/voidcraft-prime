@@ -10,6 +10,7 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.BodyMotion;
 import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.ForceFrame;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.lab.LabGround;
@@ -288,6 +289,57 @@ class LiveRegionTest {
                 .view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).cells(), live.view().body(SHIP).cells());
         assertEquals(region.view().body(SHIP).mass(), live.view().body(SHIP).mass());
+    }
+
+    @Test
+    void aRefusedLastBlockKeepsItsShipNumberMassAndClockAfterRestart() {
+        var wall = LabGround.wall(region.table(), false);
+        var config = new RegionConfig(1, 3, 15, 1000, 100000, 1000000, 1, 32);
+        var ships = new EngineRegion(config, region.table(), wall, List.of());
+        var plate = LabHull.box("target", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        var second = new BodyId(2);
+        for (var id : List.of(SHIP, second)) {
+            var motion = new BodyMotion(new WorldPoint(9 * id.value(), -5, -1.01), Rotation.IDENTITY,
+                    new WorldVector(0, 0, 200), WorldVector.ZERO);
+            ships.add(BodyStart.hull(id, plate.with(region.table()), motion));
+        }
+        var saved = new ShipTime(19, 2, 0);
+        var game = new LiveRegion(ships, Runnable::run, Map.of(second, saved));
+        var before = game.view().body(second);
+        var blocks = new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                return seal == 23;
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                return edit.body().equals(SHIP);
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                assertEquals(SHIP, edit.body());
+            }
+        };
+        game.seal(23, StepInput.NONE, true);
+        assertTrue(game.openWorld(blocks, ignored -> { }).isEmpty());
+        assertTrue(ships.view().bodies().isEmpty());
+        game.seal(24, impulse(1, 1000), false);
+        var loaded = game.snapshot().restore(region.table(), wall, List.of(), Runnable::run);
+        var result = loaded.openWorld(blocks, batch -> assertEquals(1, batch.refused().size())).orElseThrow();
+        assertEquals(Set.of(second), loaded.view().bodies().keySet());
+        assertEquals(before.mass(), loaded.view().body(second).mass());
+        assertEquals(saved, loaded.clock().time(second));
+        assertEquals(loaded.view(), result.steps().get(result.steps().size() - 1).view());
+        assertTrue(result.steps().stream().flatMap(step -> step.changes().stream()).noneMatch(change ->
+                change.body().equals(second)
+                        && (change instanceof Change.CellLost || change instanceof Change.Removed)));
+        assertEquals(1, loaded.snapshot().solver().givenBack());
+        var again = loaded.snapshot().restore(region.table(), wall, List.of(), Runnable::run);
+        assertEquals(saved, again.clock().time(second));
+        assertEquals(before.mass(), again.view().body(second).mass());
+        again.seal(25, StepInput.NONE, true);
     }
 
     @Test

@@ -7,11 +7,13 @@ import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.force.OutsideForce;
 import dev.voidcraft.engine.ground.GroundSource;
 import dev.voidcraft.engine.material.MaterialTable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,7 +64,7 @@ public final class LiveRegion {
     }
 
     /** A completed tick whose last writes have not reached the world yet. */
-    public record Delivery(TickResult tick, EngineClock clock) {
+    public record Delivery(TickResult tick, EngineClock clock, EngineClock before) {
     }
 
     /** Raw solver memory and the still visible side of a partially completed step belong to one save. */
@@ -222,6 +224,7 @@ public final class LiveRegion {
         applying = true;
         var before = region.view();
         var result = writes.apply(blocks);
+        refused(result);
         reconcile.accept(result);
         refresh(before);
         if (result.waiting() != 0) {
@@ -230,6 +233,54 @@ public final class LiveRegion {
         }
         region.written(completed.unfinished());
         return publish();
+    }
+
+    /** Address refusals against the actual region, including a solver reconstructed during this delivery. */
+    private void refused(DamageWrites.Result result) {
+        if (result.refused().isEmpty() && result.stale().isEmpty()) {
+            return;
+        }
+        var discarded = new HashSet<Change>();
+        var retained = new HashSet<BodyId>();
+        for (var edit : result.refused()) {
+            if (edit.change() instanceof Change.CellLost loss) {
+                BodyId owner = edit.body();
+                if (region.view().bodies().containsKey(owner)) {
+                    region.giveBack(owner, loss.cell(), loss.block());
+                } else {
+                    region.keepLastCell(delivery.before().view().body(owner), loss.cell(), loss.block());
+                    retained.add(owner);
+                }
+            }
+            if (edit.ground()) {
+                region.groundChanged(List.of(edit.cell()));
+            }
+            discarded.add(edit.change());
+        }
+        for (var edit : result.stale()) {
+            if (edit.ground()) {
+                region.groundChanged(List.of(edit.cell()));
+            }
+            discarded.add(edit.change());
+        }
+        var steps = new ArrayList<StepResult>();
+        for (var step : delivery.tick().steps()) {
+            List<Change> accepted = new ArrayList<>();
+            var origins = new HashMap<Integer, StepResult.Origin>();
+            for (int i = 0; i < step.changes().size(); i++) {
+                var change = step.changes().get(i);
+                if (discarded.contains(change)
+                        || change instanceof Change.Removed && retained.contains(change.body())) {
+                    continue;
+                }
+                if (step.origins().containsKey(i)) {
+                    origins.put(accepted.size(), step.origins().get(i));
+                }
+                accepted.add(change);
+            }
+            steps.add(new StepResult(step.view(), accepted, step.groups(), step.faces(), step.unfinished(), origins));
+        }
+        delivery = new Delivery(new TickResult(steps, delivery.tick().work()), delivery.clock(), delivery.before());
     }
 
     /** Synchronous consumers with no write backlog. World adapters must use openWorld. */
@@ -253,14 +304,20 @@ public final class LiveRegion {
         if (before != region.view()) {
             var last = delivery.clock().view();
             var revised = completed.visible(region.view());
-            var clock = new EngineClock(completed.reconcile(last, revised), delivery.clock().times());
+            var times = new HashMap<>(delivery.clock().times());
+            for (var id : revised.bodies().keySet()) {
+                if (!times.containsKey(id)) {
+                    times.put(id, delivery.before().time(id));
+                }
+            }
+            var clock = new EngineClock(completed.reconcile(last, revised), times);
             var steps = new ArrayList<>(delivery.tick().steps());
             if (!steps.isEmpty()) {
                 var end = steps.get(steps.size() - 1);
                 steps.set(steps.size() - 1, new StepResult(clock.view(), end.changes(), end.groups(), end.faces(),
                         end.unfinished(), end.origins()));
             }
-            delivery = new Delivery(new TickResult(steps, delivery.tick().work()), clock);
+            delivery = new Delivery(new TickResult(steps, delivery.tick().work()), clock, delivery.before());
         }
     }
 
@@ -290,7 +347,7 @@ public final class LiveRegion {
             RegionView last = result == raw || result.steps().isEmpty() ? completed.visible(region.view())
                     : result.steps().get(result.steps().size() - 1).view();
             EngineClock next = submitted.before().next(last, result);
-            delivery = new Delivery(result, next);
+            delivery = new Delivery(result, next, submitted.before());
             committed = submitted.committed();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
