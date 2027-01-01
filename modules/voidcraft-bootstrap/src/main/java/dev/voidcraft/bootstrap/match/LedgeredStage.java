@@ -190,6 +190,11 @@ final class LedgeredStage implements ScenarioStage {
     }
 
     @Override
+    public Optional<ObserverSnapshot> standing(UUID player) {
+        return stage.standing(player);
+    }
+
+    @Override
     public Optional<ObserverSnapshot> captureObserver(UUID player) {
         return stage.captureObserver(player);
     }

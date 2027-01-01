@@ -4651,6 +4651,17 @@ public final class VoidcraftBootstrap implements ModInitializer {
                                     && session.state() == dev.voidcraft.model.station.SessionState.OPEN);
                         }
 
+                        @Override
+                        public boolean playerAboard(ShipKey ship) {
+                            return server.getPlayerList().getPlayers().stream().anyMatch(player -> !player.isSpectator()
+                                    && ships.shipCarrying(player).filter(ship::equals).isPresent());
+                        }
+
+                        @Override
+                        public int setFactor(ShipKey ship) {
+                            return warp == null ? 0 : warp.recordOf(ship).factor();
+                        }
+
                         private dev.voidcraft.model.celestial.CelestialKey celestial(String key) {
                             int colon = key.indexOf(':');
                             return new dev.voidcraft.model.celestial.CelestialKey(key.substring(0, colon),

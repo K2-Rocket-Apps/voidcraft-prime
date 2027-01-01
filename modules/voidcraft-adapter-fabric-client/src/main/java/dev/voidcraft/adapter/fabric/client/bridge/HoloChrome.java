@@ -60,6 +60,33 @@ public final class HoloChrome {
         return (r << 16) | (g << 8) | b;
     }
 
+    /** Whether a {@link #batch} is being drawn, so that one inside another is part of it. The render thread's. */
+    private static boolean batching;
+
+    /**
+     * Draws boxes and text as one: outside a batch every single one is sent to the graphics card by itself, and a
+     * panel is some two hundred of them (the owner's game of 1 January 2027: 22 ms a frame with the Helm's console
+     * open against 12 with it closed). They come out in the order they are drawn in, as they do by themselves.
+     *
+     * <p>For boxes and text only: what draws at once by itself (a picture, {@code HoloDraw}) would come out under what
+     * the batch still holds, unless it flushes first as the ring, the radar and the attitude ball do.
+     *
+     * @param graphics the surface
+     * @param draw draws them
+     */
+    public static void batch(GuiGraphics graphics, Runnable draw) {
+        if (batching) {
+            draw.run();
+            return;
+        }
+        batching = true;
+        try {
+            graphics.drawManaged(draw);
+        } finally {
+            batching = false;
+        }
+    }
+
     private static boolean still() {
         AccessibilityConfig config = AccessibilityHolder.get();
         return config.motionReduced();
@@ -94,70 +121,72 @@ public final class HoloChrome {
      */
     public static void panel(GuiGraphics graphics, int x, int y, int width, int height, int frameArgb,
             boolean opaque) {
-        int accent = frameArgb & 0xFFFFFF;
-        int glassTop = opaque ? 0xFF04101C : GLASS_TOP;
-        int glassBottom = opaque ? 0xFF010810 : GLASS_BOTTOM;
-        int c = Math.min(CHAMFER, Math.min(width, height) / 4);
-        // Light thrown outside the glass.
-        for (int i = 1; i <= 4; i++) {
-            int alpha = 0x26 >> (i - 1);
-            outline(graphics, x - i, y - i, width + 2 * i, height + 2 * i, c + i / 2, argb(alpha, accent));
-        }
-        // The glass, cut at its corners.
-        for (int row = 0; row < c; row++) {
-            int inset = c - row;
-            graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, glassTop);
-            graphics.fill(x + inset, y + height - row - 1, x + width - inset, y + height - row, glassBottom);
-        }
-        graphics.fillGradient(x, y + c, x + width, y + height - c, glassTop, glassBottom);
-        // A faint grid of light, and the scanlines a projection leaves.
-        int grid = argb(0x0E, accent);
-        for (int gx = x + GRID; gx < x + width - 1; gx += GRID) {
-            graphics.fill(gx, y + c, gx + 1, y + height - c, grid);
-        }
-        for (int gy = y + GRID; gy < y + height - 1; gy += GRID) {
-            graphics.fill(x + 2, gy, x + width - 2, gy + 1, grid);
-        }
-        int scan = argb(0x07, hot(accent, 0.5));
-        for (int sy = y + 2; sy < y + height - 2; sy += 3) {
-            graphics.fill(x + 2, sy, x + width - 2, sy + 1, scan);
-        }
-        // The header band: light fading out to the right under the title.
-        int bandBottom = y + 20;
-        int strips = 24;
-        int bandWidth = Math.max(1, width * 3 / 5);
-        for (int i = 0; i < strips; i++) {
-            int x0 = x + 2 + bandWidth * i / strips;
-            int x1 = x + 2 + bandWidth * (i + 1) / strips;
-            int alpha = 0x30 * (strips - i) / strips;
-            graphics.fillGradient(x0, y + 2, x1, bandBottom, argb(alpha / 3, accent), argb(alpha, accent));
-        }
-        graphics.fill(x + c + 2, bandBottom, x + c + 2 + bandWidth, bandBottom + 1, argb(0x90, accent));
-        graphics.fill(x + c + 2, bandBottom, x + c + 26, bandBottom + 1, argb(0xFF, hot(accent, 0.5)));
-        // The sweep: a soft band of light that runs down the glass.
-        if (!still() && height > 40) {
-            double phase = (System.currentTimeMillis() % SWEEP_MS) / (double) SWEEP_MS;
-            int sweepY = y + c + (int) Math.round(phase * (height - 2 * c));
-            int trail = Math.min(18, sweepY - y - c);
-            if (trail > 0) {
-                graphics.fillGradient(x + 2, sweepY - trail, x + width - 2, sweepY, argb(0, accent),
-                        argb(0x10, accent));
+        batch(graphics, () -> {
+            int accent = frameArgb & 0xFFFFFF;
+            int glassTop = opaque ? 0xFF04101C : GLASS_TOP;
+            int glassBottom = opaque ? 0xFF010810 : GLASS_BOTTOM;
+            int c = Math.min(CHAMFER, Math.min(width, height) / 4);
+            // Light thrown outside the glass.
+            for (int i = 1; i <= 4; i++) {
+                int alpha = 0x26 >> (i - 1);
+                outline(graphics, x - i, y - i, width + 2 * i, height + 2 * i, c + i / 2, argb(alpha, accent));
             }
-            graphics.fill(x + 2, sweepY, x + width - 2, sweepY + 1, argb(0x22, hot(accent, 0.4)));
-        }
-        // The frame, its chamfers and its bright corners.
-        outline(graphics, x, y, width, height, c, argb(0xB0, accent));
-        brackets(graphics, x, y, width, height, c, argb(0xFF, hot(accent, 0.35)));
-        // Ticks along the bottom edge and a rail on each side: instrument detail.
-        int tick = argb(0xA0, accent);
-        for (int i = 0; i < 10; i++) {
-            int tx = x + width - c - 8 - i * 5;
-            graphics.fill(tx, y + height - 5, tx + 1, y + height - 2, tick);
-        }
-        int rail = argb(0xE0, hot(accent, 0.3));
-        int railTop = y + height / 2 - 12;
-        graphics.fill(x - 3, railTop, x - 1, railTop + 24, rail);
-        graphics.fill(x + width + 1, railTop, x + width + 3, railTop + 24, rail);
+            // The glass, cut at its corners.
+            for (int row = 0; row < c; row++) {
+                int inset = c - row;
+                graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, glassTop);
+                graphics.fill(x + inset, y + height - row - 1, x + width - inset, y + height - row, glassBottom);
+            }
+            graphics.fillGradient(x, y + c, x + width, y + height - c, glassTop, glassBottom);
+            // A faint grid of light, and the scanlines a projection leaves.
+            int grid = argb(0x0E, accent);
+            for (int gx = x + GRID; gx < x + width - 1; gx += GRID) {
+                graphics.fill(gx, y + c, gx + 1, y + height - c, grid);
+            }
+            for (int gy = y + GRID; gy < y + height - 1; gy += GRID) {
+                graphics.fill(x + 2, gy, x + width - 2, gy + 1, grid);
+            }
+            int scan = argb(0x07, hot(accent, 0.5));
+            for (int sy = y + 2; sy < y + height - 2; sy += 3) {
+                graphics.fill(x + 2, sy, x + width - 2, sy + 1, scan);
+            }
+            // The header band: light fading out to the right under the title.
+            int bandBottom = y + 20;
+            int strips = 24;
+            int bandWidth = Math.max(1, width * 3 / 5);
+            for (int i = 0; i < strips; i++) {
+                int x0 = x + 2 + bandWidth * i / strips;
+                int x1 = x + 2 + bandWidth * (i + 1) / strips;
+                int alpha = 0x30 * (strips - i) / strips;
+                graphics.fillGradient(x0, y + 2, x1, bandBottom, argb(alpha / 3, accent), argb(alpha, accent));
+            }
+            graphics.fill(x + c + 2, bandBottom, x + c + 2 + bandWidth, bandBottom + 1, argb(0x90, accent));
+            graphics.fill(x + c + 2, bandBottom, x + c + 26, bandBottom + 1, argb(0xFF, hot(accent, 0.5)));
+            // The sweep: a soft band of light that runs down the glass.
+            if (!still() && height > 40) {
+                double phase = (System.currentTimeMillis() % SWEEP_MS) / (double) SWEEP_MS;
+                int sweepY = y + c + (int) Math.round(phase * (height - 2 * c));
+                int trail = Math.min(18, sweepY - y - c);
+                if (trail > 0) {
+                    graphics.fillGradient(x + 2, sweepY - trail, x + width - 2, sweepY, argb(0, accent),
+                            argb(0x10, accent));
+                }
+                graphics.fill(x + 2, sweepY, x + width - 2, sweepY + 1, argb(0x22, hot(accent, 0.4)));
+            }
+            // The frame, its chamfers and its bright corners.
+            outline(graphics, x, y, width, height, c, argb(0xB0, accent));
+            brackets(graphics, x, y, width, height, c, argb(0xFF, hot(accent, 0.35)));
+            // Ticks along the bottom edge and a rail on each side: instrument detail.
+            int tick = argb(0xA0, accent);
+            for (int i = 0; i < 10; i++) {
+                int tx = x + width - c - 8 - i * 5;
+                graphics.fill(tx, y + height - 5, tx + 1, y + height - 2, tick);
+            }
+            int rail = argb(0xE0, hot(accent, 0.3));
+            int railTop = y + height / 2 - 12;
+            graphics.fill(x - 3, railTop, x - 1, railTop + 24, rail);
+            graphics.fill(x + width + 1, railTop, x + width + 3, railTop + 24, rail);
+        });
     }
 
     /**
@@ -172,17 +201,19 @@ public final class HoloChrome {
      * @param argb its colour
      */
     public static void outline(GuiGraphics graphics, int x, int y, int width, int height, int chamfer, int argb) {
-        int c = Math.max(0, chamfer);
-        graphics.fill(x + c, y, x + width - c, y + 1, argb);
-        graphics.fill(x + c, y + height - 1, x + width - c, y + height, argb);
-        graphics.fill(x, y + c, x + 1, y + height - c, argb);
-        graphics.fill(x + width - 1, y + c, x + width, y + height - c, argb);
-        for (int i = 1; i < c; i++) {
-            graphics.fill(x + c - i, y + i, x + c - i + 1, y + i + 1, argb);
-            graphics.fill(x + width - c + i - 1, y + i, x + width - c + i, y + i + 1, argb);
-            graphics.fill(x + c - i, y + height - i - 1, x + c - i + 1, y + height - i, argb);
-            graphics.fill(x + width - c + i - 1, y + height - i - 1, x + width - c + i, y + height - i, argb);
-        }
+        batch(graphics, () -> {
+            int c = Math.max(0, chamfer);
+            graphics.fill(x + c, y, x + width - c, y + 1, argb);
+            graphics.fill(x + c, y + height - 1, x + width - c, y + height, argb);
+            graphics.fill(x, y + c, x + 1, y + height - c, argb);
+            graphics.fill(x + width - 1, y + c, x + width, y + height - c, argb);
+            for (int i = 1; i < c; i++) {
+                graphics.fill(x + c - i, y + i, x + c - i + 1, y + i + 1, argb);
+                graphics.fill(x + width - c + i - 1, y + i, x + width - c + i, y + i + 1, argb);
+                graphics.fill(x + c - i, y + height - i - 1, x + c - i + 1, y + height - i, argb);
+                graphics.fill(x + width - c + i - 1, y + height - i - 1, x + width - c + i, y + height - i, argb);
+            }
+        });
     }
 
     private static void brackets(GuiGraphics graphics, int x, int y, int width, int height, int c, int argb) {
@@ -218,33 +249,36 @@ public final class HoloChrome {
      */
     public static void card(GuiGraphics graphics, Font font, int x, int y, int width, int height, Component label,
             int accentRgb) {
-        int c = 4;
-        for (int row = 0; row < c; row++) {
-            int inset = c - row;
-            graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, argb(0x60, 0x020A12));
-            graphics.fill(x + inset, y + height - row - 1, x + width - inset, y + height - row, argb(0x60, 0x020A12));
-        }
-        graphics.fill(x, y + c, x + width, y + height - c, argb(0x60, 0x020A12));
-        graphics.fillGradient(x + 1, y + 1, x + width - 1, y + Math.min(height - 1, 14), argb(0x22, accentRgb),
-                argb(0x00, accentRgb));
-        outline(graphics, x, y, width, height, c, argb(0x58, accentRgb));
-        int bright = argb(0xE0, hot(accentRgb, 0.3));
-        graphics.fill(x + c, y, x + c + 10, y + 1, bright);
-        graphics.fill(x + width - c - 10, y + height - 1, x + width - c, y + height, bright);
-        graphics.fill(x, y + c, x + 1, y + c + 6, bright);
-        graphics.fill(x + width - 1, y + height - c - 6, x + width, y + height - c, bright);
-        if (label != null) {
-            Component fitted = ConsoleChrome.fit(font, label, width - 14);
-            int tabWidth = font.width(fitted) + 8;
-            graphics.fill(x + 4, y - 4, x + 4 + tabWidth, y + 6, argb(0xF0, 0x03111C));
-            outline(graphics, x + 4, y - 4, tabWidth, 10, 2, argb(0xC0, accentRgb));
-            graphics.fill(x + 5, y - 3, x + 7, y + 5, argb(0xFF, hot(accentRgb, 0.3)));
-            graphics.pose().pushPose();
-            graphics.pose().translate(x + 9, y - 3.0f, 0.0f);
-            graphics.pose().scale(0.8f, 0.8f, 1.0f);
-            graphics.drawString(font, fitted, 0, 0, argb(0xFF, hot(accentRgb, 0.55)), false);
-            graphics.pose().popPose();
-        }
+        batch(graphics, () -> {
+            int c = 4;
+            for (int row = 0; row < c; row++) {
+                int inset = c - row;
+                graphics.fill(x + inset, y + row, x + width - inset, y + row + 1, argb(0x60, 0x020A12));
+                graphics.fill(x + inset, y + height - row - 1, x + width - inset, y + height - row,
+                        argb(0x60, 0x020A12));
+            }
+            graphics.fill(x, y + c, x + width, y + height - c, argb(0x60, 0x020A12));
+            graphics.fillGradient(x + 1, y + 1, x + width - 1, y + Math.min(height - 1, 14), argb(0x22, accentRgb),
+                    argb(0x00, accentRgb));
+            outline(graphics, x, y, width, height, c, argb(0x58, accentRgb));
+            int bright = argb(0xE0, hot(accentRgb, 0.3));
+            graphics.fill(x + c, y, x + c + 10, y + 1, bright);
+            graphics.fill(x + width - c - 10, y + height - 1, x + width - c, y + height, bright);
+            graphics.fill(x, y + c, x + 1, y + c + 6, bright);
+            graphics.fill(x + width - 1, y + height - c - 6, x + width, y + height - c, bright);
+            if (label != null) {
+                Component fitted = ConsoleChrome.fit(font, label, width - 14);
+                int tabWidth = font.width(fitted) + 8;
+                graphics.fill(x + 4, y - 4, x + 4 + tabWidth, y + 6, argb(0xF0, 0x03111C));
+                outline(graphics, x + 4, y - 4, tabWidth, 10, 2, argb(0xC0, accentRgb));
+                graphics.fill(x + 5, y - 3, x + 7, y + 5, argb(0xFF, hot(accentRgb, 0.3)));
+                graphics.pose().pushPose();
+                graphics.pose().translate(x + 9, y - 3.0f, 0.0f);
+                graphics.pose().scale(0.8f, 0.8f, 1.0f);
+                graphics.drawString(font, fitted, 0, 0, argb(0xFF, hot(accentRgb, 0.55)), false);
+                graphics.pose().popPose();
+            }
+        });
     }
 
     /**
@@ -260,29 +294,31 @@ public final class HoloChrome {
      * @param fillArgb the lit colour
      */
     public static void bar(GuiGraphics graphics, int x, int y, int width, int height, int filledWidth, int fillArgb) {
-        int fill = fillArgb & 0xFFFFFF;
-        int cell = 4;
-        graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, argb(0x50, 0x020A12));
-        for (int cx = x; cx < x + width; cx += cell) {
-            int right = Math.min(x + width, cx + cell - 1);
-            boolean lit = cx < x + filledWidth;
-            if (lit) {
-                int litRight = Math.min(right, x + filledWidth);
-                graphics.fillGradient(cx, y, litRight, y + height, argb(0xFF, hot(fill, 0.35)), argb(0xD0, fill));
-                if (litRight < right) {
-                    graphics.fill(litRight, y, right, y + height, argb(0x1C, fill));
+        batch(graphics, () -> {
+            int fill = fillArgb & 0xFFFFFF;
+            int cell = 4;
+            graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, argb(0x50, 0x020A12));
+            for (int cx = x; cx < x + width; cx += cell) {
+                int right = Math.min(x + width, cx + cell - 1);
+                boolean lit = cx < x + filledWidth;
+                if (lit) {
+                    int litRight = Math.min(right, x + filledWidth);
+                    graphics.fillGradient(cx, y, litRight, y + height, argb(0xFF, hot(fill, 0.35)), argb(0xD0, fill));
+                    if (litRight < right) {
+                        graphics.fill(litRight, y, right, y + height, argb(0x1C, fill));
+                    }
+                } else {
+                    graphics.fill(cx, y, right, y + height, argb(0x1C, CYAN));
                 }
-            } else {
-                graphics.fill(cx, y, right, y + height, argb(0x1C, CYAN));
             }
-        }
-        if (filledWidth > 0) {
-            graphics.fill(x, y - 2, x + filledWidth, y - 1, argb(0x50, fill));
-            int capX = Math.min(x + width - 1, x + filledWidth - 1);
-            graphics.fill(capX, y - 2, capX + 1, y + height + 2, argb(0xFF, hot(fill, 0.7)));
-        }
-        graphics.fill(x - 2, y, x - 1, y + height, argb(0x90, CYAN));
-        graphics.fill(x + width + 1, y, x + width + 2, y + height, argb(0x90, CYAN));
+            if (filledWidth > 0) {
+                graphics.fill(x, y - 2, x + filledWidth, y - 1, argb(0x50, fill));
+                int capX = Math.min(x + width - 1, x + filledWidth - 1);
+                graphics.fill(capX, y - 2, capX + 1, y + height + 2, argb(0xFF, hot(fill, 0.7)));
+            }
+            graphics.fill(x - 2, y, x - 1, y + height, argb(0x90, CYAN));
+            graphics.fill(x + width + 1, y, x + width + 2, y + height, argb(0x90, CYAN));
+        });
     }
 
     /**
@@ -352,38 +388,40 @@ public final class HoloChrome {
      */
     public static void key(GuiGraphics graphics, Font font, int x, int y, int width, int height, Component label,
             boolean active, boolean hovered, int accentRgb) {
-        int accent = active ? accentRgb & 0xFFFFFF : 0x5A6B78;
-        int c = Math.min(3, Math.min(width, height) / 4);
-        if (active && hovered) {
-            outline(graphics, x - 1, y - 1, width + 2, height + 2, c + 1, argb(0x50, accent));
-        }
-        int top = argb(active ? (hovered ? 0x70 : 0x34) : 0x18, accent);
-        int bottom = argb(active ? (hovered ? 0x40 : 0x14) : 0x0C, accent);
-        for (int row = 0; row < c; row++) {
-            int inset = c - row;
-            graphics.fill(x + inset, y + row, x + width, y + row + 1, top);
-            graphics.fill(x, y + height - row - 1, x + width - inset, y + height - row, bottom);
-        }
-        graphics.fillGradient(x, y + c, x + width, y + height - c, top, bottom);
-        // Cut top-left and bottom-right corners: the key's own silhouette.
-        int frame = argb(active ? (hovered ? 0xFF : 0xA8) : 0x50, active && hovered ? hot(accent, 0.4) : accent);
-        graphics.fill(x + c, y, x + width, y + 1, frame);
-        graphics.fill(x, y + height - 1, x + width - c, y + height, frame);
-        graphics.fill(x, y + c, x + 1, y + height, frame);
-        graphics.fill(x + width - 1, y, x + width, y + height - c, frame);
-        for (int i = 1; i < c; i++) {
-            graphics.fill(x + c - i, y + i, x + c - i + 1, y + i + 1, frame);
-            graphics.fill(x + width - c + i - 1, y + height - i - 1, x + width - c + i, y + height - i, frame);
-        }
-        if (active) {
-            graphics.fill(x + 1, y + 2, x + 3, y + height - 2, argb(hovered ? 0xFF : 0xB0, hot(accent, 0.3)));
-        }
-        // Two pixels either side, as vanilla's button: every console's key widths were measured to that inset.
-        Component fitted = ConsoleChrome.fit(font, label, width - 4);
-        int textColor = active ? argb(0xFF, hovered ? 0xFFFFFF : hot(accent, 0.7)) : argb(0xFF, 0x7F8C96);
-        int textX = x + (width - font.width(fitted) + 1) / 2;
-        int textY = y + (height - 8) / 2;
-        graphics.drawString(font, fitted, textX, textY, textColor, active && hovered);
+        batch(graphics, () -> {
+            int accent = active ? accentRgb & 0xFFFFFF : 0x5A6B78;
+            int c = Math.min(3, Math.min(width, height) / 4);
+            if (active && hovered) {
+                outline(graphics, x - 1, y - 1, width + 2, height + 2, c + 1, argb(0x50, accent));
+            }
+            int top = argb(active ? (hovered ? 0x70 : 0x34) : 0x18, accent);
+            int bottom = argb(active ? (hovered ? 0x40 : 0x14) : 0x0C, accent);
+            for (int row = 0; row < c; row++) {
+                int inset = c - row;
+                graphics.fill(x + inset, y + row, x + width, y + row + 1, top);
+                graphics.fill(x, y + height - row - 1, x + width - inset, y + height - row, bottom);
+            }
+            graphics.fillGradient(x, y + c, x + width, y + height - c, top, bottom);
+            // Cut top-left and bottom-right corners: the key's own silhouette.
+            int frame = argb(active ? (hovered ? 0xFF : 0xA8) : 0x50, active && hovered ? hot(accent, 0.4) : accent);
+            graphics.fill(x + c, y, x + width, y + 1, frame);
+            graphics.fill(x, y + height - 1, x + width - c, y + height, frame);
+            graphics.fill(x, y + c, x + 1, y + height, frame);
+            graphics.fill(x + width - 1, y, x + width, y + height - c, frame);
+            for (int i = 1; i < c; i++) {
+                graphics.fill(x + c - i, y + i, x + c - i + 1, y + i + 1, frame);
+                graphics.fill(x + width - c + i - 1, y + height - i - 1, x + width - c + i, y + height - i, frame);
+            }
+            if (active) {
+                graphics.fill(x + 1, y + 2, x + 3, y + height - 2, argb(hovered ? 0xFF : 0xB0, hot(accent, 0.3)));
+            }
+            // Two pixels either side, as vanilla's button: every console's key widths were measured to that inset.
+            Component fitted = ConsoleChrome.fit(font, label, width - 4);
+            int textColor = active ? argb(0xFF, hovered ? 0xFFFFFF : hot(accent, 0.7)) : argb(0xFF, 0x7F8C96);
+            int textX = x + (width - font.width(fitted) + 1) / 2;
+            int textY = y + (height - 8) / 2;
+            graphics.drawString(font, fitted, textX, textY, textColor, active && hovered);
+        });
     }
 
     /**
@@ -398,13 +436,15 @@ public final class HoloChrome {
      * @param colorArgb its colour
      */
     public static void pill(GuiGraphics graphics, Font font, int x, int y, int width, Component text, int colorArgb) {
-        int color = colorArgb & 0xFFFFFF;
-        Component fitted = ConsoleChrome.fit(font, text, width - 14);
-        int w = Math.min(width, font.width(fitted) + 14);
-        graphics.fill(x, y, x + w, y + 11, argb(0x2A, color));
-        outline(graphics, x, y, w, 11, 2, argb(0x90, color));
-        graphics.fill(x + 3, y + 4, x + 6, y + 7, argb(0xFF, hot(color, 0.5)));
-        graphics.drawString(font, fitted, x + 9, y + 2, argb(0xFF, hot(color, 0.35)), false);
+        batch(graphics, () -> {
+            int color = colorArgb & 0xFFFFFF;
+            Component fitted = ConsoleChrome.fit(font, text, width - 14);
+            int w = Math.min(width, font.width(fitted) + 14);
+            graphics.fill(x, y, x + w, y + 11, argb(0x2A, color));
+            outline(graphics, x, y, w, 11, 2, argb(0x90, color));
+            graphics.fill(x + 3, y + 4, x + 6, y + 7, argb(0xFF, hot(color, 0.5)));
+            graphics.drawString(font, fitted, x + 9, y + 2, argb(0xFF, hot(color, 0.35)), false);
+        });
     }
 
     /**
@@ -418,12 +458,14 @@ public final class HoloChrome {
      * @param colorArgb its colour
      */
     public static void glowText(GuiGraphics graphics, Font font, Component text, int x, int y, int colorArgb) {
-        int halo = argb(0x30, colorArgb & 0xFFFFFF);
-        graphics.drawString(font, text, x - 1, y, halo, false);
-        graphics.drawString(font, text, x + 1, y, halo, false);
-        graphics.drawString(font, text, x, y - 1, halo, false);
-        graphics.drawString(font, text, x, y + 1, halo, false);
-        graphics.drawString(font, text, x, y, colorArgb, false);
+        batch(graphics, () -> {
+            int halo = argb(0x30, colorArgb & 0xFFFFFF);
+            graphics.drawString(font, text, x - 1, y, halo, false);
+            graphics.drawString(font, text, x + 1, y, halo, false);
+            graphics.drawString(font, text, x, y - 1, halo, false);
+            graphics.drawString(font, text, x, y + 1, halo, false);
+            graphics.drawString(font, text, x, y, colorArgb, false);
+        });
     }
 
     /**
@@ -471,15 +513,17 @@ public final class HoloChrome {
      * @param litArgb its colour when lit
      */
     public static void pip(GuiGraphics graphics, int x, int y, int width, int height, boolean lit, int litArgb) {
-        int color = litArgb & 0xFFFFFF;
-        if (lit) {
-            graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, argb(0x30, color));
-            graphics.fillGradient(x, y, x + width, y + height, argb(0xFF, hot(color, 0.3)), argb(0xC0, color));
-            graphics.fill(x, y, x + width, y + 1, argb(0xFF, hot(color, 0.7)));
-        } else {
-            graphics.fill(x, y, x + width, y + height, argb(0x22, CYAN));
-            outline(graphics, x, y, width, height, 0, argb(0x40, CYAN));
-        }
+        batch(graphics, () -> {
+            int color = litArgb & 0xFFFFFF;
+            if (lit) {
+                graphics.fill(x - 1, y - 1, x + width + 1, y + height + 1, argb(0x30, color));
+                graphics.fillGradient(x, y, x + width, y + height, argb(0xFF, hot(color, 0.3)), argb(0xC0, color));
+                graphics.fill(x, y, x + width, y + 1, argb(0xFF, hot(color, 0.7)));
+            } else {
+                graphics.fill(x, y, x + width, y + height, argb(0x22, CYAN));
+                outline(graphics, x, y, width, height, 0, argb(0x40, CYAN));
+            }
+        });
     }
 
     /**
@@ -494,16 +538,18 @@ public final class HoloChrome {
      * @param accentRgb its hue
      */
     public static void band(GuiGraphics graphics, int x, int y, int width, int height, int accentRgb) {
-        int accent = accentRgb & 0xFFFFFF;
-        int strips = 12;
-        for (int i = 0; i < strips; i++) {
-            int x0 = x + width * i / strips;
-            int x1 = x + width * (i + 1) / strips;
-            graphics.fill(x0, y, x1, y + height, argb(0x1A * (strips - i) / strips + 0x06, accent));
-        }
-        graphics.fill(x - 3, y, x - 1, y + height, argb(0xE0, hot(accent, 0.3)));
-        graphics.fill(x + width - 4, y, x + width, y + 1, argb(0x90, accent));
-        graphics.fill(x + width - 1, y, x + width, y + 3, argb(0x90, accent));
+        batch(graphics, () -> {
+            int accent = accentRgb & 0xFFFFFF;
+            int strips = 12;
+            for (int i = 0; i < strips; i++) {
+                int x0 = x + width * i / strips;
+                int x1 = x + width * (i + 1) / strips;
+                graphics.fill(x0, y, x1, y + height, argb(0x1A * (strips - i) / strips + 0x06, accent));
+            }
+            graphics.fill(x - 3, y, x - 1, y + height, argb(0xE0, hot(accent, 0.3)));
+            graphics.fill(x + width - 4, y, x + width, y + 1, argb(0x90, accent));
+            graphics.fill(x + width - 1, y, x + width, y + 3, argb(0x90, accent));
+        });
     }
 
     /**
@@ -517,14 +563,16 @@ public final class HoloChrome {
      * @param accentRgb its hue
      */
     public static void rule(GuiGraphics graphics, int x, int y, int width, int accentRgb) {
-        int accent = accentRgb & 0xFFFFFF;
-        int strips = 16;
-        for (int i = 0; i < strips; i++) {
-            int x0 = x + width * i / strips;
-            int x1 = x + width * (i + 1) / strips;
-            graphics.fill(x0, y, x1, y + 1, argb(0xA0 * (strips - i) / strips, accent));
-        }
-        graphics.fill(x, y, x + 14, y + 1, argb(0xFF, hot(accent, 0.5)));
+        batch(graphics, () -> {
+            int accent = accentRgb & 0xFFFFFF;
+            int strips = 16;
+            for (int i = 0; i < strips; i++) {
+                int x0 = x + width * i / strips;
+                int x1 = x + width * (i + 1) / strips;
+                graphics.fill(x0, y, x1, y + 1, argb(0xA0 * (strips - i) / strips, accent));
+            }
+            graphics.fill(x, y, x + 14, y + 1, argb(0xFF, hot(accent, 0.5)));
+        });
     }
 
     /**
@@ -541,39 +589,41 @@ public final class HoloChrome {
      */
     public static void headingTape(GuiGraphics graphics, Font font, int x, int y, int width, double heading,
             int accentRgb) {
-        int accent = accentRgb & 0xFFFFFF;
-        int height = 20;
-        graphics.fillGradient(x, y, x + width, y + height, argb(0x40, 0x020A12), argb(0x20, accent));
-        outline(graphics, x, y, width, height, 2, argb(0x80, accent));
-        if (Double.isNaN(heading)) {
-            return;
-        }
-        double span = 120.0;
-        int centre = x + width / 2;
-        int first = (int) Math.ceil((heading - span / 2) / 5.0) * 5;
-        for (int deg = first; deg <= heading + span / 2; deg += 5) {
-            int px = centre + (int) Math.round((deg - heading) / span * width);
-            if (px <= x + 1 || px >= x + width - 1) {
-                continue;
+        batch(graphics, () -> {
+            int accent = accentRgb & 0xFFFFFF;
+            int height = 20;
+            graphics.fillGradient(x, y, x + width, y + height, argb(0x40, 0x020A12), argb(0x20, accent));
+            outline(graphics, x, y, width, height, 2, argb(0x80, accent));
+            if (Double.isNaN(heading)) {
+                return;
             }
-            int mark = Math.floorMod(deg, 360);
-            int tall = mark % 30 == 0 ? 6 : mark % 10 == 0 ? 4 : 2;
-            graphics.fill(px, y + height - 1 - tall, px + 1, y + height - 1, argb(0xC0, accent));
-            if (mark % 30 == 0 && Math.abs(px - centre) > 14) {
-                String figure = Integer.toString(mark);
-                graphics.pose().pushPose();
-                graphics.pose().translate(px - font.width(figure) * 0.35f, y + 3.0f, 0.0f);
-                graphics.pose().scale(0.7f, 0.7f, 1.0f);
-                graphics.drawString(font, figure, 0, 0, argb(0xD0, hot(accent, 0.4)), false);
-                graphics.pose().popPose();
+            double span = 120.0;
+            int centre = x + width / 2;
+            int first = (int) Math.ceil((heading - span / 2) / 5.0) * 5;
+            for (int deg = first; deg <= heading + span / 2; deg += 5) {
+                int px = centre + (int) Math.round((deg - heading) / span * width);
+                if (px <= x + 1 || px >= x + width - 1) {
+                    continue;
+                }
+                int mark = Math.floorMod(deg, 360);
+                int tall = mark % 30 == 0 ? 6 : mark % 10 == 0 ? 4 : 2;
+                graphics.fill(px, y + height - 1 - tall, px + 1, y + height - 1, argb(0xC0, accent));
+                if (mark % 30 == 0 && Math.abs(px - centre) > 14) {
+                    String figure = Integer.toString(mark);
+                    graphics.pose().pushPose();
+                    graphics.pose().translate(px - font.width(figure) * 0.35f, y + 3.0f, 0.0f);
+                    graphics.pose().scale(0.7f, 0.7f, 1.0f);
+                    graphics.drawString(font, figure, 0, 0, argb(0xD0, hot(accent, 0.4)), false);
+                    graphics.pose().popPose();
+                }
             }
-        }
-        String now = Integer.toString((int) Math.round(heading) % 360);
-        int boxWidth = font.width(now) + 6;
-        graphics.fill(centre - boxWidth / 2, y + 1, centre + boxWidth / 2 + 1, y + 11, argb(0xF0, 0x03111C));
-        outline(graphics, centre - boxWidth / 2, y + 1, boxWidth + 1, 10, 1, argb(0xFF, hot(accent, 0.4)));
-        graphics.drawString(font, now, centre - font.width(now) / 2 + 1, y + 2, argb(0xFF, 0xFFFFFF), false);
-        graphics.fill(centre, y + 11, centre + 1, y + height - 1, argb(0xFF, hot(accent, 0.6)));
+            String now = Integer.toString((int) Math.round(heading) % 360);
+            int boxWidth = font.width(now) + 6;
+            graphics.fill(centre - boxWidth / 2, y + 1, centre + boxWidth / 2 + 1, y + 11, argb(0xF0, 0x03111C));
+            outline(graphics, centre - boxWidth / 2, y + 1, boxWidth + 1, 10, 1, argb(0xFF, hot(accent, 0.4)));
+            graphics.drawString(font, now, centre - font.width(now) / 2 + 1, y + 2, argb(0xFF, 0xFFFFFF), false);
+            graphics.fill(centre, y + 11, centre + 1, y + height - 1, argb(0xFF, hot(accent, 0.6)));
+        });
     }
 
     /**

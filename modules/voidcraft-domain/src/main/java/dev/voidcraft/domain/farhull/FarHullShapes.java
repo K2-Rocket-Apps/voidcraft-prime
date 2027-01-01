@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Every far hull's outer surface, built only for hulls somebody can see from far away (Issue #999).
@@ -32,7 +33,7 @@ import java.util.function.Consumer;
  * {@link #demand} names it; sections are read through {@link ShipBlockPort#readSection}, which refuses rather than
  * loads, at most {@link #SECTIONS_PER_TICK} a tick shared fairly among at most {@link #MAX_SCANS} hulls; a section that
  * is not resident abandons the scan, which is tried again later; nothing here takes a ticket or keeps a chunk.
- * The finished grid is sealed and handed whole to the mesher on {@code mesher}, which no game-thread code touches
+ * The finished grid is handed whole to {@code mesher}, which seals and meshes it and which no game-thread code touches
  * again, and the result is taken back on the game thread in {@link #tick}, fenced by the hull's epoch.
  *
  * <p>Structure events (an authoritative damage commit publishes one, or its coordinator does after it commits) mark a
@@ -160,6 +161,7 @@ public final class FarHullShapes implements ShipStructureListener {
     private final ShipBlockPort blocks;
     private final FarHullPalette palette;
     private final Executor mesher;
+    private final Function<FarHullGrid, FarHullGrid.Sealed> seal;
     private final Map<ShipKey, Hull> hulls = new LinkedHashMap<>(16, 0.75f, true);
     private final ConcurrentLinkedQueue<Done> done = new ConcurrentLinkedQueue<>();
     private Consumer<Shape> finished = shape -> { };
@@ -176,10 +178,17 @@ public final class FarHullShapes implements ShipStructureListener {
      * @param mesher where the mesher runs: one worker thread, or a direct executor in tests
      */
     public FarHullShapes(ShipDirectory directory, ShipBlockPort blocks, FarHullPalette palette, Executor mesher) {
+        this(directory, blocks, palette, mesher, FarHullGrid::seal);
+    }
+
+    /** As the public one, with what seals a finished grid given: a test counts or breaks it. */
+    FarHullShapes(ShipDirectory directory, ShipBlockPort blocks, FarHullPalette palette, Executor mesher,
+            Function<FarHullGrid, FarHullGrid.Sealed> seal) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.palette = Objects.requireNonNull(palette, "palette");
         this.mesher = Objects.requireNonNull(mesher, "mesher");
+        this.seal = Objects.requireNonNull(seal, "seal");
     }
 
     /** @param listener told on the game thread of every shape this service finishes (to save it for a dormant hull) */
@@ -417,14 +426,16 @@ public final class FarHullShapes implements ShipStructureListener {
             hull.meshing = true;
             hull.lastScanned = tick;
             hull.lastScanLength = tick - scan.started + 1;
-            FarHullGrid.Sealed sealed = scan.grid.seal();
+            // The scan is let go above, so nothing here writes the grid again: it is the mesher's, and sealed there,
+            // for sealing may share colours among up to 255 and renumbers up to 2,097,152 cells.
+            FarHullGrid grid = scan.grid;
             ShipEpoch epoch = hull.epoch;
             boolean changed = scan.changed;
             long started = scan.started;
             try {
                 mesher.execute(() -> {
                     try {
-                        done.add(new Done(ship, epoch, started, FarHullMesher.mesh(sealed), changed, null));
+                        done.add(new Done(ship, epoch, started, FarHullMesher.mesh(seal.apply(grid)), changed, null));
                     } catch (Throwable failure) {
                         // An Error too: without a Done the hull would stay "meshing" and never be scanned again.
                         done.add(new Done(ship, epoch, started, List.of(), changed, failure));

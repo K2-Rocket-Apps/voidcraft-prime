@@ -6,6 +6,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.ConsoleMenu;
+import dev.voidcraft.adapter.fabric.bridge.WarpOrderSubmission;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandPayload;
 import dev.voidcraft.model.station.CommandStatus;
@@ -26,6 +27,8 @@ import net.minecraft.server.level.ServerPlayer;
  * one path.
  */
 public final class WarpChatCommands {
+
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger("voidcraft/warp");
 
     private WarpChatCommands() {
     }
@@ -62,6 +65,21 @@ public final class WarpChatCommands {
         dispatcher.register(warp);
     }
 
+    /**
+     * The words for a warp order the console did not send.
+     *
+     * @param why why it sent nothing
+     * @return the lang key
+     */
+    static String unsentKey(WarpOrderSubmission.Unsent why) {
+        return switch (why) {
+            case NO_WARP_ORDERS -> "message.voidcraft.warp.not_this_console";
+            case NOT_AT_CONTROLS -> "message.voidcraft.warp.not_at_controls";
+            case NOT_BOUND -> "message.voidcraft.console.no_ship";
+            case NONE -> throw new IllegalArgumentException("it was sent");
+        };
+    }
+
     /** The sides a chaser breaks in on, in the payload's order. */
     static final java.util.List<String> SIDES = java.util.List.of("behind", "above", "below");
 
@@ -80,9 +98,17 @@ public final class WarpChatCommands {
             source.sendFailure(Component.translatable("message.voidcraft.warp.not_seated"));
             return 0;
         }
-        Optional<CommandAcknowledgement> ack = console.get().submitWarp(player, payload);
+        WarpOrderSubmission submission = console.get().submitWarp(player, payload);
+        Optional<CommandAcknowledgement> ack = submission.ack();
         if (ack.isEmpty()) {
-            source.sendFailure(Component.translatable("message.voidcraft.warp.not_this_console"));
+            if (submission.unsent() == WarpOrderSubmission.Unsent.NOT_AT_CONTROLS) {
+                // The screen is open over no seat: a client that hid it and opened it again lost the seat once
+                // (2027-01-01). Named in the log, since the words alone were all the play log had.
+                LOGGER.info("WARP-ORDER {} refused: {} holds no seat at the {} console at {} (its screen is open"
+                        + " over no session)", word, player.getGameProfile().getName(), console.get().role().path(),
+                        console.get().getBlockPos().toShortString());
+            }
+            source.sendFailure(Component.translatable(unsentKey(submission.unsent())));
             return 0;
         }
         if (ack.get().status() == CommandStatus.REJECTED) {

@@ -98,6 +98,11 @@ public final class ScenarioControl implements DevScenarioControl {
     }
 
     @Override
+    public Optional<String> startRefusal(String id) {
+        return manager.startRefusal(id).map(refusal -> "refused: " + refusal);
+    }
+
+    @Override
     public List<dev.voidcraft.application.devcommand.ScenarioRoleOption> roles(String id) {
         try {
             return manager.roles(id).stream()

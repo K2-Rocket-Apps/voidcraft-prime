@@ -28,6 +28,8 @@ class FarHullLightingTest {
     /** The sun's colour by day in the overworld; any will do, for the light only has to come out the same. */
     private static final float[] SUN = {1f, 0.96f, 0.88f};
     private static final float[] SHADE = {0.30f, 0.34f, 0.45f};
+    /** What her own shader makes of them: the light the many small steps of a hull of whole blocks come to. */
+    private static final float[] SOFT_SHADE = {0.40f, 0.41f, 0.46f};
     private static final double[] DISTANCES = {0, 448, 544, 640, 1000};
 
     // ---- who lights them ----
@@ -55,7 +57,8 @@ class FarHullLightingTest {
         "if (Light.z > 0.5) {",
         "float own = max(Share.w, smoothstep(Share.x, Share.y, away));",
         "vec3 light = mix(vec3(0.30, 0.34, 0.45), SunColor * 1.15, key);",
-        "lit = skin * (Share.z > 0.5 ? light / mix(light, vec3(1.0), own) : mix(vec3(1.0), light, own));",
+        "vec3 soft = mix(vec3(0.40, 0.41, 0.46), SunColor * 0.89, key);",
+        "lit = skin * (Share.z > 0.5 ? soft / mix(light, vec3(1.0), own) : mix(vec3(1.0), soft, own));",
     };
 
     private static final String[] PASS_LINES = {
@@ -113,9 +116,9 @@ class FarHullLightingTest {
     }
 
     /** far_hull.fsh in space: what a hull's skin is multiplied by. */
-    private static float far(float[] share, double away, float light) {
+    private static float far(float[] share, double away, float light, float soft) {
         float own = Math.max(share[3], smoothstep(share[0], share[1], away));
-        return share[2] > 0.5f ? light / mix(light, 1f, own) : mix(1f, light, own);
+        return share[2] > 0.5f ? soft / mix(light, 1f, own) : mix(1f, soft, own);
     }
 
     /** space_sunlight.fsh: what it makes of a colour, or the colour as it was where it does not run. */
@@ -137,9 +140,19 @@ class FarHullLightingTest {
         return light;
     }
 
+    private static float[] soft(boolean lit) {
+        float[] soft = new float[3];
+        for (int c = 0; c < 3; c++) {
+            soft[c] = lit ? SUN[c] * 0.89f : SOFT_SHADE[c];
+        }
+        return soft;
+    }
+
     /** What a far hull of this skin comes to in the main view, her own shader and then the pass where it runs. */
-    private static float seen(Lighting lighting, boolean passRuns, double distance, float skin, float light) {
-        return pass(passRuns, distance, skin * far(LitFarHullRenderer.share(lighting), distance, light), light);
+    private static float seen(Lighting lighting, boolean passRuns, double distance, float skin, boolean lit, int c) {
+        float light = light(lit)[c];
+        return pass(passRuns, distance, skin * far(LitFarHullRenderer.share(lighting), distance, light, soft(lit)[c]),
+                light);
     }
 
     @ParameterizedTest
@@ -149,9 +162,10 @@ class FarHullLightingTest {
         float skin = 0.4f;
         for (double distance : DISTANCES) {
             for (int c = 0; c < 3; c++) {
-                float light = light(lit)[c];
-                float full = distance < 14 ? pass(true, distance, skin, light) : skin * light;
-                assertEquals(full, seen(Lighting.SHARED, true, distance, skin, light), 1e-4f,
+                float soft = soft(lit)[c];
+                float full = distance < 14 ? pass(true, distance, skin * soft / light(lit)[c], light(lit)[c])
+                        : skin * soft;
+                assertEquals(full, seen(Lighting.SHARED, true, distance, skin, lit, c), 1e-4f,
                         (lit ? "lit" : "shaded") + " side at " + distance + " m, channel " + c);
             }
         }
@@ -163,8 +177,7 @@ class FarHullLightingTest {
     void ownIsLitOnce(boolean lit) {
         for (double distance : new double[] {448, 544, 640, 1000, 5000}) {
             for (int c = 0; c < 3; c++) {
-                float light = light(lit)[c];
-                assertEquals(0.4f * light, seen(Lighting.OWN, false, distance, 0.4f, light), 1e-4f);
+                assertEquals(0.4f * soft(lit)[c], seen(Lighting.OWN, false, distance, 0.4f, lit, c), 1e-4f);
             }
         }
     }
@@ -175,7 +188,7 @@ class FarHullLightingTest {
     void noneIsUnlit(boolean lit) {
         for (double distance : DISTANCES) {
             for (int c = 0; c < 3; c++) {
-                assertEquals(0.4f, seen(Lighting.NONE, false, distance, 0.4f, light(lit)[c]), 1e-6f);
+                assertEquals(0.4f, seen(Lighting.NONE, false, distance, 0.4f, lit, c), 1e-6f);
             }
         }
     }
@@ -185,14 +198,14 @@ class FarHullLightingTest {
     @DisplayName("in a viewscreen she is unlit where the main view's pass would light the ships, and lit past it")
     void farOnly(boolean lit) {
         for (int c = 0; c < 3; c++) {
-            float light = light(lit)[c];
-            assertEquals(0.4f, seen(Lighting.FAR_ONLY, false, 0, 0.4f, light), 1e-6f);
-            assertEquals(0.4f, seen(Lighting.FAR_ONLY, false, 448, 0.4f, light), 1e-6f);
-            assertEquals(0.4f * light, seen(Lighting.FAR_ONLY, false, 640, 0.4f, light), 1e-6f);
-            assertEquals(0.4f * light, seen(Lighting.FAR_ONLY, false, 1000, 0.4f, light), 1e-6f);
+            float full = 0.4f * soft(lit)[c];
+            assertEquals(0.4f, seen(Lighting.FAR_ONLY, false, 0, 0.4f, lit, c), 1e-6f);
+            assertEquals(0.4f, seen(Lighting.FAR_ONLY, false, 448, 0.4f, lit, c), 1e-6f);
+            assertEquals(full, seen(Lighting.FAR_ONLY, false, 640, 0.4f, lit, c), 1e-6f);
+            assertEquals(full, seen(Lighting.FAR_ONLY, false, 1000, 0.4f, lit, c), 1e-6f);
             // At 640 m and beyond this is what the main view shows of her too.
-            assertEquals(seen(Lighting.SHARED, true, 1000, 0.4f, light), seen(Lighting.FAR_ONLY, false, 1000, 0.4f,
-                    light), 1e-6f);
+            assertEquals(seen(Lighting.SHARED, true, 1000, 0.4f, lit, c), seen(Lighting.FAR_ONLY, false, 1000, 0.4f,
+                    lit, c), 1e-6f);
         }
     }
 
