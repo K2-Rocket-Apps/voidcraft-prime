@@ -62,7 +62,10 @@ public final class ControllerTour {
             Gamepad.dispatch(client, 15, Sample.IDLE);
             Gamepad.profile().look = true;
             float yaw = client.player.getYRot();
-            Gamepad.dispatch(client, 15, new Sample(0, -.25, .12, .45, 0, 0, .6));
+            var push = new Sample(0, -.25, .12, .45, 0, 0, .6);
+            // The view turns in the frames, the ship in the ticks.
+            Gamepad.frame(client, push, .05);
+            Gamepad.dispatch(client, 15, push);
             looked |= client.player.getYRot() != yaw && Gamepad.stick().translateX() == 0;
             samples++;
         } else if (panels && SeatClientState.seated()) {
@@ -99,7 +102,9 @@ public final class ControllerTour {
 
     private static void press(Minecraft client, int physical) {
         Gamepad.dispatch(client, 15, Sample.IDLE);
-        Gamepad.dispatch(client, 15, new Sample(1 << physical, 0, 0, 0, 0, 0, 0));
+        var down = new Sample(1 << physical, 0, 0, 0, 0, 0, 0);
+        Gamepad.frame(client, down, .016);
+        Gamepad.dispatch(client, 15, down);
         Gamepad.dispatch(client, 15, Sample.IDLE);
     }
 

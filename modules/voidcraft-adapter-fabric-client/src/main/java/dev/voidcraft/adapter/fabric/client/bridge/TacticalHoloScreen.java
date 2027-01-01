@@ -583,9 +583,7 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
             graphics.fill(0, 0, width, height, 0xFF02070D);
             graphics.flush();
         }
-        Focus focus = Gamepad.focus(this);
-        TacticalHoloFrame f = gather(graphics, focus == null ? mouseX : focus.cx(),
-                focus == null ? mouseY : focus.cy());
+        TacticalHoloFrame f = gather(graphics, mouseX, mouseY);
         frame = f;
         tank.ease(f);
         double scale = f.layout.unit() / minecraft.getWindow().getGuiScale();

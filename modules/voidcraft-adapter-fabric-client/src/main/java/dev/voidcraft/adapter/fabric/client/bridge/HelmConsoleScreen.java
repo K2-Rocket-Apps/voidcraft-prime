@@ -561,11 +561,6 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                     width / 2, height - 60);
             return;
         }
-        Focus focus = Gamepad.focus(this);
-        if (focus != null) {
-            mouseX = focus.cx();
-            mouseY = focus.cy();
-        }
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);

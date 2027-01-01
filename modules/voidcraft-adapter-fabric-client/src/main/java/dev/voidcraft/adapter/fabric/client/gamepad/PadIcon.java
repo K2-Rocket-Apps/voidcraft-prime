@@ -1,0 +1,16 @@
+package dev.voidcraft.adapter.fabric.client.gamepad;
+
+/** The icons of {@code gui/pad/icons.png}, in the order {@code scripts/render-pad-icons.py} draws them. */
+enum PadIcon {
+    NEXT_TARGET, RETICLE, RELEASE, GROUP, ENGINE, WEAPONS, SHIELD_POWER, BALANCE,
+    PURSUE, SCAN, POINT_DEFENCE, LOWER_SHIELDS, STAND, CONTROLS, HOLD_FIRE, ENGAGE,
+    SHIP, COMBAT, POWER, SENSORS, SYSTEMS, CAMERA, ANGLE, YOKE,
+    HELM, TARGET, WRENCH, SCIENCE, HAND_BACK, STABILISE, DAMPING, RECENTRE,
+    FACE_FORWARD, FACE_DORSAL, FACE_STARBOARD, FACE_VENTRAL, FACE_AFT, ZOOM_OUT, FACE_PORT, ZOOM_IN,
+    FLEET, ORDERS, TORPEDO, KEY, COMMUNICATOR, PHASER, CELL, PLANET,
+    EYE, MICROPHONE, LUMEN, PLOT, WRIST, DROP, SHOT, CREW,
+    STAR, BUG, FLAG, GAUGE;
+
+    static final int ACROSS = 8;
+    static final int ROWS = 8;
+}

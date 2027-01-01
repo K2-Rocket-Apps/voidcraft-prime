@@ -22,11 +22,32 @@ public final class Profile {
     public boolean tabletReady;
     public int strength = 65;
     public Layout layout;
+    /** Degrees a second at a full push, across and up. */
+    public int lookX = 210;
+    public int lookY = 140;
+    public boolean invertLook;
+    /** Turn faster once the stick has been held at its rim. */
+    public boolean boost = true;
+    /** 0 follows the stick at once, 100 eases the most. */
+    public int smoothing = 50;
+    /** Percent of the menu cursor's usual speed. */
+    public int cursor = 100;
+    /** What the command wheel holds, eight to a page: names of key mappings, or of the pad's own commands. */
+    public final String[] slots = WHEEL.clone();
+    private static final String[] WHEEL = {
+        "key.voidcraft.communicator_recall", "key.voidcraft.phaser.next_setting", "key.voidcraft.phaser.swap_cell",
+        "key.voidcraft.sight_body", "key.voidcraft.warp_camera", "key.voidcraft.hud_density",
+        "key.voidcraft.lumen_talk", "key.voidcraft.phaser.settings",
+        "key.voidcraft.lumen", "key.voidcraft.plot_page", "pad.wrist", "pad.drop_stack",
+        "pad.hide_hud", "pad.screenshot", "key.playerlist", "key.advancements",
+        "key.voidcraft.helm.flight_view", "key.voidcraft.bug_recorder", "key.voidcraft.bug_recorder.mark",
+        "key.voidcraft.performance.toggle", "key.voidcraft.performance.edit", "key.socialInteractions",
+        "key.voidcraft.phaser.previous_setting", "pad.settings"};
     private final EnumMap<Action, Integer> bindings = new EnumMap<>(Action.class);
 
     public Profile() {
         for (int i = 0; i < tunes.length; ++i) {
-            tunes[i] = new Tune(i < 4 ? .16 : .05, .04, 1, false, Curve.LINEAR);
+            tunes[i] = new Tune(i < 4 ? .12 : .05, .04, 1, false, Curve.LINEAR);
         }
         for (Action action : Action.values()) {
             bindings.put(action, action.button);
@@ -45,7 +66,14 @@ public final class Profile {
             if (i < 4 && navigating) {
                 tune = new Tune(tune.inner(), tune.outer(), 1, false, Curve.LINEAR);
             }
-            out[i] = tune.apply(raw[sources[i]]);
+            double value = raw[sources[i]];
+            if (i >= 4) {
+                out[i] = tune.apply(value);
+                continue;
+            }
+            // Round, not square: the dead zone is taken from how far the stick is pushed, and its way is kept.
+            double push = Math.hypot(value, raw[sources[i ^ 1]]);
+            out[i] = push > 0 && Double.isFinite(push) ? tune.apply(Math.min(1, push)) * value / push + 0.0 : 0;
         }
         // A low flight gain must never make a digital action (use, fire, zoom) unreachable.
         int digital = buttons;
@@ -56,11 +84,6 @@ public final class Profile {
             }
         }
         return new Sample(digital, out[0], out[1], out[2], out[3], out[4], out[5]);
-    }
-
-    public static double stepDeadzone(double current) {
-        int next = (int) Math.round(current * 100) + 5;
-        return next > 45 ? 0 : next / 100.0;
     }
 
     // Tactical overrides the two UI traversal buttons. Remapping either must preserve the other UI actions.
@@ -107,10 +130,13 @@ public final class Profile {
         if (device == null) {
             return keyboard;
         }
-        // Digital trigger bits follow their assigned axis. Name the physical cap the player has to press.
+        return (layout == null ? device : layout).label(physical(action));
+    }
+
+    /** Digital trigger bits follow their assigned axis. This is the physical cap the player has to press. */
+    public int physical(Action action) {
         int key = button(action);
-        int physical = key >= 15 ? 11 + sources[key - 11] : key;
-        return (layout == null ? device : layout).label(physical);
+        return key >= 15 ? 11 + sources[key - 11] : key;
     }
 
     public void save(Path path) throws IOException {
@@ -120,6 +146,15 @@ public final class Profile {
         p.setProperty("tabletReady", Boolean.toString(tabletReady));
         p.setProperty("toggle", Boolean.toString(toggle));
         p.setProperty("strength", Integer.toString(strength));
+        p.setProperty("look.x", Integer.toString(lookX));
+        p.setProperty("look.y", Integer.toString(lookY));
+        p.setProperty("look.invert", Boolean.toString(invertLook));
+        p.setProperty("look.boost", Boolean.toString(boost));
+        p.setProperty("look.smoothing", Integer.toString(smoothing));
+        p.setProperty("cursor", Integer.toString(cursor));
+        for (int i = 0; i < slots.length; ++i) {
+            p.setProperty("wheel." + i, slots[i]);
+        }
         if (layout != null) {
             p.setProperty("layout", layout.name());
         }
@@ -141,6 +176,10 @@ public final class Profile {
         }
     }
 
+    private static int number(Properties p, String key, int usual, int least, int most) {
+        return Math.min(most, Math.max(least, Integer.parseInt(p.getProperty(key, Integer.toString(usual)))));
+    }
+
     public static Profile load(Path path) {
         Profile result = new Profile();
         Properties p = new Properties();
@@ -151,6 +190,15 @@ public final class Profile {
             result.tabletReady = Boolean.parseBoolean(p.getProperty("tabletReady"));
             result.toggle = Boolean.parseBoolean(p.getProperty("toggle"));
             result.strength = Math.min(100, Math.max(0, Integer.parseInt(p.getProperty("strength", "65"))));
+            result.lookX = number(p, "look.x", result.lookX, 30, 600);
+            result.lookY = number(p, "look.y", result.lookY, 30, 600);
+            result.invertLook = Boolean.parseBoolean(p.getProperty("look.invert"));
+            result.boost = Boolean.parseBoolean(p.getProperty("look.boost", "true"));
+            result.smoothing = number(p, "look.smoothing", result.smoothing, 0, 100);
+            result.cursor = number(p, "cursor", result.cursor, 25, 300);
+            for (int i = 0; i < result.slots.length; ++i) {
+                result.slots[i] = p.getProperty("wheel." + i, result.slots[i]);
+            }
             if (p.containsKey("layout")) {
                 result.layout = Layout.valueOf(p.getProperty("layout"));
             }

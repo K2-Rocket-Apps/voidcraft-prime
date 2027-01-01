@@ -7,6 +7,8 @@ import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
 import dev.voidcraft.adapter.fabric.client.warp.WarpPanelScreen;
+import dev.voidcraft.client.gamepad.Look;
+import dev.voidcraft.client.gamepad.MouseTakeover;
 import dev.voidcraft.client.gamepad.Pad;
 import dev.voidcraft.client.gamepad.Pad.Action;
 import dev.voidcraft.client.gamepad.Pad.Layout;
@@ -30,18 +32,45 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWGamepadState;
 import org.lwjgl.system.MemoryStack;
 
-/** Client-thread owner of one physical device. Never owns a ship, connection or server command. */
+/**
+ * Client-thread owner of one physical device. Never owns a ship, connection or server command.
+ *
+ * <p>The pad is read in every drawn frame. What moves by hand, the view and the menus' cursor, moves in every frame;
+ * what the game does in its ticks, such as jumping, firing and flying, is decided once a tick from all that was pressed
+ * since the last one.
+ */
 public final class Gamepad {
     private static final Pad PAD = new Pad();
     private static final Set<KeyMapping> HELD = new HashSet<>();
     private static final Navigation NAV = new Navigation();
     private static final SeatWheel WHEEL_MENU = new SeatWheel();
+    private static final CommandWheel COMMANDS_MENU = new CommandWheel();
+    private static final Look LOOK = new Look();
+    private static final MouseTakeover MOUSE = new MouseTakeover();
+    /** What the axes of a device are before its player's own settings. */
+    private static final double[] REST = new double[6];
+    /** The first character of the buttons' pictures in the font, a row of 17 for each layout. */
+    static final int GLYPHS = 0xE900;
+    static final int GLYPH_ROW = 17;
+    /** Degrees the game's view turns for one of the mouse's units. */
+    private static final double MOUSE_UNIT = 0.15;
+    private static final double SCOPED = 0.2;
+    private static final int HOLD_TICKS = 8;
+    private static final int REPEAT_TICKS = 3;
+    private static final double STILL_RUNNING = 0.5;
     private static Profile profile = new Profile();
     private static Sample sample = Sample.IDLE;
     private static Layout layout = Layout.XBOX;
     private static Path path;
     private static boolean active;
     private static boolean crouching;
+    private static boolean running;
+    private static int dropping;
+    private static int slotHeld;
+    private static KeyMapping wanted;
+    private static double[] axes = REST;
+    private static Sample live = Sample.IDLE;
+    private static long lastFrame;
     private static int device = -1;
     private static Object previousOwner;
     private static SeatCommand.Stick stick = SeatCommand.Stick.CENTRED;
@@ -51,6 +80,7 @@ public final class Gamepad {
 
     public static void register() {
         ClientTickEvents.START_CLIENT_TICK.register(Gamepad::poll);
+        PadShaders.register();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> Feedback.close());
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) ->
                 ScreenEvents.afterRender(screen).register((shown, graphics, x, y, delta) -> {
@@ -60,8 +90,12 @@ public final class Gamepad {
                 }));
         HudRenderCallback.EVENT.register((graphics, delta) -> {
             Minecraft client = Minecraft.getInstance();
-            if (active && client.screen == null && !client.options.hideGui && client.player != null) {
-                WHEEL_MENU.draw(graphics, client);
+            if (active && client.screen == null && client.player != null) {
+                if (COMMANDS_MENU.open()) {
+                    COMMANDS_MENU.draw(graphics, client, profile.slots);
+                } else if (!client.options.hideGui || WHEEL_MENU.open()) {
+                    WHEEL_MENU.draw(graphics, client);
+                }
             }
         });
     }
@@ -83,8 +117,29 @@ public final class Gamepad {
         }
     }
 
+    /** The layout whose caps are shown: the player's own choice, or the device's. */
+    static Layout shownLayout() {
+        return profile.layout == null ? deviceLayout() : profile.layout;
+    }
+
+    /** What the pad reports before any of the player's settings, for the page that tunes them. */
+    static double[] axes() {
+        return axes;
+    }
+
+    /** The pad as it is in this frame, whatever it is used for. */
+    static Sample live() {
+        return live;
+    }
+
+    /** A button's picture, as a character of the game's own font, or the keyboard's words while the pad is idle. */
     public static String hint(Action action, String keyboard) {
-        return profile.hint(active ? layout : null, action, keyboard);
+        return active ? cap(action) : keyboard;
+    }
+
+    /** A button's picture whether or not the pad is in use. */
+    static String cap(Action action) {
+        return String.valueOf((char) (GLYPHS + shownLayout().ordinal() * GLYPH_ROW + profile.physical(action)));
     }
 
     public static Component binding(Action action, KeyMapping key) {
@@ -101,10 +156,6 @@ public final class Gamepad {
             labels[i] = hint(actions[i], "");
         }
         return Component.translatable(key + ".pad", labels);
-    }
-
-    public static dev.voidcraft.client.gamepad.Focus focus(Screen screen) {
-        return active ? NAV.target(screen) : null;
     }
 
     public static boolean active() {
@@ -154,16 +205,46 @@ public final class Gamepad {
         return WHEEL_MENU;
     }
 
+    /** The player has gone back to the keyboard and mouse. */
     public static void keyboard() {
+        if (active) {
+            NAV.handOver(Minecraft.getInstance());
+        }
         PAD.keyboard();
         release();
     }
 
+    /**
+     * The mouse reports that it was moved.
+     *
+     * @return true while the pad keeps the pointer: a nudged desk or a menu that opens is not a hand on the mouse
+     */
+    public static boolean keepsPointer(double x, double y) {
+        if (!active) {
+            return false;
+        }
+        if (MOUSE.moved(x, y, System.nanoTime())) {
+            keyboard();
+            return false;
+        }
+        return true;
+    }
+
     private static void release() {
         active = false;
+        letGo();
+    }
+
+    /** Lets go of everything the pad holds down in the game. */
+    private static void letGo() {
         sample = Sample.IDLE;
         stick = SeatCommand.Stick.CENTRED;
         crouching = false;
+        running = false;
+        dropping = 0;
+        wanted = null;
+        LOOK.reset();
+        COMMANDS_MENU.reset();
         HELD.forEach(key -> ((PadKeyAccessor) key).voidcraft$down(false));
         HELD.clear();
         WHEEL_MENU.reset();
@@ -176,9 +257,21 @@ public final class Gamepad {
                     .resolve(client.getUser().getProfileId() + ".properties");
             profile = Profile.load(path);
         }
+        Sample input = read(client);
+        dispatch(client, device, input);
+    }
+
+    /** Reads the device. Sets {@link #device} to what is there, or to -1. */
+    private static Sample read(Minecraft client) {
+        PadFilm.Held filmed = PadFilm.now(client);
+        if (filmed != null) {
+            device = PadFilm.DEVICE;
+            return taken(client, filmed.buttons(), filmed.axes());
+        }
         if (!client.isWindowActive() || client.getOverlay() != null) {
-            dispatch(client, -1, Sample.IDLE);
-            return;
+            device = -1;
+            axes = REST;
+            return Sample.IDLE;
         }
         try (MemoryStack stack = MemoryStack.stackPush()) {
             GLFWGamepadState state = GLFWGamepadState.calloc(stack);
@@ -193,34 +286,101 @@ public final class Gamepad {
                 }
             }
             if (id < 0) {
-                dispatch(client, -1, Sample.IDLE);
-                return;
+                device = -1;
+                axes = REST;
+                return Sample.IDLE;
             }
             if (id != device) {
                 layout = Layout.detect(GLFW.glfwGetJoystickName(id), GLFW.glfwGetGamepadName(id));
+                device = id;
             }
             int mask = 0;
             for (int i = 0; i <= GLFW.GLFW_GAMEPAD_BUTTON_LAST; i++) {
                 mask |= state.buttons(i) == GLFW.GLFW_PRESS ? 1 << i : 0;
             }
-            boolean navigating = client.screen != null || WHEEL_MENU.open()
-                    || SeatClientState.seated() && (mask & 1 << profile.button(WHEEL)) != 0;
-            dispatch(client, id, profile.sample(mask, new double[] {state.axes(0), state.axes(1), state.axes(2),
-                    state.axes(3), (state.axes(4) + 1) / 2, (state.axes(5) + 1) / 2}, navigating));
+            return taken(client, mask, new double[] {state.axes(0), state.axes(1), state.axes(2), state.axes(3),
+                (state.axes(4) + 1) / 2, (state.axes(5) + 1) / 2});
         }
+    }
+
+    private static Sample taken(Minecraft client, int mask, double[] raw) {
+        axes = raw;
+        boolean navigating = client.screen != null || WHEEL_MENU.open() || COMMANDS_MENU.open()
+                || SeatClientState.seated() && (mask & 1 << profile.button(WHEEL)) != 0;
+        live = profile.sample(mask, axes, navigating);
+        return live;
+    }
+
+    private static Object owner(Minecraft client) {
+        return WarpInputGate.holds() ? WarpInputGate.class : client.screen != null ? client.screen
+                : SeatClientState.seated() && client.player != null ? client.player.getVehicle() : client.player;
+    }
+
+    /** Called before every drawn frame, where the game turns the view for the mouse. */
+    public static void frame() {
+        Minecraft client = Minecraft.getInstance();
+        long now = System.nanoTime();
+        double seconds = lastFrame == 0 ? 0 : (now - lastFrame) / 1e9;
+        lastFrame = now;
+        int before = device;
+        Sample input = path == null ? Sample.IDLE : read(client);
+        if (device == before) {
+            frame(client, input, seconds);
+            PadFilm.frame(client);
+        }
+    }
+
+    static void frame(Minecraft client, Sample input, double seconds) {
+        if (!active || device < 0 || owner(client) != previousOwner) {
+            // Whoever owns the controls next gets them in the coming tick.
+            return;
+        }
+        Sample counts = PAD.frame(input);
+        if (WarpInputGate.holds()) {
+            return;
+        }
+        if (client.screen != null) {
+            NAV.frame(client, client.screen, counts, seconds);
+        } else if (client.player == null) {
+            return;
+        } else if (SeatClientState.seated()) {
+            if (WHEEL_MENU.open()) {
+                WHEEL_MENU.point(counts);
+            } else if (profile.look && !counts.down(profile.button(STOP))) {
+                turn(client, counts, seconds, true);
+            }
+        } else if (COMMANDS_MENU.open()) {
+            COMMANDS_MENU.frame(counts);
+        } else {
+            turn(client, counts, seconds, false);
+        }
+    }
+
+    private static void turn(Minecraft client, Sample input, double seconds, boolean seated) {
+        double[] degrees = LOOK.turn(input.rx(), input.ry(), seconds, profile);
+        if (degrees[0] == 0 && degrees[1] == 0) {
+            return;
+        }
+        if (seated && SeatChaseView.on()) {
+            SeatChaseView.orbit(degrees[0], degrees[1]);
+            return;
+        }
+        double scale = (client.player.isScoping() ? SCOPED : 1) / MOUSE_UNIT;
+        client.player.turn(degrees[0] * scale, degrees[1] * scale);
     }
 
     static void dispatch(Minecraft client, int id, Sample input) {
         Screen screen = client.screen;
         boolean seated = SeatClientState.seated();
-        Object owner = WarpInputGate.holds() ? WarpInputGate.class : screen != null ? screen
-                : seated ? client.player.getVehicle() : client.player;
+        Object owner = owner(client);
         if (owner != previousOwner) {
-            release();
+            letGo();
+            MOUSE.ignore(System.nanoTime());
             previousOwner = owner;
         }
         device = id;
-        boolean ready = PAD.update(id, input, owner);
+        // A walker who closes a menu goes on walking; a pilot who sits down must push the stick anew.
+        boolean ready = PAD.update(id, input, owner, screen == null && !seated && owner == client.player);
         if (!ready) {
             if (active) {
                 release();
@@ -228,8 +388,11 @@ public final class Gamepad {
             Feedback.stop();
             return;
         }
+        if (!active) {
+            MOUSE.ignore(System.nanoTime());
+        }
         active = true;
-        sample = input;
+        sample = PAD.current();
         stick = SeatCommand.Stick.CENTRED;
         if (WarpInputGate.holds()) {
             for (KeyMapping key : client.options.keyMappings) {
@@ -241,18 +404,40 @@ public final class Gamepad {
                 }
             }
         } else if (screen != null) {
-            NAV.tick(client, screen, input);
+            NAV.tick(client, screen, sample);
         } else if (client.player != null) {
             if (seated) {
-                seat(client, input);
+                seat(client, sample);
             } else {
-                walk(client, input);
+                walk(client, sample);
             }
         }
         Feedback.tick(client, device, layout, profile.strength);
     }
 
+    /** Does what a place on a wheel holds, and goes on holding what has to be held. */
+    static void command(String name) {
+        wanted = PadCommands.run(Minecraft.getInstance(), name);
+        if (wanted != null) {
+            hold(wanted, true);
+        }
+    }
+
+    /** Push to talk and its like stay down until the next button, which does nothing else. */
+    private static boolean letsGo() {
+        if (wanted == null) {
+            return false;
+        }
+        boolean goes = PAD.pressedAny();
+        hold(wanted, !goes);
+        wanted = goes ? null : wanted;
+        return goes;
+    }
+
     private static void seat(Minecraft client, Sample input) {
+        if (letsGo()) {
+            return;
+        }
         if (WHEEL_MENU.tick(input)) {
             suspendFlight();
             return;
@@ -271,13 +456,6 @@ public final class Gamepad {
             PAD.clear();
         } else {
             stick = PAD.flight(input, profile);
-            if (profile.look) {
-                if (SeatChaseView.on()) {
-                    SeatChaseView.orbit(input.rx() * 7, input.ry() * 6);
-                } else {
-                    client.player.turn(input.rx() * 48, input.ry() * 38);
-                }
-            }
         }
         click(client.options.keyAttack, FIRE);
         click(client.options.keyUse, TORPEDO);
@@ -285,33 +463,70 @@ public final class Gamepad {
 
     private static void walk(Minecraft client, Sample input) {
         var o = client.options;
+        if (letsGo()) {
+            return;
+        }
         if (pressed(PAUSE)) {
             client.pauseGame(false);
             return;
         }
-        if (pressed(WRIST) || pressed(GUIDE)) {
+        if (pressed(WRIST)) {
             client.setScreen(new FieldGuide());
             return;
         }
-        client.player.turn(input.rx() * 55, input.ry() * 42);
-        if (profile.toggle && pressed(CROUCH)) {
+        boolean choosing = COMMANDS_MENU.open() || pressed(GUIDE);
+        String command = COMMANDS_MENU.tick(profile.slots);
+        if (command != null) {
+            LOOK.reset();
+            command(command);
+        }
+        if (profile.toggle && !choosing && pressed(CROUCH)) {
             crouching = !crouching;
         }
-        hold(o.keyShift, profile.toggle ? crouching : held(CROUCH));
-        hold(o.keyJump, held(JUMP));
-        hold(o.keySprint, held(SPRINT));
-        hold(o.keyAttack, held(ATTACK));
-        hold(o.keyUse, held(USE));
+        // A click of the stick runs until the stick is let go, so that no thumb has to keep it pressed.
+        running = (running || pressed(SPRINT) && !choosing) && input.ly() < -STILL_RUNNING;
+        hold(o.keySprint, running || held(SPRINT) && !choosing);
+        hold(o.keyShift, profile.toggle ? crouching : held(CROUCH) && !choosing);
+        hold(o.keyJump, held(JUMP) && !choosing);
+        hold(o.keyAttack, held(ATTACK) && !choosing);
+        hold(o.keyUse, held(USE) && !choosing);
+        if (choosing) {
+            return;
+        }
         click(o.keyAttack, ATTACK);
         click(o.keyUse, USE);
-        click(o.keyDrop, DROP);
         click(o.keySwapOffhand, SWAP);
         click(o.keyInventory, INVENTORY);
         click(o.keyPickItem, PICK);
         click(o.keyTogglePerspective, CAMERA);
         click(o.keyChat, CHAT);
-        if (pressed(SLOT_LEFT) || pressed(SLOT_RIGHT)) {
-            client.player.getInventory().swapPaint(pressed(SLOT_LEFT) ? 1 : -1);
+        drop(client);
+        slots(client);
+    }
+
+    /** A tap drops one, a hold the whole stack. */
+    private static void drop(Minecraft client) {
+        boolean down = held(DROP);
+        if (pressed(DROP)) {
+            dropping = 1;
+        } else if (dropping > 0 && down) {
+            dropping++;
+        }
+        if (dropping > HOLD_TICKS) {
+            dropping = 0;
+            PadCommands.dropStack(client);
+        } else if (dropping > 0 && !down) {
+            dropping = 0;
+            tap(client.options.keyDrop);
+        }
+    }
+
+    /** A bumper moves one slot on, and goes on while it is held. */
+    private static void slots(Minecraft client) {
+        int way = held(SLOT_LEFT) || pressed(SLOT_LEFT) ? 1 : held(SLOT_RIGHT) || pressed(SLOT_RIGHT) ? -1 : 0;
+        slotHeld = way == 0 ? 0 : pressed(SLOT_LEFT) || pressed(SLOT_RIGHT) ? 1 : slotHeld + 1;
+        if (slotHeld == 1 || slotHeld > HOLD_TICKS && (slotHeld - HOLD_TICKS) % REPEAT_TICKS == 0) {
+            client.player.getInventory().swapPaint(way);
         }
     }
 

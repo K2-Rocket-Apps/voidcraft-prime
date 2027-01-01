@@ -34,6 +34,8 @@
     "ListFocusAccessor",
     "PadKeyAccessor",
     "ContainerFocusAccessor",
+    "CreativeTabAccessor",
+    "MousePointerAccessor",
     "MouseHandlerSeatMixin",
     "KeyMappingFighterMixin",
     "KeyMappingWarpViewMixin",
