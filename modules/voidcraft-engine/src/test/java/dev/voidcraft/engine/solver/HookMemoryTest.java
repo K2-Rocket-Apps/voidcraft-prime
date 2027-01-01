@@ -149,6 +149,42 @@ class HookMemoryTest {
     }
 
     @Test
+    void theCornerCanKeepGoingInWhileTheMiddleOfTheFaceComesOut() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.975, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double angle : new double[] {0, 0.2}) {
+            Rotation turn = Rotation.ofAxisAngle(0, 0, 1, angle);
+            // Pull the centre 15 mm back but pivot the lower edge further into the plate.
+            WorldPoint centre = new WorldPoint(angle == 0 ? 0.025 : 0.010, 0.5, 0.5);
+            WorldVector arm = turn.rotate(new ModelVector(1, 0.5, 0.5));
+            a.body.motion(BodyMotion.still(centre.plus(arm.scaled(-1)), turn));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.holder == a && p.face > 0.1).findFirst().orElseThrow();
+            hooks.worn(face, solve, angle == 0 ? 100000 : 10);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        assertTrue(bite.place[1] < 0.5, "the lower edge is still being driven in");
+        assertTrue(bite.depth > 0.025, "the edge has gone deeper");
+    }
+
+    @Test
     void aCornerStillOnTwoFacesAfterOneBlockBreaksKeepsBothBites() {
         HookList hooks = new HookList();
         Hook x = new Hook();
