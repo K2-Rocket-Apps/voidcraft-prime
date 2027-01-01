@@ -314,7 +314,8 @@ class ShipComputerSeatsTest {
     }
 
     private StationDescriptor bind(ShipKey on, BlockCell cell, StationRole role, ControlSharing sharing) {
-        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(on).dimension(), cell), role, sharing, now()).station()
+        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(on).dimension(), cell),
+                role, sharing, now()).station()
                 .orElseThrow();
     }
 

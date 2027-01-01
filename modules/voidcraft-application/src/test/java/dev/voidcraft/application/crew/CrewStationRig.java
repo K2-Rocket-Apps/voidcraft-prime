@@ -133,7 +133,8 @@ final class CrewStationRig {
 
     private StationDescriptor bind(BlockCell cell, dev.voidcraft.model.station.StationRole role,
             ControlSharing sharing) {
-        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(ship).dimension(), cell), role, sharing, now()).station()
+        return gateway.bindPlacedStation(PlacedBlock.host(world.frameOf(ship).dimension(), cell),
+                role, sharing, now()).station()
                 .orElseThrow();
     }
 

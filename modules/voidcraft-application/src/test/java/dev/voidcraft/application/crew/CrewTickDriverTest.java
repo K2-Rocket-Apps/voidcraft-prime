@@ -129,7 +129,8 @@ class CrewTickDriverTest {
         assertTrue(bed.crew.idleReason(helm.actor()).isPresent(), "and it says why it is idle");
         assertEquals(0L, bed.appliedBy(helm.actor()));
 
-        bed.rig.gateway.bindPlacedStation(PlacedBlock.host(bed.rig.world.frameOf(bed.rig.ship).dimension(), new BlockCell(6, 8, 2)),
+        bed.rig.gateway.bindPlacedStation(PlacedBlock.host(bed.rig.world.frameOf(bed.rig.ship).dimension(),
+                new BlockCell(6, 8, 2)),
                 StationRoles.HELM, ControlSharing.EXCLUSIVE, bed.rig.now());
         bed.steps(3);
         assertEquals(CrewTaskState.COMPLETED, bed.ended(task).orElseThrow().state());

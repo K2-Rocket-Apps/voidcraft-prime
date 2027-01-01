@@ -1359,7 +1359,8 @@ final class ScenarioHarness {
             for (BlockCell cell : consoles) {
                 StationRole role = CONSOLES.get(world.placedBlocks(ship.ship()).get(cell));
                 stationGateway.bindPlacedStation(
-                        PlacedBlock.host(world.frameOf(ship.ship()).dimension(), cell), role, SHARING.get(role), world.tick());
+                        PlacedBlock.host(world.frameOf(ship.ship()).dimension(), cell), role,
+                                SHARING.get(role), world.tick());
             }
         }
     }

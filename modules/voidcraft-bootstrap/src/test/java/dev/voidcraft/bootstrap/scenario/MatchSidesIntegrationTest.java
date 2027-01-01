@@ -123,7 +123,8 @@ class MatchSidesIntegrationTest {
         ArenaSite site = rig.runtime.run().orElseThrow().context().site().orElseThrow();
         BlockCell pad = site.cell(0, 0, 0);
         BlockCell faraway = new BlockCell(-900_000, 70, -900_000);
-        assertTrue(rule.guards(PlacedBlock.host(FakeShipWorld.OVERWORLD, ours)), "her own crew may not break her either");
+        assertTrue(rule.guards(PlacedBlock.host(FakeShipWorld.OVERWORLD, ours)),
+                "her own crew may not break her either");
         assertTrue(rule.guards(PlacedBlock.host(FakeShipWorld.OVERWORLD, theirs)));
         assertTrue(rule.guards(PlacedBlock.host(site.dimension(), pad)), "the arena");
         assertFalse(rule.guards(PlacedBlock.host(site.dimension(), faraway)));

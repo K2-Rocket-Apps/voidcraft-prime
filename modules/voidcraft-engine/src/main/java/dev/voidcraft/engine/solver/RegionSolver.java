@@ -111,7 +111,8 @@ public final class RegionSolver {
             List<StepInput.Link> links) {
 
         public Input(long step, Collection<EngineBody> bodies, Map<BodyId, Outside> outside, Set<BodyId> changed,
-                Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless, Set<BodyId> alone,
+                Map<BodyId, Set<BlockCell>> taken, Map<BodyId, WakeCause> woken, Set<BodyId> restless,
+                        Set<BodyId> alone,
                 long lastId, BreakRules rules, boolean limited, List<FacePool> faces, List<Joint> joints) {
             this(step, bodies, outside, changed, taken, woken, restless, alone, lastId, rules, limited, faces, joints,
                     List.of());

@@ -139,7 +139,8 @@ public final class TransporterProjectionRenderer implements BlockEntityRenderer<
             if (owner.isEmpty()) {
                 continue;
             }
-            Optional<TransporterProjectionView> told = TransporterClient.projectionAt(owner.get(), pending.block().pos());
+            Optional<TransporterProjectionView> told = TransporterClient.projectionAt(owner.get(),
+                    pending.block().pos());
             HoloOrbitCamera camera = MIRRORS.computeIfAbsent(pending.block(), block -> new HoloOrbitCamera());
             long drawn;
             TransporterHoloMode mode;

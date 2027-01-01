@@ -23,7 +23,8 @@ class CellLookTest {
                 assertEquals(Optional.of(side), look.face());
                 assertEquals(stage, look.stage());
                 CellChange change = new CellChange(0, (short) 42, (byte) 2, 77, look.value(), (byte) 1);
-                FrozenSection section = new FrozenSection(0, 7, new int[4096], new byte[4096], Map.of(42, change.look()));
+                FrozenSection section = new FrozenSection(0, 7, new int[4096], new byte[4096],
+                        Map.of(42, change.look()));
                 assertEquals(look, new CellLook(section.look(42)));
             }
         }

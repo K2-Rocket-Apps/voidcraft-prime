@@ -64,11 +64,14 @@ class SeatGatewayTest {
     @DisplayName("a console in front sends the player to the chair's left, then right, then behind")
     void triesEachSideInTurn() {
         solid.add(new BlockCell(100, 64, 201));
-        assertEquals(new BlockCell(101, 64, 200), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
+        assertEquals(new BlockCell(101, 64, 200),
+                cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
         solid.add(new BlockCell(101, 64, 200));
-        assertEquals(new BlockCell(99, 64, 200), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
+        assertEquals(new BlockCell(99, 64, 200),
+                cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()));
         solid.add(new BlockCell(99, 65, 200));
-        assertEquals(new BlockCell(100, 64, 199), cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()),
+        assertEquals(new BlockCell(100, 64, 199),
+                cellOf(gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 1).orElseThrow()),
                 "a low ceiling over a side cell leaves no headroom there");
     }
 
@@ -92,8 +95,10 @@ class SeatGatewayTest {
     @Test
     @DisplayName("a chair faces one horizontal axis")
     void facingIsValidated() {
-        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 1, 1));
-        assertThrows(IllegalArgumentException.class, () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 1, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> gateway(true).standFrom(PlacedBlock.host(SPACE, CHAIR), 0, 0));
     }
 
     private static BlockCell cellOf(SeatStand stand) {
