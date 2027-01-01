@@ -992,6 +992,31 @@ class ChaseScenarioTest {
                 .startsWith("You are at the Resolution 5's Helm."));
     }
 
+    /**
+     * The coach names the Helm's own keys where they are: WARP is a key of the Helm's NAV page, the factor keys and
+     * ENGAGE are on the WARP panel it opens, and that panel's CHASE page holds only the ships, the sides and
+     * SLIPSTREAM.
+     */
+    @Test
+    void theCoachNamesTheHelmsKeysWhereTheyAre() {
+        assertEquals("Press NAV, then WARP, then CHASE. Pick her and press SLIPSTREAM.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.SLIPSTREAM, 0));
+        assertEquals("Set warp factor 5 or more on the WARP panel. Yours is not faster than hers.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.FACTOR, 5));
+        assertEquals("No warp factor of yours is faster than hers.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.FACTOR, 0));
+        assertEquals("Your drive is charging. Press ENGAGE on the WARP panel once it is ready.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.CHARGING, 5));
+        assertEquals("Press ENGAGE on the WARP panel. Your drive is ready.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.ENGAGE, 5));
+        assertEquals("Right-click the Helm. The chase is yours to fly.",
+                ChaseScenario.Fly.stepWords(ChaseScenario.Fly.Step.HELM, 5));
+        String aboard = ChaseStaging.aboardHelm("Endeavour", 9);
+        assertTrue(aboard.contains("on the Helm's NAV page press WARP, set your factor, press CHASE, pick her and"
+                + " a side and press SLIPSTREAM."), aboard);
+        assertFalse(aboard.contains("chase page set your factor"), "the chase page has no factor keys: " + aboard);
+    }
+
     // ---------------------------------------------------------------------------------------------- chase-fly
 
     private static final ShipKey HIS = new ShipKey(100L);
@@ -1273,7 +1298,8 @@ class ChaseScenarioTest {
         assertTrue(fly.over() && fly.failure().isEmpty(), beats::toString);
         assertFalse(fly.crewTook(), "he gave the order himself");
         List<String> titles = coached.stream().map(c -> ChaseStaging.caption(c, 1).title()).distinct().toList();
-        assertEquals(List.of("Right-click the Helm", "Press WARP, then CHASE", "Your drive is charging"),
+        assertEquals(List.of("Right-click the Helm", "Press NAV, then WARP, then CHASE",
+                "Your drive is charging"),
                 titles.subList(0, 3), coached::toString);
         assertFalse(beats.contains(ChaseScenario.Fly.CREW_TAKES), beats::toString);
     }
@@ -1299,7 +1325,8 @@ class ChaseScenarioTest {
         }
         assertFalse(fly.crewTook(), beats::toString);
         assertFalse(chase.slipstreams.containsKey(HIS.value()), "no SLIPSTREAM given for him");
-        assertTrue(beats.contains("One step is missing. Press WARP, then CHASE. Pick her and press SLIPSTREAM."),
+        assertTrue(beats.contains("One step is missing. Press NAV, then WARP, then CHASE. Pick her and press"
+                + " SLIPSTREAM."),
                 beats::toString);
         assertEquals("She got away: no chase order was given. " + ChaseScenario.OVER, beats.get(beats.size() - 1));
     }

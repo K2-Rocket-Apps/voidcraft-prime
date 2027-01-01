@@ -365,11 +365,14 @@ host's, so a factor change is now an order only while he is out of warp.
   overlap hers, would make room at 5 s; it is not done, because a player who engaged before she went would be ahead
   of her in her own lane.
 - **The coach.** While the chase is his to fly, its one next step stands on his screen as a scenario caption, with the
-  seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press WARP, then
-  CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more.", "Your drive is charging.", "Press
-  ENGAGE." It is told again when the step changes and every 5 s; his client counts down only "Contact in N s", so the
-  seconds are a server count. Whether he is at the Helm is read from his console session (`Orders.helmAttended`,
-  `StationGateway.sessionsOn`); which page the Helm shows is the client's, so the SLIPSTREAM step names both presses.
+  seconds left before it is too late when the server's pace says so: "Right-click the Helm.", "Press NAV, then
+  WARP, then CHASE." (then "Pick her and press SLIPSTREAM."), "Set warp factor N or more on the WARP panel.", "Your
+  drive is charging.", "Press ENGAGE on the WARP panel." It is told again when the step changes and every 5 s; his
+  client counts down only "Contact in N s", so the seconds are a server count. Whether he is at the Helm is read from
+  his console session (`Orders.helmAttended`, `StationGateway.sessionsOn`); which page the Helm shows is the client's,
+  so the SLIPSTREAM step names every press from the Helm's first page: WARP is a key of its NAV page, the factor keys
+  and ENGAGE are on the WARP panel that opens, and the panel's CHASE page holds only the ships, the sides and
+  SLIPSTREAM (2027-01-01).
   When he has given no chase order 15 s after he is at the Helm (sooner, half of what the lane leaves, when that is
   less), his crew takes the chase by `chase`'s own orders (full factor, SLIPSTREAM behind, confirm, ENGAGE) and says
   "You gave no order, so your crew is taking the chase." One half way through (a factor set, a drive armed, a chase

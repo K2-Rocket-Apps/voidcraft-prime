@@ -2014,11 +2014,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         static String stepWords(Step step, int least) {
             return switch (step) {
                 case HELM -> "Right-click the Helm. The chase is yours to fly.";
-                case SLIPSTREAM -> "Press WARP, then CHASE. Pick her and press SLIPSTREAM.";
-                case FACTOR -> least > 0 ? "Set warp factor " + least + " or more. Yours is not faster than hers."
-                        : "No warp factor of yours is faster than hers.";
-                case CHARGING -> "Your drive is charging. Press ENGAGE once it is ready.";
-                case ENGAGE -> "Press ENGAGE. Your drive is ready.";
+                // WARP is a key of the Helm's NAV page; the factor keys and ENGAGE are on the WARP panel it opens,
+                // and the panel's CHASE page has only the ships, the sides and SLIPSTREAM.
+                case SLIPSTREAM -> "Press NAV, then WARP, then CHASE. Pick her and press SLIPSTREAM.";
+                case FACTOR -> least > 0 ? "Set warp factor " + least + " or more on the WARP panel. Yours is not"
+                        + " faster than hers." : "No warp factor of yours is faster than hers.";
+                case CHARGING -> "Your drive is charging. Press ENGAGE on the WARP panel once it is ready.";
+                case ENGAGE -> "Press ENGAGE on the WARP panel. Your drive is ready.";
                 case NONE -> "";
             };
         }

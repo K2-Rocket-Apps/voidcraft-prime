@@ -117,8 +117,8 @@ final class ChaseStaging {
      */
     static String aboardHelm(String ship, int factor) {
         return "You are at the " + ship + "'s Helm. The " + ChaseScenario.QUARRY + " is already in warp, at factor "
-                + factor + ". Your scanner reads her wake: on the Helm's chase page set your factor, order"
-                + " SLIPSTREAM on her and pick a side.";
+                + factor + ". Your scanner reads her wake: on the Helm's NAV page press WARP, set your factor, press"
+                + " CHASE, pick her and a side and press SLIPSTREAM.";
     }
 
     /** @return the drive's way, as he is told it */
