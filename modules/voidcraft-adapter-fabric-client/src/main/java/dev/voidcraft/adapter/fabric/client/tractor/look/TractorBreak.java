@@ -1,7 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
 import dev.voidcraft.adapter.fabric.client.tractor.look.BeamLives.Life;
-import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCameraKeeper.Pair;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShots.Shot;
 import java.util.EnumSet;
 import java.util.List;
@@ -16,7 +15,6 @@ final class TractorBreak {
     /** The shots the movie's title makes way for. */
     private static final Set<Shot> TROUBLE = EnumSet.of(Shot.SURGE, Shot.SNAP, Shot.ALARM, Shot.TRIP);
 
-    private double broke = Double.NEGATIVE_INFINITY;
     private double troubled = Double.NaN;
     private boolean lost;
 
@@ -26,23 +24,13 @@ final class TractorBreak {
      * @param now the film's clock, seconds
      */
     void frame(Shot shot, List<Life> lives, long source, long target, double now) {
-        // When a beam began and when one ended are on the beams' own clock, which falls behind the film's in a stutter.
-        for (Life life : lives) {
-            if (life.ended() >= 0.0 && life.source() == source && life.sample().targetId() == target) {
-                broke = Math.max(broke, life.endedAt());
-            }
-        }
-        Pair pair = TractorCameraKeeper.pair(lives, source, target);
-        lost = (shot == Shot.SNAP || shot == Shot.ALARM) && (pair == null || pair.lead().since() < broke);
+        lost = (shot == Shot.SNAP || shot == Shot.ALARM) && TractorCameraKeeper.pair(lives, source, target) == null;
         if (Double.isNaN(troubled) && TROUBLE.contains(shot)) {
             troubled = now;
         }
     }
 
-    /**
-     * @return whether the break is the picture and no beam has caught her since: none holds her, or one that did
-     *     before it broke still does
-     */
+    /** @return whether the break is the picture and no beam holds her: a group sheds one, and the rest hold on */
     boolean lost() {
         return lost;
     }

@@ -29,15 +29,16 @@ class TractorBreakTest {
         return words.lost();
     }
 
-    /** One of two lets go and the game stutters: the other caught her before, however little the beams' clock ran. */
+    /** A group sheds one beam at a time: she is not lost while another still holds her, only once the last has gone. */
     @Test
-    void aStutterDoesNotFindALostLinkAgain() {
+    void sheIsNotLostWhileAnotherBeamHoldsHer() {
         assertFalse(lost(Shot.TOW, 10.0, 100.0, beam(1, false)));
         assertFalse(lost(Shot.TOW, 19.0, 109.0, beam(1, false), beam(2, false)));
-        assertTrue(lost(Shot.SNAP, 20.0, 110.0, beam(1, true), beam(2, false)));
-        assertTrue(lost(Shot.SNAP, 20.1, 110.1, beam(1, true), beam(2, false)));
-        assertTrue(lost(Shot.ALARM, 22.1, 110.6, beam(2, false)), "2 s went by and the beams' clock ran half of one");
-        assertFalse(lost(Shot.TOW, 24.0, 112.5, beam(2, false)), "past the break nothing is lost");
+        assertFalse(lost(Shot.SNAP, 20.0, 110.0, beam(1, true), beam(2, false)));
+        assertFalse(lost(Shot.ALARM, 20.5, 110.5, beam(2, false)));
+        assertTrue(lost(Shot.SNAP, 21.0, 111.0, beam(2, true)), "the last one goes");
+        assertTrue(lost(Shot.ALARM, 23.1, 111.6), "2 s went by and the beams' clock ran half of one");
+        assertFalse(lost(Shot.TOW, 24.0, 112.5), "past the break it is not said");
     }
 
     /** Two beams caught her 1.1 s after the first had snapped, and the card went on saying the link was lost. */
