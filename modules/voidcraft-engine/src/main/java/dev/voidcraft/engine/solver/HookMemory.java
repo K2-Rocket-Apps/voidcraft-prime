@@ -29,7 +29,7 @@ final class HookMemory {
     private static final String SLACK = "hook unpaid travel";
     /** The values of one hook, in their order. Earlier saves have the first six or eleven. */
     static final List<String> NAMES = List.of(PLACE, WAY, DEEPEST, AREA, DEPTH, TAKEN,
-            U, V, CAUGHT_U, CAUGHT_V, CLEAR, SLACK);
+            U, V, CAUGHT_U, CAUGHT_V, CLEAR, SLACK, "travel 0", "travel 1", "travel 2", "travel 3");
 
     private HookMemory() {
     }
@@ -60,6 +60,12 @@ final class HookMemory {
                 out.add(new Remembered(CLEAR, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.clear)));
                 if (hook.slack > 0) {
                     out.add(new Remembered(SLACK, driver, Optional.of(taker), cell, new MemoryValue.Plain(hook.slack)));
+                    if (hook.uneven()) {
+                        for (int point = 0; point < 4; point++) {
+                            out.add(new Remembered(NAMES.get(12 + point), driver, Optional.of(taker), cell,
+                                    new MemoryValue.Plain(hook.gap(point))));
+                        }
+                    }
                 }
             }
         }
@@ -73,7 +79,8 @@ final class HookMemory {
         for (int at = 0; at < hooks.size();) {
             boolean arms = at + 6 < hooks.size() && hooks.get(at + 6).what().equals(U);
             boolean slack = arms && at + 11 < hooks.size() && hooks.get(at + 11).what().equals(SLACK);
-            int length = slack ? 12 : arms ? 11 : 6;
+            boolean uneven = slack && at + 12 < hooks.size() && hooks.get(at + 12).what().equals(NAMES.get(12));
+            int length = uneven ? 16 : slack ? 12 : arms ? 11 : 6;
             if (at + length > hooks.size()) {
                 throw new IllegalArgumentException("incomplete hook");
             }
@@ -97,6 +104,13 @@ final class HookMemory {
                         vector(hooks.get(at + 8)), vector(hooks.get(at + 9)));
                 hook.clear = (int) number(hooks.get(at + 10));
                 hook.slack = slack ? number(hooks.get(at + 11)) : 0;
+                if (uneven) {
+                    double[] gaps = new double[4];
+                    for (int point = 0; point < 4; point++) {
+                        gaps[point] = number(hooks.get(at + 12 + point));
+                    }
+                    hook.distances(gaps);
+                }
             }
             contact.hooks.add(hook);
             at += length;
