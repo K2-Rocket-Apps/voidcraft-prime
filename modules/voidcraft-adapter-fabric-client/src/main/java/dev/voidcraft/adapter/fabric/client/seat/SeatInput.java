@@ -508,7 +508,8 @@ public final class SeatInput {
         if (token.isPresent()) {
             SeatNetworking.send(new SeatCommand.Designate(token.getAsLong()));
         } else {
-            player.displayClientMessage(Component.translatable("message.voidcraft.seat.nothing_ahead"), true);
+            player.displayClientMessage(Component.translatable(ScienceClientState.current().isEmpty()
+                    ? "message.voidcraft.seat.no_sensors" : "message.voidcraft.seat.nothing_ahead"), true);
         }
     }
 
