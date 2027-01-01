@@ -17,6 +17,11 @@ import java.util.UUID;
  */
 public interface EntityImpactPort {
 
+    /** Runtime ids can be reused across a restart. Only a persistent actor may own a queued blast share. */
+    default Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
+        return Optional.empty();
+    }
+
     /**
      * One body a segment passes through.
      *

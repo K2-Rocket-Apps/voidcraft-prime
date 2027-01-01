@@ -501,7 +501,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.UNAUTHORIZED_ORIGIN, request.ship()));
         }
-        if (request.ingress() == DamageIngress.INTERNAL_SECONDARY) {
+        if (request.ingress() == DamageIngress.INTERNAL_SECONDARY
+                || request.ingress() == DamageIngress.INTERNAL_RAY_SUFFIX) {
             // A source cell is proof of an interior secondary only after this engine committed the
             // volatile parent. A public request has no such proof, even when its caller is server
             // code, so it must use PRIMARY and let the geometric boundary decide.
@@ -906,6 +907,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                         .map(invalidations::offerRegion)
                         .orElse(BoundedInvalidationQueue.OfferResult.ADDED);
                 state.committed(ship, value.queued().id());
+                int forwarded = continueRefusedRay(value, refused);
                 int queuedSecondaries = enqueueSecondaries(
                         value.bound(), value.queued().request().provenance(), settled);
                 traceCommit(
@@ -922,7 +924,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                 // The shooter's answer, after the commit observers: it is told only what committed.
                 notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
                         value.queued(), Optional.of(settled.plan()),
-                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick));
+                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick, forwarded));
                 notifyCommitObservers(settled.plan(), null);
             } finally {
                 probe.leave();
@@ -1073,7 +1075,8 @@ public final class DamageEngine implements ShipLifecycleListener {
         // and its heading are world facts, however: reprojecting their cached local forms through
         // a later target frame would make an old TNT blast rotate or translate with that ship.
         // A banded blast follows the target too: its source and heading were the ship's, not the world's.
-        boolean attached = queued.request().blastShell().isPresent();
+        boolean suffix = queued.request().ingress() == DamageIngress.INTERNAL_RAY_SUFFIX;
+        boolean attached = suffix || queued.request().blastShell().isPresent();
         WorldPoint origin = queued.request().ingress() == DamageIngress.PRIMED_TNT_SHIELD_CONTACT || attached
                 ? bound.frame().toWorld(queued.localOrigin()) : queued.request().origin();
         Optional<WorldVector> incoming = attached
@@ -1135,7 +1138,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         // ADR-0148: what got past the shield may meet a polarized hull section or a breach field.
         Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact = Optional.empty();
         int fieldCap = 0;
-        if (hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY) {
+        if (!suffix && hullFields.isPresent() && queued.request().ingress() != DamageIngress.INTERNAL_SECONDARY) {
             int residual = EnergyAccount.afterShield(queued.request().energy(), absorbCap, bypassPermille).residual();
             // ADR-0149: a ray fired from inside one of her rooms passes her exterior layers by, as a charge set off
             // there does: a crewman's shot at the inside of her plating does not drain the polarization outside it.
@@ -1147,9 +1150,10 @@ public final class DamageEngine implements ShipLifecycleListener {
             fieldCap = fieldImpact.map(dev.voidcraft.domain.hullfield.PlannedFieldImpact::absorbed).orElse(0);
         }
         long attemptSequence = state.nextAttemptSequence(key);
+        WorldPoint entry = suffix ? origin : queued.request().rayStart(impact);
         List<BodyInterception.Body> bodies = queued.request().kind().enumeratesVolume()
                 ? bodiesInBlast(bound, queued.request(), blastCentre.orElse(impact))
-                : bodiesOnWalk(bound, queued, impact, incoming);
+                : bodiesOnWalk(bound, queued, entry, incoming);
         DamageHit hit = new DamageHit(
                 bound.ship(),
                 bound.version(),
@@ -1167,13 +1171,15 @@ public final class DamageEngine implements ShipLifecycleListener {
                 fieldCap,
                 bodies,
                 queued.request().blastShell());
-        DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit);
+        DamageResult<DamagePlan> planned = pipeline.resolve(DamageOrigin.SERVER, hit,
+                hit.kind() == DamageKind.RAY ? entry : hit.impact());
         if (!planned.isAvailable()) {
             return DamageResult.unavailable(planned.fault().orElseThrow());
         }
         List<BodyInterception.Share> personnel = pipeline.lastPersonnelShares();
         return DamageResult.of(new Resolved(
-                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel));
+                queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel,
+                pipeline.lastTail()));
     }
 
     /**
@@ -1204,7 +1210,6 @@ public final class DamageEngine implements ShipLifecycleListener {
         if (!extent.isAvailable()) {
             return List.of();
         }
-        impact = request.rayStart(impact);
         WorldPoint ahead = new WorldPoint(impact.x() + heading.x() / length, impact.y() + heading.y() / length,
                 impact.z() + heading.z() / length);
         ModelPoint start = bound.frame().toModel(impact);
@@ -1247,10 +1252,14 @@ public final class DamageEngine implements ShipLifecycleListener {
                 || entities == dev.voidcraft.model.weapon.EntityImpactPort.none()) return List.of();
         var extent = blocks.extentOf(bound.ship());
         if (!extent.isAvailable()) return List.of();
+        if (request.blastCrew().isPresent() && request.blastCrew().orElseThrow().isEmpty()) return List.of();
         var contacts = entities.splash(bound.frame().dimension(), centre,
                 request.blastRadiusCells() * bound.frame().scale(), request.provenance());
         List<BodyInterception.Body> ordered = new ArrayList<>();
         for (var hit : contacts) {
+            if (request.blastCrew().isPresent()
+                    && entities.persistentActor(bound.frame().dimension(), hit.body().id())
+                            .filter(request.blastCrew().get()::contains).isEmpty()) continue;
             // Keep both layers with the wearer, even when the field protrudes beyond the hull extent.
             var target = bound.frame().toModel(hit.ownerPoint()).containingCell();
             if (!extent.orElseThrow().contains(target)) continue;
@@ -1316,6 +1325,22 @@ public final class DamageEngine implements ShipLifecycleListener {
             refused = Math.addExact(refused, share.absorbed());
         }
         return refused;
+    }
+
+    /** One bounded continuation behind the paid prefix. A callback exception never enters this path. */
+    private int continueRefusedRay(Resolved value, int refused) {
+        DamageRequest parent = value.queued().request();
+        if (refused == 0 || parent.ingress() != DamageIngress.PRIMARY || value.tail().isEmpty()) return 0;
+        var tail = value.tail().orElseThrow();
+        var bound = value.bound();
+        var frame = bound.frame();
+        var ray = new DamageRequest(bound.ship(), bound.version(), frame.toWorld(tail.anchor()),
+                frame.toWorld(tail.entry()), Optional.of(frame.toWorld(tail.heading())), refused,
+                parent.attackerFrequencyDeciGhz(), DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX,
+                0, tail.cells(), parent.causeRef(), mintRequestSequence(bound.ship()), parent.provenance(),
+                Optional.empty(), Optional.empty(), parent.shieldSource());
+        return state.continueRay(ray, tail.anchor(), tail.entry(), tail.heading(), tick).isAvailable()
+                ? refused : 0;
     }
 
     private int enqueueSecondaries(BoundFrame bound, Optional<DamageProvenance> provenance, DamageCommit committed) {
@@ -1642,6 +1667,7 @@ public final class DamageEngine implements ShipLifecycleListener {
             case PRIMARY -> "origin did not cross an active shield envelope";
             case PRIMED_TNT -> "primed TNT detonated inside the visible bubble or crossed no active field";
             case PRIMED_TNT_SHIELD_CONTACT -> "primed TNT shield contact crossed no active field";
+            case INTERNAL_RAY_SUFFIX -> "continued behind a committed ray contact";
             case INTERNAL_SECONDARY -> "internal secondary bypassed shields";
             case LEGACY_EXTERNAL -> "legacy external request bypassed no active shield";
             case ENVIRONMENT -> "environmental heat already passed the thermal shield";
@@ -1680,7 +1706,8 @@ public final class DamageEngine implements ShipLifecycleListener {
             Optional<ShieldHitPlan> shieldHit,
             Optional<PlannedShieldImpact> shieldImpact,
             Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact,
-            List<BodyInterception.Share> personnel) {
+            List<BodyInterception.Share> personnel,
+            Optional<DamagePipeline.RayTail> tail) {
 
         private Resolved {
             personnel = List.copyOf(personnel);

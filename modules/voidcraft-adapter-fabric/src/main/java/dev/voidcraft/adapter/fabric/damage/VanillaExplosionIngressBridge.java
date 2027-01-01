@@ -61,11 +61,18 @@ public final class VanillaExplosionIngressBridge {
         if (warhead != null && warhead.matches(level, centre.x(), centre.y(), centre.z(), radius)
                 && active != null && active.server() == level.getServer()) {
             var budget = warhead.override();
-            int offered = budget.offered(amount / (1.0 + 14.0 * radius));
+            var origin = new net.minecraft.world.phys.Vec3(centre.x(), centre.y(), centre.z());
+            int offered = budget.exposed(player.position().distanceTo(origin), radius,
+                    net.minecraft.world.level.Explosion.getSeenPercent(origin, player));
             if (offered == 0) return false;
             var at = player.getBoundingBox().getCenter();
-            if (active.ingress().vesselBetween(dimensionKeyOf(level), centre,
-                    new WorldPoint(at.x, at.y, at.z))) return false;
+            var barrier = active.ingress().vesselBetween(dimensionKeyOf(level), centre,
+                    new WorldPoint(at.x, at.y, at.z));
+            if (barrier.isPresent()) {
+                WORLD_WARHEAD.set(new WorldWarhead(level, centre, radius,
+                        budget.screen(barrier.get(), player.getUUID())));
+                return false;
+            }
             int paid = active.people().terrainWarhead(player, centre, offered, budget.provenance());
             WORLD_WARHEAD.set(new WorldWarhead(level, centre, radius, budget.spend(paid)));
             return paid > 0;

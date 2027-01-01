@@ -46,7 +46,12 @@ with tempfile.TemporaryDirectory(dir=base) as scratch:
         assert 'PS01 absorbed=' in (directory/'committed.txt').read_text(),scene
         source=directory/'Two-players.mp4'
         probe=subprocess.run([ff,'-hide_banner','-i',str(source)],capture_output=True,text=True).stderr
-        assert 'Audio:' in probe and '2560x720' in probe,scene
+        assert '2560x720' in probe,scene
+        silence=[]
+        if 'Audio:' not in probe:
+            assert scene=='eva'
+            silence=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']
+            if title: sub+='    /    silent capture'
         duration=end-start
         video=f'crop=1280:720:{1280*cam}:0'
         if title:
@@ -59,7 +64,7 @@ with tempfile.TemporaryDirectory(dir=base) as scratch:
         if i==len(cuts)-1: video+=f",fade=t=out:st={duration-.65}:d=0.65"
         audio=f'afade=t=in:st=0:d=0.04,afade=t=out:st={duration-.1}:d=0.10'
         filename=f'{i:02d}.mp4'
-        subprocess.run([ff,'-v','error','-xerror','-ss',str(start),'-threads','2','-i',str(source),
+        subprocess.run([ff,'-v','error','-xerror','-ss',str(start),'-threads','2','-i',str(source),*silence,
             '-t',str(round(duration,2)),'-filter_threads','2','-vf',video,'-af',audio,
             '-c:v','libx264','-threads','3','-crf','16','-preset','fast','-pix_fmt','yuv420p',
             '-c:a','aac','-b:a','192k',filename],check=True,cwd=tmp)

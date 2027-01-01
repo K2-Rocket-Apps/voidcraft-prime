@@ -182,13 +182,20 @@ final class FlakBurstResolver {
         // Hull crews participate in their vessel's damage plan. Group a free target's
         // surface and body together so they cannot draw two shares of one shell.
         var free = new java.util.LinkedHashMap<Long, List<EntityImpactPort.BodyHit>>();
-        if (!terrain && people != EntityImpactPort.none()) {
+        var screened = new java.util.HashMap<dev.voidcraft.model.ship.ShipKey, java.util.Set<java.util.UUID>>();
+        if (people != EntityImpactPort.none()) {
+            var barriers = new java.util.HashMap<Long, Optional<dev.voidcraft.model.ship.ShipKey>>();
             for (var hit : people.splash(dimension, centre, tuning.burstRadiusCells(), shell.provenance())) {
                 long id = hit.body().id();
-                if (!free.containsKey(id) && chosen.size() + free.size() >= FlakTuning.MAX_BURST_TARGETS) continue;
-                if (!free.containsKey(id) && (covered(ships, hit.ownerPoint())
-                        || ShipSegmentSweep.firstField(locator, shipState, fields, dimension, centre,
-                                hit.ownerPoint(), key -> true).isPresent())) continue;
+                var barrier = barriers.computeIfAbsent(id, ignored -> ShipSegmentSweep.blastBarrier(
+                        locator, shipState, blocks, fields, dimension, centre, hit.ownerPoint()));
+                if (barrier.isPresent()) {
+                    var ids = screened.computeIfAbsent(barrier.get(), ignored -> new java.util.HashSet<>());
+                    people.persistentActor(dimension, id).ifPresent(ids::add);
+                    continue;
+                }
+                if (terrain || !free.containsKey(id)
+                        && chosen.size() + free.size() >= FlakTuning.MAX_BURST_TARGETS) continue;
                 free.computeIfAbsent(id, ignored -> new ArrayList<>()).add(hit);
             }
         }
@@ -244,7 +251,8 @@ final class FlakBurstResolver {
                     damage.mintRequestSequence(handle),
                     shell.provenance(),
                     blastCentre)
-                    .withShieldSource(ShieldHitSource.FLAK);
+                    .withShieldSource(ShieldHitSource.FLAK)
+                    .withBlastCrew(screened.getOrDefault(handle.ship(), java.util.Set.of()));
             results.add(damage.submit(DamageOrigin.SERVER, request));
             hits.add(new FlakBurstEvent.Hit(Optional.of(handle.ship()), participant.anchor(), shares[i],
                     participant.direct(), false));
@@ -260,17 +268,6 @@ final class FlakBurstResolver {
             paid += share - result.remaining();
         }
         return new Resolution(List.copyOf(results), List.copyOf(hits), terrainEnergy, paid);
-    }
-
-    private boolean covered(List<Participant> ships, WorldPoint owner) {
-        for (var ship : ships) {
-            var handle = ship.ship().orElseThrow();
-            var frame = shipState.frameOf(handle);
-            var extent = blocks.extentOf(handle);
-            if (frame.isAvailable() && extent.isAvailable()
-                    && extent.orElseThrow().contains(frame.orElseThrow().toModel(owner).containingCell())) return true;
-        }
-        return false;
     }
 
     /**

@@ -217,6 +217,9 @@ public final class AegisServer {
             var exposure = dev.voidcraft.adapter.fabric.damage.VanillaExplosionIngressBridge.exposure(source);
             from = exposure.map(context -> new Vec3(context.centre().x(), context.centre().y(),
                     context.centre().z())).orElseGet(source::getSourcePosition);
+            // The vanilla minimum at zero exposure remains ordinary damage. It is not a field hit.
+            if (from != null && exposure.isPresent()
+                    && net.minecraft.world.level.Explosion.getSeenPercent(from, p) <= 0) return amount;
         } else if (source.is(DamageTypeTags.IS_PROJECTILE) && source.getDirectEntity() instanceof Projectile shot) {
             if (shot instanceof net.minecraft.world.entity.projectile.Arrow
                     || shot instanceof net.minecraft.world.entity.projectile.SpectralArrow
@@ -396,6 +399,9 @@ public final class AegisServer {
             var buf = PacketByteBufs.create();
             buf.writeInt(owner.getId());
             buf.writeUUID(owner.getUUID());
+            // The lease ends immediately. A dying holder may finish the already
+            // disclosed collapse at its last position, even before vanilla syncs HP.
+            if (owner.isDeadOrDying() && (viewer == owner || eligible(viewer))) buf.writeBoolean(true);
             ServerPlayNetworking.send(viewer, STATE, buf);
         }
 

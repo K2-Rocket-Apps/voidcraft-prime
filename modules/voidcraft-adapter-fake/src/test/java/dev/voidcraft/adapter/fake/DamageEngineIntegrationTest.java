@@ -1026,6 +1026,42 @@ class DamageEngineIntegrationTest {
     }
 
     @Test
+    void fieldInFrontOfTheFirstOccupiedCellWinsEvenWhenTheVoxelAnchorIsInsideIt() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var outcomes = new java.util.ArrayList<dev.voidcraft.model.damage.EnergyAccount>();
+        f.engine().addCommitObserver((plan, tick) -> outcomes.add(plan.energy()));
+        var base = f.request(16, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(1, outcomes.get(0).shieldAbsorbed());
+        assertEquals(15, port.spent);
+        assertEquals(15, outcomes.get(0).personnelAbsorbed());
+        assertEquals(0, outcomes.get(0).toughnessSpent());
+        assertTrue(f.sampleTarget().solid());
+    }
+
+    @Test
+    void externallyPaidBlastCannotSpendOnTheSameFieldFromAHullPlan() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var blast = f.request(500, DamageKind.BLAST, 2, 1L).withBlastCrew(java.util.Set.of(new UUID(0, 102)));
+        f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(0, port.spent);
+        assertEquals(0, port.published);
+        assertFalse(f.sampleTarget().solid());
+    }
+
+    @Test
     void lateBodyRefusalReturnsOnlyItsShareAndNeverReplaysTheCommittedField() {
         var f = fixture(ProtectionPolicy.ALLOW_ALL);
         var port = new FieldPort();
@@ -1051,7 +1087,50 @@ class DamageEngineIntegrationTest {
         assertEquals(1, port.published);
     }
 
+    @Test
+    void lateBodyRefusalContinuesIntoTheFirstUntouchedSolidWithoutReplayingThePrefix() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.bodyRefuses = true;
+        f.engine().useEntities(port);
+        var seen = new java.util.ArrayList<dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome>();
+        f.engine().addOutcomeObserver(seen::add);
+        var base = f.request(23, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(6, port.offered);
+        assertEquals(6, seen.get(0).forwarded());
+        assertEquals(0, seen.get(0).availableExit());
+        assertEquals(2, seen.size()); // spare capacity drains the suffix in the same P8 round
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        f.nextTick();
+        f.resolveAndCommit();
+        assertEquals(2, seen.size());
+        var tail = seen.get(1);
+        assertEquals(DamageIngress.INTERNAL_RAY_SUFFIX, tail.queued().request().ingress());
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, tail.queued().request()).isAvailable());
+        var energy = tail.plan().orElseThrow().energy();
+        assertEquals(6, energy.incoming());
+        assertEquals(0, energy.shieldAbsorbed());
+        assertEquals(0, energy.personnelAbsorbed());
+        assertEquals(6, energy.armorSpent() + energy.toughnessSpent() + energy.stopped());
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+        assertEquals(0, f.engine().state().queuedCount(f.ship()));
+    }
+
     private static final class FieldPort implements EntityImpactPort {
+        @Override
+        public Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
+            return Optional.of(new UUID(0, bodyId));
+        }
+
         private boolean bodyRefuses;
         private int offered;
         private WorldPoint start;
@@ -1075,6 +1154,7 @@ class DamageEngineIntegrationTest {
                 PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
             queries++;
             start = from;
+            if (bodyRefuses && spent > 0) return List.of();
             var contact = new BodyInterception.Contact(new UUID(1, 2), to);
             var field = new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), to);
             return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .30, 6), to))

@@ -230,12 +230,12 @@ final class AxShipStress implements DamageOutcomeObserver {
             }
             removed = (int) plan.mutations().stream().filter(BlockMutation.RemoveBlock.class::isInstance).count();
             if (!job.blast() && !job.shot.probe() && job.profile().multiplier() == AxProfile.max(1)
-                    && removed > 0 && plan.energy().leftoverExit() > 0 && radius(job.profile()) > 0) {
+                    && removed > 0 && outcome.availableExit() > 0 && radius(job.profile()) > 0) {
                 // Use the first actual wound, not the shield's contact point or the shooter's later aim.
                 var entry = plan.integrityChanges().get(0).cell();
                 var center = new ModelPoint(entry.x() + .5, entry.y() + .5, entry.z() + .5);
                 waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, center, job.direction, 0,
-                        bands(radius(job.profile())), 0, 1, plan.energy().leftoverExit(), clock + 600));
+                        bands(radius(job.profile())), 0, 1, outcome.availableExit(), clock + 600));
             } else if (job.blast() && job.index + job.step < job.bands.size() && job.remaining > match.spend) {
                 int left = job.remaining - match.spend;
                 // After a confirmed core hit, interleave two disjoint sets of bands. They share
@@ -257,7 +257,7 @@ final class AxShipStress implements DamageOutcomeObserver {
                 plan == null ? 0 : plan.energy().armorSpent(), plan == null ? 0 : plan.componentStrikes().size(),
                 plan != null && plan.split().verdict() == PartitionVerdict.DISCONNECTED,
                 outcome.shield().map(s -> s.collapsedThisImpact()).orElse(false),
-                plan != null && !job.blast() && !plan.truncated() && removed > 1 && plan.energy().leftoverExit() > 0,
+                plan != null && !job.blast() && !plan.truncated() && removed > 1 && outcome.availableExit() > 0,
                 plan == null, waiting.size() + engine.state().queuedTotal(), depth));
     }
 }

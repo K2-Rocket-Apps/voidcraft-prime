@@ -114,6 +114,14 @@ public final class DamagePipeline {
     private Optional<BoundView> bound = Optional.empty();
     private Optional<DamageCommit> lastCommit = Optional.empty();
     private List<BodyInterception.Share> lastPersonnel = List.of();
+    private Optional<RayTail> lastTail = Optional.empty();
+
+    /** First untouched solid, entry past the last paid contact and the remaining cell budget. */
+    record RayTail(ModelPoint anchor, ModelPoint entry, ModelVector heading, int cells) {}
+
+    Optional<RayTail> lastTail() {
+        return lastTail;
+    }
     private long invalidationVersion;
     private long publicationFailures;
 
@@ -204,6 +212,10 @@ public final class DamagePipeline {
             enter = Math.max(enter, Math.min(t1, t2));
         }
         return enter;
+    }
+
+    private static double inset(double value, int cell) {
+        return Math.max(cell + 1e-6, Math.min(cell + 1 - 1e-6, value));
     }
 
     public DamageHull hull() {
@@ -299,7 +311,13 @@ public final class DamagePipeline {
      */
     @CalledIn({TickPhase.P7_RESOLVE_INTERACTIONS, TickPhase.P8_COMMIT})
     public DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit) {
+        return resolve(origin, hit, hit.impact());
+    }
+
+    /** The voxel walk starts just inside its first cell. Distances start at the physical surface. */
+    DamageResult<DamagePlan> resolve(DamageOrigin origin, DamageHit hit, dev.voidcraft.model.space.WorldPoint entry) {
         lastPersonnel = List.of();
+        lastTail = Optional.empty();
         Objects.requireNonNull(origin, "origin");
         Objects.requireNonNull(hit, "hit");
         if (origin != DamageOrigin.SERVER) {
@@ -349,7 +367,7 @@ public final class DamagePipeline {
         if (hit.kind().enumeratesVolume() && hit.blastRadiusCells() > config.maxBlastRadiusCells()) {
             return DamageResult.unavailable(DamageFault.of(DamageFaultCode.INVALID_HIT, hit.ship()));
         }
-        DamageResult<DamagePlan> resolved = resolveOccupied(hit, view);
+        DamageResult<DamagePlan> resolved = resolveOccupied(hit, view, entry);
         if (!resolved.isAvailable()) {
             return resolved;
         }
@@ -750,10 +768,13 @@ public final class DamagePipeline {
                 1L));
     }
 
-    private DamageResult<DamagePlan> resolveOccupied(DamageHit hit, BoundView view) {
+    private DamageResult<DamagePlan> resolveOccupied(DamageHit hit, BoundView view,
+            dev.voidcraft.model.space.WorldPoint entry) {
         ModelPoint origin;
+        ModelPoint distanceOrigin;
         try {
             origin = view.frame.toModel(hit.impact());
+            distanceOrigin = entry.equals(hit.impact()) ? origin : view.frame.toModel(entry);
             origin.containingCell();
         } catch (IllegalArgumentException outOfRange) {
             // An impact so far from the ship that its model point leaves the block index range is
@@ -825,7 +846,9 @@ public final class DamagePipeline {
         double unitLength = direction.length();
         ModelVector unit = unitLength > 0.0 ? direction.scaled(1.0 / unitLength) : ModelVector.ZERO;
         BlockCell lastVisited = null;
+        int visited = 0;
         for (BlockCell cell : cells) {
+            visited++;
             if (remaining <= 0) {
                 spentAllEnergy = true;
                 break;
@@ -843,7 +866,7 @@ public final class DamagePipeline {
             }
             if (nextBody < bodies.size()) {
                 double cellEntry = radial ? radialDistance(origin.containingCell(), cell)
-                        : cellEntryMetres(origin, unit, cell);
+                        : cellEntryMetres(distanceOrigin, unit, cell);
                 while (nextBody < bodies.size() && remaining > 0
                         && bodies.get(nextBody).entry() * travel < cellEntry) {
                     BodyInterception.Body body = bodies.get(nextBody++);
@@ -853,6 +876,19 @@ public final class DamagePipeline {
                     remaining -= absorbed;
                 }
                 if (remaining <= 0) {
+                    // A refused living-body callback can leave an unspent share after hull commit.
+                    // Preserve the unvisited suffix only. Its first voxel must survive round trips
+                    // through the ship frame, including exact face hits at far coordinates.
+                    if (hit.kind() == DamageKind.RAY && unitLength > 0
+                            && shares.get(shares.size() - 1).body().field().isEmpty()) {
+                        double stop = bodies.get(nextBody - 1).entry() * travel;
+                        ModelPoint resume = distanceOrigin.plus(unit.scaled(stop + Math.min(1e-6,
+                                (cellEntry - stop) * .5)));
+                        ModelPoint contact = origin.plus(unit.scaled(cellEntryMetres(origin, unit, cell)));
+                        ModelPoint anchor = new ModelPoint(inset(contact.x(), cell.x()),
+                                inset(contact.y(), cell.y()), inset(contact.z(), cell.z()));
+                        lastTail = Optional.of(new RayTail(anchor, resume, unit, cells.size() - visited + 1));
+                    }
                     spentAllEnergy = true;
                     break;
                 }
@@ -905,7 +941,8 @@ public final class DamagePipeline {
         // Bodies past the last solid cell the walk struck take what got through, but only as far as the walk really
         // looked: the far side of the last cell it visited, which a diagonal ray reaches well short of its cell count.
         truncated = truncated || (remaining > 0 && geometryClipped);
-        double walked = radial ? travel : lastVisited == null ? 0.0 : cellExitMetres(origin, unit, lastVisited);
+        double walked = radial ? travel : lastVisited == null ? 0.0
+                : cellExitMetres(distanceOrigin, unit, lastVisited);
         while (!truncated && nextBody < bodies.size() && remaining > 0
                 && bodies.get(nextBody).entry() * travel <= walked) {
             BodyInterception.Body body = bodies.get(nextBody++);

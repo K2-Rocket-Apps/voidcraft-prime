@@ -365,4 +365,16 @@ public final class ShipSegmentSweep {
         }
         return Optional.ofNullable(best);
     }
+
+    /** Only a crossed, conducting field or occupied cell owns an intervening blast share. */
+    public static Optional<ShipKey> blastBarrier(ShipLocatorPort locator, ShipStatePort state, ShipBlockPort blocks,
+            ShieldFieldLookup fields, DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        if (from.equals(to)) return Optional.empty();
+        var field = firstField(locator, state, fields, dimension, from, to, ignored -> true);
+        var hull = firstContact(locator, state, blocks, dimension, from, to, ignored -> true);
+        if (field.isPresent() && (hull.isEmpty() || field.get().entry() <= hull.get().entry())) {
+            return Optional.of(field.get().ship().ship());
+        }
+        return hull.map(contact -> contact.ship().ship());
+    }
 }

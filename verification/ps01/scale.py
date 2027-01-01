@@ -97,7 +97,7 @@ class Holder:
                     key=packet.read(var(packet))
                     data=packet.read()
                     if key!=b'voidcraft:aegis_state': continue
-                    if len(data)==20 and getattr(self,'owner',None)==data:
+                    if len(data) in (20,21) and getattr(self,'owner',None)==data[:20]:
                         self.nonce=None
                         self.enabled=False
                     if len(data)<92: continue

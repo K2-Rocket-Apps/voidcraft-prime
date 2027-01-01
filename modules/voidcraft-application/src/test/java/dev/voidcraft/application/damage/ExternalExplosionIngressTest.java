@@ -81,6 +81,16 @@ class ExternalExplosionIngressTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> remaining.spend(7));
     }
 
+    @Test
+    void nativeExposureExcludesVanillaMinimumAndUsesUnroundedFalloff() {
+        var round = new ExternalExplosionIngress.BlastOverride(600, Optional.empty());
+        assertEquals(0, round.exposed(1, 4, 0));
+        assertEquals(0, round.exposed(8, 4, 1));
+        assertEquals(225, round.exposed(4, 4, 1));
+        assertEquals(225, round.exposed(0, 4, .5));
+        assertEquals(16, round.spend(584).exposed(1, 4, 1));
+    }
+
     private static final BlockCell TARGET = new BlockCell(0, 8, 0);
     private static final BlockCell ORDINARY_WORLD_BLOCK = new BlockCell(512, 70, 512);
     private static final BlockTypeId CAPITAL_ARMOUR = new BlockTypeId("voidcraft", "capital_armor");
@@ -384,12 +394,15 @@ class ExternalExplosionIngressTest {
         ExternalExplosionIngress.IngressResult result = fixture.ingress().intercept(
                 FakeShipWorld.OVERWORLD, fixture.targetWorldPoint(), 4.0F, vanillaAffected,
                 ExternalExplosionIngress.SourceKind.valueOf("WORLD_WARHEAD"), Optional.empty(),
-                Optional.of(new ExternalExplosionIngress.BlastOverride(2000, Optional.of(attacker))));
+                Optional.of(new ExternalExplosionIngress.BlastOverride(2000, Optional.of(attacker))
+                        .screen(fixture.ship(), new java.util.UUID(0, 71))));
 
         assertEquals(1, result.submittedShipCount());
         assertEquals(2000, result.blastEnergy());
         assertEquals(1, fixture.submitted().size());
         assertEquals(2000, fixture.submitted().get(0).energy());
+        assertEquals(java.util.Set.of(new java.util.UUID(0, 71)),
+                fixture.submitted().get(0).blastCrew().orElseThrow());
         assertEquals(Optional.of(attacker), fixture.submitted().get(0).provenance());
     }
 

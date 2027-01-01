@@ -63,9 +63,18 @@ at the contact frame for up to twenty client ticks without an active projector l
 
 The ship transaction preflights personnel, reserves field shares and issues living
 entity effects only after the hull commit succeeds. If a body then explicitly refuses,
-the final account returns that share to unspent exit energy. Already committed cells
-are never walked again. A throwing third-party hurt callback can have side effects
+the final account returns that share to exit energy. When a body stopped a primary
+ray before an untouched solid, the engine can enqueue one continuation with the
+remaining scan budget. It begins beyond the paid contacts, follows the hull frame
+and uses the usual protection and admission checks. Neither public submission path
+accepts the internal ingress. The outcome marks transferred EU unavailable to the
+AX-07 secondary blast. A continuation cannot mint another continuation. A throwing third-party hurt callback can have side effects
 before it fails. The engine counts that failure and cannot safely retry the share.
+
+Damage codec version 9 preserves the surface entry, internal ray continuations and
+the bounded set of crew assigned to a hull in a split blast. Crew are identified by
+player UUID. An explicitly empty set forbids a second sweep. Records without any
+of those additions still use the earlier compatible encoding.
 
 ## Qualification limits
 

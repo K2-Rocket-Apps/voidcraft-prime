@@ -15,9 +15,9 @@ import java.util.Optional;
  * client. A primary request carries its physical origin; the shared shield boundary decides
  * whether that origin crosses inward before any hull damage resolves. A blast may separately
  * declare its detonation centre, so the field is tested against the path to the target while hull
- * sampling remains within the explosion's actual radius. The one internal-secondary
+ * sampling remains within the explosion's actual radius. The internal-secondary
  * value is minted only from a committed source cell by the damage engine; public submitters cannot
- * use it to choose a shield-bypass verdict.
+ * use it to choose a shield-bypass verdict. An internal ray suffix is likewise engine-only.
  *
  * <p>A blast may also name one {@link BlastShell} of its ball: the plan then samples only that band, so a producer
  * spending a large budget as consecutive pulses can reach the whole ball instead of re-sampling its nearest
@@ -50,7 +50,8 @@ public record DamageRequest(
         Optional<WorldPoint> blastCentre,
         Optional<BlastShell> blastShell,
         ShieldHitSource shieldSource,
-        Optional<WorldPoint> rayEntry) {
+        Optional<WorldPoint> rayEntry,
+        Optional<java.util.Set<java.util.UUID>> blastCrew) {
 
     /** Original constructor for callers whose mutation anchor is the entry. */
     public DamageRequest(ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
@@ -60,10 +61,17 @@ public record DamageRequest(
             ShieldHitSource shieldSource) {
         this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz, kind, ingress,
                 blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre, blastShell,
-                shieldSource, Optional.empty());
+                shieldSource, Optional.empty(), Optional.empty());
     }
 
     public DamageRequest {
+        blastCrew = blastCrew.map(java.util.Set::copyOf);
+        if (blastCrew.isPresent() && blastCrew.get().size() > PersonnelCombatTuning.MAX_BODIES_PER_SHOT) {
+            throw new IllegalArgumentException("Too many occupants in a split blast");
+        }
+        if (blastCrew.isPresent() && kind != DamageKind.BLAST) {
+            throw new IllegalArgumentException("Only a split blast names the crew allocated to this hull");
+        }
         Objects.requireNonNull(rayEntry, "rayEntry");
         if (rayEntry.isPresent() && kind != DamageKind.RAY) {
             throw new IllegalArgumentException("Only a ray has a separate surface crossing");
@@ -119,6 +127,9 @@ public record DamageRequest(
             throw new IllegalArgumentException(
                     "a ray needs radius 0 and travel range 1.." + DamageConfig.SCAN_CEILING);
         }
+        if (ingress == DamageIngress.INTERNAL_RAY_SUFFIX && (kind != DamageKind.RAY || incoming.isEmpty())) {
+            throw new IllegalArgumentException("a continued ray requires a direction");
+        }
         if (ingress == DamageIngress.INTERNAL_SECONDARY
                 && kind != DamageKind.SECONDARY_BLAST) {
             throw new IllegalArgumentException(
@@ -164,14 +175,21 @@ public record DamageRequest(
     public DamageRequest withShieldSource(ShieldHitSource source) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, source, rayEntry);
+                blastShell, source, rayEntry, blastCrew);
+    }
+
+    /** Restrict a split explosion to the occupants physically screened by this hull at contact. */
+    public DamageRequest withBlastCrew(java.util.Set<java.util.UUID> ids) {
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, rayEntry, Optional.of(ids));
     }
 
     /** Keep the physical ray crossing distinct from the robust inset used for voxel mutation. */
     public DamageRequest withRayEntry(WorldPoint point) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, shieldSource, Optional.of(point));
+                blastShell, shieldSource, Optional.of(point), blastCrew);
     }
 
     /** A deferred impact moves with its target while the incoming ray keeps its world heading. */

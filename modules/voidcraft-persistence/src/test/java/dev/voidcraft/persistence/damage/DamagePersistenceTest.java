@@ -113,7 +113,8 @@ class DamagePersistenceTest {
             // The shot was accepted as sequence 11, so the watermark is 11 and the next attempt 12.
             DamageStateSnapshot queued = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
                     12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
-                            new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
+                            new ModelPoint(0.5, 2.5, 3.5), shot.incoming().map(direction ->
+                                    new dev.voidcraft.model.space.ModelVector(1, 0, 0)), Optional.empty(), 1L, 0)));
             byte[] bytes = codec.encode(queued);
             assertEquals(8, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
             DamageStateSnapshot restored = codec.decode(bytes);
@@ -133,6 +134,29 @@ class DamagePersistenceTest {
             throw new UnsupportedDamageSchemaException("unsupported damage schema " + version);
         }
         return new DamageCodec().decode(bytes);
+    }
+
+    @Test
+    void queuedInterceptionFactsSurviveWithoutReusingRuntimeEntityIds() {
+        var impact = new WorldPoint(10, 20, 30);
+        var origin = new WorldPoint(0, 20, 30);
+        var blast = new DamageRequest(HANDLE, 13L, impact, origin, Optional.empty(), 25, 400,
+                DamageKind.BLAST, DamageIngress.PRIMARY, 3, 0, "test:blast", 11L);
+        var continuation = new DamageRequest(HANDLE, 13L, impact, origin,
+                Optional.of(new dev.voidcraft.model.space.WorldVector(1, 0, 0)), 6, 400,
+                DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX, 0, 1, "test:ray", 11L);
+        for (var shot : List.of(continuation, externalRequest(11L).withRayEntry(new WorldPoint(9.75, 20, 30)),
+                blast.withBlastCrew(java.util.Set.of()), blast.withBlastCrew(java.util.Set.of(
+                        new java.util.UUID(2, 9), new java.util.UUID(0, 11))))) {
+            var queue = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
+                    12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
+                            new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
+            var codec = new DamageCodec();
+            var bytes = codec.encode(queue);
+            assertEquals(9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+            assertEquals(queue, codec.decode(bytes));
+            assertArrayEquals(bytes, codec.encode(codec.decode(bytes)));
+        }
     }
 
     @Test

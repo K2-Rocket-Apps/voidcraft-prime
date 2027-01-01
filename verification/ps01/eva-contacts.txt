@@ -1,0 +1,7 @@
+[01:43:41] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=222550 heat=12 state=DAMAGED at=WorldPoint[x=-7959.5, y=121.08594990181946, z=-9038.582345997464]
+[01:43:41] [Server thread/INFO] (voidcraft/personal) PHASER shot #1 PISTOL STANDARD 6 EU end=SHIELD bodies=0 endpoint=-7959.50 121.09 -9038.58 submitted=false ship=-
+[01:43:42] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=48000 cell=221450 heat=12 state=DAMAGED at=WorldPoint[x=-7959.5, y=121.08594990181946, z=-9038.582345997464]
+[01:43:42] [Server thread/INFO] (voidcraft/personal) PHASER shot #2 PISTOL STANDARD 6 EU end=SHIELD bodies=0 endpoint=-7959.50 121.09 -9038.58 submitted=false ship=-
+[01:43:45] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=30 remaining=18000 cell=218650 heat=60 state=DAMAGED at=WorldPoint[x=-7959.5, y=121.08595520452718, z=-9038.582346706347]
+[01:43:46] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=18 remaining=0 cell=217000 heat=63 state=COLLAPSED at=WorldPoint[x=-7959.5, y=121.08595520452718, z=-9038.582346706347]
+[01:43:46] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took 12 EU (LETHAL, handheld): health 20.0 -> 13.8

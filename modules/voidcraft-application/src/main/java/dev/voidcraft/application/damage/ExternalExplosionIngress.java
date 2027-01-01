@@ -114,7 +114,11 @@ public final class ExternalExplosionIngress {
 
     /** Native energy and attacker of an armed round that detonated at a world block. */
     public record BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid,
-            boolean hullsAllocated) {
+            boolean hullsAllocated, Map<ShipKey, java.util.Set<java.util.UUID>> crew) {
+        public BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid, boolean hullsAllocated) {
+            this(energy, provenance, paid, hullsAllocated, Map.of());
+        }
+
         public BlastOverride(int energy, Optional<DamageProvenance> provenance) {
             this(energy, provenance, 0, false);
         }
@@ -125,7 +129,14 @@ public final class ExternalExplosionIngress {
 
         public BlastOverride spend(int amount) {
             if (amount < 0 || amount > remaining()) throw new IllegalArgumentException("Unfunded blast");
-            return new BlastOverride(energy, provenance, paid + amount, hullsAllocated);
+            return new BlastOverride(energy, provenance, paid + amount, hullsAllocated, crew);
+        }
+
+        /** Vanilla adds one HP even at zero exposure. A native budget only funds physical exposure. */
+        public int exposed(double distance, double radius, double visible) {
+            if (!(radius > 0) || distance < 0 || !(visible > 0) || distance >= 2 * radius) return 0;
+            double impact = (1 - distance / (2 * radius)) * Math.min(1, visible);
+            return offered(impact * (impact + 1) / 2);
         }
 
         public int offered(double fraction) {
@@ -133,7 +144,20 @@ public final class ExternalExplosionIngress {
             return Math.min(remaining(), (int) Math.ceil(energy * Math.min(1, fraction)));
         }
 
+        /** Record the only ship eligible to spend on this player. Free players are paid immediately. */
+        public BlastOverride screen(ShipKey ship, java.util.UUID player) {
+            if (hullsAllocated) return this;
+            var owners = new java.util.HashMap<>(crew);
+            var ids = new java.util.HashSet<>(owners.getOrDefault(ship, java.util.Set.of()));
+            if (ids.size() >= dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT) return this;
+            ids.add(player);
+            owners.put(ship, java.util.Set.copyOf(ids));
+            return new BlastOverride(energy, provenance, paid, false, owners);
+        }
+
         public BlastOverride {
+            crew = crew.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> java.util.Set.copyOf(entry.getValue())));
             Objects.requireNonNull(provenance, "provenance");
             if (energy < 1 || energy > MaterialProfile.MAX_ENERGY || paid < 0 || paid > energy) {
                 throw new IllegalArgumentException("blast energy is outside the damage limit");
@@ -165,19 +189,8 @@ public final class ExternalExplosionIngress {
     }
 
     /** Native warheads reach a hull's occupants through its queued blast, never a second direct exposure. */
-    public boolean vesselBetween(DimensionKey dimension, WorldPoint from, WorldPoint to) {
-        if (!from.equals(to) && ShipSegmentSweep.firstField(
-                locator, state, fields, dimension, from, to, ignored -> true).isPresent()) return true;
-        var nearby = locator.shipsIntersecting(WorldAabb.around(dimension, to, 1.0));
-        if (nearby.isAvailable()) {
-            for (var ship : nearby.orElseThrow()) {
-                var frame = state.frameOf(ship);
-                var extent = blocks.extentOf(ship);
-                if (frame.isAvailable() && extent.isAvailable()
-                        && extent.orElseThrow().contains(frame.orElseThrow().toModel(to).containingCell())) return true;
-            }
-        }
-        return false;
+    public Optional<ShipKey> vesselBetween(DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        return ShipSegmentSweep.blastBarrier(locator, state, blocks, fields, dimension, from, to);
     }
 
     /**
@@ -369,6 +382,10 @@ public final class ExternalExplosionIngress {
                     damage.mintRequestSequence(target.ship()),
                     provenance,
                     source == SourceKind.OTHER ? Optional.empty() : Optional.of(origin));
+            if (blastOverride.isPresent()) {
+                request = request.withBlastCrew(blastOverride.get().crew().getOrDefault(
+                        target.ship().ship(), java.util.Set.of()));
+            }
             if (damage.submit(DamageOrigin.SERVER, request).isAvailable()) {
                 submitted++;
             } else {

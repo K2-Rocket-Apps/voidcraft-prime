@@ -60,6 +60,14 @@ import org.slf4j.LoggerFactory;
  */
 public final class FabricEntityImpact implements EntityImpactPort {
 
+    @Override
+    public Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
+        var world = level(dimension);
+        if (world == null || bodyId != (int) bodyId) return Optional.empty();
+        return world.getEntity((int) bodyId) instanceof ServerPlayer player
+                ? Optional.of(player.getUUID()) : Optional.empty();
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger("voidcraft/personal");
 
     /** The longest piece of a segment one entity query covers, in metres. */
@@ -218,8 +226,8 @@ public final class FabricEntityImpact implements EntityImpactPort {
             if (!struckAtAll(player, Optional.empty(), provenance, attacker)) continue;
             var to = player.getBoundingBox().getCenter();
             double distance = from.distanceTo(to);
-            if (distance > radius + 1.5 || distance <= 0 || !clear(world, from, to, player)) continue;
-            var contact = AegisServer.contact(player, from, to);
+            if (distance > radius + 1.5 || distance > 0 && !clear(world, from, to, player)) continue;
+            Optional<BodyHit> contact = distance > 0 ? AegisServer.contact(player, from, to) : Optional.empty();
             if (contact.isPresent()) {
                 var body = contact.get().body();
                 double entry = distance * body.entry() / radius;

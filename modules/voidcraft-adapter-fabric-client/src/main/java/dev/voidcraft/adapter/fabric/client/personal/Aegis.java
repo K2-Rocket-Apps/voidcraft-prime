@@ -58,12 +58,13 @@ final class Aegis {
     Phase phase = Phase.OFF;
     java.util.UUID nonce;
     private dev.voidcraft.adapter.fabric.personal.ProjectorFrame contactFrame;
+    private boolean terminal;
 
     // Only finish the already disclosed flash on a dying actor. Never track the
     // dropped stack, a hidden player or the position of a respawned player.
     boolean finishingCollapse() {
         return contactFrame != null && stage.equals("collapse") && tick - start < 20
-                && actor.isDeadOrDying();
+                && (terminal || actor.isDeadOrDying());
     }
 
     dev.voidcraft.adapter.fabric.personal.ProjectorFrame fieldFrame(float delta) {
@@ -101,13 +102,15 @@ final class Aegis {
         ClientPlayNetworking.registerGlobalReceiver(AegisServer.STATE, (client, handler, data, response) -> {
             int id = data.readInt();
             var uuid = data.readUUID();
-            if (!data.isReadable()) {
+            if (data.readableBytes() <= 1) {
+                boolean terminal = data.isReadable() && data.readBoolean();
                 client.execute(() -> {
                     var old = views.get(id);
                     if (old != null && old.actor.getUUID().equals(uuid)) {
+                        old.terminal = terminal;
                         old.nonce = null;
                         old.readout = "";
-                        if (!old.finishingCollapse()) {
+                        if (!terminal || !old.finishingCollapse()) {
                             old.dispose();
                             views.remove(id);
                         }
@@ -142,6 +145,7 @@ final class Aegis {
                 if (client.level == null || !(client.level.getEntity(id) instanceof AbstractClientPlayer p)
                         || !p.getUUID().equals(uuid)) return;
                 var v = view(p);
+                v.terminal = false;
                 v.seen = tick;
                 v.aboard = aboard;
                 v.nonce = token;
@@ -281,7 +285,8 @@ final class Aegis {
         }
         views.values().removeIf(v -> {
             var p = v.actor;
-            if (p.isRemoved() || p.level() != mc.level || (p != mc.player && p.isInvisibleTo(mc.player))
+            if (p.level() != mc.level || (p != mc.player && p.isInvisibleTo(mc.player))
+                    || (v.terminal || p.isRemoved()) && !v.finishingCollapse()
                     || tick - v.seen > 36
                     || !v.finishingCollapse() && !(matches(p,p.getMainHandItem()) || matches(p,p.getOffhandItem()))) {
                 v.dispose();

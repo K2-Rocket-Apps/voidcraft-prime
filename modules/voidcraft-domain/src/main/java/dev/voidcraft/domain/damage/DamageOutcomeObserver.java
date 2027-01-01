@@ -45,15 +45,29 @@ public interface DamageOutcomeObserver {
      * @param shield the struck face's committed impact, present when the request met a shield face
      * @param fault the terminal refusal, present exactly when the request did not commit
      * @param tick the tick it ended in
+     * @param forwarded exit EU already committed to a continuation, unavailable for secondary effects
      */
     record DamageOutcome(
             QueuedDamage queued,
             Optional<DamagePlan> plan,
             Optional<ShieldImpactOutcome> shield,
             Optional<DamageFaultCode> fault,
-            TickStamp tick) {
+            TickStamp tick,
+            int forwarded) {
+
+        public DamageOutcome(QueuedDamage queued, Optional<DamagePlan> plan, Optional<ShieldImpactOutcome> shield,
+                Optional<DamageFaultCode> fault, TickStamp tick) {
+            this(queued, plan, shield, fault, tick, 0);
+        }
+
+        public int availableExit() {
+            return plan.map(p -> p.energy().leftoverExit()).orElse(0) - forwarded;
+        }
 
         public DamageOutcome {
+            if (forwarded < 0 || forwarded > plan.map(p -> p.energy().leftoverExit()).orElse(0)) {
+                throw new IllegalArgumentException("forwarded energy exceeds the exit share");
+            }
             Objects.requireNonNull(queued, "queued");
             Objects.requireNonNull(plan, "plan");
             Objects.requireNonNull(shield, "shield");

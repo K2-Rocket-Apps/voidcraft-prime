@@ -148,6 +148,7 @@ public final class AegisTour implements ClientModInitializer {
 
     private int attempts;
     private boolean activated;
+    private int stable;
     private int cameraTick=-1;
 
     private void tick(Minecraft client) {
@@ -177,7 +178,10 @@ public final class AegisTour implements ClientModInitializer {
             // An equipment model can arrive before its lease after changing dimension.
             // Neither camera nor the key script starts until the owner can actually act.
             var lease=Aegis.views.get(mc.player.getId());
-            if (!observer && lease!=null && lease.nonce!=null && !has("ready")) signal("ready");
+            if (!observer) {
+                if (lease==null || lease.nonce==null || !status().equals("DEPLETED")) stable=0;
+                else if (++stable>=22 && !has("ready")) signal("ready");
+            }
             if (!has("ready")) return;
             phase=3;
             recording=true;

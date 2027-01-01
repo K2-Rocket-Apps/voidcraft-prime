@@ -159,6 +159,7 @@ The scale fixture uses only loopback clients and its own server.
 
 | Code revision | Scene | Finding |
 | --- | --- | --- |
+| 4b04e788c | [EVA with audio](eva-contacts.txt) | Two 6 EU pistol hits, a 30 EU hit and an 18 EU collapse. The suited wearer took 12 EU, dropping from 20 to 13.8 HP. |
 | 561e70cb | EVA | Two 6 EU pistol hits and AX-07 hits of 30 and 18 EU exhausted 60 EU. The suited target received the remaining 12 EU and recovered 16 EU of field by sample tick 615. |
 | e13fe5119 | Endeavour | Both flight inspections read 8.8089 m/s. The moving deck retained both clients. The same four contacts collapsed the field. |
 | e13fe5119 | [Armory trace](rack-e13fe5119.txt) | The initial one-slot test held 125 EU through 200 ticks without its feeder. It read 130 EU at tick 460 after restoration. |
@@ -192,7 +193,7 @@ After recording all six scenes with audio, place the verified takes under
 `range`, `strategic`, `endeavour`, `eva`, `beam` and `nullstar` in the gameplay
 directory. Run `python verification/ps01/reel.py ffmpeg GAMEPLAY_DIRECTORY FONT.ttf`
 to produce the 720p cut. It selects the actual wearer or observer framebuffer
-from the paired clips and uses the wearer audio throughout. The observer remains
+from the paired clips and uses wearer audio where available. A silent EVA take is labelled on screen. The observer remains
 on the subject during the mounted impacts. Allow both clients to leave normally.
 A dying player's entity stops ticking before the observer's camera does, so the
 battery scenes use the client tick clock for the final camera hold.
