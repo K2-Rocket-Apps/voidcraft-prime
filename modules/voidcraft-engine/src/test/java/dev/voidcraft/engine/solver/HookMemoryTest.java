@@ -878,6 +878,8 @@ class HookMemoryTest {
                     var bite = caught.hooks.iterator().next();
                     assertTrue(Hooks.engaged(bite, a.body, b.body, new Materials(TABLE)),
                             "the old edge has neither torn out nor slid free");
+                    assertTrue(bite.area <= face.face + 1e-12,
+                            "the newly pressed area cannot pull over the whole former footprint");
                     assertTrue(bite.slack > 0, "the advancing edge still has to retreat before it can pull");
                     assertTrue(bite.depth * bite.area <= 0.025 + 10 / 4e6 + 1e-12);
                 }
