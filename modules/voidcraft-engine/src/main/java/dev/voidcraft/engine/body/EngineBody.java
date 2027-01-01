@@ -757,24 +757,43 @@ public final class EngineBody implements CellGrid {
     private BodyMass withLoads(BodyMass cells) {
         BodyMass sum = cells;
         for (CarriedLoad load : loads.values()) {
-            double m = sum.kilograms() + load.kilograms();
-            double share = load.kilograms() / m;
-            double x = load.centre().x() - sum.centre().x();
-            double y = load.centre().y() - sum.centre().y();
-            double z = load.centre().z() - sum.centre().z();
-            double both = sum.kilograms() * share;
-            InertiaTensor a = sum.inertia();
-            InertiaTensor b = load.inertia();
-            sum = new BodyMass(m, new ModelPoint(sum.centre().x() + share * x, sum.centre().y() + share * y,
-                    sum.centre().z() + share * z), InertiaTensor.rowMajor(
-                    a.ixx() + b.ixx() + both * (y * y + z * z), a.ixy() + b.ixy() - both * x * y,
-                    a.ixz() + b.ixz() - both * x * z,
-                    a.iyx() + b.iyx() - both * x * y, a.iyy() + b.iyy() + both * (x * x + z * z),
-                    a.iyz() + b.iyz() - both * y * z,
-                    a.izx() + b.izx() - both * x * z, a.izy() + b.izy() - both * y * z,
-                    a.izz() + b.izz() + both * (x * x + y * y)));
+            sum = combined(sum, load.kilograms(), load.centre(), load.inertia());
         }
         return sum;
+    }
+
+    private static BodyMass combined(BodyMass sum, double kilograms, ModelPoint centre, InertiaTensor b) {
+        double m = sum.kilograms() + kilograms;
+        double share = kilograms / m;
+        double x = centre.x() - sum.centre().x();
+        double y = centre.y() - sum.centre().y();
+        double z = centre.z() - sum.centre().z();
+        double both = sum.kilograms() * share;
+        InertiaTensor a = sum.inertia();
+        return new BodyMass(m, new ModelPoint(sum.centre().x() + share * x, sum.centre().y() + share * y,
+                sum.centre().z() + share * z), InertiaTensor.rowMajor(
+                a.ixx() + b.ixx() + both * (y * y + z * z), a.ixy() + b.ixy() - both * x * y,
+                a.ixz() + b.ixz() - both * x * z,
+                a.iyx() + b.iyx() - both * x * y, a.iyy() + b.iyy() + both * (x * x + z * z),
+                a.iyz() + b.iyz() - both * y * z,
+                a.izx() + b.izx() - both * x * z, a.izy() + b.izy() - both * y * z,
+                a.izz() + b.izz() + both * (x * x + y * y)));
+    }
+
+    /** Reconcile an intermediate view after a world denies a loss. The pose and the speed at each point stay put. */
+    public static BodyView withRestoredCell(BodyView view, BlockCell cell, double kilograms) {
+        double mass = Math.round(kilograms * UNITS) / UNITS;
+        double own = mass / 6.0;
+        var centre = new ModelPoint(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+        var after = combined(view.mass(), mass, centre, InertiaTensor.rowMajor(own, 0, 0, 0, own, 0, 0, 0, own));
+        var before = view.mass().centre();
+        var to = after.centre();
+        var motion = view.motion();
+        var arm = motion.rotation().rotate(new ModelVector(to.x() - before.x(), to.y() - before.y(),
+                to.z() - before.z()));
+        var moved = motion.moving(motion.velocity().plus(motion.spin().cross(arm)));
+        return new BodyView(view.id(), view.kind(), moved, after, view.cells() + 1, view.activity(),
+                view.finishedSteps(), view.given(), view.fromContacts(), view.outside(), view.held());
     }
 
     /** What another thread may read of this body once a step is finished. */

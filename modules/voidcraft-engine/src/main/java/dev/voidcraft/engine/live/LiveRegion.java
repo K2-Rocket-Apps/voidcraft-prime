@@ -247,6 +247,7 @@ public final class LiveRegion {
             return;
         }
         var retained = new HashSet<BodyId>();
+        var rejected = new RejectedWrites();
         for (var edit : result.refused()) {
             var change = edit.change();
             if (change instanceof Change.CellLost || change instanceof Change.Debris) {
@@ -257,9 +258,13 @@ public final class LiveRegion {
                 boolean consumed = !region.view().bodies().containsKey(owner);
                 if (loss != null) {
                     var previous = delivery.before().view().bodies().getOrDefault(owner, loss.owner());
-                    region.restoreCell(loss, previous);
+                    if (region.restoreCell(loss, previous)) {
+                        rejected.restored(edit, loss.block(), region.table());
+                    }
                 } else if (!consumed && change instanceof Change.CellLost block) {
-                    region.giveBack(owner, edit.cell(), block.block());
+                    if (region.giveBack(owner, edit.cell(), block.block())) {
+                        rejected.restored(edit, block.block(), region.table());
+                    }
                 } else {
                     throw new IllegalStateException("missing pre-loss state for " + key);
                 }
@@ -268,7 +273,6 @@ public final class LiveRegion {
                 }
             }
         }
-        var rejected = new RejectedWrites();
         for (var edits : List.of(result.refused(), result.stale())) {
             for (var edit : edits) {
                 if (edit.ground()) {
@@ -277,7 +281,7 @@ public final class LiveRegion {
                 rejected.add(edit);
             }
         }
-        var accepted = rejected.filter(delivery.tick(), retained);
+        var accepted = rejected.filter(delivery.tick(), retained, region.view());
         delivery = new Delivery(accepted, delivery.clock(), delivery.before());
     }
 

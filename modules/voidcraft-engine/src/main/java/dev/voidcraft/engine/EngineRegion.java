@@ -413,7 +413,7 @@ public final class EngineRegion {
     }
 
     /** A refused physical write leaves the block with its current owner, including any landing foot. */
-    public void restoreCell(LostCell loss, BodyView previous) {
+    public boolean restoreCell(LostCell loss, BodyView previous) {
         BodyId id = loss.owner().id();
         BlockCell cell = loss.cell();
         if (!id.equals(previous.id()) || id.value() > lastId) {
@@ -428,7 +428,7 @@ public final class EngineRegion {
             kept.lived(previous.finishedSteps(), 0, 0, 0);
             bodies.put(id, kept);
         } else if (!kept.place(cell, material)) {
-            return;
+            return false;
         }
         kept.foot(cell, loss.foot().orElse(null));
         kept.damage(cell, loss.wear(), loss.depth());
@@ -436,6 +436,7 @@ public final class EngineRegion {
         changed.add(id);
         givenBack++;
         publish();
+        return true;
     }
 
     /** Settle the estimated write budget once every published edit has reached the server thread. */

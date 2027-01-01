@@ -1,17 +1,23 @@
 package dev.voidcraft.engine.live;
 
+import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepResult;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
 import dev.voidcraft.engine.body.CellMask;
+import dev.voidcraft.engine.body.EngineBody;
 import dev.voidcraft.engine.contact.LossCause;
 import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.material.MaterialTable;
+import dev.voidcraft.engine.material.Place;
+import dev.voidcraft.model.block.BlockTypeId;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
 
 /** Remove the entire history behind a rejected write, up to the last caller replacement of that cell. */
 final class RejectedWrites {
@@ -28,7 +34,37 @@ final class RejectedWrites {
         }
     }
 
-    TickResult filter(TickResult tick, Set<BodyId> retained) {
+    private record Restored(long step, BodyId owner, BlockCell cell, double kilograms) {
+    }
+
+    private final List<Restored> restored = new ArrayList<>();
+
+    void restored(DamageBatch.Edit edit, BlockTypeId block, MaterialTable table) {
+        double kilograms = table.row(table.number(block, Place.HULL)).kilograms();
+        restored.add(new Restored(edit.change().step(), edit.change().body(), edit.cell(), kilograms));
+    }
+
+    private RegionView restoredView(RegionView view, RegionView finalView) {
+        if (restored.isEmpty()) {
+            return view;
+        }
+        var bodies = new TreeMap<>(view.bodies());
+        for (var cell : restored) {
+            if (cell.step() > view.step()) {
+                continue;
+            }
+            if (!view.bodies().containsKey(cell.owner())) {
+                // A consumed body had no later motion. Its recovered shell already includes the other refusals.
+                bodies.put(cell.owner(), finalView.body(cell.owner()));
+            } else {
+                var body = bodies.get(cell.owner());
+                bodies.put(cell.owner(), EngineBody.withRestoredCell(body, cell.cell(), cell.kilograms()));
+            }
+        }
+        return new RegionView(view.step(), bodies, view.hooked());
+    }
+
+    TickResult filter(TickResult tick, Set<BodyId> retained, RegionView finalView) {
         for (var step : tick.steps()) {
             for (var change : step.changes()) {
                 if (change instanceof Change.Split split) {
@@ -55,7 +91,9 @@ final class RejectedWrites {
                     kept.add(changes[i]);
                 }
             }
-            steps.set(at, new StepResult(step.view(), kept, step.groups(), step.faces(), step.unfinished(), origins));
+            // LiveRegion.refresh publishes the final view from the actual solver, including its exact integer sums.
+            var view = at == steps.size() - 1 ? step.view() : restoredView(step.view(), finalView);
+            steps.set(at, new StepResult(view, kept, step.groups(), step.faces(), step.unfinished(), origins));
         }
         return new TickResult(steps, tick.work());
     }
