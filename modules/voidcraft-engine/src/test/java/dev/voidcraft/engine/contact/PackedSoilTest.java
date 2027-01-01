@@ -155,6 +155,28 @@ class PackedSoilTest {
         assertEquals(deep, depth(region), 0.0, "she goes on sinking");
     }
 
+    @Test
+    void weightActsOverTheDistanceActuallyFallenWhenTheFirstContactIsLate() {
+        var region = region(LabGround.soil(Small.TABLE), Gravity.DOWN);
+        add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 45, 1), at(0.02, 0));
+        boolean touched = false;
+        for (int i = 0; i < 20; i++) {
+            var start = centre(region);
+            var step = region.step(StepInput.NONE);
+            var body = step.view().body(ONE);
+            assertEquals(45, body.cells());
+            double fall = start.y() - centre(region).y();
+            double energy = 10 * body.mass().kilograms() * fall;
+            assertEquals(energy, body.outside().get(0).joules(), 1e-6, "step " + step.step());
+            for (var group : step.groups()) {
+                assertEquals(energy, group.ledger().outsideWork(), 1e-6);
+                assertEquals(0, group.ledger().energyResidual(), 1e-6);
+            }
+            touched |= !step.changes().isEmpty();
+        }
+        assertTrue(touched);
+    }
+
     /** 20 blocks high: 200 kN on each square metre, and soil holds 300 kN. 10 kJ go into 100 kN: a tenth of a block. */
     @Test
     void aLightBodyHardlyDigsIn() {
