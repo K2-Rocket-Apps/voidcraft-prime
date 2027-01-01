@@ -741,15 +741,15 @@ final class Hooks {
      * A turning plate can withdraw at its centre but keep driving a corner in. Project the new
      * contact onto the arms stored on both hulls when the first patch was struck.
      */
-    private static double corner(Hook.Span span, ModelVector delta, ModelVector normal) {
+    private static ModelVector corner(Hook.Span span, ModelVector delta) {
         ModelVector area = span.u().cross(span.v());
         double square = area.dot(area);
         if (!(square > 0)) {
-            return 0;
+            return ModelVector.ZERO;
         }
         double u = delta.cross(span.v()).dot(area) / square;
         double v = span.u().cross(delta).dot(area) / square;
-        return -u * span.caughtU().dot(normal) - v * span.caughtV().dot(normal);
+        return span.caughtU().scaled(u).plus(span.caughtV().scaled(v));
     }
 
     /** A new press pays for travel at the four corners, keeping the part already paid for at each one. */
@@ -775,13 +775,14 @@ final class Hooks {
         // A block that takes all its crush work is one block shorter.
         double depth = wear.joules / (materials.push[patch.giver.row] * patch.face);
         double gap = 0;
+        ModelVector carried = null;
         if (hook.place != null) {
             Mover driver = driver(pair, hook);
             WorldVector further = now(driver, hook.place).minus(now(pair.against(driver), hook.deepest));
             WorldVector normal = driver.body.motion().rotation().rotate(
                     new ModelVector(hook.way[0], hook.way[1], hook.way[2]));
             double advance = further.dot(normal);
-            if (driver == patch.holder && hook.span != null) {
+            if (hook.span != null) {
                 ModelVector inward = pair.against(driver).body.motion().rotation().unrotate(normal);
                 double spread = Math.abs(hook.span.caughtU().dot(inward))
                         + Math.abs(hook.span.caughtV().dot(inward));
@@ -801,14 +802,18 @@ final class Hooks {
                             hook.deepest[1] + advance * inward.y(), hook.deepest[2] + advance * inward.z()};
                     return;
                 }
-                ModelVector delta = new ModelVector(wear.place[0] - hook.place[0], wear.place[1] - hook.place[1],
-                        wear.place[2] - hook.place[2]);
-                advance += corner(hook.span, delta, inward);
-                // The middle is coming out, but the new patch can be pushing a corner in.
-                // Keep the paid depth and the distance back to it in the new patch's frame.
-                if (advance > depth) {
-                    gap = advance - depth;
-                    advance = depth;
+                if (driver == patch.holder) {
+                    ModelVector delta = point(wear.place).minus(point(hook.place));
+                    ModelVector shift = corner(hook.span, delta);
+                    advance -= shift.dot(inward);
+                    // Follow the same point in the caught plate. Starting from its current world
+                    // position instead would forgive all the sideways travel since the first bite.
+                    if (advance > 0) {
+                        gap = Math.max(0, advance - depth);
+                        advance = Math.min(advance, depth);
+                        carried = new ModelVector(hook.deepest[0], hook.deepest[1], hook.deepest[2])
+                                .plus(shift).plus(inward.scaled(advance));
+                    }
                 }
             }
             // Only a deeper bite can move the anchors. A smaller recontact while withdrawing
@@ -825,12 +830,8 @@ final class Hooks {
         hook.place = wear.place;
         hook.way = wear.way;
         BodyMotion taker = patch.giver.owner.body.motion();
-        ModelVector deepest = taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
-        if (gap > 0) {
-            var normal = patch.holder.body.motion().rotation().rotate(
-                    new ModelVector(wear.way[0], wear.way[1], wear.way[2]));
-            deepest = deepest.minus(taker.rotation().unrotate(normal).scaled(gap));
-        }
+        ModelVector deepest = carried != null ? carried
+                : taker.rotation().unrotate(now(patch.holder, wear.place).minus(taker.pivot()));
         hook.deepest = new double[] {deepest.x(), deepest.y(), deepest.z()};
         anchor(hook, patch.holder.body, patch.giver.owner.body, patch.uu, patch.uv, patch.vv);
     }
@@ -859,11 +860,20 @@ final class Hooks {
         if (driver == owner || front.firstDrives != back.firstDrives || back.depth == 0) {
             return;
         }
-        // HookList keeps the deeper geometry. If the front wins it still owes the work already
-        // spent on the backing plate. The same four samples cannot become attached again.
+        // The final motion of this step came after the last withdrawal check. A backing
+        // plate already pulled clear cannot pay off the gap in front when that plate breaks.
+        refresh(front, driver.body, owner.body);
+        refresh(back, driver.body, owner.body);
+        double spent = front.taken;
         front.taken += back.taken * Math.min(1, front.area / back.area);
-        if (back.clear != 0 && sameSamples(front, back)) {
+        back.taken += spent * Math.min(1, back.area / front.area);
+        // HookList keeps whichever geometry is deeper after this transfer, in either order.
+        if ((front.clear | back.clear) != 0 && sameSamples(front, back)) {
             front.clear |= back.clear;
+            back.clear = front.clear;
+        }
+        if (back.clear == 15 || front.clear == 15) {
+            return;
         }
         // Only fill unpaid travel, and only with the depth actually paid for on the continuing face.
         WorldVector normal = driver.body.motion().rotation().rotate(
@@ -882,6 +892,14 @@ final class Hooks {
             front.deepest = new double[] {front.deepest[0] + paid * inward.x(),
                     front.deepest[1] + paid * inward.y(), front.deepest[2] + paid * inward.z()};
         }
+    }
+
+    private static void refresh(Hook hook, EngineBody driver, EngineBody taker) {
+        // Avoid changing the block index while HookList is iterating over it.
+        Hook copy = hook.copy();
+        withdrawal(copy, driver, taker, null);
+        hook.span = copy.span;
+        hook.clear = copy.holds() ? copy.clear : 15;
     }
 
     private static boolean sameSamples(Hook front, Hook back) {
