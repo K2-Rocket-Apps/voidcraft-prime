@@ -46,9 +46,17 @@ public final class BodySweep {
         add(X, half, relativeMotion);
         add(Y, half, relativeMotion);
         add(Z, half, relativeMotion);
-        edge(ship.toWorld(new ModelVector(1, 0, 0)), half, relativeMotion);
-        edge(ship.toWorld(new ModelVector(0, 1, 0)), half, relativeMotion);
-        edge(ship.toWorld(new ModelVector(0, 0, 1)), half, relativeMotion);
+        var x = ship.toWorld(new ModelVector(1, 0, 0));
+        var y = ship.toWorld(new ModelVector(0, 1, 0));
+        var z = ship.toWorld(new ModelVector(0, 0, 1));
+        // At the same entry time a face shared by adjacent blocks takes precedence over a seam.
+        // The two edge normals at a seam can otherwise push a stationary body off a rolling deck.
+        add(x, half, relativeMotion);
+        add(y, half, relativeMotion);
+        add(z, half, relativeMotion);
+        edge(x, half, relativeMotion);
+        edge(y, half, relativeMotion);
+        edge(z, half, relativeMotion);
     }
 
     private static double error(double min, double max) {
@@ -60,7 +68,6 @@ public final class BodySweep {
     }
 
     private void edge(WorldVector direction, WorldVector half, WorldVector motion) {
-        add(direction, half, motion);
         add(X.cross(direction), half, motion);
         add(Y.cross(direction), half, motion);
         add(Z.cross(direction), half, motion);
