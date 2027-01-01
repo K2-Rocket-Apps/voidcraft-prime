@@ -3,9 +3,45 @@ package dev.voidcraft.engine.solver;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.engine.EngineRegion;
+import dev.voidcraft.engine.RegionConfig;
+import dev.voidcraft.engine.StepInput;
+import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.body.BodyMotion;
+import dev.voidcraft.engine.body.BodyStart;
+import dev.voidcraft.engine.event.Change;
+import dev.voidcraft.engine.ground.GroundSource;
+import dev.voidcraft.engine.lab.LabHull;
+import dev.voidcraft.engine.lab.LabTables;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.Rotation;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class FaceClipTest {
+
+    @Test
+    void aSlidingBowOnlyDentsThePlateItStillCoversWhenItArrives() {
+        var table = LabTables.named(LabTables.TODAY);
+        for (int sign : List.of(1, -1)) {
+            var region = new EngineRegion(RegionConfig.STANDARD, table, GroundSource.space(), List.of());
+            var bow = LabHull.box("bow", LabTables.block("voidcraft:capital_armor"), 1, 1, 10);
+            var plate = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 2, 1, 10);
+            // Travel 1 cm along both axes. The bow leaves the seam at 90% of the step
+            // and arrives at the plate at 98%, so only one of its two cells can be hit.
+            double x = sign > 0 ? 0.991 : 0.009;
+            var start = BodyMotion.still(new WorldPoint(x, 0, -10.0098), Rotation.IDENTITY);
+            region.add(BodyStart.hull(new BodyId(1), bow.with(table), start.moving(new WorldVector(0.6 * sign, 0, 0.6))));
+            region.add(BodyStart.hull(new BodyId(2), plate.with(table),
+                    BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)));
+            var result = region.step(StepInput.NONE);
+            var dents = result.changes().stream().filter(Change.CellDamaged.class::isInstance)
+                    .map(Change.CellDamaged.class::cast).map(Change.CellDamaged::cell).toList();
+            assertEquals(List.of(new BlockCell(sign > 0 ? 1 : 0, 0, 0)), dents);
+        }
+    }
 
     private static FaceClip crossing(double depth, double tilt, double way, double spin) {
         FaceClip face = new FaceClip();
