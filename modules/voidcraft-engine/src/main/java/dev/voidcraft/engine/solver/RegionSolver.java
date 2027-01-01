@@ -1123,7 +1123,8 @@ public final class RegionSolver {
             for (GroupStep group : groups) {
                 work += group.work();
                 blocks += group.hullBlocks();
-                changed |= !group.told().isEmpty() && !group.hangs();
+                // A detached wreck gets its own event outside told(). It still starts a fresh quiet period.
+                changed |= !group.pieces().isEmpty() || !group.told().isEmpty() && !group.hangs();
                 for (Breakup.Piece piece : group.pieces()) {
                     after.add(piece.body.id());
                     left.put(piece.body.id(), left.get(piece.parent.body.id()));
