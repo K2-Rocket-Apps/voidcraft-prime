@@ -58,6 +58,23 @@ class CrashJudgeTest {
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(HandMadeRun.fair(40)));
     }
 
+    @Test
+    void thePeakNamesTheFirstStepAtTheMaximumAndTheBodyThatPushedFromOutside() {
+        CrashReport report = HandMadeRun.withOtherPush(4.1).judge.finish();
+        assertEquals(List.of(Fault.Kind.BOUNCED), report.faults().stream().map(Fault::kind).toList());
+        assertTrue(report.text().contains("peak step 2"), report::text);
+        assertTrue(report.text().contains("the ground on a +2.50 m/s"), report::text);
+        assertEquals(4.1, report.meeting().separationSpeed(), 1e-9);
+    }
+
+    @Test
+    void aRotationOnlyCountsFromTheStepOnWhichTheyPart() {
+        CrashReport report = HandMadeRun.turning(3, 75, 3).judge.finish();
+        assertEquals(List.of(Fault.Kind.BOUNCED), report.faults().stream().map(Fault::kind).toList());
+        assertTrue(report.text().contains("peak step 78"), report::text);
+        assertTrue(report.text().contains("no direct push"), report::text);
+    }
+
     /**
      * She breaks in two, and each part is that ship. What is left at the other one's side does not come apart, and the
      * part behind it flies back at a tenth of the speed they met at.
@@ -191,6 +208,14 @@ class CrashJudgeTest {
         assertEquals(List.of(), faults(hop.rock(0.05, 0, 0.08)));
         assertEquals(List.of(Fault.Kind.BOUNCED), faults(hop.rock(0.1, 0, 0.12)));
         assertEquals(0.06, hop.judge.finish().meeting().separationShare(), 1e-9);
+    }
+
+    @Test
+    void aSmallerSecondHopCanBeTheWorstShareOfItsOwnLandingSpeed() {
+        CrashReport report = onRock().rock(0.05, 0, 2).rock(0.05, 0, -2).rock(-0.01, 0, 0)
+                .rock(0.05, 0, 0.12).judge.finish();
+        assertEquals(0.06, report.meeting().separationShare(), 1e-9);
+        assertEquals(5, report.meeting().peak().orElseThrow().step());
     }
 
     /** A dent is told in whole quarters, so of the last quarter nobody knows how much is still there. */
@@ -394,7 +419,8 @@ class CrashJudgeTest {
         CrashReport marked = new CrashReport(r.title(), r.table(), r.steps(), r.meetings(), r.lost(), r.lostByStep(),
                 r.groundLost(), r.worstOverlap(), 1, r.atStake(), r.damage(), r.unpaidShare(), r.debrisShare(),
                 r.energyError(), r.momentumError(), r.faults());
-        CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(), other.ticks(), other.end());
+        CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(),
+                other.ticks(), other.end());
         assertTrue(CrashLab.compare(one, hidden).report().has(Fault.Kind.ORDER));
     }
 

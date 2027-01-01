@@ -234,7 +234,8 @@ class ManyCrashesTest {
             CrashRun one = CrashLab.run(lot.withWorkers(1), CrashLab.Script.NONE, true, expected::addLast);
             CrashRun more = CrashLab.run(lot.withWorkers(threads), CrashLab.Script.NONE, true, step -> {
                 StepResult reference = expected.pollFirst();
-                assertEquals(reference, step, () -> lot.title() + ", step " + step.step() + ", " + threads + " workers");
+                assertEquals(reference, step,
+                        () -> lot.title() + ", step " + step.step() + ", " + threads + " workers");
             });
             assertTrue(expected.isEmpty(), lot.title());
             assertEquals(Optional.empty(), one.story().differsFrom(more.story()));

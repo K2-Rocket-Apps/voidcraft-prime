@@ -101,8 +101,8 @@ class ShipsStayWholeTest {
 
     /**
      * The raider stands on legs of stone. Set down on a ridge at 1 m/s these are crushed, and she falls. No quarter of
-     * her comes off, and before any part of a twentieth does she is more than four blocks lower. That is a fall at 9 m/s
-     * and no landing.
+     * her comes off, and before any part of a twentieth does she is more than four blocks lower. That is a fall
+     * at 9 m/s and no landing.
      */
     @ParameterizedTest(name = "from {0} blocks above")
     @ValueSource(doubles = {0.0, 1.0})
