@@ -168,12 +168,22 @@ void main() {
         discard;
     }
     if (Bare < 0.5 && (deep >= 1.0 || gap > slack)) {
-        // A stair, a slab, a rail: less than a whole block. What is painted is what is there, not the air round it, as
-        // far as it is in the same layer of blocks: seen along a row of slabs, what shows is a block or two further on.
-        vec3 inside = there - cell - 0.5;
-        float under = 0.5 - dot(inside, normal);
-        vec3 aside = abs(inside) * (1.0 - abs(normal));
-        if (deep >= 1.0 || under < -0.03 || under > 1.03 || max(aside.x, max(aside.y, aside.z)) > 2.5) {
+        // A stair, a slab, a rail: less than a whole block. What is painted is what is there, not the air round it.
+        // Or what is in the cell straight behind, which has no face of its own towards this one.
+        vec3 far = (cell + step(0.0, ray) - at) / (abs(ray) + 1.0e-5) * sign(ray + 1.0e-9);
+        vec3 next = far.x < far.y && far.x < far.z ? vec3(sign(ray.x), 0, 0)
+                : far.y < far.z ? vec3(0, sign(ray.y), 0) : vec3(0, 0, sign(ray.z));
+        vec3 here = there - cell;
+        vec3 beyond = here - next;
+        bool mine = all(greaterThan(here, vec3(-0.03))) && all(lessThan(here, vec3(1.03)));
+        bool nexts = all(greaterThan(beyond, vec3(-0.03))) && all(lessThan(beyond, vec3(1.03)));
+        // Along a row of slabs at a low angle it is one a little further on: as deep in the layer as a slab can be and
+        // facing as this face does. So not somebody's legs, nor a wall or a floor, which has a face of its own.
+        float under = 0.5 - dot(here - 0.5, normal);
+        vec3 aside = abs(here - 0.5) * (1.0 - abs(normal));
+        bool row = under > 0.05 && under < 0.95 && max(aside.x, max(aside.y, aside.z)) < 2.5
+                && abs(dot(slope, normal)) > 0.95 * length(slope);
+        if (deep >= 1.0 || !mine && !nexts && !row) {
             discard;
         }
         p = there;
@@ -268,7 +278,7 @@ void main() {
         float unrest = soft(vec2(own * 91.0, Time * 2.3)) * 0.5 + soft(vec2(Time * 5.1, own * 47.0)) * 0.5;
         unrest = mix(unrest, 0.5, Calm);
         float line = smoothstep(0.9, 5.5, since - 2.6 * domain.y) * (1.0 - 0.9 * hurt)
-                * (1.0 - 0.75 * weak * smoothstep(0.35, 0.75, domain.y * 0.55 + unrest * 0.6));
+                * (1.0 - 0.30 * weak * smoothstep(0.35, 0.75, domain.y * 0.55 + unrest * 0.6));
         // Which plates still hold: with little charge left they drop out, and as it drains one after another goes.
         float hold = smoothstep(own - 0.16, own + 0.04, full * 1.35 - 0.02 + (unrest - 0.5) * 0.5 * weak);
         float drain = smoothstep(own * 0.72, own * 0.72 + 0.16, Fade);

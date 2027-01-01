@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
@@ -291,7 +292,7 @@ public final class HullFieldRenderer {
         List<Quad> glow = new ArrayList<>();
         List<HullArmour.Job> gpu = new ArrayList<>();
         List<HullArmour.Sparks> sparks = new ArrayList<>();
-        // What stands in for the armour's own flash and sparks when it cannot be drawn.
+        // What stands in for the sparks: where the armour cannot be drawn, and with reduced motion, which has none.
         List<Quad> spare = new ArrayList<>();
         boolean loaded = HullSkinShader.loaded();
         boolean gpuPath = loaded && !FORCE_CPU && !SpaceVisualSettings.shaderPackActive();
@@ -447,10 +448,12 @@ public final class HullFieldRenderer {
                             cpuPolarized += cpu(new Draw(job.toWorld(), eye, now), job.skin(), job.polarization(),
                                     job.ripples(), skin);
                         }
-                        glow.addAll(spare);
                     } else {
                         gpuFaces = drawn.faces();
                         draws += drawn.draws();
+                    }
+                    if (drawn == null || AccessibilityHolder.get().motionReduced()) {
+                        glow.addAll(spare);
                     }
                     RenderSystem.enableBlend();
                     RenderSystem.disableCull();
