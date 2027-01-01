@@ -33,14 +33,30 @@ float lump(vec3 p) {
     return mix(two.x, two.y, f.z);
 }
 
+// The plating's own slope to one side: the least of what its two neighbours say, and what they say without this pixel,
+// so neither an edge nor a crack one pixel wide is a slope.
+vec3 along(vec3 p, vec3 turn, ivec2 to) {
+    ivec2 here = ivec2(gl_FragCoord.xy);
+    ivec2 last = textureSize(Depth, 0) - 1;
+    vec3 w1 = normalize(ray + turn);
+    vec3 w0 = normalize(ray - turn);
+    vec3 next = w1 * metres(texelFetch(Depth, min(here + to, last), 0).r) / max(dot(w1, Look), 1e-3) - Hull - p;
+    vec3 back = p + Hull - w0 * metres(texelFetch(Depth, max(here - to, ivec2(0)), 0).r) / max(dot(w0, Look), 1e-3);
+    vec3 past = (next + back) * 0.5;
+    vec3 least = dot(next, next) < dot(back, back) ? next : back;
+    return dot(past, past) < dot(least, least) ? past : least;
+}
+
 void main() {
     vec2 uv = gl_FragCoord.xy / Screen;
     float raw = texture(Depth, uv).r;
+    vec3 way = normalize(ray);
+    vec3 p = way * metres(raw) / max(dot(way, Look), 1e-3) - Hull;
+    vec3 right = dFdx(ray);
+    vec3 up = dFdy(ray);
     if (raw >= 1.0) {
         discard;
     }
-    vec3 way = normalize(ray);
-    vec3 p = way * metres(raw) / max(dot(way, Look), 1e-3) - Hull;
     float reach = Burst.y;
     float far = length(p) / reach;
     if (far > 4.0) {
@@ -50,13 +66,21 @@ void main() {
     vec3 local = vec3(dot(p, Across), dot(p, cross(Way, Across)), dot(p, Way));
     vec3 plate = texture(Scene, uv).rgb;
     float edge = smoothstep(4.0, 2.2, far);
+    // Only what faces the burst is lit, and nothing behind the plating it struck: a wall inside her is neither.
+    vec3 flat0 = cross(along(p, right, ivec2(1, 0)), along(p, up, ivec2(0, 1)));
+    vec3 plane = flat0 / max(length(flat0), 1e-9);
+    plane *= dot(plane, way) > 0.0 ? -1.0 : 1.0;
+    float faces = mix(smoothstep(-0.12, 0.30, dot(plane, normalize(-Way * reach * 0.35 - p))), 1.0,
+            smoothstep(0.55, 0.25, far));
+    float beside = length(local.xy);
+    faces *= 1.0 - smoothstep(0.55, 1.0, (local.z - reach * 0.35) / (beside + reach * 0.25));
     // The fire's light on her.
     float glare = exp(-3.4 * age) * (1.0 + 2.0 * (1.0 - Flight.w) * exp(-14.0 * age));
-    vec3 light = (plate + 0.035) * vec3(1.0, 0.50, 0.20) * mix(2.6, 0.9, Day) * glare / (0.35 + far * far) * edge;
+    vec3 light = (plate + 0.035) * vec3(1.0, 0.50, 0.20) * mix(2.6, 0.9, Day) * glare / (0.35 + far * far) * edge * faces;
     // One wave over the plating.
     float front = 3.6 * (1.0 - exp(-4.2 * age));
     float ring = exp(-pow((far - front) / 0.11, 2.0)) * exp(-5.0 * age) * step(0.0, age);
-    light += (plate + 0.10) * vec3(1.0, 0.72, 0.45) * ring * 1.5 * edge * (1.0 - Flight.z) * (1.0 - 0.6 * Flight.w);
+    light += (plate + 0.10) * vec3(1.0, 0.72, 0.45) * ring * 1.5 * edge * faces * (1.0 - Flight.z) * (1.0 - 0.6 * Flight.w);
     // Hot metal: cracks that run out from where it is torn, and cool from their ends.
     float grain = lump(local * 1.7 + Burst.w * 31.0);
     float vein = 1.0 - abs(lump(local * 2.9 + 5.3 + Burst.w * 31.0) * 2.0 - 1.0);

@@ -30,6 +30,17 @@ class PunchThroughsTest {
         assertTrue(!cosco.jet(11.0), "its fire has run out");
     }
 
+    /** The shader's fire is out 1.9 to 3.1 s after the burst: marching through nothing after that costs as much. */
+    @Test
+    void theFireIsDrawnNoLongerThanItBurns() {
+        PunchThroughs.Punch little = with(4.0, 0.05, ShieldHitSource.TORPEDO).live(10.0).get(0);
+        PunchThroughs.Punch all = with(4.0, 1.0, ShieldHitSource.TORPEDO).live(10.0).get(0);
+        assertTrue(!all.burns(10.04), "the jet is still on its way");
+        assertTrue(little.burns(10.1) && little.burns(11.9) && !little.burns(12.1));
+        assertTrue(all.burns(13.0) && !all.burns(13.2));
+        assertTrue(little.bursts(13.0), "the torn plating glows on");
+    }
+
     @Test
     void morePowerLeftIsALargerBurst() {
         double little = with(4.0, 0.05, ShieldHitSource.TORPEDO).live(10.0).get(0).reach();

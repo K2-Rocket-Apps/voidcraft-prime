@@ -62,7 +62,7 @@ vec2 jet(vec3 p, float fine, float along, float wide) {
     float open = wide * mix(0.55, 1.25, smoothstep(0.0, along, s));
     vec3 side = cross(Way, Across);
     vec3 q = vec3(dot(off, Across), dot(off, side), 0.0) / open;
-    float run = s / wide * 0.22 - age * (Flight.z > 0.5 ? 1.0 : 9.0);
+    float run = s / wide * 0.22 - age * (Flight.z > 0.5 ? 0.0 : 9.0);
     float tear = boil(vec3(q.xy * 1.5, run) + Burst.w * 19.0, fine);
     float r = length(q.xy) + (tear - 0.5) * 1.1;
     float ends = smoothstep(tail - wide * 2.0, tail + wide * 1.5, s) * smoothstep(head + wide, head - wide, s);
@@ -87,7 +87,8 @@ vec2 burst(vec3 p, float fine) {
     vec3 roll = normalize(shape + 1e-4) * (Flight.z > 0.5 ? 0.2 : 1.0) * (0.9 * grown + 0.35 * age);
     float lumps = boil(shape * 2.3 - roll + Burst.w * 23.0, fine);
     float skin = r + (lumps - 0.47) * 1.9;
-    float body = smoothstep(1.0, 0.72, skin);
+    // It thins out before the ball it is marched in ends.
+    float body = smoothstep(1.0, 0.72, skin) * smoothstep(1.72, 1.25, length(from));
     // It cools from the outside in, and the deep folds glow longest.
     float cool = exp(-1.55 * age / (0.55 + 0.6 * Burst.z));
     float fold = smoothstep(0.62, 0.36, lumps);
@@ -167,5 +168,7 @@ void main() {
         return;
     }
     float flash = Part > 0.5 ? 1.0 + 1.6 * (1.0 - Flight.w) * exp(-16.0 * (Burst.x - Flight.x)) : 1.0;
-    fragColor = vec4(light * flash * (1.0 - 0.45 * Flight.w), 1.0);
+    light *= flash * (1.0 - 0.45 * Flight.w);
+    // The hottest of it stays fire and does not burn out to a white hole, close up least of all.
+    fragColor = vec4(light / (1.0 + 0.42 * max(light.r, max(light.g, light.b))), 1.0);
 }
