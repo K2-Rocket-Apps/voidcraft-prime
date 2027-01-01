@@ -84,7 +84,8 @@ nothing.
   for it. This discloses a pose and an outside shape, at a range proportional to size, and nothing else.
 - Hidden is decided when the stream is planned (every two ticks). A hull cloaking mid-tick is withdrawn the next
   plan, not the same tick.
-- The far pass is off under a shader pack; a hull straddling the far plane is drawn with the near projection.
+- The far pass is off under a shader pack; a hull straddling the far plane is drawn in both
+  depth ranges (amended 2027-01-01: in the near one alone she lost every part past it).
 - Interest is O(players × ships) every two ticks; measured cost is not yet known.
 - The terrain server's chunk reads and the far-hull scans are bounded but unmeasured on the R710 and on a real GPU.
 - A dormant hull that was never seen while active has no saved shape and is not drawn.

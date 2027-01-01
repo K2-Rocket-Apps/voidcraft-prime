@@ -255,9 +255,7 @@ public final class FarHullPass {
             Planned each = plan(hull, pose, distance, hull.radius(), null, pixels, main);
             if (each != null) {
                 planned.add(each);
-                // Of a hull across the end of the view only what is past it belongs to the far range.
-                nearest = Math.min(nearest, beyond ? Math.max(distance - hull.radius(), 0.95 * viewFar)
-                        : distance - hull.radius());
+                nearest = Math.min(nearest, start(distance - hull.radius(), viewFar, beyond));
                 crossing += beyond && !wholly(distance - hull.radius(), viewFar) ? 1 : 0;
                 farthest = Math.max(farthest, distance + hull.radius());
             }
@@ -282,7 +280,7 @@ public final class FarHullPass {
             Planned each = plan(m.shape(), m.pose(), distance, sphere[3], moved, pixels, main);
             if (each != null) {
                 planned.add(each);
-                nearest = Math.min(nearest, crosses ? 0.95 * viewFar
+                nearest = Math.min(nearest, crosses ? start(0, viewFar, true)
                         : Math.max(distance - sphere[3], rest * 0.05));
                 crossing += crosses ? 1 : 0;
                 farthest = Math.max(farthest, distance + sphere[3]);
@@ -301,7 +299,7 @@ public final class FarHullPass {
         }
         Matrix4f drawProjection = projection;
         if (beyond) {
-            float[] range = depthRange(nearest, farthest);
+            float[] range = depthRange(nearest, farthest, corner(projection));
             float near = range[0];
             float far = range[1];
             drawProjection = new Matrix4f(projection);
@@ -453,10 +451,11 @@ public final class FarHullPass {
      *
      * @param nearest the least distance of any of their spheres from the eye
      * @param farthest the greatest
+     * @param corner the cosine of the widest angle from the axis in the picture ({@link #corner})
      * @return {near, far}
      */
-    static float[] depthRange(double nearest, double farthest) {
-        float near = (float) Math.max(1.0, nearest * 0.9);
+    static float[] depthRange(double nearest, double farthest, double corner) {
+        float near = (float) Math.max(1.0, nearest * 0.9 * corner);
         float far = (float) Math.max(near + 1, farthest * 1.05);
         return new float[] {near, far};
     }
@@ -466,6 +465,31 @@ public final class FarHullPass {
      * @param viewFar the view's far plane
      * @return whether she is wholly beyond 95% of it, and drawn in the range fitted to the far hulls
      */
+    /**
+     * How deep along the view's axis the farthest corner of the picture looks, for each metre straight out: a hull
+     * there is nearer to the projection's near plane than she is to the eye.
+     *
+     * @param projection the view's projection
+     * @return the cosine of the angle from the axis to a corner
+     */
+    static double corner(Matrix4f projection) {
+        double across = 1 / projection.m00();
+        double up = 1 / projection.m11();
+        return 1 / Math.sqrt(1 + across * across + up * up);
+    }
+
+    /**
+     * Where a hull begins in a range: of one across the end of the view, only what is past it is the far range's.
+     *
+     * @param nearest how near she comes to the eye
+     * @param viewFar the view's far plane
+     * @param beyond the range past the end of the view, or the view's own
+     * @return metres from the eye
+     */
+    static double start(double nearest, double viewFar, boolean beyond) {
+        return beyond ? Math.max(nearest, 0.95 * viewFar) : nearest;
+    }
+
     static boolean wholly(double nearest, double viewFar) {
         return nearest > 0.95 * viewFar;
     }
