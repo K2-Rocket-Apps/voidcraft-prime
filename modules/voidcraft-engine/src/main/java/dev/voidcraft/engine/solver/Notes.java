@@ -110,6 +110,8 @@ final class Notes {
 
     private final Materials materials;
     private final Map<EnergyLine, Double> spent = new EnumMap<>(EnergyLine.class);
+    private int splitPlanes;
+    private double splitWork;
     private final Map<Side, Spot> spots = new LinkedHashMap<>();
     private final Map<Cell, Worked> worked = new HashMap<>();
     /** For each body, or the ground, the cells that were touched in this step, each by whom. */
@@ -125,6 +127,13 @@ final class Notes {
 
     void spend(EnergyLine line, double joules) {
         spent.merge(line, joules, Double::sum);
+    }
+
+    /** A fracture crosses a whole plane. There is no single surface cell at which it happened. */
+    void snapped(double joules) {
+        spend(EnergyLine.TEARING, joules);
+        splitPlanes++;
+        splitWork += joules;
     }
 
     Map<EnergyLine, Double> spent() {
@@ -211,9 +220,9 @@ final class Notes {
         List<Spot> all = new ArrayList<>(spots.values());
         // The sort keeps the order of two that are the same, and that order follows from the bodies' state.
         all.sort((a, b) -> Double.compare(b.work(), a.work()));
-        int more = 0;
+        int more = splitPlanes;
         double crushing = 0.0;
-        double tearing = 0.0;
+        double tearing = splitWork;
         double rubbing = 0.0;
         int cells = 0;
         for (Spot spot : all) {

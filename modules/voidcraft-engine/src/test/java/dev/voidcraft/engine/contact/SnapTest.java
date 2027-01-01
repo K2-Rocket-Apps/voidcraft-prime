@@ -116,6 +116,9 @@ class SnapTest {
             for (ContactGroup group : step.groups()) {
                 if (!splits(List.of(step)).isEmpty()) {
                     torn.add(group.ledger().spent(EnergyLine.TEARING));
+                    double shown = group.patches().stream().mapToDouble(ContactPatch::tearing).sum();
+                    assertEquals(group.ledger().spent(EnergyLine.TEARING), shown + group.rest().tearing(), 1e-6,
+                            "the joint work belongs in the contact report too");
                 }
                 assertEquals(0.0, group.ledger().energyResidual(), 1.0);
             }
