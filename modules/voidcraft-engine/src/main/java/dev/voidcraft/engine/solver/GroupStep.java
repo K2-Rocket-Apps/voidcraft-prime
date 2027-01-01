@@ -303,7 +303,7 @@ final class GroupStep {
         } else if (pays.other.still) {
             notes.away = notes.away.minus(blow.push());
         }
-        notes.spend(EnergyLine.TEARING, blow.joules());
+        notes.snapped(blow.joules());
         breakup.snap(mover, cut, pays.against(mover).id());
         hits();
     }
