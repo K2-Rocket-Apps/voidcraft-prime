@@ -33,6 +33,7 @@ import dev.voidcraft.engine.lab.Turn;
 import dev.voidcraft.model.ship.InertiaTensor;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
@@ -79,6 +80,42 @@ class PackedSoilTest {
         double work = body.outside().get(0).joules();
         assertEquals(2000 * angle, work, 1e-7);
         assertEquals(0, work - 0.5 * body.mass().inertia().izz() * spin * spin, 1e-7);
+    }
+
+    private record Brake(double drag) implements OutsideForce {
+        @Override
+        public String name() {
+            return "brake";
+        }
+
+        @Override
+        public OutsideLoad on(BodyMotion motion, BodyMass mass) {
+            var damping = new DragTable(ModelVector.ZERO, new ModelVector(0, 0, drag), Double.POSITIVE_INFINITY);
+            return new OutsideLoad(WorldVector.ZERO, WorldVector.ZERO, damping);
+        }
+    }
+
+    @Test
+    void angularDragCannotTurnAMotorBackwardsFromRest() {
+        for (int torque : List.of(2000, -2000)) {
+            for (int drag : List.of(5000, 10000, 30000)) {
+                var region = region(LabGround.soil(Small.TABLE), new Motor(torque), new Brake(drag));
+                add(region, ONE, BodyKind.HULL, box(Small.PLATE, 1, 1, 1), at(1, 0));
+                var body = region.step(StepInput.NONE).view().body(ONE);
+                double angle = 2 * Math.asin(body.motion().rotation().z());
+                double inertia = body.mass().inertia().izz();
+                double spin = torque / (60 * inertia + drag);
+                assertEquals(spin, body.motion().spin().z(), 1e-10);
+                assertEquals(spin / 120, angle, 1e-10);
+                double total = 0;
+                for (var load : body.outside()) {
+                    double applied = load.force().equals("motor") ? torque : -drag * spin;
+                    assertEquals(applied * angle, load.joules(), 1e-7);
+                    total += load.joules();
+                }
+                assertEquals(0.5 * inertia * spin * spin, total, 1e-7);
+            }
+        }
     }
 
     @Test
