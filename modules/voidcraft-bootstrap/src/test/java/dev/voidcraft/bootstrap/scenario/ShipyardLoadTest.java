@@ -65,6 +65,27 @@ class ShipyardLoadTest {
     }
 
     @Test
+    void aStreamedCapitalKeepsOnlyItsLoadedExtentAndGivesBackEveryStrip() {
+        FakeScenarioStage stage = new FakeScenarioStage(new FakeShipWorld());
+        ShipKey ship = new ShipKey(1);
+        try (ShipLoad margin = ShipyardLoad.open(stage, FakeShipWorld.OVERWORLD, ship,
+                ShipyardLoad.Mode.STREAM, -16, -16, 33 * 16 + 15, 18 * 16 + 15)) {
+            for (int tick = 0; tick < 1000 && !margin.advance(); tick++) {
+                assertTrue(margin.chunks() > 0);
+            }
+            assertTrue(margin.advance());
+            assertEquals(700, stage.forcedChunks());
+        }
+        try (ShipLoad extent = ShipyardLoad.open(stage, FakeShipWorld.OVERWORLD, ship,
+                ShipyardLoad.Mode.LOADED_EXTENT, 0, 0, 33 * 16 - 1, 18 * 16 - 1)) {
+            assertTrue(extent.advance());
+            assertEquals(594, extent.chunks());
+            assertEquals(594, stage.forcedChunks());
+        }
+        assertEquals(0, stage.forcedChunks());
+    }
+
+    @Test
     void closingAPartialLoadAbandonsTheUnforcedRemainder() {
         ScenarioHarness harness = new ScenarioHarness();
         FakeScenarioStage stage = new FakeScenarioStage(harness.world);
