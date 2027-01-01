@@ -664,8 +664,8 @@ final class Hooks {
                     // Every point is still going in. Move the buried face only along its normal.
                     // Moving its centroid to the new pressure patch would erase sideways withdrawal.
                     // Spread this press's work over the retained area, up to the actual advance.
-                    hook.slack = 0;
-                    if (hook.area > patch.face) {
+                    // Returning to full contact cannot make the previous gap free to embed.
+                    if (hook.area > patch.face || hook.slack > 0.0) {
                         double paid = wear.joules / (materials.push[patch.giver.row] * hook.area);
                         hook.slack = Math.max(0, advance - paid);
                         advance = Math.min(advance, paid);
