@@ -1843,8 +1843,8 @@ final class CoscoSystems {
                         || node(next)) {
                     continue;
                 }
-                if (besideLive(1 - bus, next, live) && !besideOther(A, next) && !besideOther(B, next)
-                        && !fromLoad) {
+                int feeds = liveBuses(nx, ny, nz, live);
+                if ((feeds & 1 << (1 - bus)) != 0 && !besideOther(A, next) && !besideOther(B, next) && !fromLoad) {
                     // (A run that starts at the load itself would reach generation only through the tie,
                     // and with the tie open in service it would feed nothing: a tie joins the piece.)
                     // A cross-tie here, to the other bus where it is live: the run of this bus up to it.
@@ -1861,7 +1861,7 @@ final class CoscoSystems {
                     continue;
                 }
                 visit(next, (byte) (d + 1));
-                if (besideLive(bus, next, live)) {
+                if ((feeds & 1 << bus) != 0) {
                     // Lay the run from the live grid back to the piece, then the piece is live.
                     List<Integer> run = runBack(next);
                     lay(bus, run);
@@ -1911,13 +1911,22 @@ final class CoscoSystems {
         run.forEach(cell -> doorsBeside(bus, cell));
     }
 
-    private boolean besideLive(int bus, int index, long[] live) {
-        for (int n : neighbours(index)) {
-            if (bit(live, n) && inNet(bus, n)) {
-                return true;
+    /** Check both feeds on one pass over the adjacent cells, without building a list for every route candidate. */
+    private int liveBuses(int x, int y, int z, long[] live) {
+        int feeds = 0;
+        for (int[] face : FACES) {
+            int nx = x + face[0];
+            int ny = y + face[1];
+            int nz = z + face[2];
+            if (base.inGrid(nx, ny, nz)) {
+                int index = base.index(nx, ny, nz);
+                if (bit(live, index)) {
+                    feeds |= inNet(A, index) ? 1 << A : 0;
+                    feeds |= inNet(B, index) ? 1 << B : 0;
+                }
             }
         }
-        return false;
+        return feeds;
     }
 
     /** Files every placed block under its section, once planning is done. */
