@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.bridge.OperationsConsoleMenu;
@@ -28,7 +30,7 @@ import org.lwjgl.glfw.GLFW;
  * {@link TractorConsoleDesk}'s, and the live picture is {@link TractorLive}'s. This class only joins them to the
  * window, the mouse and the keyboard.
  */
-final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleMenu> {
+final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleMenu> implements FocusSurface {
 
     private static final long BOOT_MS = 700;
 
@@ -188,5 +190,41 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
     public void removed() {
         TractorLive.leave();
         super.removed();
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (window == null || view == null) {
+            return;
+        }
+        var at = TractorConsoleLayout.of(window);
+        for (var key : view.live()) {
+            targets.add(guiBox(at.key(key)));
+        }
+        if (!view.signal()) {
+            return;
+        }
+        for (var level : TractorConsoleView.Level.values()) {
+            targets.add(guiBox(at.level(level)));
+        }
+        if (view.tiles().size() > at.tilesShown()) {
+            targets.add(guiBox(at.pager()));
+        }
+        for (int i = 0; i < at.tilesShown() && i + TractorHoloPage.firstTile(at, view) < view.tiles().size(); i++) {
+            targets.add(guiBox(at.tile(i)));
+        }
+        for (int i = 0; i < at.rowsShown() && i + TractorHoloPage.firstRow(at, view) < view.groups().size(); i++) {
+            targets.add(guiBox(at.row(i)));
+        }
+        for (var blip : view.blips()) {
+            double[] p = TractorMap.place(TractorMap.field(at.map()), view, blip);
+            targets.add(guiBox(new Box((int) p[0] - 4, (int) p[1] - 4, 8, 8)));
+        }
+    }
+
+    private Focus guiBox(Box box) {
+        double k = 1.0 / units();
+        return new Focus((int) Math.round(box.x() * k), (int) Math.round(box.y() * k),
+                (int) Math.round(box.w() * k), (int) Math.round(box.h() * k));
     }
 }

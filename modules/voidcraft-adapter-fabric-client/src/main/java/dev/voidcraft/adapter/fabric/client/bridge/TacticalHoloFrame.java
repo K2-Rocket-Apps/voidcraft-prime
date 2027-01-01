@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
@@ -151,6 +154,14 @@ final class TacticalHoloFrame {
      */
     void hint(HoloLayout.Box box, String hint) {
         Component text = Component.translatable("voidcraft.tactical.holo.hint." + hint);
+        if (Gamepad.active()) {
+            Action action = switch (hint) {
+                case "escape" -> Action.BACK;
+                case "space" -> Action.TACTICAL_FIRE;
+                default -> Action.ACCEPT;
+            };
+            text = Component.literal(Gamepad.hint(action, ""));
+        }
         double height = pen.fineHeight();
         if (height <= 0.0) {
             return;

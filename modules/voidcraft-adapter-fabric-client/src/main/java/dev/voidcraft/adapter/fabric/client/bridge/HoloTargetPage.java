@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.sensor.HullSilhouetteClientState;
 import dev.voidcraft.client.hud.OverlayKeys;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenRenderer;
@@ -392,7 +395,7 @@ final class HoloTargetPage {
                     pen.text(f.designatedLabel(), box.right() - 8, box.y() + 7,
                             f.relationRgb(f.designated.relation().orElse(null)), HoloPen.RIGHT);
                 }
-                pen.caption(Component.translatable("voidcraft.tactical.holo.target.hint"), box.x() + 8,
+                pen.caption(Gamepad.prompt("voidcraft.tactical.holo.target.hint"), box.x() + 8,
                         box.bottom() - 12, HoloPen.DIM, HoloPen.LEFT);
             } else {
                 pen.fitted(words, box.x() + box.w() / 2.0, box.y() + box.h() / 2.0 - 4, box.w() - 8, HoloPen.DIM,

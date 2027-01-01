@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.client.gamepad.Focus;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
@@ -79,7 +81,7 @@ import org.lwjgl.glfw.GLFW;
  * can put the bow, the stern, a side, up, down or the chase view on every screen aboard in one click. Its
  * presses go to the server under the Captain seat's own lease, like any console's.
  */
-public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> {
+public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> implements FocusSurface {
 
     private static final int[] NO_CHARGES = new int[0];
 
@@ -1284,5 +1286,29 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts, status);
         }
         return sections;
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        targets.add(bounds(layout.crewTab()));
+        targets.add(bounds(layout.viewerTab()));
+        targets.add(bounds(authorizeChip()));
+        layout.tabs().forEach(tab -> targets.add(bounds(tab)));
+        if (crewPage) {
+            crew.controls(targets);
+        } else if (viewerPage) {
+            viewer.controls(targets);
+        } else {
+            layout.chips().stream().limit(chips.size()).forEach(chip -> targets.add(bounds(chip)));
+        }
+    }
+
+    @Override
+    public Focus hologram() {
+        return crewPage || viewerPage ? null : bounds(layout.stage());
+    }
+
+    private static Focus bounds(Rect rect) {
+        return new Focus(rect.x(), rect.y(), rect.width(), rect.height());
     }
 }

@@ -211,6 +211,12 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 }
             });
         }
+        if (Boolean.getBoolean("voidcraft.controllerTour")) {
+            var replay = new net.minecraft.resources.ResourceLocation("voidcraft", "controller_replay");
+            ClientTickEvents.START_CLIENT_TICK.addPhaseOrdering(net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE,
+                    replay);
+            ClientTickEvents.START_CLIENT_TICK.register(replay, controller::flight);
+        }
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
     }
 
@@ -295,6 +301,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
         }
     }
 
+    private final dev.voidcraft.adapter.fabric.client.gamepad.ControllerTour controller =
+            new dev.voidcraft.adapter.fabric.client.gamepad.ControllerTour();
+
     private int tourPage = 2;
     private int lens;
     private long heldToken;
@@ -371,6 +380,9 @@ public final class TacticalPlaytest implements ClientModInitializer {
             }
             case BOARD -> board(client);
             case OPEN -> {
+                if (Boolean.getBoolean("voidcraft.controllerTour") && controller.run(client, ship)) {
+                    return;
+                }
                 if (client.screen instanceof TacticalHoloScreen) {
                     if (pair.active()) {
                         press(client, GLFW.GLFW_KEY_6);
@@ -872,6 +884,7 @@ public final class TacticalPlaytest implements ClientModInitializer {
                 var result = client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND,
                         new BlockHitResult(hit, pair.wing() ? Direction.SOUTH : Direction.NORTH, cell.immutable(), false));
                 client.player.swing(InteractionHand.MAIN_HAND);
+                controller.station(cell.immutable());
                 LOG.info("TACTICALTEST ship={} console={} use={}", ship, cell, result);
                 next(Phase.OPEN, 10);
                 return;
