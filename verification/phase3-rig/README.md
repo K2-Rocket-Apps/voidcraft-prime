@@ -9,6 +9,21 @@ python3 -B -m unittest discover -s scripts -p test_engine_judge.py -v
 
 The tests build short, synthetic traces in temporary directories. This directory contains no Minecraft result yet.
 
+## Check the two jars before starting Minecraft
+
+Build each jar from the same clean commit. Supply the regular jar first and the own jar second.
+
+```sh
+./gradlew remapJar -Pvoidcraft.engine=old
+./gradlew remapJar -Pvoidcraft.engine=own
+python3 -B scripts/engine_rig.py packages build/libs/voidcraft-prime-0.1.0.jar build/libs/voidcraft-prime-own-0.1.0.jar
+```
+
+The script reads the full commit id from HEAD by default. Use `--commit` with a full revision for an archived
+pair. Build numbers vary. Every compiled class must have identical bytes. The player and server world guards
+must be registered on the right sides. The only dependency change is the engine, with the five old mixin
+configurations absent from the own jar. This command opens no world. `./gradlew testEngineRig` runs its fixtures.
+
 ## Capture contract
 
 Use one directory per run. Keep one UTF-8 JSON object per line in each trace. Keys must be unique and all numbers
@@ -39,8 +54,8 @@ Each solver scene also has a `groups` map by leader ship id. Include even the gr
 
 * `members` lists the ships, including the leader, in this group alone.
 * `ledger` has `crushed`, `torn` and `rubbed` joules taken independently from the solver's three spending lines.
-  Preserve these values at the original solve. Format 3 of the lab recording only retains patches and omitted
-  totals. Re-adding those to manufacture a reference would conceal a loss.
+  Preserve these values at the original solve. Format 4 keeps the three totals with the contact group.
+  Earlier recordings lack them. Re-adding those to manufacture a reference would conceal a loss.
 * Each of the `patches` carries `shipA`, optional `shipB`, `sectionA`, `cellA`, `step`, the same three work fields
   and `cellsLost`. The judge compares all additional serialized patch fields too. Use consistent JSON types in
   both traces. `leftOut` has the same three work fields, `cellsLost` and the omitted `count`.

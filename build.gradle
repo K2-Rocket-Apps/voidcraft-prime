@@ -759,6 +759,13 @@ tasks.register("testEngineJudge", Exec) {
 }
 tasks.named("check") { dependsOn tasks.named("testEngineJudge") }
 
+tasks.register("testEngineRig", Exec) {
+    group = "verification"
+    description = "Checks that the ship engine rig refuses mixed jars and missing world guards."
+    commandLine "python3", "-B", "-m", "unittest", "discover", "-s", "scripts", "-p", "test_engine_rig.py", "-v"
+}
+tasks.named("check") { dependsOn tasks.named("testEngineRig") }
+
 // Release CI-reuse gate: exact-tree provenance matching must stay correct, or releases
 // could skip Gradle tests against untested code. Lightweight stdlib unittest only.
 tasks.register("testCheckCiVerification", Exec) {
