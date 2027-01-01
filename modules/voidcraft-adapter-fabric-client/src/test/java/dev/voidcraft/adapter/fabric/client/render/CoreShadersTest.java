@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -34,6 +35,27 @@ class CoreShadersTest {
             assertEquals(2 * load, compiled.size(), "load " + load);
         }
         assertEquals(List.of("one", "two", "one", "two"), compiled);
+    }
+
+    @Test
+    @DisplayName("a load that fails half way does not spoil the next one")
+    void afterAFailure() throws IOException {
+        List<String> compiled = new ArrayList<>();
+        RegistrationContext context = (id, format, loaded) -> compiled.add(id.getPath());
+        CoreShaders shaders = new CoreShaders();
+        boolean[] broken = {true};
+        shaders.add(each -> {
+            if (broken[0]) {
+                throw new IOException("a pack's broken shader");
+            }
+            each.register(new ResourceLocation("voidcraft", "one"), null, shader -> { });
+        });
+        // The game's first load comes before anyone could announce it.
+        assertThrows(IOException.class, () -> shaders.load(context));
+        broken[0] = false;
+        shaders.start();
+        shaders.load(context);
+        assertEquals(List.of("one"), compiled);
     }
 
     @Test
