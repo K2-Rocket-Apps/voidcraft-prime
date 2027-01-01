@@ -74,6 +74,7 @@ class SlipstreamJoinTest {
         assertEquals(3, stayed.slot());
         assertEquals(Optional.of(SLOTS.apply(3)), stayed.target());
         assertEquals(Optional.empty(), stayed.joining());
+        assertEquals(inHerOwnSlot().moveGeneration(), stayed.moveGeneration());
     }
 
     @Test
@@ -138,6 +139,7 @@ class SlipstreamJoinTest {
                 .orElseThrow();
         assertEquals(Optional.empty(), stayed.record().bubble());
         assertEquals(3, stayed.journal().slot());
+        assertEquals(inHerOwnSlot().moveGeneration(), stayed.journal().moveGeneration());
         assertTrue(SlipstreamJoin.recover(inTransit(), intent, Action.SETTLE_WHERE_SHE_IS, SLOTS, 1).isEmpty(),
                 "every other ending is the drive's ordinary one");
         assertTrue(SlipstreamJoin.recover(inTransit(), inHerOwnSlot(), Action.RESUME_TRANSIT, SLOTS, 1).isEmpty(),

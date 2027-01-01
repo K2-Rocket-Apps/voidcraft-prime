@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.gson.internal.UnsafeAllocator;
 import com.mojang.authlib.GameProfile;
+import dev.voidcraft.adapter.fabric.gravity.CrewGravityServerMoves;
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.engine.ShipMoves;
 import dev.voidcraft.bootstrap.presentation.WarpCoilProjection;
@@ -116,6 +117,15 @@ class WarpRejoinTest {
         assertEquals(List.of(FEET + " at " + player.position()), kept);
     }
 
+    @Test
+    void gravityCatchingUpAfterRegistrationLeavesTheWarpReturnDue() throws IOException {
+        initialPosition = true;
+        catchUp = true;
+        Returning player = rejoined(SPACE);
+        assertEquals(List.of(FEET + " at " + player.position()), kept);
+    }
+
+    private boolean catchUp;
     private boolean initialPosition;
     private final List<String> kept = new ArrayList<>();
 
@@ -291,6 +301,41 @@ class WarpRejoinTest {
     }
 
     @Test
+    void ordinaryRemovalBeforeTheDisconnectTaskKeepsTheFloatingRider() throws Exception {
+        floatingAfterRemoval(false, 1);
+    }
+
+    @Test
+    void aDeadRiderRemovedBeforeTheDisconnectTaskHasNoReturn() throws Exception {
+        floatingAfterRemoval(true, 0);
+    }
+
+    private void floatingAfterRemoval(boolean died, int expected) throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        weightless = true;
+        kept.clear();
+        WorldPoint above = ShipCrewCarrier.standingAt(deck, new ModelPoint(8, 14, 8), player.getEyeHeight());
+        set(Entity.class, player, "position", new Vec3(above.x(), above.y(), above.z()));
+        player.died = died;
+        closeOnNetworkThread(player);
+        set(Entity.class, player, "removalReason", Entity.RemovalReason.UNLOADED_WITH_PLAYER);
+        set(PlayerList.class, online, "playersByUUID", Map.of());
+        queue.remove().run();
+        set(WarpRuntime.class, current, "journals", Map.of(vessel,
+                new WarpJournal(vessel, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 3)));
+        Returning next = unmade(Returning.class);
+        set(Entity.class, next, "uuid", WHO);
+        set(Entity.class, next, "level", player.level());
+        set(Entity.class, next, "position", Vec3.ZERO);
+        set(Player.class, next, "gameProfile", player.getGameProfile());
+        set(PlayerList.class, online, "playersByUUID", Map.of(WHO, next));
+        current.onJoin(next);
+        current.placeRejoined();
+        assertEquals(expected, kept.size());
+        assertEquals(died ? Vec3.ZERO : new Vec3(above.x(), above.y(), above.z()), next.position());
+    }
+
+    @Test
     void aLateCloseCannotRemoveTheNextVisitFromTheRoster() throws Exception {
         Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
         set(WarpRuntime.class, current, "settling", java.util.Collections.singletonMap(vessel, null));
@@ -328,9 +373,40 @@ class WarpRejoinTest {
     }
 
     @Test
+    void aShutdownDuringAnUnsettledTurnKeepsTheDeckReturnDueOnReload() throws IOException {
+        rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        set(WarpRuntime.class, current, "journals", Map.of(vessel,
+                new WarpJournal(vessel, 1, WarpJournal.Stage.NONE, -1, Optional.empty(), 2)));
+        set(WarpRuntime.class, current, "aligning", java.util.Collections.singletonMap(vessel, null));
+        current.shutdown();
+        WarpSaveCodec.Saved saved = WarpSaveCodec.decode(Files.readAllBytes(world.resolve("voidcraft/warp/warp.dat")));
+        assertEquals(2, saved.crew().get(0).moveGeneration());
+        assertEquals(3, saved.ships().get(0).journal().moveGeneration());
+    }
+
+    @Test
+    void returningDuringAReservationThatExpiresDoesNotTriggerATeleport() throws Exception {
+        Returning player = rejoined(SPACE);
+        kept.clear();
+        reserveDeparture();
+        var record = new WarpJournal.CrewRecord(WHO, vessel, 3, 4, 5, 2);
+        set(WarpRuntime.class, current, "crewRecords", new java.util.HashMap<>(Map.of(WHO, record)));
+        current.onJoin(player);
+        Vec3 before = player.position();
+        expireDeparture();
+        current.placeRejoined();
+        assertEquals(List.of(), kept);
+        assertEquals(before, player.position());
+    }
+
+    @Test
     void aTimedOutCorridorThatNeverMovedCannotConsumeAGeneration() throws Exception {
         rejoined(SPACE);
         reserveDeparture();
+        expireDeparture();
+    }
+
+    private void expireDeparture() throws Exception {
         Class<?> move = Class.forName(WarpRuntime.class.getName() + "$PendingMove");
         var make = move.getDeclaredConstructor(ShipKey.class, long.class, long.class, Motion.class,
                 boolean.class, Warp.DropCause.class);
@@ -481,6 +557,24 @@ class WarpRejoinTest {
             runtime.serverTeleport(player);
             set(PlayerList.class, players, "playersByUUID", Map.of(WHO, player));
         }
+        if (catchUp) {
+            List<Boolean> moves = new ArrayList<>();
+            CrewGravityServerMoves.listen((moved, correction) -> {
+                moves.add(correction);
+                if (!correction) {
+                    runtime.serverTeleport(moved);
+                }
+            });
+            try {
+                CrewGravityServerMoves.catchUp(player, () -> CrewGravityServerMoves.moved(player, false));
+                assertEquals(List.of(true), moves);
+                runtime.placeRejoined();
+                CrewGravityServerMoves.moved(player, false);
+                assertEquals(List.of(true, false), moves);
+            } finally {
+                CrewGravityServerMoves.clear();
+            }
+        }
         if (away != WhileAway.NONE) {
             runtime.placeRejoined();
             assertEquals(List.of(), kept);
@@ -524,7 +618,12 @@ class WarpRejoinTest {
 
         @Override
         public boolean isAlive() {
-            return !died;
+            return !died && !isRemoved();
+        }
+
+        @Override
+        public boolean isDeadOrDying() {
+            return died;
         }
 
         @Override
