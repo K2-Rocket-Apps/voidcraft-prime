@@ -434,21 +434,31 @@ So where a contact between blocks of two hulls leaves wear, the two blocks are *
   off as torn, and its hook is out. A hook that holds two hulls still under a steady pull lets them creep by less than
   0.1 mm a second; that work is heat and wears nothing.
 
-A place that is driven in deeper takes its hook along. When the block at one side breaks, the hook goes over to the
-block behind it and keeps what it was driven in by and what it has taken, so one place never counts twice. When there is
-none behind it, it holds nothing until its other block is worn again.
+A plate under a second press can move farther than the work of crushing has driven it in. For example, a
+square metre of plating resists with 4 MN. A press spending 4,000 J can bury that area another 1 mm. If the face
+advanced 10 mm, it can travel back 9 mm before the buried plate pulls on it again. Four sample points track
+their own gaps as the hulls turn. A point that has pulled clear cannot carry a share of the tearing load.
+The solver saves those distances and the released points with the contact.
 
-No wear, no hook: docking, resting and gentle landings never hook. A block that HOLDS, a pair marked "no shield
-contact" and natural ground never hook either, and a foot that gives way does not. Shield faces do not hook.
+When one block breaks, the hook can pass to a plate directly behind it. A gap in the hull ends that continuous
+contact. If the tooth crosses the gap and strikes another plate, crushing that new plate starts a new bite.
+
+Docking, resting and gentle landings leave no wear and form no hooks. Neither do a block that HOLDS, a pair
+marked "no shield contact", natural ground, a foot that gives way or a shield face.
 Hooked hulls are solved together also while no block of one is in the other, so engines, tractors and a third ship can
 pull them free when they are strong enough. When a hull splits, a hook goes with the piece its block is on.
 
 What a hook can hold back is small next to a crash: 0.18 MN and at most 1.6 MJ for a square metre of plating, against
 4 MN and 4 MJ to crush it.
 
-**So this does not hold every pair.** Of the 406 pairs at 60 m/s, 17 came apart faster than 5% without hooks and 13 do
-with them. The crash lab counts them as `BOUNCED`. In all of them the hit is off the middle, and the energy comes out of
-the spin; none is made.
+### Earlier pair runs
+
+These counts came from older versions of the solver and the ship designs. The [current lab procedure](crash-lab.md)
+measures separation for each pair and distinguishes the speed caused by common rotation while still held.
+The 5% check applies to the resulting speed. After release it applies to all of the separation speed.
+
+In the original 406-pair run at 60 m/s, 17 pairs exceeded 5% without hooks and 13 with hooks. In all 13 the
+off-centre impact converted some spin to separation.
 
 - Eleven tear loose. When `endeavour4` and `aeternum` begin to part, their hooks can take about 14 MJ, and the two still
   have over 800 MJ of spin. They come apart at 10.7 m/s, which is about 200 MJ.
@@ -456,14 +466,14 @@ the spin; none is made.
   turn round each other as one body. The lab measures the speed along the line on which they met, and that speed
   changes as the two turn, while their middles part with less than 1 m/s.
 
-`endeavour` with `endeavour3` passed at 60 m/s without hooks, with 3.4%, and has 17.4% now. It was close before as well:
-without hooks it failed at 59, 61 and 62 m/s.
+`endeavour` with `endeavour3` passed at 60 m/s without hooks, with 3.4%, and reached 17.4% with them.
+Without hooks it also failed at 59, 61 and 62 m/s.
 
-Those are the numbers of the day the hooks came in. Now that hulls also come apart, and a crash no longer depends on the
-way it faces, 12 of the 406 come apart faster than 5%: `endeavour4` from `endeavour5` (29%) and `aeternum` (19%),
+A later run included breakup and changes to how the solver handles orientation. These 12 of the 406 exceeded 5% in that run.
+`endeavour4` from `endeavour5` (29%) and `aeternum` (19%),
 `aeternum` from `tempest` (16%) and `strake` (10%), `endeavour3` from `bastion` (10%), `fleet_torpedo_boat` from
 `halcyon` (12%) and `cosco` (5%), `endeavour` from `tempest` (7%) and `raider` (6%), `survey_skiff` from `bastion` (7%),
-`tender` from `tempest` (6%) and `resolute` from `cosco` (5%). Nothing else is refused in any pair.
+`tender` from `tempest` (6%) and `resolute` from `cosco` (5%). That run reported no other refusals.
 
 ## The sums
 

@@ -264,6 +264,41 @@ class HookMemoryTest {
         checkRelease(-1.0 / 16);
     }
 
+    @Test
+    void aFullSecondPressCannotDriveTheBiteDeeperThanTheWorkPaid() {
+        double start = 0;
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, start, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        LiveContact caught = new LiveContact(contact.id, contact.answer);
+        Giving giving = new Giving(new Materials(TABLE), new BreakRules(new TreeMap<>(), new TreeMap<>(), Map.of()));
+        Touching pair = new Touching(a, b, caught);
+        for (double slide : new double[] {0, 0.01}) {
+            a.body.motion(BodyMotion.still(new WorldPoint(slide == 0 ? -0.9 : -0.89, start, 0),
+                    Rotation.IDENTITY));
+            a.look(a.body.motion());
+            pair.look(new Marks(), 0);
+            PushSolve solve = new PushSolve(new Mover[] {a, b});
+            Patches patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            Hooks hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+            hooks.worn(face, solve, (slide == 0 ? 400000 : 4000) * face.face);
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        Hook bite = caught.hooks.iterator().next();
+        // One tenth of a centimetre was paid for. The rest of the centimetre is still free travel.
+        assertEquals(0.101, bite.depth, 1e-9);
+        assertEquals(0.009, bite.slack, 1e-9);
+    }
+
     private void checkRelease(double start) {
         var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
         Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
@@ -364,6 +399,118 @@ class HookMemoryTest {
     }
 
     @Test
+    void anEdgeWithdrawingDuringAPressCannotMakeTheOtherEndBiteForFree() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        var caught = new LiveContact(contact.id, contact.answer);
+        var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+        var pair = new Touching(a, b, caught);
+        for (int pass = 0; pass < 2; pass++) {
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.99).findFirst().orElseThrow();
+            hooks.worn(face, solve, pass == 0 ? 400000 : 4);
+            if (pass == 1) {
+                // The centre advances 0.1 mm. The near edge advances further and the far one withdraws.
+                var turn = Turn.about(0, 0, 1, Math.toDegrees(0.001));
+                var at = new WorldPoint(0.1, 0.5, 0.5).plus(turn.rotate(new ModelVector(-0.9999, -0.5, -0.5)));
+                a.body.motion(BodyMotion.still(at, turn));
+                a.look(a.body.motion());
+            }
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        var bite = caught.hooks.iterator().next();
+        // Four joules can drive one square metre only one micrometre further into this plate.
+        assertTrue(bite.depth <= 0.100001 + 1e-12, "unpaid depth " + bite.depth);
+        assertTrue(bite.slack > 0.0003, "the advancing edge must cross its own gap on return");
+        HookMemory.read(caught, HookMemory.write(caught));
+        assertEquals(bite.slack, caught.hooks.iterator().next().slack);
+    }
+
+    @Test
+    void aBackingToothCannotPayForTearingTwiceWhenTheFaceInFrontGoes() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var caught = new LiveContact(contact.id, contact.answer);
+        var pair = new Touching(a, b, caught);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.1;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.003;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        var materials = new Materials(TABLE);
+        back.taken = back.area * materials.tear[b.body.materialAt(1, 0, 0)];
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        assertFalse(Hooks.engaged(back, a.body, b.body, materials));
+        Hooks.lost(List.of(pair), b, front.second);
+        assertTrue(caught.hooks.stream().noneMatch(h -> Hooks.engaged(h, a.body, b.body, materials)),
+                "losing the plate in front cannot refill the backing tooth");
+    }
+
+    @Test
+    void aPartlySpentBackingToothKeepsItsReleasedCornersAcrossTheBreakAndRestart() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var caught = new LiveContact(contact.id, contact.answer);
+        var pair = new Touching(a, b, caught);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.1;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        var u = new ModelVector(0, 0.125, 0);
+        var v = new ModelVector(0, 0, 0.125);
+        front.span = new Hook.Span(u, v, u, v);
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.003;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        back.clear = 5;
+        var materials = new Materials(TABLE);
+        double spent = 0.9 * back.area * materials.tear[b.body.materialAt(1, 0, 0)];
+        back.taken = spent;
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        Hooks.lost(List.of(pair), b, front.second);
+        HookMemory.read(caught, HookMemory.write(caught));
+        assertEquals(1, caught.hooks.size());
+        var bite = caught.hooks.iterator().next();
+        assertEquals(spent, bite.taken, 1e-9);
+        assertEquals(5, bite.clear);
+        assertTrue(Hooks.engaged(bite, a.body, b.body, materials));
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
@@ -438,6 +585,47 @@ class HookMemoryTest {
         Hook bite = caught.hooks.iterator().next();
         assertTrue(bite.place[1] < 0.5, "the lower edge is still being driven in");
         assertTrue(bite.depth > 0.025, "the edge has gone deeper");
+    }
+
+    @Test
+    void tenJoulesCannotPayForTheWholeAdvanceOfAPivotingCorner() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        for (double angle : List.of(-0.2, 0.2)) {
+            var a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                    BodyMotion.still(new WorldPoint(-0.975, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+            var b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                    BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+            a.index = 0;
+            b.index = 1;
+            a.before[0] = 1;
+            var caught = new LiveContact(contact.id, contact.answer);
+            var pair = new Touching(a, b, caught);
+            var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+            for (double turn : List.of(0.0, angle)) {
+                Rotation rotation = Rotation.ofAxisAngle(0, 0, 1, turn);
+                WorldPoint centre = new WorldPoint(turn == 0 ? 0.025 : 0.010, 0.5, 0.5);
+                WorldVector arm = rotation.rotate(new ModelVector(1, 0.5, 0.5));
+                a.body.motion(BodyMotion.still(centre.plus(arm.scaled(-1)), rotation));
+                a.look(a.body.motion());
+                pair.look(new Marks(), 0);
+                var solve = new PushSolve(new Mover[] {a, b});
+                var patches = new Patches(giving, solve);
+                patches.add(pair, RegionConfig.STEP);
+                var hooks = new Hooks(giving);
+                hooks.add(pair, solve, RegionConfig.STEP);
+                var face = patches.list.stream().filter(p -> p.holder == a && p.face > 0.1).findFirst().orElseThrow();
+                hooks.worn(face, solve, turn == 0 ? 100000 : 10);
+                hooks.hook();
+                if (turn != 0) {
+                    HookMemory.read(caught, HookMemory.write(caught));
+                    var bite = caught.hooks.iterator().next();
+                    assertTrue(bite.depth > 0.025);
+                    assertTrue(bite.depth <= 0.025 + 10 / (4e6 * face.face) + 1e-12, "unpaid depth " + bite.depth);
+                    assertTrue(bite.slack > 0, "the corner has to travel back before it can pull");
+                    assertFalse(Hooks.engaged(bite, a.body, b.body, new Materials(TABLE)));
+                }
+            }
+        }
     }
 
     @Test
