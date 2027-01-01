@@ -377,7 +377,9 @@ host's, so a factor change is now an order only while he is out of warp.
   less), his crew takes the chase by `chase`'s own orders (full factor, SLIPSTREAM behind, confirm, ENGAGE) and says
   "You gave no order, so your crew is taking the chase." One half way through (a factor set, a drive armed, a chase
   ordered) is not overridden but told "One step is missing." and the step. Any order of his wins: once his factor or
-  his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines).
+  his chase is not what the crew set, the crew keeps its hands off (`CHASE-COACH` log lines). His factor is the one
+  set on his drive (`Orders.setFactor`, the drive record's), never the one it reports: that is 0 until his drive has
+  its facts and then her top, so a player who gave no order read as one half way through and lost her (2027-01-01).
   A chase he ordered himself whose drive is ready and signed off (or under the emergency override) and not engaged
   is engaged by his crew 3 s after READY, never later than 1 s before the last tick that still catches her, and says
   "Your drive is ready and the chase cannot wait, so your crew engages it." (2027-01-01: his presses never reached

@@ -1414,7 +1414,10 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean over;
         private final String name;
         private long boardedAt = -1;
-        /** His factor when he came to the Helm: a factor he sets is an order of his. */
+        /**
+         * The factor his drive had set when he came to the Helm, 0 for none: a factor set after is an order of his. Not
+         * the factor it reports, which moves by itself (0 before his drive has its facts, then its top).
+         */
         private int boardFactor = -1;
         private long coachAt = -1;
         private boolean coached;
@@ -1423,6 +1426,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         private WarpScenario.Leg crew;
         private int crewHandle = -1;
         private int crewFactor;
+        /** The factor his drive had set once his crew chose its factor, -1 before: another set after is his order. */
+        private int crewSet = -1;
         private boolean crewArmed;
         private boolean slipstreamed;
         /** Whether he has been told the Movie key: once, when his drive starts charging. */
@@ -1431,6 +1436,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean armedSince;
         /** When this drive of his was seen ready to engage, -1 while it is not: his grace runs from it. */
         private long readySince = -1;
+        /** The factor his drive had set when it was ready, 0 for none: another set while it is ready is his. */
         private int readyFactor;
         private long crewEngagesAt;
         private boolean crewEngaged;
@@ -1665,13 +1671,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         private void coach(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
                 long now, Consumer<String> beat, Consumer<String> note, Consumer<String> coach) {
             if (boardFactor < 0) {
-                boardFactor = mine.factor();
+                boardFactor = orders.setFactor(his);
             }
             if (coachAt < 0 && herTransitAt >= 0) {
                 coachAt = boardedAt + coachWait(hers, mine, now);
                 note.accept("CHASE-COACH boarded=" + boardedAt + " crewTakesAt=" + coachAt);
             }
-            boolean ordered = mine.factor() != boardFactor || join != Warp.ChaseJoin.NONE
+            boolean ordered = orders.setFactor(his) != boardFactor || join != Warp.ChaseJoin.NONE
                     || mine.state() != Warp.State.IDLE;
             if (crewTook && !handsOff) {
                 flyForHim(kestrel, his, hers, mine, join, now, note);
@@ -1718,8 +1724,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         /** His crew flies his chase by {@code chase}'s orders, until he gives one of his own. */
         private void flyForHim(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine,
                 Warp.ChaseJoin join, long now, Consumer<String> note) {
-            // In warp his drive reports the factor it is kept at, or his host's: only a factor set before is his.
-            if (crewFactor > 0 && !mine.state().inWarp() && mine.factor() != crewFactor
+            // A factor set is an order; the factor reported moves by itself (her facts, her top, a host's in warp).
+            if (crewSet >= 0 && !mine.state().inWarp() && orders.setFactor(his) != crewSet
                     || crewArmed && join == Warp.ChaseJoin.NONE && mine.state() == Warp.State.IDLE) {
                 // An order he gives wins: from now his crew keeps its hands off.
                 handsOff = true;
@@ -1736,9 +1742,11 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (crewFactor == 0) {
                 // Full speed, as a crew chasing would; by itself on its tick.
                 crewFactor = Math.max(mine.factor(), mine.topFactor());
+                crewSet = orders.setFactor(his);
                 if (crewFactor != mine.factor()) {
                     note.accept("his crew: factor: " + String.join(" / ", orders.drive(his.value() + " factor "
                             + crewFactor)));
+                    crewSet = crewFactor;
                     return;
                 }
             }
@@ -1792,15 +1800,15 @@ public final class ChaseScenario implements ScenarioDefinition {
             }
             if (readySince < 0) {
                 readySince = now;
-                readyFactor = mine.factor();
+                readyFactor = orders.setFactor(his);
                 crewEngagesAt = crewEngagesAt(now, engageByAt(hers, mine.factor(), now));
                 note.accept("CHASE-ENGAGE his drive is ready at tick " + now + (mine.emergency() ? " (emergency)" : "")
                         + ": his crew engages it at " + crewEngagesAt + " unless he does");
             }
-            if (mine.factor() != readyFactor) {
+            if (orders.setFactor(his) != readyFactor) {
                 engageHandsOff = true;
-                note.accept("CHASE-ENGAGE he set factor " + mine.factor() + ": hands off, his crew engages nothing"
-                        + " until he arms it again");
+                note.accept("CHASE-ENGAGE he set factor " + orders.setFactor(his) + ": hands off, his crew engages"
+                        + " nothing until he arms it again");
                 return;
             }
             if (now < crewEngagesAt) {

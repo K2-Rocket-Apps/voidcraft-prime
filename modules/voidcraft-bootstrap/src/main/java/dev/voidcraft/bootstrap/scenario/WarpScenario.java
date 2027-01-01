@@ -190,6 +190,16 @@ public final class WarpScenario implements ScenarioDefinition {
         default boolean playerAboard(ShipKey ship) {
             return true;
         }
+
+        /**
+         * @param ship a ship
+         * @return the warp factor her crew set, 0 when they set none (she flies at her top): an order of theirs,
+         *     where {@link Warp.Progress#factor} is the factor she flies at, which moves by itself as her drive's
+         *     facts come, go and change (none before her drive has them, then her top)
+         */
+        default int setFactor(ShipKey ship) {
+            return 0;
+        }
     }
 
     /**

@@ -145,16 +145,32 @@ class ChaseScenarioTest {
             return drives.get(ship).drive(request);
         }
 
+        /**
+         * Whether his drive has its facts: as the production drive, one without them reports factor 0 of top 0, and
+         * once they come its factor is the crew's clamped to its top, or its top when they set none.
+         */
+        boolean hisFacts = true;
+        /** His drive's top factor. */
+        int hisTop = 3;
+
         @Override
         public Warp.Progress progress(ShipKey ship) {
             Warp.Progress p = drives.get(ship.value()).progress(ship);
             int f = factor.getOrDefault(ship.value(), 0);
+            boolean his = ship.value() == HIS.value();
+            int top = his ? hisTop : 3;
+            int flies = factorInWarp > 0 && p.state().inWarp() ? factorInWarp : f == 0 ? top : Math.min(f, top);
+            boolean known = !his || hisFacts;
             return new Warp.Progress(p.request(), p.state(), p.refusal(), p.dropCause(), p.fromName(), p.toName(),
                     p.chargePermille(), p.coilHeatPermille(), (int) Math.min(1000, along.getOrDefault(ship.value(),
                             0.0)), p.etaTicks(), p.confirmed(), 0f, 0f, p.checks(), p.emergency(), 0, 0,
                     Warp.Refusal.NONE,
-                    List.of(), 0, p.kind(), factorInWarp > 0 && p.state().inWarp() ? factorInWarp : f == 0 ? 3 : f,
-                    3, 1);
+                    List.of(), 0, p.kind(), known ? flies : 0, known ? top : 0, 1);
+        }
+
+        @Override
+        public int setFactor(ShipKey ship) {
+            return factor.getOrDefault(ship.value(), 0);
         }
 
         @Override
@@ -1225,6 +1241,12 @@ class ChaseScenarioTest {
      * are gathered in {@link #coached}.
      */
     private ChaseScenario.Fly coached(Chase chase, Warp.Kind kind, boolean helm, long ticks) {
+        return coached(chase, kind, helm, ticks, now -> { });
+    }
+
+    /** As {@link #coached(Chase, Warp.Kind, boolean, long)}, and {@code also} on every tick once he is aboard. */
+    private ChaseScenario.Fly coached(Chase chase, Warp.Kind kind, boolean helm, long ticks,
+            java.util.function.LongConsumer also) {
         flyBoardedAt = -1;
         chase.readsWake = true;
         chase.readAfter = Integer.MAX_VALUE;
@@ -1240,8 +1262,64 @@ class ChaseScenarioTest {
             if (helm && flyBoardedAt >= 0 && now == flyBoardedAt + 60) {
                 chase.atHelm = true;
             }
+            if (flyBoardedAt >= 0) {
+                also.accept(now);
+            }
         }
         return fly;
+    }
+
+    /**
+     * Live, 2027-01-01 (and the owner's own chase): a player brought to the Helm who gives no order was "reminded of
+     * HELM" and lost her, because his drive, with no facts when he came aboard, reported factor 0 and later its top:
+     * a number that moved, not an order. Whether its facts come late or go, nobody ordering anything is no order:
+     * his crew takes the chase and catches her.
+     */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void aFactorThatMovesByItselfIsNoOrder(boolean factsCome) {
+        Chase chase = new Chase(1);
+        chase.hisFacts = !factsCome;
+        ChaseScenario.Fly fly = coached(chase, Warp.Kind.NORMAL, false, 30_000, now -> {
+            if (now == flyBoardedAt + 100) {
+                chase.hisFacts = factsCome;
+            }
+        });
+        assertTrue(fly.crewTook(), () -> notes.toString());
+        assertTrue(beats.contains(ChaseScenario.Fly.CREW_TAKES), beats::toString);
+        assertTrue(notes.stream().noneMatch(n -> n.contains("reminded of")), notes::toString);
+        assertTrue(fly.failure().isEmpty(), () -> fly.failure() + " " + beats);
+    }
+
+    /** A factor he sets is his order even when it is his top, so the number he is shown does not move. */
+    @Test
+    void aFactorHeSetsIsAnOrderThoughTheNumberStays() {
+        Chase chase = new Chase(1);
+        ChaseScenario.Fly fly = coached(chase, Warp.Kind.NORMAL, false, 30_000, now -> {
+            if (now == flyBoardedAt + 40) {
+                chase.drive(HIS.value() + " factor 3");
+            }
+        });
+        assertFalse(fly.crewTook(), beats::toString);
+        assertTrue(notes.stream().anyMatch(n -> n.contains("reminded of")), notes::toString);
+    }
+
+    /** His crew took the chase; his drive's top falls by itself (a coil lost): no order of his, they fly on. */
+    @Test
+    void hisTopFallingIsNoOrderOverHisCrew() {
+        Chase chase = new Chase(1);
+        long[] took = {-1};
+        ChaseScenario.Fly fly = coached(chase, Warp.Kind.NORMAL, false, 30_000, now -> {
+            if (took[0] < 0 && notes.stream().anyMatch(n -> n.startsWith("CHASE-COACH no order"))) {
+                took[0] = now;
+            } else if (took[0] >= 0 && now == took[0] + 5) {
+                chase.hisTop = 2;
+            }
+        });
+        assertTrue(took[0] >= 0, notes::toString);
+        assertTrue(notes.stream().noneMatch(n -> n.contains("keeps its hands off")), notes::toString);
+        assertEquals(List.of("slipstream 40 behind"), chase.slipstreams.get(HIS.value()), "his crew flies on");
+        assertTrue(fly.failure().isEmpty(), () -> fly.failure() + " " + beats);
     }
 
     /**
@@ -1459,6 +1537,20 @@ class ChaseScenarioTest {
         assertEquals(held[1] + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()),
                 () -> "a whole grace from ready again at " + held[1] + ": " + notes);
         assertTrue(beats.contains(ChaseScenario.Fly.CREW_ENGAGES), beats::toString);
+    }
+
+    /** His drive's top falls by itself while it waits for his ENGAGE: no factor of his, his crew engages it. */
+    @Test
+    void hisTopFallingOnceReadyIsNoFactorOfHis() {
+        Chase chase = new Chase(1);
+        slipped(chase, false, null, 0, now -> {
+            if (hisReadyAt >= 0 && now == hisReadyAt + 10) {
+                chase.hisTop = 2;
+            }
+        });
+        assertTrue(notes.stream().noneMatch(n -> n.contains("hands off")), notes::toString);
+        assertEquals(1, chase.drives.get(HIS.value()).count("engage"), chase.drives.get(HIS.value()).orders::toString);
+        assertEquals(hisReadyAt + ChaseScenario.Fly.ENGAGE_GRACE_TICKS + 1, chase.engagedOn.get(HIS.value()));
     }
 
     /**
