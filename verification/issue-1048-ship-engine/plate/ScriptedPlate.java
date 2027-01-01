@@ -8,6 +8,9 @@ import dev.voidcraft.model.space.DimensionKey;
 import dev.voidcraft.model.space.ModelVector;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -26,7 +29,7 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 public final class ScriptedPlate {
     public static final RegionId REGION = RegionId.local(new DimensionKey("minecraft", "overworld"));
     public static final BlockPos BASE = new BlockPos(ShipBand.ORIGIN_XZ, ShipBand.MIN_Y + 256, ShipBand.ORIGIN_XZ);
-    private static final BlockPos LOW = BASE.offset(-16, -256, -16);
+    private static final BlockPos LOW = BASE.offset(-2048, -256, -2048);
 
     private ScriptedPlate() {
     }
@@ -62,6 +65,28 @@ public final class ScriptedPlate {
         int y = LOW.getY() + 16 * (key >>> 16);
         int z = LOW.getZ() + 16 * ((key >>> 8) & 255);
         return new CellBox(x, y, z, x + 15, y + 15, z + 15);
+    }
+
+    /** Same stock design as the level trial, using registered default states for the lab's block IDs. */
+    public static Map<BlockPos, BlockState> endeavour() {
+        var resource = ScriptedPlate.class.getResourceAsStream("/endeavour.txt");
+        if (resource == null) throw new IllegalStateException("missing lab design");
+        Map<BlockPos, BlockState> cells = new LinkedHashMap<>();
+        try (var reader = new BufferedReader(new InputStreamReader(resource, StandardCharsets.UTF_8))) {
+            for (String line; (line = reader.readLine()) != null;) {
+                String[] entry = line.split(" ");
+                var cell = BASE.offset(Integer.parseInt(entry[0]), Integer.parseInt(entry[1]), Integer.parseInt(entry[2]));
+                var key = new ResourceLocation(entry[3]);
+                var block = BuiltInRegistries.BLOCK.getOptional(key).orElseThrow(() -> new AssertionError(key));
+                if (block == Blocks.AIR || cells.put(cell, block.defaultBlockState()) != null) {
+                    throw new AssertionError("invalid hull cell " + cell);
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("reading the lab ship", e);
+        }
+        if (cells.size() != 2388) throw new AssertionError("incomplete Endeavour " + cells.size());
+        return cells;
     }
 
     public static Map<BlockPos, BlockState> build() {

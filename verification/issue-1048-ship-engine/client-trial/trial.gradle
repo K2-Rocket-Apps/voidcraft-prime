@@ -12,8 +12,25 @@ gradle.projectsEvaluated {
         options.compilerArgs += ['-proc:none']
         destinationDirectory = output.map { it.dir('classes') }
     }
+    def design = output.map { it.file('data/endeavour.txt') }
+    def exporter = p.tasks.register('compilePlateExport', JavaCompile) {
+        dependsOn p.tasks.named('testClasses')
+        source new File(fixture.parentFile, 'level-trial/Export.java')
+        classpath = p.sourceSets.test.runtimeClasspath
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-proc:none']
+        destinationDirectory = output.map { it.dir('exporter') }
+    }
+    def export = p.tasks.register('exportPlateHull', JavaExec) {
+        dependsOn exporter
+        classpath = p.files(exporter.flatMap { it.destinationDirectory }) + p.sourceSets.test.runtimeClasspath
+        mainClass = 'dev.voidcraft.trial.Export'
+        args design.get().asFile.absolutePath
+        outputs.file(design)
+    }
     def named = p.tasks.register('namedPlateTrialJar', Jar) {
-        dependsOn compile
+        dependsOn compile, export
+        from(design)
         destinationDirectory = output
         archiveFileName = 'named.jar'
         from(compile.flatMap { it.destinationDirectory })

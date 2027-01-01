@@ -68,6 +68,11 @@ final class DeckTrial {
             duct(deck);
             edge(deck);
             furnished(deck);
+            var hull = ScriptedPlate.endeavour();
+            hull.forEach((position, state) -> put(twin, position, state));
+            hull.replaceAll((position, state) -> twin.getBlockState(position));
+            ScriptedPlate.report(hull);
+            System.out.println("LEVEL_TRIAL ENDEAVOUR cells=" + hull.size());
         }
         int after = host.getChunkSource().getLoadedChunksCount();
         if (after != loaded) throw new AssertionError("Host chunk count " + loaded + " -> " + after);

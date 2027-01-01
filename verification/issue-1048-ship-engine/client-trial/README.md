@@ -13,3 +13,5 @@ The game directory receives `plate-0.png`, `plate-30.png` and `plate-60.png` onl
 This is a scripted view using the production visibility calculation, full brightness and vanilla block drawing. It does not create a physical ship, enable controls, or measure production rendering cost.
 
 For the additional renderer runs use the Sodium and Iris versions and SHA-512 hashes in `scripts/protected-jar-live.py`. Keep all profile, mod and world directories separate.
+
+Add `-Dvoidcraft.trial.endeavour=true` to draw the same 2,388 unplated design cells as the lab's Endeavour with their default states. Move the ledge beyond Z=38 for that run. Add `-Dvoidcraft.trial.terrain=true` to request 24 chunks of distant terrain in the disposable client. This variant waits for a nonzero visible terrain radius on the remote source. Inspect the terrain log at every capture and reject a disabled or failed renderer. Use a fresh normal overworld with `ungenerated=generator` in its temporary server terrain properties for both halves of the comparison.

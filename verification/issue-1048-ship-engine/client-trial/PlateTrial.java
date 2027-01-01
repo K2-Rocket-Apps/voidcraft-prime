@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.engine.client.draw.HullStepGate;
 import dev.voidcraft.adapter.engine.client.draw.HullVisibility;
+import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.adapter.fabric.client.terrain.TerrainLodPass;
 import dev.voidcraft.model.hull.RegionId;
 import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.model.space.WorldPoint;
@@ -40,6 +42,9 @@ public final class PlateTrial implements ClientModInitializer {
     private long previousTick = -1;
     private int next;
     private boolean ready;
+    private long reported = -1;
+    private final boolean ship = Boolean.getBoolean("voidcraft.trial.endeavour");
+    private final int distance = Boolean.getBoolean("voidcraft.trial.terrain") ? 24 : 0;
 
     @Override
     public void onInitializeClient() {
@@ -51,7 +56,11 @@ public final class PlateTrial implements ClientModInitializer {
     }
 
     private void build() {
-        var cells = ScriptedPlate.build();
+        var cells = ship ? ScriptedPlate.endeavour() : ScriptedPlate.build();
+        var graphics = GraphicsSettingsHolder.get();
+        if (graphics.terrainLod().chunks() != distance) {
+            GraphicsSettingsHolder.set(graphics.withTerrainLod(graphics.terrainLod().withChunks(distance)));
+        }
         ScriptedPlate.report(cells);
         cells.forEach((pos, state) -> sections.computeIfAbsent(ScriptedPlate.section(pos),
                 ignored -> new LinkedHashMap<>()).put(pos.subtract(ScriptedPlate.BASE), state));
@@ -77,6 +86,15 @@ public final class PlateTrial implements ClientModInitializer {
         // The trial server holds daylight at 4000 until all spectators are ready.
         long now = world.getDayTime();
         if (!ready && now == 4000) {
+            if (reported < 0 || world.getGameTime() - reported >= 40) {
+                reported = world.getGameTime();
+                System.out.println("PLATE warming " + TerrainLodPass.describe());
+            }
+            if (distance > 0) {
+                String line = TerrainLodPass.describe();
+                if (!line.contains("setting=" + distance + " chunks") || !line.contains("failed=false")
+                        || !line.matches(".*maxRadius=[1-9][0-9]* .*")) return;
+            }
             ready = true;
             System.out.println("PLATE ready " + world.dimension().location());
         }
@@ -141,6 +159,7 @@ public final class PlateTrial implements ClientModInitializer {
             throw new IllegalStateException("Cannot capture the scripted plate", failure);
         }
         next++;
+        System.out.println("PLATE terrain " + drawn + " " + TerrainLodPass.describe());
         System.out.println("PLATE captured " + name + " day=" + world.getDayTime()
                 + " game=" + world.getGameTime() + " " + ScriptedPlate.marker(drawn));
         drawn = -1;
