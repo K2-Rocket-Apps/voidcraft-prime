@@ -41,6 +41,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.FutureTask;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -49,9 +51,11 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -86,6 +90,8 @@ class WarpRejoinTest {
     private WarpRuntime current;
     private ShipKey vessel;
     private ShipFrame deck;
+    private PlayerList online;
+    private final ConcurrentLinkedQueue<TickTask> queue = new ConcurrentLinkedQueue<>();
 
     /** She warped to a planet and was taken down to it: her place is over the ground, not at those numbers in space. */
     @Test
@@ -229,6 +235,93 @@ class WarpRejoinTest {
         checkFloatingReturn(25, 0);
     }
 
+    @Test
+    void aNetworkCloseSavesTheFencedRiderOnTheServerThread() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        kept.clear();
+        set(WarpRuntime.class, current, "settling", java.util.Collections.singletonMap(vessel, null));
+        closeOnNetworkThread(player);
+        assertEquals(1, queue.size());
+        queue.remove().run();
+        set(WarpRuntime.class, current, "settling", Map.of());
+        set(Entity.class, player, "position", Vec3.ZERO);
+        current.onJoin(player);
+        current.placeRejoined();
+        current.placeRejoined();
+        assertEquals(List.of(FEET + " at " + player.position()), kept);
+    }
+
+    @Test
+    void aLateCloseCannotRemoveTheNextVisitFromTheRoster() throws Exception {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        set(WarpRuntime.class, current, "settling", java.util.Collections.singletonMap(vessel, null));
+        closeOnNetworkThread(player);
+        Returning next = unmade(Returning.class);
+        set(Entity.class, next, "uuid", WHO);
+        set(Entity.class, next, "level", player.level());
+        set(Entity.class, next, "position", Vec3.ZERO);
+        set(Player.class, next, "gameProfile", player.getGameProfile());
+        set(PlayerList.class, online, "playersByUUID", Map.of(WHO, next));
+        current.onJoin(next);
+        assertEquals(1, queue.size());
+        queue.remove().run();
+        set(WarpRuntime.class, current, "settling", Map.of());
+        finishMove();
+        assertEquals(player.position(), next.position());
+    }
+
+    private void closeOnNetworkThread(Returning player) throws Exception {
+        FutureTask<Void> close = new FutureTask<>(() -> current.onDisconnect(player), null);
+        new Thread(close, "connection-close").start();
+        close.get();
+    }
+
+    @Test
+    void aShutdownBeforeDisconnectSavesFloatingFeetInsideTheBubble() throws IOException {
+        Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
+        weightless = true;
+        ModelPoint feet = new ModelPoint(8, 14, 8);
+        WorldPoint above = ShipCrewCarrier.standingAt(deck, feet, player.getEyeHeight());
+        set(Entity.class, player, "position", new Vec3(above.x(), above.y(), above.z()));
+        current.shutdown();
+        WarpSaveCodec.Saved saved = WarpSaveCodec.decode(Files.readAllBytes(world.resolve("voidcraft/warp/warp.dat")));
+        assertEquals(List.of(new WarpJournal.CrewRecord(WHO, vessel, 8, 14, 8, 2)), saved.crew());
+    }
+
+    @Test
+    void aTimedOutCorridorThatNeverMovedCannotConsumeAGeneration() throws Exception {
+        rejoined(SPACE);
+        reserveDeparture();
+        Class<?> move = Class.forName(WarpRuntime.class.getName() + "$PendingMove");
+        var make = move.getDeclaredConstructor(ShipKey.class, long.class, long.class, Motion.class,
+                boolean.class, Warp.DropCause.class);
+        make.setAccessible(true);
+        var timeout = WarpRuntime.class.getDeclaredMethod("standDownUnmoved", move, int.class);
+        timeout.setAccessible(true);
+        Motion target = new Motion(deck, WorldVector.ZERO, WorldVector.ZERO);
+        timeout.invoke(current, make.newInstance(vessel, 1L, 3L, target, true, Warp.DropCause.NONE), 3600);
+        assertEquals(new WarpJournal(vessel, 0, WarpJournal.Stage.NONE, -1, Optional.empty(), 2),
+                current.journalOf(vessel));
+    }
+
+    @Test
+    void aRestartAtTheSourceDoesNotCountAReservedDepartureAsACompletedMove() throws Exception {
+        rejoined(SPACE);
+        reserveDeparture();
+        set(WarpRuntime.class, current, "recovering", new java.util.HashMap<>(Map.of(vessel, true)));
+        var recover = WarpRuntime.class.getDeclaredMethod("recover");
+        recover.setAccessible(true);
+        recover.invoke(current);
+        assertEquals(new WarpJournal(vessel, 0, WarpJournal.Stage.NONE, -1, Optional.empty(), 2),
+                current.journalOf(vessel));
+    }
+
+    private void reserveDeparture() {
+        var intent = new WarpJournal(vessel, 1, WarpJournal.Stage.CORRIDOR_INTENT, 4,
+                Optional.of(WorldPoint.ORIGIN), 3);
+        set(WarpRuntime.class, current, "journals", new java.util.HashMap<>(Map.of(vessel, intent)));
+    }
+
     private void checkFloatingReturn(double y, int expected) throws IOException {
         Returning player = rejoined(SPACE, false, WarpJournal.Stage.IN_CORRIDOR);
         weightless = true;
@@ -298,6 +391,10 @@ class WarpRejoinTest {
         PlayerList players = unmade(DedicatedPlayerList.class);
         set(PlayerList.class, players, "playersByUUID", Map.of(WHO, player));
         MinecraftServer server = unmade(DedicatedServer.class);
+        online = players;
+        set(PlayerList.class, players, "players", List.of(player));
+        set(MinecraftServer.class, server, "serverThread", Thread.currentThread());
+        set(BlockableEventLoop.class, server, "pendingRunnables", queue);
         set(MinecraftServer.class, server, "playerList", players);
         set(MinecraftServer.class, server, "levels", Map.of(key(SPACE), space, key(GROUND), level(GROUND)));
         ShipMoves ships = (ShipMoves) Proxy.newProxyInstance(ShipMoves.class.getClassLoader(),
