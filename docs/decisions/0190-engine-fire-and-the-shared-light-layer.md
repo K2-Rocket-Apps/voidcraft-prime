@@ -49,7 +49,7 @@ D4b. **Each sort leaves its own streak**, in the colours of its flame (owner 202
 the engine's block (`ThrusterTrailHistory.Kind`), as its flame does. It came from the actuator class before, and a lift
 engine and a maneuvering engine are not told apart there: lift engines left violet streaks, maneuvering engines blue
 ones. A main engine leaves a tight braid with beads running out along it, for 5.5 s; a maneuvering engine torn gouts of
-fire with embers, 1.7 s; a lift engine swaying threads of light with flat discs of pressure across them, 3.2 s; an
+fire with embers, 1.7 s; a lift engine swaying threads of light with swells running down them, 3.2 s; an
 attitude thruster small puffs with ice in them, 0.9 s. A streak begins inside the flame that leaves it and has no joint
 that can be seen: light and width are worked out at each place across it, not for each piece. Its pattern is laid by the
 metres flown and stands still in the world. At most 24 engines leave one, the biggest first. D3's end holds: cut, the

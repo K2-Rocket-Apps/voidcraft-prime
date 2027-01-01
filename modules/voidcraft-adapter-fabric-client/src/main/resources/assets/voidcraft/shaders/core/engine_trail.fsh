@@ -92,7 +92,7 @@ vec3 blast(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     return heat * fire * (0.25 + 1.15 * left * left) + (tint.rgb + vec3(0.35, 0.15, 0.0)) * ember * left * 3.0;
 }
 
-// Silk: soft threads of light side by side that sway and part as they go, and thin flat discs of pressure across them.
+// Silk: soft threads of light side by side that sway and part as they go, with swells of light running down them.
 vec3 column(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     float old = 1.0 - left;
     float sway = noise(p * 0.25 - vec3(0.0, Time * 0.08, 0.0)) - 0.5;
@@ -105,14 +105,11 @@ vec3 column(float x, float left, vec3 p, vec3 hot, vec3 deep) {
     vec3 cool = mix(deep, tint.rgb, left);
     vec3 light = cool * body * (0.10 + 0.50 * wide + 0.55 * wide * fine + 0.18 * fine) * (0.45 + 0.9 * soft) * left * 0.85;
     light += hot * exp(-sq(at1 / 0.10)) * left * left * left * 0.55;
-    // A disc seen from its edge: a flat line that bows a little, brightest at the rim, thinning as it opens.
+    // The thrust comes in beats: each runs down the silk as a swell of light, sharp when young and long when old.
     float gap = REPEAT / 32.0;
     float ahead = (fract(run.x / gap) - 0.5) * gap;
-    float reach = 0.30 + 0.50 * sqrt(old);
-    float bow = ahead + 0.55 * sq(x / reach) - 0.3;
-    float disc = exp(-sq(bow / (0.07 + 0.16 * old))) * (1.0 - smoothstep(reach - 0.10, reach + 0.04, abs(x)));
-    light += mix(tint.rgb, hot, 0.5) * disc * (0.35 + 0.65 * smoothstep(0.3, 1.0, abs(x) / reach)) * left * left * 0.36;
-    return light;
+    float beat = exp(-sq(ahead / (0.9 + 1.6 * old)));
+    return light * (0.85 + 0.9 * beat * left) + hot * body * wide * beat * left * left * 0.18;
 }
 
 // Cold gas: small separate puffs of pale mist with ice glinting in them.
