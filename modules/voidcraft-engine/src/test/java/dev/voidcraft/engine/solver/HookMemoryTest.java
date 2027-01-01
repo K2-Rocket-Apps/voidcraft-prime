@@ -399,6 +399,78 @@ class HookMemoryTest {
     }
 
     @Test
+    void anEdgeWithdrawingDuringAPressCannotMakeTheOtherEndBiteForFree() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        var caught = new LiveContact(contact.id, contact.answer);
+        var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+        var pair = new Touching(a, b, caught);
+        for (int pass = 0; pass < 2; pass++) {
+            pair.look(new Marks(), 0);
+            var solve = new PushSolve(new Mover[] {a, b});
+            var patches = new Patches(giving, solve);
+            patches.add(pair, RegionConfig.STEP);
+            var hooks = new Hooks(giving);
+            hooks.add(pair, solve, RegionConfig.STEP);
+            var face = patches.list.stream().filter(p -> p.face > 0.99).findFirst().orElseThrow();
+            hooks.worn(face, solve, pass == 0 ? 400000 : 4);
+            if (pass == 1) {
+                // The centre advances 0.1 mm. The near edge advances further and the far one withdraws.
+                var turn = Turn.about(0, 0, 1, Math.toDegrees(0.001));
+                var at = new WorldPoint(0.1, 0.5, 0.5).plus(turn.rotate(new ModelVector(-0.9999, -0.5, -0.5)));
+                a.body.motion(BodyMotion.still(at, turn));
+                a.look(a.body.motion());
+            }
+            hooks.hook();
+        }
+        assertEquals(1, caught.hooks.size());
+        var bite = caught.hooks.iterator().next();
+        // Four joules can drive one square metre only one micrometre further into this plate.
+        assertTrue(bite.depth <= 0.100001 + 1e-12, "unpaid depth " + bite.depth);
+        assertTrue(bite.slack > 0.0003, "the advancing edge must cross its own gap on return");
+        HookMemory.read(caught, HookMemory.write(caught));
+        assertEquals(bite.slack, caught.hooks.iterator().next().slack);
+    }
+
+    @Test
+    void aBackingToothCannotPayForTearingTwiceWhenTheFaceInFrontGoes() {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var caught = new LiveContact(contact.id, contact.answer);
+        var pair = new Touching(a, b, caught);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.1;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.003;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        var materials = new Materials(TABLE);
+        back.taken = back.area * materials.tear[b.body.materialAt(1, 0, 0)];
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        assertFalse(Hooks.engaged(back, a.body, b.body, materials));
+        Hooks.lost(List.of(pair), b, front.second);
+        assertTrue(caught.hooks.stream().noneMatch(h -> Hooks.engaged(h, a.body, b.body, materials)),
+                "losing the plate in front cannot refill the backing tooth");
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
