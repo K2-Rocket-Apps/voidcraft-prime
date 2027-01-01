@@ -374,6 +374,35 @@ class CrashJudgeTest {
     }
 
     @Test
+    void payingForCrushingAloneDoesNotPayForAnIntactCut() {
+        var run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 4).breakLayer(B, 0)
+                .spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, 40)
+                .move(A, -3, 40).move(B, 0, 40).split(A, HandMadeRun.BACK, 0, 2).step();
+        var report = run.judge.finish();
+        assertTrue(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+        assertTrue(report.faults().stream().anyMatch(f -> f.text().contains("40.0 MJ of intact joints")), report::text);
+    }
+
+    @Test
+    void theSameTearingWorkCannotPayForTwoCutPlanes() {
+        // A middle layer has a face on each side. Charge neither crushing nor detached cells for these joints.
+        var run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 4).breakLayer(B, 0)
+                .spend(EnergyLine.CRUSHING, 160e6).spend(EnergyLine.TEARING, 40e6).throwOff(50_000, 40)
+                .move(A, -3, 40).move(B, 0, 40).split(A, HandMadeRun.BACK, 1, 2).step();
+        var report = run.judge.finish();
+        assertTrue(report.faults().stream().anyMatch(f -> f.text().contains("80.0 MJ of intact joints")), report::text);
+    }
+
+    @Test
+    void anIslandAlreadyCutLooseHasNoIntactJointsLeftToPayFor() {
+        var run = new HandMadeRun(80).move(A, -5, 80).step().breakLayer(A, 2).breakLayer(B, 0)
+                .spend(EnergyLine.CRUSHING, 200e6).throwOff(50_000, 40)
+                .move(A, -5, 40).move(B, 0, 40).split(A, HandMadeRun.BACK, 0, 2).step();
+        var report = run.judge.finish();
+        assertFalse(report.has(Fault.Kind.UNPAID_DAMAGE), report::text);
+    }
+
+    @Test
     void workOnACutCannotAlsoPayForCrushedCells() {
         // The 25 cut plating joints need 40 MJ. The ledger balances, but only
         // 160 of the 200 MJ of cell damage has a payment of its own.
