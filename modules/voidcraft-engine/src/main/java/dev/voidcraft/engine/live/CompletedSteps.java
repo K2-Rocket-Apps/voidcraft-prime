@@ -34,7 +34,10 @@ final class CompletedSteps {
 
     private final Map<BodyId, BodyView> frozen = new HashMap<>();
     private final Map<BodyId, Movement> motion = new HashMap<>();
-    private final List<Change> changes = new ArrayList<>();
+    private record Deferred(Change change, long seal) {
+    }
+
+    private final List<Deferred> changes = new ArrayList<>();
     private final List<ContactGroup> groups = new ArrayList<>();
     private final List<FaceSpent> spent = new ArrayList<>();
     private final int patches;
@@ -52,14 +55,19 @@ final class CompletedSteps {
                 totals.put(id, accumulated.pose(body));
             }
         });
-        return new StepResult(new RegionView(current.step(), totals), changes, groups, spent, frozen.keySet());
+        Map<Integer, Long> origins = new HashMap<>();
+        for (int i = 0; i < changes.size(); i++) {
+            origins.put(i, changes.get(i).seal());
+        }
+        return new StepResult(new RegionView(current.step(), totals), changes.stream().map(Deferred::change).toList(),
+                groups, spent, frozen.keySet(), origins);
     }
 
     void restore(RegionView published, StepResult saved) {
         for (BodyId id : saved.unfinished()) {
             frozen.put(id, published.bodies().get(id));
         }
-        changes.addAll(saved.changes());
+        remember(saved, 0);
         groups.addAll(saved.groups());
         spent.addAll(saved.faces());
         saved.view().bodies().forEach((id, body) -> motion.computeIfAbsent(id, unused -> new Movement()).add(body));
@@ -91,26 +99,36 @@ final class CompletedSteps {
         return new RegionView(raw.step(), bodies);
     }
 
+    private void remember(StepResult step, long seal) {
+        for (int i = 0; i < step.changes().size(); i++) {
+            changes.add(new Deferred(step.changes().get(i), step.origins().getOrDefault(i, seal)));
+        }
+    }
+
     TickResult collect(RegionView before, TickResult tick) {
+        return collect(before, tick, before.step());
+    }
+
+    TickResult collect(RegionView before, TickResult tick, long seal) {
         if (frozen.isEmpty() && tick.steps().stream().allMatch(step -> step.unfinished().isEmpty())) {
             return tick;
         }
         List<StepResult> steps = new ArrayList<>();
         for (StepResult raw : tick.steps()) {
-            StepResult step = collect(before, raw);
+            StepResult step = collect(before, raw, seal);
             steps.add(step);
             before = step.view();
         }
         return new TickResult(steps, tick.work());
     }
 
-    private StepResult collect(RegionView before, StepResult raw) {
+    private StepResult collect(RegionView before, StepResult raw, long seal) {
         if (frozen.isEmpty() && raw.unfinished().isEmpty()) {
             return raw;
         }
         supersedeGround(raw.changes());
         groups.addAll(raw.groups());
-        changes.addAll(raw.changes());
+        remember(raw, seal);
         spent.addAll(raw.faces());
         Set<BodyId> waiting = new HashSet<>(raw.unfinished());
         for (BodyId id : frozen.keySet()) {
@@ -146,12 +164,22 @@ final class CompletedSteps {
         });
         RegionView view = new RegionView(raw.step(), bodies);
         var writes = new ArrayList<Change>();
-        changes.removeIf(change -> !waiting.contains(change.body()) && writes.add(change.atStep(raw.step())));
+        Map<Integer, Long> origins = new HashMap<>();
+        changes.removeIf(edit -> {
+            if (waiting.contains(edit.change().body())) {
+                return false;
+            }
+            if (edit.seal() != seal) {
+                origins.put(writes.size(), edit.seal());
+            }
+            return writes.add(edit.change().atStep(raw.step()));
+        });
         var faces = new ArrayList<FaceSpent>();
         spent.removeIf(face -> !waiting.contains(face.body()) && faces.add(face));
         var ready = new ArrayList<ContactGroup>();
         groups.removeIf(group -> group.bodies().stream().noneMatch(waiting::contains) && ready.add(group));
-        return new StepResult(view, writes, ContactSeries.finish(ready, before, view, patches), faces);
+        return new StepResult(view, writes, ContactSeries.finish(ready, before, view, patches), faces,
+                Set.of(), origins);
     }
 
     private void keepParents(RegionView raw, Set<BodyId> waiting) {
@@ -168,8 +196,8 @@ final class CompletedSteps {
                     }
                 }
             }
-            for (Change change : changes) {
-                if (change instanceof Change.Split split) {
+            for (Deferred edit : changes) {
+                if (edit.change() instanceof Change.Split split) {
                     if (waiting.contains(split.child()) && !raw.bodies().containsKey(split.parent())) {
                         waiting.add(split.parent());
                     }
@@ -197,7 +225,7 @@ final class CompletedSteps {
         if (edited.isEmpty()) {
             return;
         }
-        changes.removeIf(change -> change instanceof Change.GroundDamaged dent && edited.contains(dent.cell()));
+        changes.removeIf(edit -> edit.change() instanceof Change.GroundDamaged dent && edited.contains(dent.cell()));
         groups.replaceAll(group -> {
             var ground = group.ground();
             if (ground.packed().stream().noneMatch(edited::contains)) {

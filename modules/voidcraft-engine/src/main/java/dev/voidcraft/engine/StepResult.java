@@ -5,6 +5,7 @@ import dev.voidcraft.engine.contact.ContactGroup;
 import dev.voidcraft.engine.contact.FaceSpent;
 import dev.voidcraft.engine.event.Change;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -15,10 +16,16 @@ import java.util.Set;
  * @param changes what changed, in the order of {@link Change}
  * @param groups  the groups that touched something, in the order of their first bodies
  * @param faces   what shields and polarized plating spent
+ * @param origins seal by change index for edits carried over from a previous server tick
  * @param unfinished bodies that still owe part of this step after the solver reached its work limit
  */
 public record StepResult(RegionView view, List<Change> changes, List<ContactGroup> groups,
-        List<FaceSpent> faces, Set<BodyId> unfinished) {
+        List<FaceSpent> faces, Set<BodyId> unfinished, Map<Integer, Long> origins) {
+
+    public StepResult(RegionView view, List<Change> changes, List<ContactGroup> groups,
+            List<FaceSpent> faces, Set<BodyId> unfinished) {
+        this(view, changes, groups, faces, unfinished, Map.of());
+    }
 
     public StepResult(RegionView view, List<Change> changes, List<ContactGroup> groups, List<FaceSpent> faces) {
         this(view, changes, groups, faces, Set.of());
@@ -30,6 +37,12 @@ public record StepResult(RegionView view, List<Change> changes, List<ContactGrou
         groups = List.copyOf(groups);
         faces = List.copyOf(faces);
         unfinished = Set.copyOf(unfinished);
+        origins = Map.copyOf(origins);
+        for (var entry : origins.entrySet()) {
+            if (entry.getKey() < 0 || entry.getKey() >= changes.size() || entry.getValue() < 0) {
+                throw new IllegalArgumentException("invalid origin of a deferred change");
+            }
+        }
     }
 
     /** The number of the step. */

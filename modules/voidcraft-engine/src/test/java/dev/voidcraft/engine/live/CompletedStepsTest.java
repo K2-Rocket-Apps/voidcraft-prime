@@ -149,4 +149,37 @@ class CompletedStepsTest {
                 (byte) 0);
         assertThrows(IllegalArgumentException.class, () -> recorder.capture(raw));
     }
+
+    @Test
+    void aDelayedImpactCannotBreakTheBlockPlacedWhileItWaited() {
+        var before = region.view();
+        var dent = new Change.GroundDamaged(1, A, CELL, 0.75, CellDepth.NONE);
+        var raw = new StepResult(view(1, before.body(A)), List.of(dent), List.of(), List.of(), Set.of(A));
+        var first = buffer.collect(before, new TickResult(List.of(raw), List.of()), 9);
+        var resumed = new CompletedSteps(2);
+        resumed.restore(first.steps().get(0).view(), buffer.snapshot(raw.view()));
+        var finish = new StepResult(view(2, before.body(A)), List.of(), List.of(), List.of());
+        var ready = resumed.collect(first.steps().get(0).view(), new TickResult(List.of(finish), List.of()), 10);
+        var writes = new DamageWrites(1);
+        writes.enqueue(10, ready);
+        var result = writes.apply(new DamageWrites.Blocks() {
+            @Override
+            public boolean unchanged(long seal, DamageBatch.Edit edit) {
+                assertEquals(9, seal);
+                return seal >= 10;
+            }
+
+            @Override
+            public boolean allowed(DamageBatch.Edit edit) {
+                throw new AssertionError("checked a replacement");
+            }
+
+            @Override
+            public void write(DamageBatch.Edit edit) {
+                throw new AssertionError("changed a replacement");
+            }
+        });
+        assertEquals(1, result.stale().size());
+        assertEquals(0, result.written());
+    }
 }

@@ -2,14 +2,17 @@ package dev.voidcraft.engine.live;
 
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
+import dev.voidcraft.engine.event.Change;
 import dev.voidcraft.engine.live.DamageBatch.Edit;
 import dev.voidcraft.model.space.BlockCell;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /** World writes waiting for the server thread. A seal identifies the frozen copy that the solver read. */
@@ -58,8 +61,15 @@ public final class DamageWrites {
             throw new IllegalArgumentException("write batches must arrive in increasing seal order");
         }
         var batch = DamageBatch.from(tick);
+        Map<Change, Long> origins = new IdentityHashMap<>();
         Map<Long, Map<BodyId, BodyId>> atStep = new HashMap<>();
         for (var step : tick.steps()) {
+            step.origins().forEach((index, origin) -> {
+                if (origin > seal) {
+                    throw new IllegalArgumentException("a change belongs to a future seal");
+                }
+                origins.put(step.changes().get(index), origin);
+            });
             Map<BodyId, BodyId> byBody = new HashMap<>();
             for (var group : step.groups()) {
                 for (BodyId body : group.bodies()) {
@@ -78,14 +88,51 @@ public final class DamageWrites {
         for (Edit edit : batch.edits()) {
             var cause = edit.change();
             var group = atStep.getOrDefault(cause.step(), Map.of()).getOrDefault(cause.body(), cause.body());
-            Address key = new Address(edit.ground() ? 0L : edit.body().value(), edit.cell());
-            BodyId previous = index.put(key, group);
-            if (previous != null && !previous.equals(group)) {
-                remove(previous, key);
-            }
-            groups.computeIfAbsent(group, unused -> new LinkedHashMap<>()).put(key, new Pending(seal, edit));
+            put(group, origins.getOrDefault(cause, seal), edit);
         }
         newest = seal;
+    }
+
+    private void put(BodyId group, long seal, Edit edit) {
+        Address key = new Address(edit.ground() ? 0L : edit.body().value(), edit.cell());
+        BodyId previous = index.put(key, group);
+        if (previous != null && !previous.equals(group)) {
+            remove(previous, key);
+        }
+        groups.computeIfAbsent(group, unused -> new LinkedHashMap<>()).put(key, new Pending(seal, edit));
+    }
+
+    public record Waiting(BodyId group, long seal, Edit edit) {
+    }
+
+    public record Snapshot(int limit, long newest, Optional<BodyId> last, List<Waiting> waiting) {
+        public Snapshot {
+            waiting = List.copyOf(waiting);
+        }
+
+        public DamageWrites restore() {
+            var queue = new DamageWrites(limit);
+            queue.newest = newest;
+            queue.last = last.orElse(null);
+            for (var item : waiting) {
+                if (item.seal() < 0 || item.seal() > newest) {
+                    throw new IllegalArgumentException("bad waiting seal");
+                }
+                queue.put(item.group(), item.seal(), item.edit());
+            }
+            if (queue.index.size() != waiting.size()) {
+                throw new IllegalArgumentException("duplicate waiting cell");
+            }
+            return queue;
+        }
+    }
+
+    public Snapshot snapshot() {
+        checkOwner();
+        var waiting = new ArrayList<Waiting>(index.size());
+        groups.forEach((group, items) -> items.values().forEach(item ->
+                waiting.add(new Waiting(group, item.seal(), item.edit()))));
+        return new Snapshot(limit, newest, Optional.ofNullable(last), waiting);
     }
 
     /** Round-robin admission across ticks. Apply the admitted cells in the same order as an unlimited batch. */

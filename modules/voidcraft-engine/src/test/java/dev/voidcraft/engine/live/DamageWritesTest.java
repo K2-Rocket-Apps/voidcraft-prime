@@ -135,4 +135,18 @@ class DamageWritesTest {
         assertEquals(1, writes.apply(blocks).written());
         assertEquals(List.of(11L), seals);
     }
+
+    @Test
+    void restartingKeepsPendingEditsOriginalSealsAndTheNextGroupsTurn() {
+        var writes = new DamageWrites(1);
+        writes.enqueue(9, tick(loss(A, HERE), loss(A, THERE), loss(B, HERE)));
+        assertEquals(2, writes.apply(blocks).waiting());
+        var resumed = writes.snapshot().restore();
+        assertThrows(IllegalArgumentException.class, () -> resumed.enqueue(9, tick()));
+        assertEquals(1, resumed.apply(blocks).refused().size());
+        assertEquals(1, resumed.apply(blocks).written());
+        assertEquals(0, resumed.apply(blocks).written());
+        assertEquals(List.of(A, B, A), checked.stream().map(Edit::body).toList());
+        assertEquals(List.of(9L, 9L, 9L), seals);
+    }
 }
