@@ -43,7 +43,8 @@ class MoveJournalTest {
         assertEquals(bytes, MoveJournal.encode(WORLD, MoveJournal.decode(bytes, WORLD)));
         assertThrows(IOException.class, () -> MoveJournal.requireEmpty(bytes, WORLD));
         assertThrows(PlanetJournalCodec.UnsupportedSchema.class, () -> new PlanetJournalCodec().decode(bytes));
-        assertThrows(IllegalArgumentException.class, () -> MoveJournal.encode(WORLD, List.of(moves.get(0), moves.get(0))));
+        assertThrows(IllegalArgumentException.class,
+                () -> MoveJournal.encode(WORLD, List.of(moves.get(0), moves.get(0))));
     }
 
     @Test
