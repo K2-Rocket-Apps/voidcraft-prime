@@ -16,6 +16,8 @@ summary_file="${report_dir}/shield-capital-tnt-smoke.txt"
 control_file="${client_dir}/shield-boundary-control.txt"
 observer_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryObserver.java.txt"
 observer_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/ShieldBoundaryObserver.java"
+ground_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryGround.java.txt"
+ground_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/ShieldBoundaryGround.java"
 render_probe_source="verification/issue-267-shield-boundary-tnt/ShieldBoundaryRenderProbe.java.txt"
 render_probe_destination="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldBoundaryRenderProbe.java"
 shield_renderer="modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client/shield/ShieldFieldRenderer.java"
@@ -36,14 +38,14 @@ restore() {
     set +e
     [ -n "${client_group:-}" ] && kill -TERM "-${client_group}" 2>/dev/null
     [ -n "${xvfb_pid:-}" ] && kill "${xvfb_pid}" 2>/dev/null
-    rm -f "${observer_destination}" "${render_probe_destination}"
+    rm -f "${observer_destination}" "${ground_destination}" "${render_probe_destination}"
     [ -f "${backup_dir}/client-bootstrap" ] && cp "${backup_dir}/client-bootstrap" "${client_bootstrap}"
     [ -f "${backup_dir}/shield-renderer" ] && cp "${backup_dir}/shield-renderer" "${shield_renderer}"
     [ -f "${backup_dir}/plasma-shield" ] && cp "${backup_dir}/plasma-shield" "${plasma_shield}"
     rm -rf "${backup_dir}"
 }
 trap restore EXIT
-if [ -e "${observer_destination}" ] || [ -e "${render_probe_destination}" ] \
+if [ -e "${observer_destination}" ] || [ -e "${ground_destination}" ] || [ -e "${render_probe_destination}" ] \
     || grep -q 'ShieldBoundaryRenderProbe' "${shield_renderer}" "${plasma_shield}"; then
     echo 'A shield observer is already installed' >&2
     exit 2
@@ -52,6 +54,7 @@ cp "${client_bootstrap}" "${backup_dir}/client-bootstrap"
 cp "${shield_renderer}" "${backup_dir}/shield-renderer"
 cp "${plasma_shield}" "${backup_dir}/plasma-shield"
 cp "${observer_source}" "${observer_destination}"
+cp "${ground_source}" "${ground_destination}"
 cp "${render_probe_source}" "${render_probe_destination}"
 python3 - "${client_bootstrap}" <<'PY'
 import sys
