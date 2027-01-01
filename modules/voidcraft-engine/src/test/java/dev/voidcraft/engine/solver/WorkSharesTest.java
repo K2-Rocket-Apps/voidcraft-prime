@@ -43,6 +43,24 @@ final class WorkSharesTest {
     }
 
     @Test
+    void aRemovedBodyFinishesItsWorldWritesWhileTheOtherShipFlies() {
+        var shares = new WorkShares(new RegionConfig(1, 1, 15, 2000, 10, 100, 1, 24), new ContactBook());
+        shares.open();
+        shares.did(next(shares), List.of(), 1, true, 4, RegionConfig.STEP, true);
+        shares.close();
+        var flyer = new WorkShares.Crash();
+        flyer.bodies.add(new BodyId(2));
+        flyer.flying = 1;
+        for (int tick = 1; tick <= 4; tick++) {
+            shares.open();
+            shares.choose(List.of(flyer));
+            shares.close();
+            assertFalse(flyer.held);
+            assertEquals((4 - tick) * 1000L, shares.books().leftBehind());
+        }
+    }
+
+    @Test
     void countingTheLastStepCannotRestoreAForgottenBody() {
         WorkShares shares = shares();
         shares.open();
