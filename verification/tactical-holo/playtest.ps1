@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [switch] $Smoke,
+    [switch] $ControllerTour,
     [ValidateRange(960, 3840)] [int] $Width = 1600,
     [ValidateRange(540, 2160)] [int] $Height = 900
 )
@@ -9,7 +10,9 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $world = 'tactical-' + [Guid]::NewGuid().ToString('N').Substring(0, 12)
 $game = Join-Path $root "run\$world"
-$mode = $Smoke.IsPresent.ToString().ToLowerInvariant()
+$mode = ($Smoke.IsPresent -or $ControllerTour.IsPresent).ToString().ToLowerInvariant()
+$extra = @()
+if ($ControllerTour) { $extra += '-PcontrollerTour' }
 $java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\javac.exe' } else { 'javac.exe' }
 if ((& $java -version) -notmatch '^javac 17[.]') {
     throw 'Set JAVA_HOME to a Java 17 JDK for this Minecraft version.'
@@ -63,11 +66,26 @@ if ($Smoke -and $env:VOIDCRAFT_TACTICAL_PAIR -eq 'wing') {
 }
 Push-Location -LiteralPath $root
 try {
-    & .\gradlew.bat --console=plain --init-script 'verification/tactical-holo/playtest.init.gradle' `
+    & .\gradlew.bat @extra --console=plain --init-script 'verification/tactical-holo/playtest.init.gradle' `
         "-PtacticalWorld=$world" "-PtacticalSmoke=$mode" '-Dvoidcraft.devCommands=true' `
         '-Dvoidcraft.bridgeDiagnostics=true' runClient "--args=--width $Width --height $Height$join"
     if ($LASTEXITCODE -ne 0) {
         throw "runClient exited with code $LASTEXITCODE."
+    }
+    if ($ControllerTour) {
+        $log = Join-Path $game 'logs/latest.log'
+        foreach ($expected in @('PADTEST finished 12/12 stops', 'PADTEST disconnected', 'PADTEST flight token=OptionalInt[1]')) {
+            if (-not (Select-String -SimpleMatch -LiteralPath $log -Pattern $expected -Quiet)) {
+                throw "Controller tour missed $expected. See $log"
+            }
+        }
+        foreach ($name in @('tablet','orders','wrist','settings','conn_seat')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $game "screenshots/$name.png") -PathType Leaf)) {
+                throw "Missing controller capture $name"
+            }
+        }
+        Write-Host "Controller tour complete. See $game"
+        return
     }
     $ready = Join-Path $game 'tactical-ready.txt'
     if (-not (Test-Path -LiteralPath $ready -PathType Leaf)) {
