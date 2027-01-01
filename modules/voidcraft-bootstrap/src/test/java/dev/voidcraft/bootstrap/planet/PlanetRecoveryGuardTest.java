@@ -67,6 +67,24 @@ class PlanetRecoveryGuardTest {
     }
 
     @Test
+    void unfinishedOrForeignEngineSavesAreRefusedEvenWithoutAPlanetJournal(@TempDir Path root) throws Exception {
+        Path marker = root.resolve("voidcraft/engine.properties");
+        Files.createDirectories(marker.getParent());
+        String fields = "version=1\nworld=" + "5".repeat(32) + "\nblock=3\ntime=0\n";
+        for (String word : List.of("own", "converting", "unknown")) {
+            String original = fields + "engine=" + word + "\n";
+            Files.writeString(marker, original);
+            var result = PlanetRecoveryGuard.inspectSelectedWorld(root);
+            assertEquals(PlanetRecoveryGuard.Startup.REFUSED, result.startup());
+            assertFalse(result.diagnostic().isBlank());
+            assertEquals(original, Files.readString(marker));
+            assertFalse(Files.exists(root.resolve("session.lock")));
+        }
+        Files.writeString(marker, fields + "engine=old\n");
+        assertEquals(PlanetRecoveryGuard.Startup.NORMAL, PlanetRecoveryGuard.inspectSelectedWorld(root).startup());
+    }
+
+    @Test
     void absentJournalAllowsTheSelectedWorldWithoutCreatingAnyFiles(@TempDir Path root) throws Exception {
         Path selected = root.resolve("a-world-not-created-yet");
         var result = PlanetRecoveryGuard.inspectSelectedWorld(selected);
