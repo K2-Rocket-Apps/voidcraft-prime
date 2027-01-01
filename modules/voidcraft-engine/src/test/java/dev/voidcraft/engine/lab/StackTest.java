@@ -66,6 +66,32 @@ class StackTest {
     }
 
     @Test
+    void aSupportedDeckCanNeedMoreFeetBelowTheCombinedLoad() {
+        LabHull.Builder lower = LabHull.builder("carrier");
+        LabHull.Builder upper = LabHull.builder("cargo");
+        for (int x = 0; x < 11; x++) {
+            for (int z = 0; z < 11; z++) {
+                lower.put(x, 1, z, ARMOR);
+                for (int y = 0; x > 0 && y < 11; y++) {
+                    upper.put(x, y, z, ARMOR);
+                }
+            }
+        }
+        lower.put(5, 0, 5, LabTables.block("minecraft:stone"));
+        lower.put(5, 2, 5, LabTables.block("minecraft:glass"));
+        LabHull cargo = upper.build();
+        // Fifteen feet have 105 MN between them. They can balance only 96.34 MN under the loaded centre.
+        Stack stack = Stack.with(lower.build(), List.of(cargo), boat, TABLE, 0.5);
+        assertEquals(cargo, stack.upper());
+        assertFalse(stack.riding().feet().isEmpty());
+        assertTrue(stack.lowest().feet().size() > 15);
+        assertEquals(0, stack.seat().x());
+        assertEquals(0, stack.seat().z());
+        assertTrue(stack.seat().load().holds());
+        assertEquals(stack.seat(), Seat.find(stack.lowest().hull(), stack.riding().hull(), TABLE).orElseThrow());
+    }
+
+    @Test
     void aStrongKeelDoesNotMakeAWeakSideOfTheDeckSafe() {
         LabHull.Builder lower = LabHull.builder("carrier");
         for (int x = 0; x < 12; x++) {
