@@ -155,6 +155,24 @@ class RegionRestTest {
     }
 
     @Test
+    void anIdenticalRequestDuringTheSolveSurvivesPublication() {
+        for (int n = 0; n < 3; n++) {
+            rest.seal(live, EMPTY, true);
+            live.open();
+        }
+        rest.requestWake(TUG, "helm");
+        rest.seal(live, EMPTY, true);
+        rest.requestWake(TUG, "helm");
+        live.open();
+        rest.seal(live, EMPTY, true);
+        live.open();
+        assertEquals(dev.voidcraft.engine.body.Activity.AWAKE, live.view().body(ONE).activity());
+        rest.seal(live, EMPTY, true);
+        live.open();
+        assertEquals(dev.voidcraft.engine.body.Activity.COASTING, live.view().body(ONE).activity());
+    }
+
+    @Test
     void retiringAHullDropsItsLinkAndCannotWakeAReplacement() {
         assertThrows(IllegalArgumentException.class, () -> rest.link(TUG, TUG));
         rest.link(TUG, TOW);

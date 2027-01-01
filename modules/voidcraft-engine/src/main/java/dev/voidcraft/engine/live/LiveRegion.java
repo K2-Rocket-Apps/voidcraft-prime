@@ -5,6 +5,7 @@ import dev.voidcraft.engine.RegionView;
 import dev.voidcraft.engine.StepInput;
 import dev.voidcraft.engine.TickResult;
 import dev.voidcraft.engine.body.BodyId;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,7 +24,11 @@ public final class LiveRegion {
     private final Thread owner = Thread.currentThread();
     private final EngineRegion region;
     private final Executor executor;
-    private FutureTask<TickResult> pending;
+    private record Submission(FutureTask<TickResult> task, EngineClock before, Runnable committed) {
+    }
+
+    private final Map<BodyId, ShipTime> restored = new HashMap<>();
+    private Submission pending;
     private volatile EngineClock published;
     private boolean applying;
 
@@ -41,6 +46,23 @@ public final class LiveRegion {
 
     /** Seals immutable input. A skipped tick contributes forces but consumes no simulation time. */
     public void seal(StepInput input, boolean advance) {
+        seal(input, advance, () -> { });
+    }
+
+    /** Seed a ship recalled between ticks with her saved ship time before the next submission. */
+    public void restoreTime(BodyId id, ShipTime clock) {
+        checkOwner();
+        if (pending != null || published.times().containsKey(id)) {
+            throw new IllegalStateException("restore a new ship only between solves");
+        }
+        var body = region.view().bodies().get(id);
+        if (body == null || clock.finished() != body.finishedSteps()) {
+            throw new IllegalArgumentException("saved time does not match recalled body");
+        }
+        restored.put(id, clock);
+    }
+
+    void seal(StepInput input, boolean advance, Runnable committed) {
         checkOwner();
         if (pending != null) {
             throw new IllegalStateException("collect the previous tick before sealing another");
@@ -50,9 +72,17 @@ public final class LiveRegion {
             region.deferForces(input.forces());
             return;
         }
+        RegionView current = region.view();
+        EngineClock before = published;
+        if (current != published.view() || !restored.isEmpty()) {
+            Map<BodyId, ShipTime> clocks = new HashMap<>(published.times());
+            clocks.putAll(restored);
+            clocks.keySet().retainAll(current.bodies().keySet());
+            before = EngineClock.begin(current, clocks);
+        }
         FutureTask<TickResult> job = new FutureTask<>(() -> region.tick(input));
         executor.execute(job);
-        pending = job;
+        pending = new Submission(job, before, committed);
     }
 
     /** The last fully applied view. A worker may already have advanced its private copy. */
@@ -74,11 +104,12 @@ public final class LiveRegion {
     public Optional<TickResult> open(Consumer<TickResult> apply) {
         checkOwner();
         Objects.requireNonNull(apply, "apply");
-        FutureTask<TickResult> job = pending;
-        if (job == null) {
+        Submission submitted = pending;
+        if (submitted == null) {
             return Optional.empty();
         }
         // FutureTask allows only one runner, even if the worker starts in this call.
+        FutureTask<TickResult> job = submitted.task();
         job.run();
         try {
             TickResult result = job.get();
@@ -86,8 +117,10 @@ public final class LiveRegion {
             applying = true;
             // A failed application leaves the region closed. Continuing would publish
             // the next step on top of partially written blocks.
-            EngineClock next = published.next(region.view(), result);
+            EngineClock next = submitted.before().next(region.view(), result);
             apply.accept(result);
+            submitted.committed().run();
+            restored.clear();
             published = next;
             applying = false;
             return Optional.of(result);

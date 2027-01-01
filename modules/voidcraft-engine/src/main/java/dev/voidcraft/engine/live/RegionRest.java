@@ -8,9 +8,11 @@ import dev.voidcraft.model.hull.HullState;
 import dev.voidcraft.model.hull.ShipId;
 import dev.voidcraft.model.hull.ShipRest;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -35,7 +37,10 @@ public final class RegionRest implements ShipRest {
 
     private final Thread owner = Thread.currentThread();
     private final Supplier<EngineView> view;
-    private final Map<ShipId, String> requested = new HashMap<>();
+    private record Wake(String reason) {
+    }
+
+    private final Map<ShipId, Wake> requested = new HashMap<>();
     private final Set<Pair> linked = new HashSet<>();
 
     public RegionRest(Supplier<EngineView> view) {
@@ -48,7 +53,7 @@ public final class RegionRest implements ShipRest {
         if (reason.isBlank()) {
             throw new IllegalArgumentException("missing wake reason");
         }
-        requested.putIfAbsent(Objects.requireNonNull(ship), reason);
+        requested.put(Objects.requireNonNull(ship), new Wake(reason));
     }
 
     @Override
@@ -96,14 +101,15 @@ public final class RegionRest implements ShipRest {
         }
         Map<ShipId, HullState> hulls = view.get().hulls();
         var awake = new TreeMap<>(input.keepAwake());
-        requested.forEach((ship, reason) -> {
+        var submitted = Map.copyOf(requested);
+        submitted.forEach((ship, wake) -> {
             BodyId body = active(hulls.get(ship));
             if (body != null) {
-                awake.putIfAbsent(body, reason);
+                awake.putIfAbsent(body, wake.reason());
             }
         });
         var links = new ArrayList<>(input.links());
-        var retired = new ArrayList<Pair>();
+        Set<Pair> retired = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Pair pair : linked) {
             BodyId one = active(hulls.get(pair.first()));
             BodyId two = active(hulls.get(pair.second()));
@@ -118,9 +124,11 @@ public final class RegionRest implements ShipRest {
         }
         links.sort(Comparator.comparing(StepInput.Link::first).thenComparing(StepInput.Link::second));
         region.seal(new StepInput(input.forces(), input.rules(), input.faces(), input.nobodyNear(), awake,
-                input.joints(), links), true);
-        linked.removeAll(retired);
-        requested.clear();
+                input.joints(), links), true, () -> {
+                    // Leave a new request or a reconnected link alone, even with exactly the same name.
+                    linked.removeIf(retired::contains);
+                    requested.entrySet().removeIf(entry -> submitted.get(entry.getKey()) == entry.getValue());
+                });
     }
 
     private static BodyId active(HullState state) {

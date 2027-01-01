@@ -110,6 +110,18 @@ class LiveRegionTest {
     }
 
     @Test
+    void aRecalledShipKeepsTheSavedFractionUntilTheFirstRealTick() {
+        BodyId ship = bringBack();
+        assertThrows(IllegalArgumentException.class, () -> live.restoreTime(ship, new ShipTime(20, 2, 5)));
+        live.restoreTime(ship, new ShipTime(20, 2, 6));
+        live.seal(StepInput.NONE, false);
+        assertTrue(live.open().isEmpty());
+        live.seal(StepInput.NONE, true);
+        live.open();
+        assertEquals(new ShipTime(21, 2, 9), live.clock().time(ship));
+    }
+
+    @Test
     void aSplitInheritsTheParentClockBeforeChargingThisTickOnce() {
         EngineRegion ships = new EngineRegion(RegionConfig.STANDARD, LabTables.named("today"),
                 GroundSource.space(), List.of());
