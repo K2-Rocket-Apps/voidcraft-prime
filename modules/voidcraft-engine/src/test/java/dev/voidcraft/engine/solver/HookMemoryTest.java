@@ -511,6 +511,164 @@ class HookMemoryTest {
     }
 
     @Test
+    void aBackingPlateThatJustPulledClearCannotCloseTheRemainingGap() {
+        var a = new Mover(box(ONE, new WorldPoint(0.002, 0.004, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        var b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var materials = new Materials(TABLE);
+        var front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.1;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.003;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        var caught = new LiveContact(contact.id, contact.answer);
+        caught.hooks.add(front);
+        caught.hooks.add(back);
+        assertFalse(Hooks.engaged(front, a.body, b.body, materials));
+        assertFalse(Hooks.engaged(back, a.body, b.body, materials));
+        Hooks.lost(List.of(new Touching(a, b, caught)), b, front.second);
+        HookMemory.read(caught, HookMemory.write(caught));
+        var remaining = caught.hooks.iterator().next();
+        assertEquals(0.1, remaining.depth);
+        assertEquals(0.002, remaining.slack, 1e-12);
+        assertFalse(Hooks.engaged(remaining, a.body, b.body, materials));
+    }
+
+    @Test
+    void theDeeperBackingPlateKeepsReleasedSamplesFromTheFront() {
+        joinedBite(10, 5, 0, 0);
+    }
+
+    @Test
+    void theDeeperBackingPlateCannotSpendFrontTearingWorkAgain() {
+        joinedBite(0, 0, 0.6, 0.4);
+    }
+
+    private void joinedBite(int clearFront, int clearBack, double spentFront, double spentBack) {
+        Mover a = new Mover(box(ONE, new WorldPoint(0.002, 0, 0), Rotation.IDENTITY, WorldVector.ZERO),
+                0, Outside.NONE, false);
+        Mover b = new Mover(box(TWO, WorldPoint.ORIGIN, Rotation.IDENTITY, WorldVector.ZERO), 1, Outside.NONE, false);
+        var materials = new Materials(TABLE);
+        Hook front = new Hook();
+        front.first = new BlockCell(0, 0, 0);
+        front.second = new BlockCell(0, 0, 0);
+        front.firstDrives = true;
+        front.depth = 0.097;
+        front.area = 0.25;
+        front.way = new double[] {1, 0, 0};
+        front.place = new double[] {1, 0.5, 0.5};
+        front.deepest = new double[] {1, 0.5, 0.5};
+        var u = new ModelVector(0, 0.125, 0);
+        var v = new ModelVector(0, 0, 0.125);
+        front.span = new Hook.Span(u, v, u, v);
+        front.uniform(0.002);
+        Hook back = front.copy();
+        back.second = new BlockCell(1, 0, 0);
+        back.depth = 0.1;
+        back.deepest = new double[] {1.002, 0.5, 0.5};
+        back.uniform(0);
+        front.clear = clearFront;
+        back.clear = clearBack;
+        double capacity = back.area * materials.tear[b.body.materialAt(1, 0, 0)];
+        front.taken = spentFront * capacity;
+        back.taken = spentBack * capacity;
+        for (boolean reverse : List.of(false, true)) {
+            var caught = new LiveContact(contact.id, contact.answer);
+            caught.hooks.add((reverse ? back : front).copy());
+            caught.hooks.add((reverse ? front : back).copy());
+            Hooks.lost(List.of(new Touching(a, b, caught)), b, front.second);
+            HookMemory.read(caught, HookMemory.write(caught));
+            assertEquals(1, caught.hooks.size());
+            var survivor = caught.hooks.iterator().next();
+            assertEquals(0.1, survivor.depth);
+            assertEquals(clearFront | clearBack, survivor.clear);
+            assertEquals((spentFront + spentBack) * capacity, survivor.taken, 1e-9);
+            assertFalse(Hooks.engaged(survivor, a.body, b.body, materials));
+        }
+    }
+
+    @Test
+    void aChangeInWhichBlockYieldsCannotPayForACentimetreWithFourJoules() {
+        var pair = toothPair();
+        var plate = pair.one;
+        var materials = new Materials(TABLE);
+        press(pair, 400000);
+        var original = pair.contact.hooks.iterator().next();
+        var point = original.place;
+        original.place = original.deepest;
+        original.deepest = point;
+        original.firstDrives = !original.firstDrives;
+        original.way = new double[] {-original.way[0], -original.way[1], -original.way[2]};
+        original.clear = 1;
+        plate.body.motion(BodyMotion.still(new WorldPoint(-0.89, 0, 0), Rotation.IDENTITY));
+        press(pair, 4);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        assertEquals(1, pair.contact.hooks.size());
+        var next = pair.contact.hooks.iterator().next();
+        assertEquals(0.100001, next.depth, 1e-9);
+        assertEquals(0.009999, next.slack, 1e-9);
+        assertEquals(1, next.clear);
+        assertFalse(Hooks.engaged(next, pair.first().body, pair.against(pair.first()).body, materials));
+    }
+
+    @Test
+    void aTiltingCornerCannotForgetItsPreviousSidewaysWithdrawal() {
+        var pair = toothPair();
+        var drive = pair.one;
+        drive.body.motion(BodyMotion.still(new WorldPoint(-0.9, -0.0625, 0), Rotation.IDENTITY));
+        press(pair, 400000);
+        Rotation rotation = Rotation.ofAxisAngle(0, 0, 1, 0.001);
+        var arm = rotation.rotate(new ModelVector(1, 0.5, 0.5));
+        var pivot = new WorldPoint(0.09996, 0.5, 0.5).plus(arm.scaled(-1));
+        drive.body.motion(BodyMotion.still(pivot, rotation));
+        press(pair, 40000);
+        HookMemory.read(pair.contact, HookMemory.write(pair.contact));
+        drive.body.motion(BodyMotion.still(pivot.plus(new WorldVector(0, 0.0625, 0)), rotation));
+        drive.look(drive.body.motion());
+        pair.look(new Marks(), 0);
+        var hooks = new Hooks(new Giving(new Materials(TABLE), BreakRules.ALL_BREAK));
+        hooks.add(pair, new PushSolve(new Mover[] {drive, pair.other}), RegionConfig.STEP);
+        assertTrue(pair.contact.hooks.isEmpty(), "the plate has slid 125 mm out of a bite at most 110 mm deep");
+    }
+
+    private Touching toothPair() {
+        var cells = LabHull.box("tooth", LabTables.block("voidcraft:hull_plating"), 1, 1, 1).with(TABLE);
+        Mover a = new Mover(new EngineBody(BodyStart.hull(ONE, cells,
+                BodyMotion.still(new WorldPoint(-0.9, 0, 0), Rotation.IDENTITY)), TABLE), 0, Outside.NONE, false);
+        Mover b = new Mover(new EngineBody(BodyStart.hull(TWO, cells,
+                BodyMotion.still(WorldPoint.ORIGIN, Rotation.IDENTITY)), TABLE), 1, Outside.NONE, false);
+        a.index = 0;
+        b.index = 1;
+        a.before[0] = 1;
+        return new Touching(a, b, new LiveContact(contact.id, contact.answer));
+    }
+
+    private void press(Touching pair, double joulesPerMetreSquared) {
+        pair.one.look(pair.one.body.motion());
+        pair.look(new Marks(), 0);
+        var solve = new PushSolve(new Mover[] {pair.one, pair.other});
+        var giving = new Giving(new Materials(TABLE), BreakRules.ALL_BREAK);
+        var patches = new Patches(giving, solve);
+        patches.add(pair, RegionConfig.STEP);
+        var hooks = new Hooks(giving);
+        hooks.add(pair, solve, RegionConfig.STEP);
+        var face = patches.list.stream().filter(p -> p.face > 0.9).findFirst().orElseThrow();
+        hooks.worn(face, solve, joulesPerMetreSquared * face.face);
+        hooks.hook();
+        assertEquals(1, pair.contact.hooks.size());
+    }
+
+    @Test
     void aTinyTiltOnAWideningPressCannotEraseTheSidewaysWithdrawal() {
         double start = -1.0 / 16;
         Rotation tilt = Turn.about(0, 0, 1, Math.toDegrees(1e-5));
