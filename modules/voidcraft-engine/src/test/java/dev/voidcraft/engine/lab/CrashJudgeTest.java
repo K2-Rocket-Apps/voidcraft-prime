@@ -419,7 +419,8 @@ class CrashJudgeTest {
         CrashReport marked = new CrashReport(r.title(), r.table(), r.steps(), r.meetings(), r.lost(), r.lostByStep(),
                 r.groundLost(), r.worstOverlap(), 1, r.atStake(), r.damage(), r.unpaidShare(), r.debrisShare(),
                 r.energyError(), r.momentumError(), r.faults());
-        CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(), other.ticks(), other.end());
+        CrashRun hidden = new CrashRun(other.scene(), marked, other.recording(), other.story(),
+                other.ticks(), other.end());
         assertTrue(CrashLab.compare(one, hidden).report().has(Fault.Kind.ORDER));
     }
 
