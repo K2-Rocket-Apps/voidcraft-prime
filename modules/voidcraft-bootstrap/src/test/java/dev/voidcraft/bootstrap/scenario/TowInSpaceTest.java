@@ -1,0 +1,119 @@
+package dev.voidcraft.bootstrap.scenario;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.voidcraft.model.helm.DimensionGravity;
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Optional;
+import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * {@code /voidcraftdev scenario tow} in {@code voidcraft:space}, the way the windowless runs of 30 and 31 December
+ * fought it: every hull weighed and turned by her own blocks, nothing under her, no gravity and nothing that slows
+ * her but her own thrusters.
+ *
+ * <p>Live, the Corvette's yank on the forward beam left the Tug pitching, slowly and for ever: All Stop asks a
+ * hovering hull to level and stop turning, and every thruster the Tug had pushed fore or aft along her deck, so
+ * nothing aboard her could turn her about her pitch or roll axes. With her stern pitched off the Drone's line her
+ * stern beam then answered {@code NO_HULL_ON_LINE} at {@code tow-hold}. {@link TractorScenarioIntegrationTest} never
+ * turns a hull, so it never saw it.
+ */
+class TowInSpaceTest {
+
+    private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-0000000005ad");
+
+    @Test
+    @DisplayName("in space the tow is fought to COMPLETED: the Tug is steadied after the yank and her stern beam"
+            + " finds the Drone")
+    void theTowCompletesInSpace() {
+        ScenarioHarness harness = inSpace();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TowScenario()),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start("tow", new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        StringBuilder trace = new StringBuilder();
+        int[] tick = {0};
+        harness.runUntil(manager, 20_000, () -> {
+            if (tick[0]++ % 40 == 0) {
+                run.context().ships().stream().filter(ship -> ship.name().equals(TowScenario.TUG)).findFirst()
+                        .ifPresent(tug -> trace.append(run.currentStep().map(ScenarioStep::label).orElse("-"))
+                                .append(' ').append(harness.world.frameOf(tug.key()).worldAnchor()).append(' ')
+                                .append(new dev.voidcraft.diagnostics.propulsion.PropulsionInspector(harness.propulsion)
+                                        .inspect(tug.key()).map(i -> i.outcome() + " " + i.achieved()).orElse(""))
+                                .append('\n'));
+            }
+            return run.lifecycle().ended();
+        });
+
+        String transcript = String.join("\n", stage.announcements()) + "\n" + poses(harness, run) + trace;
+        System.out.println(transcript);
+        assertEquals(ScenarioLifecycle.COMPLETED, run.lifecycle(), run.failure() + "\n" + transcript);
+        DogfightScenarioIntegrationTest.assertBeats(stage, "forward beam BROKE OVERSTRAINED",
+                "stern beam LATCHED Drone", "reeled in to the standoff", "Drone followed under tow",
+                "stern beam LET GO PUSHED_CLEAR");
+        manager.stop();
+    }
+
+    @Test
+    @DisplayName("in space the forward beam holds the running Corvette about six seconds before she tears off, long"
+            + " enough to watch")
+    void theForwardBeamHoldsTheCorvetteAboutSixSeconds() {
+        ScenarioHarness harness = inSpace();
+        FakeScenarioStage stage = new FakeScenarioStage(harness.world);
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(new TowScenario()),
+                harness.systems, stage);
+        harness.step(null);
+        manager.start("tow", new ScenarioStartRequest(DimensionGravity.SPACE,
+                new WorldPoint(0.5, FakeScenarioStage.SURFACE_Y + 1, 0.5), 0f, Optional.of(PLAYER)));
+        ScenarioRun run = manager.active().orElseThrow();
+        harness.runUntil(manager, 12_000, () -> run.lifecycle().ended() || atStep(run, "corvette-runs"));
+        long ran = harness.systems.now().tick();
+        harness.runUntil(manager, 2_000, () -> run.lifecycle().ended() || !atStep(run, "corvette-runs"));
+        double held = (harness.systems.now().tick() - ran) / 20.0;
+        String transcript = String.join("\n", stage.announcements());
+        DogfightScenarioIntegrationTest.assertBeats(stage, "forward beam BROKE OVERSTRAINED");
+        assertTrue(held >= 5.0 && held <= 8.0, "the forward beam held her " + held + " s\n" + transcript);
+        manager.stop();
+    }
+
+    /** Each hull's attitude as the run ended: a Tug left pitched or rolled points her stern beam off the Drone. */
+    private static String poses(ScenarioHarness harness, ScenarioRun run) {
+        StringBuilder out = new StringBuilder();
+        for (ScenarioShip ship : run.context().ships()) {
+            var frame = harness.world.frameOf(ship.key());
+            var up = frame.rotation().rotate(new dev.voidcraft.model.space.ModelVector(0, 1, 0));
+            var ahead = frame.rotation().rotate(new dev.voidcraft.model.space.ModelVector(0, 0, 1));
+            out.append(String.format(java.util.Locale.ROOT, "%s at %s ahead=(%.3f, %.3f, %.3f) up=(%.3f, %.3f, %.3f)%n",
+                    ship.name(), frame.worldAnchor(), ahead.x(), ahead.y(), ahead.z(), up.x(), up.y(), up.z()));
+            new dev.voidcraft.diagnostics.propulsion.PropulsionInspector(harness.propulsion).inspect(ship.key())
+                    .ifPresent(inspection -> out.append("  ").append(inspection.outcome()).append(" feasible=")
+                            .append(inspection.feasibleCount()).append(" excluded=").append(inspection.excludedCount())
+                            .append(" requested=").append(inspection.requested()).append(" achieved=")
+                            .append(inspection.achieved()).append(" ").append(inspection.exclusionLines())
+                            .append('\n'));
+        }
+        return out.toString();
+    }
+
+    private static boolean atStep(ScenarioRun run, String label) {
+        return run.currentStep().map(step -> step.label().equals(label)).orElse(false);
+    }
+
+    /** Space as the engine flies it: weighed and turned by blocks, rotation integrated, no ground, no gravity. */
+    static ScenarioHarness inSpace() {
+        ScenarioHarness harness = new ScenarioHarness();
+        harness.blockInertia = true;
+        harness.blockMass = ScenarioHarness.ENGINE_MASSES;
+        harness.physicsStepsPerTick = 3;
+        harness.world.linearDamping(0.0);
+        harness.world.integrateRotation(true);
+        harness.world.gravity(DimensionGravity.metresPerSecondSquared(DimensionGravity.SPACE));
+        return harness;
+    }
+}

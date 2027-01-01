@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.mixin;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
+import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
 import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
 import dev.voidcraft.adapter.fabric.client.warp.WarpHold;
 import dev.voidcraft.client.helm.ChaseCamera;
@@ -69,10 +70,10 @@ public abstract class CameraGravityMixin {
         if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        // The Warp camera, watching her go from outside; the Helm's flight view, or a seated pilot's chase view
-        // (ADR-0129 Amendment 2): the same camera behind her.
-        Optional<ChaseCamera.Pose> chase = WarpCamera.camera().or(HelmFlightView::camera)
-                .or(SeatChaseView::camera);
+        // The Warp camera, watching her go from outside; the tractor movie; the Helm's flight view, or a seated
+        // pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
+        Optional<ChaseCamera.Pose> chase = WarpCamera.camera().or(TractorCamera::camera)
+                .or(HelmFlightView::camera).or(SeatChaseView::camera);
         HelmFlightView.resolvedCamera(chase);
         if (chase.isPresent()) {
             WarpHold.elsewhere();

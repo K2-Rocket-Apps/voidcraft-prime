@@ -3,6 +3,7 @@ package dev.voidcraft.persistence.crew;
 import dev.voidcraft.model.crew.CrewShipSnapshot;
 import dev.voidcraft.model.helm.AssistFlags;
 import dev.voidcraft.model.helm.HelmIntent;
+import dev.voidcraft.model.station.CommandPayload;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -53,7 +54,7 @@ final class RecordCodec {
         return read(in, type, 0, CrewCodec.VERSION);
     }
 
-    /** Reads historical assist and handling shapes without consuming the following record fields. */
+    /** Reads historical Helm and target shapes without consuming the following record fields. */
     static CrewShipSnapshot readLegacySnapshot(DataInputStream in, int schema) throws IOException {
         return (CrewShipSnapshot) read(in, CrewShipSnapshot.class, 0, schema);
     }
@@ -215,6 +216,16 @@ final class RecordCodec {
                 throw new CorruptCrewDataException("set repeats an element");
             }
             return set;
+        } else if (raw == CommandPayload.TargetSelectionPayload.class && schema < 4) {
+            // V1–V3 have no aim variant name here. The optional index ends just before the task's priority.
+            long token = in.readLong();
+            OptionalInt index = (OptionalInt) read(in, OptionalInt.class, depth + 1, schema);
+            try {
+                return new CommandPayload.TargetSelectionPayload(token, index);
+            } catch (IllegalArgumentException refused) {
+                throw new CorruptCrewDataException("TargetSelectionPayload refused its stored fields: "
+                        + refused.getMessage(), refused);
+            }
         } else if (raw == AssistFlags.class && schema == 1) {
             // V1 stores exactly these four bits. The compatibility constructor defaults the new three to false;
             // reading the current record shape here would consume emergencyStop and the following task fields.

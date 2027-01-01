@@ -2,6 +2,7 @@ package dev.voidcraft.domain.surface;
 
 import dev.voidcraft.model.block.BlockSection;
 import dev.voidcraft.model.block.BlockTypeId;
+import dev.voidcraft.model.block.OpenCells;
 import java.util.List;
 
 /**
@@ -9,9 +10,9 @@ import java.util.List;
  * whole: {@code ExteriorShellService} (ADR-0148 D2) and the hull surface index (Issue #661). A mask is 64 longs, bit
  * {@link BlockSection#index(int, int, int)} of the section's 4,096 cells.
  *
- * <p><b>What counts as hull.</b> A cell is occupied when its block is not air and the port reports it
- * {@link BlockSection.Entry#solid() solid}. Production reports every non-air block solid, so a slab, a slope, a pane or
- * a torch occupies its whole cell: occupancy is the cell, never the block's shape.
+ * <p><b>What counts as hull.</b> The port reports every non-air block as {@link BlockSection.Entry#solid() solid}.
+ * Keep fittings such as slabs and panes, even when they do not seal a room. Exclude the water, lava and fire that
+ * flow or spread into an open cell. Waterlogged fittings still occupy their cells.
  */
 public final class SectionMasks {
 
@@ -34,7 +35,7 @@ public final class SectionMasks {
         boolean any = false;
         for (int i = 0; i < palette.size(); i++) {
             BlockSection.Entry entry = palette.get(i);
-            solid[i] = !entry.isAir() && entry.solid();
+            solid[i] = entry.solid() && !OpenCells.isOpen(entry.type());
             any |= solid[i];
         }
         return any ? fold(section, solid) : null;

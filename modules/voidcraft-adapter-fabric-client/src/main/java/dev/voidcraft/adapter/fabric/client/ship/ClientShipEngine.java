@@ -3,12 +3,14 @@ package dev.voidcraft.adapter.fabric.client.ship;
 import dev.voidcraft.client.space.HullBox;
 import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.space.BlockRegion;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
+import java.util.function.LongSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -255,6 +257,18 @@ public interface ClientShipEngine {
 
     /** Start a render motion, returning whether the engine took it. */
     boolean startWarp(Level level, long shipId, WarpRenderMotion motion);
+
+    /** The clock every motion is read on: one reading a frame, so two ships of one picture never disagree. */
+    void warpClock(LongSupplier frame);
+
+    /** Where a ship is this frame without what a render motion does to her; as drawn when she has none. */
+    Optional<Matrix4dc> restShipToWorld(Level level, long shipId);
+
+    /** The ships whose nearest point is within so many metres of a place. */
+    List<Long> shipsNear(Level level, double x, double y, double z, double within);
+
+    /** The chunk columns of a near hull that hold blocks, as packed chunk positions; empty when she is not loaded. */
+    LongSet activeColumns(Level level, long shipId);
 
     /** Whether the near renderer currently moves this hull. */
     boolean warpMoving(long shipId);

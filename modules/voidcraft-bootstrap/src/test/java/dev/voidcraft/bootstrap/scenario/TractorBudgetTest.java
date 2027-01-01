@@ -23,10 +23,11 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.Rotation;
 import dev.voidcraft.model.space.ShipFrame;
 import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.tractor.TractorWire;
 import dev.voidcraft.model.tractor.TractorAim;
 import dev.voidcraft.model.tractor.TractorBehaviour;
-import dev.voidcraft.model.tractor.TractorBeamStyle;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.replication.tractor.TractorBeamCoordinator;
 import dev.voidcraft.replication.tractor.TractorBeamProjector;
 import java.lang.management.ManagementFactory;
@@ -103,12 +104,14 @@ class TractorBudgetTest {
         }
 
         // The engages spend the line budget eight a tick, so 64 of them take eight ticks of walks, plus the
-        // pipeline's own ticks from a request to its P7 resolution and the latch ramp's first solve.
-        int latchTicks = harness.runUntil(null, 40, () -> harness.tractors.linkCount() == TUGS * EMITTERS_PER_TUG);
+        // pipeline's own ticks from a request to its P7 resolution, and tractor v2's cold start (boot and charge).
+        int coldStart = TractorTuning.STANDARD.cycle().coldStartTicks();
+        int latchTicks = harness.runUntil(null, 40 + coldStart,
+                () -> harness.tractors.linkCount() == TUGS * EMITTERS_PER_TUG);
         assertEquals(TUGS * EMITTERS_PER_TUG, harness.tractors.linkCount(),
                 "every engage latched: " + events.stream().filter(e -> e.kind() != TractorLinkHook.Kind.LATCHED)
                         .toList());
-        assertTrue(latchTicks <= TUGS * EMITTERS_PER_TUG / BEHAVIOUR.lineChecksPerTick() + 4,
+        assertTrue(latchTicks <= TUGS * EMITTERS_PER_TUG / BEHAVIOUR.lineChecksPerTick() + 4 + coldStart,
                 "the budget, not the fixture, set how long latching took: " + latchTicks + " ticks");
 
         TractorBeamCoordinator coordinator = new TractorBeamCoordinator();
@@ -144,8 +147,8 @@ class TractorBudgetTest {
                 + events.stream().filter(e -> e.kind() == TractorLinkHook.Kind.ENDED).toList());
         assertTrue(peakLineChecks <= BEHAVIOUR.lineChecksPerTick(), "peak line checks " + peakLineChecks);
         assertTrue(peakLineChecks > 0, "held links are re-checked at all");
-        assertEquals(TractorBeamStyle.MAX_BEAMS_PER_SHIP, peakBeams,
-                "a tug holding eight beams shows the per-ship cap of four");
+        assertEquals(Math.min(8, TractorWire.MAX_BEAMS_PER_SHIP), peakBeams,
+                "a tug holding eight beams shows all eight: tractor v2 raised the per-ship cap to twelve");
         double kibPerSecond = wireBytes / 1024.0 / (MEASURED_TICKS / 20.0);
         assertTrue(kibPerSecond <= 24.0 * 0.35 * 0.5,
                 "one observer of all eight tugs is sent " + kibPerSecond + " KiB/s");

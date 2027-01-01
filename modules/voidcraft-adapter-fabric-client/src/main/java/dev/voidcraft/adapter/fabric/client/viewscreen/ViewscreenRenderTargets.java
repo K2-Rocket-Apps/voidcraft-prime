@@ -169,9 +169,19 @@ public final class ViewscreenRenderTargets {
      *     the smallest preset
      */
     public void submitVisual(ViewscreenPose pose, double pixels) {
+        submitVisual(pose, pixels, ViewscreenPose.VERTICAL_FOV_DEGREES);
+    }
+
+    /**
+     * {@link #submitVisual(ViewscreenPose, double)} through a lens of its own: a film's shot.
+     *
+     * @param fovDegrees how much it takes in from top to bottom, degrees
+     */
+    public void submitVisual(ViewscreenPose pose, double pixels, double fovDegrees) {
         submit(Long.MAX_VALUE, 0L, 0.0, ViewscreenSignalState.NO_SIGNAL, Objects.requireNonNull(pose, "pose"));
         Candidate candidate = findCandidate(Long.MAX_VALUE);
         candidate.visual = true;
+        candidate.visualFov = fovDegrees;
         if (Double.isFinite(pixels) && pixels > 0) {
             // As sharp as the screen it covers needs, within the player's viewscreen cap, as a demanded view is.
             var cap = dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder.effective();
@@ -181,6 +191,11 @@ public final class ViewscreenRenderTargets {
                 candidate.seenImage = wanted;
             }
         }
+    }
+
+    /** @return the lens of the local seat view, degrees; tests only */
+    double visualFov() {
+        return findCandidate(Long.MAX_VALUE).visualFov;
     }
 
     /** @return the picture the local seat view is drawn at, while it has one; tests only */
@@ -365,7 +380,8 @@ public final class ViewscreenRenderTargets {
             image = image.within(working.width, working.height);
         }
         int zoom = zoomFor(candidate.viewKey, candidate.zoom);
-        double fov = ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
+        double fov = candidate.visual ? candidate.visualFov
+                : ViewZoom.fovDegrees(ViewscreenPose.VERTICAL_FOV_DEGREES, zoom);
         // The picture fills the target's lower-left corner; bindWrite(true) sets the viewport from these.
         working.viewWidth = image.width();
         working.viewHeight = image.height();
@@ -755,6 +771,7 @@ public final class ViewscreenRenderTargets {
         private long viewKey;
         private long shipId;
         private boolean visual;
+        private double visualFov = ViewscreenPose.VERTICAL_FOV_DEGREES;
         private boolean demanded;
         private double distanceMetres;
         private ViewscreenSignalState signal = ViewscreenSignalState.NO_SIGNAL;

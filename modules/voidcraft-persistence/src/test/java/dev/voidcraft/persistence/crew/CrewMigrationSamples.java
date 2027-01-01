@@ -29,14 +29,30 @@ import dev.voidcraft.model.tractor.TractorMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
-/** The semantic contents of the frozen pre-fighter v1 fixture, without calling a persistence writer. */
+/** The semantic contents of the frozen crew fixtures, without calling a persistence writer. */
 final class CrewMigrationSamples {
 
     private static final ShipKey SHIP = new ShipKey(731L);
 
     private CrewMigrationSamples() {
+    }
+
+    /** V3 centre, indexed subsystem and an unrelated following task with its original fields. */
+    static CrewShipSnapshot versionThreeTargets() {
+        List<CrewTask> tasks = new ArrayList<>();
+        for (int id = 1; id <= 2; id++) {
+            OptionalInt index = id == 1 ? OptionalInt.empty() : OptionalInt.of(37);
+            CrewWork work = new CrewWork.StationOrder(StationCommandKinds.TARGETING_SELECT, CommandTarget.NONE,
+                    new CommandPayload.TargetSelectionPayload(47L + id, index));
+            tasks.add(CrewTask.posted(new CrewTaskId(id), SHIP, StationRoles.TACTICAL, work,
+                    CrewPriority.of(532, 814).dueBy(813L), Optional.of(new BlockCell(3, 7, 2)),
+                    CrewReachability.REACHABLE, "target:" + id, 92L, 20L));
+        }
+        tasks.add(snapshot().tasks().get(16));
+        return new CrewShipSnapshot(SHIP, 19L, 45L, List.of(), tasks);
     }
 
     /** V2's seven independent flags, followed by non-Helm tasks with non-default tails. */

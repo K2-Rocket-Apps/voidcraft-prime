@@ -560,15 +560,19 @@ public final class ScenarioBuild {
                         return;
                     }
                     int before = arena.stream().mapToInt(forced -> forced.chunks().size()).sum();
+                    java.util.Set<Long> held = new java.util.HashSet<>();
+                    arena.forEach(forced -> held.addAll(forced.chunks()));
                     // Released first: a stage forces only a chunk it does not already hold, so a pad's chunks
                     // would otherwise be left out of the new hold and unloaded with the arena.
                     arena.forEach(ctx.stage()::release);
                     List<ScenarioStage.ForcedChunks> kept = new ArrayList<>();
                     try {
+                        Optional<BlockRegion> surveyed = ctx.site().map(ArenaSite::volume);
                         for (BlockRegion ground : ctx.ground()) {
-                            kept.add(ctx.stage().forceLoad(ctx.dimension(),
-                                    ground.min().x() - GROUND_MARGIN_BLOCKS, ground.min().z() - GROUND_MARGIN_BLOCKS,
-                                    ground.max().x() + GROUND_MARGIN_BLOCKS, ground.max().z() + GROUND_MARGIN_BLOCKS));
+                            for (BlockRegion strip : heldRuns(groundHold(ground, surveyed), ground, held)) {
+                                kept.add(ctx.stage().forceLoad(ctx.dimension(),
+                                        strip.min().x(), strip.min().z(), strip.max().x(), strip.max().z()));
+                            }
                         }
                     } finally {
                         ctx.arenaChunks(kept);
@@ -579,6 +583,68 @@ public final class ScenarioBuild {
                     run.beat("Arena: " + after + " of its " + before + " chunks kept loaded, under the pads and pylons"
                             + " the ships stand on; the rest loads as you go near it");
                 }).asStaging();
+    }
+
+    /**
+     * The ground one pad or pylon is held by once the arena is narrowed: it, and {@value #GROUND_MARGIN_BLOCKS} blocks
+     * round it that lie in the surveyed arena.
+     *
+     * <p>The margin is clipped to the arena on x and z because narrowing must never hold more than the arena held: a
+     * pad laid near the arena's edge grew its margin past it, and the Aeternum's three pads were held in 247 chunks
+     * where her whole arena was 221. Nothing beyond the arena was loaded while she was built and stood, so nothing
+     * there is needed once she is narrowed. The pad itself is always held whole, even where it reaches past the edge.
+     *
+     * @param ground the pad or pylon
+     * @param arena the surveyed arena, when the run has one
+     * @return the region to hold
+     */
+    static BlockRegion groundHold(BlockRegion ground, Optional<BlockRegion> arena) {
+        int minX = ground.min().x() - GROUND_MARGIN_BLOCKS;
+        int minZ = ground.min().z() - GROUND_MARGIN_BLOCKS;
+        int maxX = ground.max().x() + GROUND_MARGIN_BLOCKS;
+        int maxZ = ground.max().z() + GROUND_MARGIN_BLOCKS;
+        if (arena.isPresent()) {
+            BlockRegion surveyed = arena.get();
+            minX = Math.min(ground.min().x(), Math.max(surveyed.min().x(), minX));
+            minZ = Math.min(ground.min().z(), Math.max(surveyed.min().z(), minZ));
+            maxX = Math.max(ground.max().x(), Math.min(surveyed.max().x(), maxX));
+            maxZ = Math.max(ground.max().z(), Math.min(surveyed.max().z(), maxZ));
+        }
+        return BlockRegion.between(new BlockCell(minX, ground.min().y(), minZ),
+                new BlockCell(maxX, ground.max().y(), maxZ));
+    }
+
+    /**
+     * The chunks of one pad's {@link #groundHold} to force again once the arena is released: those the run held, and
+     * every chunk of the pad itself, as runs of whole chunks along x, one row of chunks at a time. What the run held
+     * need not be its surveyed arena (a spawn in open space holds only its clearance boxes), so this, and not the
+     * survey, is what makes "never more than it held" true by construction.
+     *
+     * @param hold the pad's hold, from {@link #groundHold}
+     * @param ground the pad or pylon
+     * @param held the packed chunks the run held, {@code (x & 0xffffffffL) | ((long) z << 32)}
+     * @return chunk-aligned regions, at the pad's height
+     */
+    static List<BlockRegion> heldRuns(BlockRegion hold, BlockRegion ground, java.util.Set<Long> held) {
+        List<BlockRegion> runs = new ArrayList<>();
+        int y = ground.min().y();
+        for (int cz = hold.min().z() >> 4; cz <= hold.max().z() >> 4; cz++) {
+            int start = Integer.MIN_VALUE;
+            for (int cx = hold.min().x() >> 4; cx <= (hold.max().x() >> 4) + 1; cx++) {
+                boolean keep = cx <= hold.max().x() >> 4
+                        && (held.contains((cx & 0xffffffffL) | ((long) cz << 32))
+                                || (cx >= ground.min().x() >> 4 && cx <= ground.max().x() >> 4
+                                        && cz >= ground.min().z() >> 4 && cz <= ground.max().z() >> 4));
+                if (keep && start == Integer.MIN_VALUE) {
+                    start = cx;
+                } else if (!keep && start != Integer.MIN_VALUE) {
+                    runs.add(BlockRegion.between(new BlockCell(start << 4, y, cz << 4),
+                            new BlockCell(((cx - 1) << 4) + 15, y, (cz << 4) + 15)));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+        return runs;
     }
 
     /**
@@ -700,7 +766,7 @@ public final class ScenarioBuild {
                             return StepOutcome.CONTINUE;
                         }
                         StepOutcome streamed = stream(run, name, handle.orElseThrow(), ship.hullOrigin(), cursor,
-                                perTick.getAsInt(), true);
+                                perTick.getAsInt(), true, 0L);
                         if (!cursor.hasNext()) {
                             BlockCell from = ship.hullOrigin();
                             cursor.source.rooms().forEach((cell, room) -> ctx.systems().rooms().name(ship.key(),
@@ -846,6 +912,31 @@ public final class ScenarioBuild {
     }
 
     /**
+     * {@link #keepOnlyHerExtent(ScenarioRun, String, Holder)} for a hull streamed into a {@link ChunkLoad}: the
+     * {@value #STREAMED_SHIPYARD_MARGIN} blocks round her bounds were room to stream her into, and every one of their
+     * chunks, forced, ticked every tick after she was built. Her own chunks are loaded already, so they are forced in
+     * this tick.
+     */
+    private static void keepOnlyHerExtent(ScenarioRun run, String name, ChunkLoad shipyard) {
+        ScenarioContext ctx = run.context();
+        if (shipyard == null || keepWholeArena(run)) {
+            return;
+        }
+        Optional<ShipHandle> handle = handle(ctx, ctx.ship(name).key());
+        if (handle.isEmpty()) {
+            return;
+        }
+        var extent = ctx.systems().blocks().extentOf(handle.orElseThrow());
+        if (!extent.isAvailable()) {
+            return;
+        }
+        BlockRegion blocks = extent.orElseThrow();
+        int before = shipyard.narrowTo(ctx.stage(), ctx.dimension(), blocks.min().x(), blocks.min().z(),
+                blocks.max().x(), blocks.max().z());
+        run.note(name + " shipyard narrowed from " + before + " chunks to " + shipyard.chunks());
+    }
+
+    /**
      * The most block mutations a streamed build commits in one server tick, unless the server was
      * started with {@code -Dvoidcraft.scenario.buildMutationsPerTick=N}. One plan is always
      * committed whole, so a tick may run over by at most one plan.
@@ -946,6 +1037,33 @@ public final class ScenarioBuild {
         /** @return how many chunks this load forced that were not already forced */
         int chunks() {
             return forced.stream().mapToInt(slice -> slice.chunks().size()).sum();
+        }
+
+        /**
+         * Un-forces everything this load forced and forces one box in its place, all in this tick, a strip of
+         * {@value #CHUNKS_FORCED_PER_TICK} chunks a call (a stage forces no more than 512 at once): for chunks that are
+         * loaded already, so in the background, which loads nothing. Released first, as {@code keepOnlyHerExtent}
+         * does, because a stage forces only a chunk it does not already hold.
+         *
+         * @param stage the world
+         * @param dimension where
+         * @param minX lowest block x
+         * @param minZ lowest block z
+         * @param maxX highest block x
+         * @param maxZ highest block z
+         * @return how many chunks it forced before
+         */
+        int narrowTo(ScenarioStage stage, DimensionKey dimension, int minX, int minZ, int maxX, int maxZ) {
+            int before = chunks();
+            release(stage);
+            for (int cz = minZ >> 4; cz <= maxZ >> 4; cz++) {
+                for (int cx = minX >> 4; cx <= maxX >> 4; cx += CHUNKS_FORCED_PER_TICK) {
+                    int toX = Math.min(maxX >> 4, cx + CHUNKS_FORCED_PER_TICK - 1);
+                    forced.add(stage.forceLoadInBackground(dimension, cx << 4, cz << 4, (toX << 4) + 15,
+                            (cz << 4) + 15));
+                }
+            }
+            return before;
         }
 
         /**
@@ -1149,7 +1267,7 @@ public final class ScenarioBuild {
                         return awaitReturn(ctx, ship);
                     }
                     StepOutcome streamed = stream(run, name, handle.orElseThrow(), at.value, cursor,
-                            tunedMutationsPerTick(run), false);
+                            tunedMutationsPerTick(run), false, tunedNanosPerTick(run));
                     if (!cursor.hasNext()) {
                         run.beat(name + " built: " + cursor.summary(ctx.now().tick()));
                     }
@@ -1173,6 +1291,7 @@ public final class ScenarioBuild {
                         // Every block is in and discovery has authored her: the next clean topology
                         // reconciles her whole, and every room she has gets its air at once.
                         run.context().systems().atmosphere().arrived(ship.key());
+                        keepOnlyHerExtent(run, name, shipyard.value);
                         return StepOutcome.DONE;
                     }
                     String summary = String.join(", ", missing);
@@ -1199,13 +1318,20 @@ public final class ScenarioBuild {
      * @param perTick how many blocks a tick may commit
      * @param exactly whether that is never passed, for which a section is split if it has to be; if not, the last plan
      *     of a tick may run over it
+     * @param nanosPerTick how long the tick may spend here before it leaves its next plan to the next tick, or zero for
+     *     no time budget; at least one plan goes in every tick. Only for a build that is not {@code exactly}: there
+     *     a plan's size depends on nothing but the cursor, so a time budget changes how many plans go in a tick and
+     *     never which blocks a plan holds or their order
      * @return done once every block is in
      */
     private static StepOutcome stream(ScenarioRun run, String name, ShipHandle ship, BlockCell at, StreamCursor cursor,
-            int perTick, boolean exactly) {
+            int perTick, boolean exactly, long nanosPerTick) {
         ScenarioContext ctx = run.context();
         int committedThisTick = 0;
-        while (committedThisTick < perTick && cursor.hasNext()) {
+        ScenarioStage clock = ctx.stage();
+        long tickStarted = nanosPerTick == 0 ? 0L : clock.nanoTime();
+        while (committedThisTick < perTick && cursor.hasNext()
+                && (committedThisTick == 0 || nanosPerTick == 0 || clock.nanoTime() - tickStarted < nanosPerTick)) {
             List<BlockMutation> mutations = cursor.peekPlan(at, exactly
                     ? Math.min(STREAMED_PLAN_MUTATIONS, perTick - committedThisTick) : STREAMED_PLAN_MUTATIONS);
             long started = System.nanoTime();
@@ -1235,6 +1361,11 @@ public final class ScenarioBuild {
         OptionalInt asked = run.definition().hullBlocksPerTick();
         return asked.isEmpty() ? asked
                 : OptionalInt.of(Math.max(1, Math.min(asked.getAsInt(), tunedMutationsPerTick(run))));
+    }
+
+    /** The server's time budget for a streamed hull's tick, or none (zero) on a stage without server tuning. */
+    private static long tunedNanosPerTick(ScenarioRun run) {
+        return run.context().stage().buildTuning().map(ScenarioStage.BuildTuning::nanosPerTick).orElse(0L);
     }
 
     private static int tunedMutationsPerTick(ScenarioRun run) {
@@ -1331,6 +1462,10 @@ public final class ScenarioBuild {
         private int within;
         private int planSections;
         private int planWithin;
+        /** The last section a plan generated, by index and origin, kept because the next plan starts with it. */
+        private int keptIndex = -1;
+        private BlockCell keptOrigin;
+        private List<BlockMutation> keptSection = List.of();
         private final List<Long> commitNanos = new ArrayList<>();
         long blocks;
         int plans;
@@ -1345,6 +1480,9 @@ public final class ScenarioBuild {
             within = 0;
             planSections = 0;
             planWithin = 0;
+            keptIndex = -1;
+            keptOrigin = null;
+            keptSection = List.of();
             blocks = 0;
             plans = 0;
             stalls = 0;
@@ -1362,28 +1500,16 @@ public final class ScenarioBuild {
         /**
          * The next plan's mutations: whole sections from the cursor until the plan would pass {@code limit} blocks. A
          * section that is over the limit by itself is taken in parts; at {@value #STREAMED_PLAN_MUTATIONS}, all a
-         * section can hold, none is. Not consumed until {@link #accept}.
+         * section can hold, none is. Not consumed until {@link #accept}. The last section generated is kept: a plan
+         * that stops before it, or inside it, leaves it for the next plan, which then does not generate it again.
          */
         List<BlockMutation> peekPlan(BlockCell origin, int limit) {
             List<BlockMutation> mutations = new ArrayList<>();
             int taken = 0;
             int index = next;
             while (index < sections.size()) {
-                List<BlockMutation> section = new ArrayList<>();
-                source.fillSection(sections.get(index), new HullSource.Sink() {
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
-                        place(x, y, z, type, facing, BlockProperties.NONE);
-                    }
-
-                    @Override
-                    public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
-                            BlockProperties properties) {
-                        section.add(new BlockMutation.SetBlock(
-                                new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
-                                properties));
-                    }
-                });
+                List<BlockMutation> section = index == keptIndex && origin.equals(keptOrigin)
+                        ? keptSection : generate(index, origin);
                 List<BlockMutation> left = index == next ? section.subList(within, section.size()) : section;
                 if (taken > 0 && mutations.size() + left.size() > limit) {
                     break;
@@ -1400,6 +1526,28 @@ public final class ScenarioBuild {
             planSections = taken;
             planWithin = 0;
             return mutations;
+        }
+
+        private List<BlockMutation> generate(int index, BlockCell origin) {
+            List<BlockMutation> section = new ArrayList<>();
+            source.fillSection(sections.get(index), new HullSource.Sink() {
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing) {
+                    place(x, y, z, type, facing, BlockProperties.NONE);
+                }
+
+                @Override
+                public void place(int x, int y, int z, BlockTypeId type, Optional<BlockFacing> facing,
+                        BlockProperties properties) {
+                    section.add(new BlockMutation.SetBlock(
+                            new BlockCell(origin.x() + x, origin.y() + y, origin.z() + z), type, facing,
+                            properties));
+                }
+            });
+            keptIndex = index;
+            keptOrigin = origin;
+            keptSection = section;
+            return section;
         }
 
         void accept(int mutations, long nanos) {

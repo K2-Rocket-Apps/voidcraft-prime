@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "voidcraft:block/structural_scanner" },
+    "facing=east": { "model": "voidcraft:block/structural_scanner", "y": 90 },
+    "facing=south": { "model": "voidcraft:block/structural_scanner", "y": 180 },
+    "facing=west": { "model": "voidcraft:block/structural_scanner", "y": 270 },
+    "facing=up": { "model": "voidcraft:block/structural_scanner", "x": 270 },
+    "facing=down": { "model": "voidcraft:block/structural_scanner", "x": 90 }
+  }
+}

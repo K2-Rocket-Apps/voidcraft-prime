@@ -29,6 +29,25 @@ import org.junit.jupiter.api.Test;
  * id, and each bank key's id is pinned to its meaning — a key's id is all the server reads.
  */
 class TacticalButtonIdTest {
+    @Test
+    void holdFireIsDistinctFromTheEngagementToggleAndTheViewer() {
+        assertEquals(124, TacticalFireControlButtons.HOLD_FIRE);
+        assertTrue(ViewerButtons.requestOf(TacticalFireControlButtons.HOLD_FIRE).isEmpty());
+        assertTrue(TacticalFireControlButtons.HOLD_FIRE != BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
+    }
+
+    @Test
+    void familyKeyCanOnlyNameOneOfTheFourBankFamilies() {
+        for (var family : BankFamily.values()) {
+            assertEquals(family, TacticalGunPacket.family(TacticalGunPacket.key(family)));
+        }
+        for (int key = 0; key <= 255; key++) {
+            if (key == 0 || key > 4) {
+                assertTrue(TacticalGunPacket.family(key) == null);
+            }
+        }
+    }
+
 
     private static final ShipKey SHIP = new ShipKey(42L);
 
@@ -68,6 +87,14 @@ class TacticalButtonIdTest {
         ids.add(BridgeStationBlockEntity.BUTTON_TACTICAL_WINDOW_DENY);
         ids.addAll(bankIds());
         ids.addAll(tractorIds());
+        // Plan 3.1 (ADR-0191): the aim keys.
+        ids.addAll(TacticalAimButtons.ids());
+        // ADR-0192: the fire-control array's three mode keys.
+        ids.add(TacticalFireControlButtons.PASSIVE);
+        ids.add(TacticalFireControlButtons.ACTIVE);
+        ids.add(TacticalFireControlButtons.FOCUSED);
+        ids.add(TacticalFireControlButtons.SCAN_TARGET);
+        ids.add(TacticalFireControlButtons.HOLD_FIRE);
         return ids;
     }
 

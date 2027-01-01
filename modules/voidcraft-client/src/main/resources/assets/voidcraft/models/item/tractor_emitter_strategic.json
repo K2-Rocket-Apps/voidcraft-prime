@@ -1,3 +1,6 @@
 {
-  "parent": "voidcraft:block/tractor_emitter_strategic"
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "voidcraft:item/tractor_emitter_strategic"
+  }
 }

@@ -12,11 +12,13 @@ import dev.voidcraft.adapter.vs.client.warp.WarpRenderMatrix;
 import dev.voidcraft.client.space.HullBox;
 import dev.voidcraft.contract.warp.WarpRenderMotion;
 import dev.voidcraft.model.space.BlockRegion;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.LongPredicate;
+import java.util.function.LongSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -172,6 +174,26 @@ final class VsClientShipEngine implements ClientShipEngine {
     @Override
     public boolean startWarp(Level level, long shipId, WarpRenderMotion motion) {
         return VsWarpRenderMotion.start(level, shipId, motion);
+    }
+
+    @Override
+    public void warpClock(LongSupplier frame) {
+        VsWarpRenderMotion.clock(frame);
+    }
+
+    @Override
+    public Optional<Matrix4dc> restShipToWorld(Level level, long shipId) {
+        return VsWarpRenderMotion.restShipToWorld(level, shipId);
+    }
+
+    @Override
+    public List<Long> shipsNear(Level level, double x, double y, double z, double within) {
+        return VsClientShipTransforms.shipsNear(level, x, y, z, within);
+    }
+
+    @Override
+    public LongSet activeColumns(Level level, long shipId) {
+        return VsClientNearHulls.activeColumns(level, shipId);
     }
 
     @Override

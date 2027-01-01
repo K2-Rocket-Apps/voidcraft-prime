@@ -72,6 +72,8 @@ class PowerAllocationSystemTest {
         ThrusterTypes.registerInto(catalog);
         LauncherTypes.registerInto(catalog);
         HullCameraTypes.registerInto(catalog);
+        dev.voidcraft.domain.tractor.TractorTypes.registerInto(catalog);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerInto(catalog);
         registry = new ComponentRegistry(catalog);
         topology = new PowerNetworkSystem(
                 registry, new PowerTopologyScheduler(
@@ -442,6 +444,41 @@ class PowerAllocationSystemTest {
     }
 
     @Test
+    @DisplayName("tractor v2: a cold emitter with nothing to do stands by on 5% of its draw; a reservation replaces it")
+    void aColdTractorEmitterIsAStandingLoad() {
+        ShipKey ship = admit(18);
+        register(ship, PowerTypes.GENERATOR, cell(0), 64, 16);
+        ComponentRecord emitter = registry.register(
+                ship,
+                dev.voidcraft.domain.tractor.TractorTypes.EMITTER,
+                new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(100, 100),
+                ComponentOperatingState.OPERATIONAL,
+                Optional.of(dev.voidcraft.model.tractor.TractorEmitterExtension.initial(
+                        dev.voidcraft.domain.tractor.TractorTypes.EMITTER)),
+                ComponentCause.FIXTURE,
+                stamp()).orElseThrow();
+        drain(ship);
+        int standby = dev.voidcraft.model.tractor.TractorTuning.STANDARD
+                .phaseDrawWatts(dev.voidcraft.model.tractor.TractorEmitterPhase.COLD);
+        assertEquals(12, standby, "5% of the standard emitter's 240 W");
+
+        PowerAllocationView idle = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(standby, idle.attached().get(emitter.key()).demand());
+
+        allocation.reserveTransient(handle(ship), emitter.key(), 120).orElseThrow();
+        PowerAllocationView booting = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertEquals(120, booting.attached().get(emitter.key()).demand(),
+                "a phase's own reservation already holds the standby share; it is not added twice");
+
+        registry.update(emitter.key(), ship, registry.get(emitter.key(), ship).orElseThrow().revision(),
+                new ComponentHealth(100, 100), ComponentOperatingState.INOPERATIVE, emitter.extension(),
+                ComponentCause.EXPLICIT_MUTATION, stamp()).orElseThrow();
+        PowerAllocationView off = allocation.solve(handle(ship), stamp()).orElseThrow();
+        assertFalse(off.attached().containsKey(emitter.key()), "an emitter switched off draws nothing");
+    }
+
+    @Test
     @DisplayName("a powered hull camera is a continuous attached view load")
     void hullCameraDrawsContinuousAttachedPower() {
         ShipKey ship = admit(17);
@@ -466,6 +503,24 @@ class PowerAllocationSystemTest {
                 view.attached().get(camera.key()).demand());
         assertEquals(HullCameraTypes.TUNING.powerDrawWatts(),
                 view.attached().get(camera.key()).served());
+    }
+
+    /** ADR-0186: a warp scanner listens all the time, so it is a continuous load of its class's draw. */
+    @Test
+    void aWarpScannerIsAContinuousLoadOfItsClass() {
+        ShipKey ship = admit(18);
+        register(ship, PowerTypes.GENERATOR, cell(0), 2_000, 16);
+        ComponentRecord scanner = registry.registerGraded(ship,
+                dev.voidcraft.domain.sensor.WarpScannerTypes.WARP_SCANNER,
+                dev.voidcraft.model.component.ComponentGrade.SUPERCAPITAL, new ComponentPlacement(cell(1), UP),
+                new ComponentHealth(600, 600), ComponentOperatingState.OPERATIONAL, Optional.empty(),
+                ComponentCause.FIXTURE, stamp()).orElseThrow();
+        drain(ship);
+
+        PowerAllocationView view = allocation.solve(handle(ship), stamp()).orElseThrow();
+
+        assertEquals(480, view.attached().get(scanner.key()).demand());
+        assertEquals(480, view.attached().get(scanner.key()).served());
     }
 
     @Test

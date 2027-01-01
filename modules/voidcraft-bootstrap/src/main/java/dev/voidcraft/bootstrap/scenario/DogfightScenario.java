@@ -559,6 +559,19 @@ public final class DogfightScenario implements ScenarioDefinition {
     static List<ScenarioStep> warship(
             ScenarioLifecycle phase, String name, java.util.function.Function<ScenarioRun, BlockCell> plate,
                     int slide) {
+        return warship(phase, name, plate, slide, ScenarioHulls::warship);
+    }
+
+    /**
+     * As {@link #warship(ScenarioLifecycle, String, java.util.function.Function, int)}, built from another fit of the
+     * same hull, such as the ambush's {@link ScenarioHulls#patrolWarship}.
+     *
+     * @param hull the blueprint
+     * @return the steps
+     */
+    static List<ScenarioStep> warship(
+            ScenarioLifecycle phase, String name, java.util.function.Function<ScenarioRun, BlockCell> plate,
+                    int slide, java.util.function.Supplier<Blueprint> hull) {
         List<ScenarioStep> steps = new ArrayList<>();
         String key = ScenarioShip.keyOf(name);
         steps.add(ScenarioBuild.pad(phase, key + "-pad", r -> {
@@ -568,10 +581,10 @@ public final class DogfightScenario implements ScenarioDefinition {
         }));
         steps.addAll(ScenarioBuild.ship(phase, name, plate,
                 (r, ship) -> offset(ship.plateCentre(), ScenarioHulls.WARSHIP_FROM_PLATE),
-                (r, ship) -> ScenarioHulls.warship(),
+                (r, ship) -> hull.get(),
                 warshipFitted()));
         steps.add(ScenarioStep.act(phase, key + "-built", "announce the ship", r ->
-                r.beat(name + " built: " + ScenarioHulls.warship().size() + " blocks, "
+                r.beat(name + " built: " + hull.get().size() + " blocks, "
                         + r.context().systems().registry().recordsOf(r.context().ship(name).key()).size()
                         + " components discovered")));
         return steps;

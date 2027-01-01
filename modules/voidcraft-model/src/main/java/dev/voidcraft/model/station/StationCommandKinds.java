@@ -165,6 +165,22 @@ public final class StationCommandKinds {
             CommandDisposition.DESIRED_STATE);
 
     /**
+     * A fire-control array's commanded mode (ADR-0192, plan 3.9 R3). The array serves the guns, so its mode is
+     * Tactical's WEAPONS-domain control rather than Science's; desired state, as {@link #SENSOR_SET_MODE} is.
+     */
+    public static final StationCommandKind SENSOR_SET_FIRE_CONTROL_MODE = new StationCommandKind(
+            "voidcraft", "sensor.set_fire_control_mode", CommandDomain.WEAPONS,
+            CommandDisposition.DESIRED_STATE);
+
+    /** Science requests one region of a plotted contact, or returns to automatic survey selection. */
+    public static final StationCommandKind SENSOR_SET_SCAN_FOCUS = new StationCommandKind(
+            "voidcraft", "sensor.set_scan_focus", CommandDomain.SENSORS, CommandDisposition.DESIRED_STATE);
+
+    /** Tactical borrows one working survey array to focus on its own standing designation (plan 3.9 R3). */
+    public static final StationCommandKind SENSOR_SCAN_TARGET = new StationCommandKind(
+            "voidcraft", "sensor.scan_target", CommandDomain.WEAPONS, CommandDisposition.DESIRED_STATE);
+
+    /**
      * Tactical's designated contact and optional subsystem. Desired state rather than an action:
      * a designation is a standing selection, and losing one of two designations in a tick is
      * losing an intermediate aim point, not losing a shot.
@@ -180,6 +196,14 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind EWAR_SET_MODE = new StationCommandKind(
             "voidcraft", "ewar.set_mode", CommandDomain.SENSORS,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Science marking one part of a contact for Tactical on the same ship, or clearing the mark (plan 3.1,
+     * ADR-0191). SENSORS-domain desired state: a newer mark supersedes an older one.
+     */
+    public static final StationCommandKind SENSOR_MARK_SUBSYSTEM = new StationCommandKind(
+            "voidcraft", "sensor.mark_subsystem", CommandDomain.SENSORS,
             CommandDisposition.DESIRED_STATE);
 
     /**
@@ -250,6 +274,37 @@ public final class StationCommandKinds {
     public static final StationCommandKind TRACTOR_SET_LENGTH = new StationCommandKind(
             "voidcraft", "tractor.set_length", CommandDomain.TRACTOR,
             CommandDisposition.ACTION);
+
+    /**
+     * One of the crew's switches on a tractor emitter, or on every emitter aboard (tractor v2): Arm, Stay armed,
+     * Auto re-latch, Power. An action: two different switches on one emitter pressed in one tick must not coalesce
+     * into the last.
+     */
+    public static final StationCommandKind TRACTOR_SET_SWITCH = new StationCommandKind(
+            "voidcraft", "tractor.set_switch", CommandDomain.TRACTOR,
+            CommandDisposition.ACTION);
+
+    /**
+     * The ship's tractor level (tractor v2): Manual, Auto group or Auto catch. A desired state: two presses in one tick
+     * leave the last.
+     */
+    public static final StationCommandKind TRACTOR_SET_AUTO_LEVEL = new StationCommandKind(
+            "voidcraft", "tractor.set_auto_level", CommandDomain.TRACTOR,
+            CommandDisposition.DESIRED_STATE);
+
+    /**
+     * Engage or Release for the seat's designated hull (tractor v2): her group, at Manual every emitter in position,
+     * at an automatic level one lead and the help the group calls. A desired state: two presses in one tick leave the
+     * last.
+     */
+    public static final StationCommandKind TRACTOR_GROUP = new StationCommandKind(
+            "voidcraft", "tractor.group", CommandDomain.TRACTOR, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * One edit to the ship's auto catch list (tractor v2). An action: adding two ships in one tick adds both.
+     */
+    public static final StationCommandKind TRACTOR_AUTO_CATCH = new StationCommandKind(
+            "voidcraft", "tractor.auto_catch", CommandDomain.TRACTOR, CommandDisposition.ACTION);
 
     /**
      * One press on the main viewer's controls (ADR-0078 D3): show a sector or the chase view, track,
@@ -341,6 +396,22 @@ public final class StationCommandKinds {
      */
     public static final StationCommandKind NAV_SET_ROUTE = new StationCommandKind(
             "voidcraft", "nav.set_route", CommandDomain.NAVIGATION, CommandDisposition.DESIRED_STATE);
+
+    /**
+     * INTERCEPT (ADR-0186): the Helm plans a route to the end of the lane a field her warp scanner reads is lined up
+     * on, and arms her warp for it. NAVIGATION, under the Helm's lease, beside the route it confirms. An action:
+     * each press plans from where she and the field are now.
+     */
+    public static final StationCommandKind NAV_INTERCEPT = new StationCommandKind(
+            "voidcraft", "nav.intercept", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
+
+    /**
+     * SLIPSTREAM (ADR-0187): the Helm pursues a field or a wake her warp scanner reads, to break into its bubble on a
+     * side, or calls the chase off. NAVIGATION, under the Helm's lease, as INTERCEPT is; an action, each press decided
+     * from where both ships are now.
+     */
+    public static final StationCommandKind NAV_SLIPSTREAM = new StationCommandKind(
+            "voidcraft", "nav.slipstream", CommandDomain.NAVIGATION, CommandDisposition.ACTION);
 
     /**
      * ENGAGE ALL on or off (ADR-0087): hand the ship's Helm and Tactical to the engagement automation,
@@ -717,6 +788,16 @@ public final class StationCommandKinds {
                 DRONE_FABRICATE,
                 DRONE_CANCEL_FABRICATION,
                 DRONE_SERVICE,
-                POWER_RELEASE_LIFE_SUPPORT_LOCK);
+                SENSOR_MARK_SUBSYSTEM,
+                SENSOR_SET_FIRE_CONTROL_MODE,
+                SENSOR_SCAN_TARGET,
+                SENSOR_SET_SCAN_FOCUS,
+                POWER_RELEASE_LIFE_SUPPORT_LOCK,
+                NAV_INTERCEPT,
+                NAV_SLIPSTREAM,
+                TRACTOR_SET_SWITCH,
+                TRACTOR_SET_AUTO_LEVEL,
+                TRACTOR_GROUP,
+                TRACTOR_AUTO_CATCH);
     }
 }

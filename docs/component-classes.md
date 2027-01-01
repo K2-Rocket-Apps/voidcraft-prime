@@ -229,11 +229,13 @@ family of those two classes has a model of its own from the other three, which s
 each family's five classes side by side.
 
 The supercapital and strategic weapon and defence parts (beam and spinal mounts, phaser array, launchers, magazine,
-point defence, Nullstar and decoy launchers, jammer, tractor, shield and hull field emitters, cloaking device) have
+point defence, Nullstar and decoy launchers, jammer, shield and hull field emitters, cloaking device) have
 models of their own, drawn by `python3 scripts/render-five-class-weapons.py` to the rules in
 [`design/five-class-model-look.md`](design/five-class-model-look.md). `--preview DIR` writes a picture of each and
-changes nothing else; `./gradlew checkFiveClassWeapons testFiveClassWeapons` (part of `build`) fails when a committed
-file differs from the script or a model breaks those rules.
+changes nothing else. The tractor emitter is not among them: `TractorLook` draws all five of its classes from one
+model, and its block is only the plate under it (`EmitterBlockModelTest`).
+`./gradlew checkFiveClassWeapons testFiveClassWeapons` (part of `build`) fails when a committed file differs from the
+script or a model breaks those rules.
 
 The flak cannons of those two classes are drawn by `python3 scripts/render-five-class-flak.py`: the base as a block
 model, and the turret as one mesh a class in `assets/voidcraft/turret/`, which `FlakCannonRenderer` draws in parts

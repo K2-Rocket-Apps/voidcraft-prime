@@ -245,6 +245,9 @@ final class ShipEngineBindingTest {
                 "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"LevelBlockChangeMixin\"]}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("pace"), RESOURCES + "voidcraft.unload-pace.mixins.json",
                 "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"ChunkMapUnloadPaceMixin\"]}\n"));
+        assertEquals(List.of(), codesForResource(work.resolve("spawn"), RESOURCES + "voidcraft.spawn-check.mixins.json",
+                "{\"package\": \"dev.voidcraft.adapter.vs.mixin\", \"mixins\": [\"ChunkMapSpawnCheckInvoker\", "
+                        + "\"ChunkMapSpawnCheckMixin\"]}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("metadata"), RESOURCES + "fabric.mod.json",
                 "{\"depends\": {\"valkyrienskies\": \"*\"}}\n"));
         assertEquals(List.of(), codesForResource(work.resolve("mass"),

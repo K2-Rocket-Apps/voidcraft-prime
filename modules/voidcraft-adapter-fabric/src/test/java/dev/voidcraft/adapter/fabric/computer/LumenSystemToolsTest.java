@@ -39,8 +39,13 @@ import dev.voidcraft.model.station.CommandTarget;
 import dev.voidcraft.model.station.StationCommandKind;
 import dev.voidcraft.model.station.StationCommandKinds;
 import dev.voidcraft.model.station.StationRoles;
+import dev.voidcraft.model.tractor.TractorAim;
+import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorEmitterSwitch;
+import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalDouble;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -91,6 +96,60 @@ class LumenSystemToolsTest {
         return assertInstanceOf(ConsoleActionTool.Plan.Refuse.class, plan(name, arguments), name).explanation();
     }
 
+    /** Plan 3.1 (ADR-0191): the Target page's aim keys are one choice on the designate tool. */
+    @Test
+    void weaponsDesignateTakesTheTargetPagesAims() {
+        var ship = new dev.voidcraft.model.targeting.AimSpec.Salvo(
+                dev.voidcraft.model.targeting.AimSpec.Salvo.SHIP);
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, ship), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "disable_ship").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec
+                .SystemClass(dev.voidcraft.model.targeting.TargetSystem.PROPULSION)), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "engines").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, new dev.voidcraft.model.targeting.AimSpec
+                .Area(dev.voidcraft.model.targeting.HullArea.STERN_UPPER)), submitted("weapons_designate",
+                JsonValue.object().put("contact_token", 5).put("aim", "stern_upper").build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, dev.voidcraft.model.targeting.AimSpec
+                .scienceMark()), submitted("weapons_designate", JsonValue.object().put("contact_token", 5)
+                .put("aim", "science_mark").build(), StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, OptionalInt.of(2)), submitted(
+                "weapons_designate", JsonValue.object().put("contact_token", 5).put("subsystem_index", 2).build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertEquals(new CommandPayload.TargetSelectionPayload(5L, OptionalInt.empty()), submitted(
+                "weapons_designate", JsonValue.object().put("contact_token", 5).build(),
+                StationCommandKinds.TARGETING_SELECT).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("weapons_designate", JsonValue.object()
+                .put("contact_token", 5).put("aim", "engines").put("subsystem_index", 2).build()));
+    }
+
+    /**
+     * Plan 3.1: Science's MARK FOR TACTICAL and CLEAR MARK keys, a choice on Science's one sensor tool (as focus is,
+     * ADR-0192 D8) rather than a tool of their own, so the family costs the catalog one tool.
+     */
+    @Test
+    void sensorModeMarkMarksOrClearsAPartForTactical() {
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.of(3)), submitted("sensor_mode",
+                JsonValue.object().put("mode", "mark").put("contact_token", 7).put("subsystem_index", 3).build(),
+                StationCommandKinds.SENSOR_MARK_SUBSYSTEM).payload());
+        assertEquals(new CommandPayload.SubsystemMarkPayload(7L, OptionalInt.empty()), submitted("sensor_mode",
+                JsonValue.object().put("mode", "mark").put("contact_token", 7).build(),
+                StationCommandKinds.SENSOR_MARK_SUBSYSTEM).payload());
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").build()).contains("contact_token"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").put("contact_token", 7)
+                .put("array", 1).build()).contains("no array"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "mark").put("contact_token", 7)
+                .put("region", 2).build()).contains("no array"));
+        // A part index belongs to a mark only: focus and an array's mode refuse it rather than drop it.
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "focus").put("contact_token", 7)
+                .put("subsystem_index", 3).build()).contains("subsystem_index"));
+        assertTrue(refused("sensor_mode", JsonValue.object().put("mode", "active").put("array", 1)
+                .put("subsystem_index", 3).build()).contains("subsystem_index"));
+        assertTrue(ConsoleTools.all().stream().noneMatch(tool -> tool.descriptor().name().equals("sensors_mark")));
+    }
+
     @Test
     void defenseOrderPressesTheDefenseConsolesKeysInOrder() {
         assertEquals(new CommandPayload.DefensePolarizationPayload(true), submitted("defense_order",
@@ -125,12 +184,59 @@ class LumenSystemToolsTest {
                 AutomationSwitch.RETURN_FIRE, false)), submitted("automation_switch", JsonValue.object()
                         .put("automation", "return_fire").put("on", false).build(),
                         StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_ENGAGE, true)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_engage").put("on", true).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
+        assertEquals(new CommandPayload.AutomationEditPayload(new AutomationEdit.SetSwitch(
+                AutomationSwitch.WARP_FOLLOW_PURSUIT, false)), submitted("automation_switch", JsonValue.object()
+                        .put("automation", "warp_follow_pursuit").put("on", false).build(),
+                        StationCommandKinds.AUTOMATION_REQUEST_EDIT).payload());
         assertEquals(new CommandPayload.TransportersEnabledPayload(false), submitted("transporters_power",
                 JsonValue.object().put("on", false).build(), StationCommandKinds.TRANSPORTER_SET_ENABLED).payload());
         TransporterConsoles.install(new LumenTransporterToolsTestSource(5));
         assertEquals(new CommandPayload.TransporterStandbyPayload(5, true), submitted("transporter_standby",
                 JsonValue.object().put("standby", true).build(), StationCommandKinds.TRANSPORTER_SET_STANDBY)
                 .payload());
+    }
+
+    @Test
+    void tractorModePressesTheOperationsGroupKeysWhenNoEmitterIsNamed() {
+        // The survey branch leaves the catalog 151 characters under its bound: the group keys are choices of
+        // tractor_mode, as MARK is of sensor_mode, not a tool of their own.
+        assertTrue(ConsoleTools.all().stream().noneMatch(tool -> tool.descriptor().name().equals("tractor_group")),
+                "no tractor_group tool");
+        CommandTarget ship = new CommandTarget.OnShip(SHIP);
+        ConsoleActionTool.Plan.Submit engage = submitted("tractor_mode", JsonValue.object().put("mode", "tow")
+                .build(), StationCommandKinds.TRACTOR_GROUP);
+        assertEquals(ship, engage.target(), "no emitter named: the group on the designated hull");
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.TOW, TractorAim.DESIGNATED), engage.payload());
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.DESIGNATED), submitted(
+                "tractor_mode", JsonValue.object().put("mode", "release").build(),
+                StationCommandKinds.TRACTOR_GROUP).payload());
+        assertEquals(new CommandPayload.TractorModePayload(TractorMode.RELEASE, TractorAim.BORESIGHT), submitted(
+                "tractor_mode", JsonValue.object().put("mode", "release_all").build(),
+                StationCommandKinds.TRACTOR_SET_MODE_ALL).payload());
+        ConsoleActionTool.Plan.Submit everyEmitter = submitted("tractor_mode", JsonValue.object()
+                .put("mode", "stay_armed").put("on", true).build(), StationCommandKinds.TRACTOR_SET_SWITCH);
+        assertEquals(ship, everyEmitter.target(), "no emitter named: the switch on every emitter aboard");
+        assertEquals(new CommandPayload.TractorSwitchPayload(TractorEmitterSwitch.STAY_ARMED, true),
+                everyEmitter.payload());
+        assertEquals(new CommandPayload.TractorAutoLevelPayload(TractorAutoLevel.MANUAL), submitted("tractor_mode",
+                JsonValue.object().put("mode", "manual").build(), StationCommandKinds.TRACTOR_SET_AUTO_LEVEL)
+                .payload());
+        assertEquals(new CommandPayload.TractorAutoCatchPayload(77L, 0, Optional.of(TractorMode.HOLD)), submitted(
+                "tractor_mode", JsonValue.object().put("mode", "catch_hold").put("contact_token", 77).build(),
+                StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
+        assertEquals(new CommandPayload.TractorAutoCatchPayload(0L, 2, Optional.empty()), submitted(
+                "tractor_mode", JsonValue.object().put("mode", "uncatch").put("slot", 2).build(),
+                StationCommandKinds.TRACTOR_AUTO_CATCH).payload());
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "catch_hold").build())
+                .contains("contact_token"));
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "arm").build()).contains("on"));
+        assertTrue(refused("tractor_mode", JsonValue.object().put("mode", "uncatch").build()).contains("slot"));
+        assertTrue(tool("tractor_mode").descriptor().parameters().toJson().contains("\"maximum\":12"),
+                "twelve emitters can be named");
     }
 
     @Test
@@ -264,6 +370,37 @@ class LumenSystemToolsTest {
                 .put("order", "factor").put("factor", 4).build(), StationCommandKinds.WARP_HELM).payload());
         assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
                 .put("order", "factor").build()));
+    }
+
+    @Test
+    void interceptOrderSubmitsTheHelmsInterceptWithItsHandle() {
+        // ADR-0186: the panel's INTERCEPT key sends /warp intercept <handle> from the Helm, nav.intercept with the
+        // handle her scanner picture shows; the computer's order is that command, and nothing names a ship.
+        assertEquals(new CommandPayload.InterceptPayload(2), submitted("warp_order", JsonValue.object()
+                .put("order", "intercept").put("handle", 2).build(), StationCommandKinds.NAV_INTERCEPT).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "intercept").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"intercept\"") && schema.contains("\"handle\""), schema);
+    }
+
+    @Test
+    void slipstreamOrdersSubmitTheHelmsChaseWithItsHandleAndSide() {
+        // ADR-0187: the chase page's keys send /warp slipstream <handle> <side> and /warp slipstream cancel from the
+        // Helm, nav.slipstream; the computer's orders are those commands, and nothing names a ship.
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.ABOVE),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5)
+                        .put("side", "above").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertEquals(new CommandPayload.SlipstreamPayload(5, CommandPayload.SlipstreamPayload.BEHIND),
+                submitted("warp_order", JsonValue.object().put("order", "slipstream").put("handle", 5).build(),
+                        StationCommandKinds.NAV_SLIPSTREAM).payload(), "no side is behind");
+        assertEquals(new CommandPayload.SlipstreamCancelPayload(), submitted("warp_order", JsonValue.object()
+                .put("order", "slipstream_cancel").build(), StationCommandKinds.NAV_SLIPSTREAM).payload());
+        assertThrows(IllegalArgumentException.class, () -> plan("warp_order", JsonValue.object()
+                .put("order", "slipstream").build()));
+        String schema = tool("warp_order").descriptor().parameters().toJson();
+        assertTrue(schema.contains("\"slipstream\"") && schema.contains("\"slipstream_cancel\"")
+                && schema.contains("\"side\"") && schema.contains("\"below\""), schema);
     }
 
     @Test

@@ -120,6 +120,7 @@ final class MovieOutside {
         SIGHTINGS.clear();
         WarpWindows.clear();
         WarpMates.clear();
+        WarpBreach.clear();
         ClientShips.engine().clearWarpMotions(Minecraft.getInstance().level);
     }
 
@@ -227,6 +228,8 @@ final class MovieOutside {
             }
         }
         // What transwarp and Riptide go through hides what is behind it, so it goes on the picture itself, and first.
+        WarpBreachLook.picture(context, camera, now, calm);
+        WarpBreachLook.blocks(pose, camera, now, calm);
         WarpGpu.Lights lights = new WarpGpu.Lights();
         others(pose, lights, camera, ours, mine, own, going, coming, now, calm, dim, end);
         boolean layered = WarpGpu.beginLayer();
@@ -240,7 +243,7 @@ final class MovieOutside {
             }
             WarpMates.each(now, (id, h) -> {
                 if (lane == null) {
-                    underWay(pose, lights, camera, h, now, WarpMates.clock(now), calm);
+                    underWay(pose, lights, camera, id, h, now, WarpMates.clock(now), calm);
                 } else {
                     lane.underWayLights(pose, lights, camera, id, h, now, calm);
                 }
@@ -256,7 +259,7 @@ final class MovieOutside {
                     ours.underWayLights(pose, lights, camera, mine, own, now, calm);
                 }
             } else if (own == null) {
-                crew.ifPresent(b -> crewBubble(pose, client, camera, b, t, now));
+                crew.filter(b -> !WarpBreach.ours(now)).ifPresent(b -> crewBubble(pose, client, camera, b, t, now));
                 if (WarpPainter.own(now) == null) {
                     crewSparks(lights, client, camera, now);
                 }
@@ -265,12 +268,15 @@ final class MovieOutside {
             } else if (!Double.isNaN(coming)) {
                 arrival(pose, lights, camera, own, WarpClient.visuals().flashRed(), coming, t, calm);
             } else if (WarpCamera.transit(now)) {
-                underWay(pose, lights, camera, own, now, t, calm);
+                underWay(pose, lights, camera, mine, own, now, t, calm);
+            }
+            if (own == null || WarpCamera.transit(now)) {
+                WarpBreachLook.draw(pose, lights, camera, now, t, own == null, calm, dim);
             }
             lights.draw(pose);
         } finally {
             if (layered) {
-                WarpGpu.endLayer(WarpClient.visuals().flash(now, dim)
+                WarpGpu.endLayer(WarpClient.visuals().flash(now, dim) + WarpBreach.flash(now, dim)
                         + (WarpCamera.on() && !WarpCamera.transit(now) ? 0 : WarpStorm.glare(now)));
             }
             restore();
@@ -628,7 +634,7 @@ final class MovieOutside {
         double[] s = WarpMotion.sway(t, transit);
         double k = calm ? 0 : sway * WarpLook.sway();
         return new double[] {(p.right() + s[0] * k) * la, (p.up() + s[1] * k) * la, (p.along() + s[2] * k) * la,
-            p.stretch(), p.visible() ? 1 : 0, s[3] * k + (transit ? WarpStorm.frame(System.nanoTime()).roll() : 0)};
+            p.stretch(), p.visible() ? 1 : 0, s[3] * k + (transit ? WarpStorm.frame(WarpFrame.now()).roll() : 0)};
     }
 
     private static double distance(double[] a, double[] b) {
@@ -767,10 +773,12 @@ final class MovieOutside {
     // ---------------------------------------------------------------------------------------------------------------
     // Under way, from the Warp camera
 
-    private static void underWay(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, WarpHull h, long now, double t,
-            boolean calm) {
+    private static void underWay(Matrix4f pose, WarpGpu.Lights lights, Vec3 camera, Long ship, WarpHull rest, long now,
+            double t, boolean calm) {
         WarpMotion.Pose p = WarpMates.pose(now);
-        double[] o = drawn(h, p, t, 1, true, calm);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p, t, 1, true, calm), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         double bad = WarpClient.visuals().shudder(now, calm);
         float[] colour = new float[3];
         for (int a = 0; a < 3; a++) {
@@ -779,17 +787,20 @@ final class MovieOutside {
         double flicker = 1 - bad * 0.35 * (0.5 + 0.5 * WarpMotion.jolt(t, 9));
         double[] centre = h.at(camera, o[0], o[1], o[2]);
         double[][] axes = h.bubbleAxes(1, p.stretch());
-        if (!WarpStorm.wall(pose, centre, axes, t, 0.85, 0, AMBER, now)) {
+        if ((ship == null || !WarpBreach.bubbled(ship, now))
+                && !WarpStorm.wall(pose, centre, axes, t, 0.85, 0, AMBER, now)) {
             WarpGpu.wall(pose, centre, axes, t, 0.85 * flicker, 0, 1, colour);
         }
         WarpStorm.sparks(lights, h, camera, o, false, WarpStorm.ion(), now);
         engines(lights, h, camera, o, p.engines(), 1);
     }
 
-    private static void underWayLight(WorldRenderContext context, Vec3 camera, Long ship, WarpHull h, long now,
+    private static void underWayLight(WorldRenderContext context, Vec3 camera, Long ship, WarpHull rest, long now,
             double t, boolean calm) {
         WarpMotion.Pose p = WarpMates.pose(now);
-        double[] o = drawn(h, p, t, 1, true, calm);
+        WarpMates.Placed placed = WarpMates.placed(rest, drawn(rest, p, t, 1, true, calm), now);
+        WarpHull h = placed.hull();
+        double[] o = placed.o();
         WarpLight.corners(1);
         WarpLight.hull(context, ship, h, h.at(camera, o[0], o[1], o[2]), p.stretch(), t,
                 WarpStorm.lit(new WarpLight.HullLight(1, WarpLight.KEY_WARP, WarpLight.SIDE_WARP, WarpLight.RIM,
@@ -891,6 +902,7 @@ final class MovieOutside {
         float[] flashColour = red ? new float[] {f, 0.3f * f, 0.2f * f} : new float[] {
             Math.max(0.8f * f, (float) join), Math.max(0.9f * f, 0.62f * (float) join),
             Math.max(f, 0.3f * (float) join)};
+        WarpBreach.room(flashColour, now);
         double[] centre = h.at(camera, 0, 0, 0);
         if (WarpHull.roofed(client.level, id.get(), camera)) {
             float bad = (float) visuals.shudder(now, false);
@@ -938,6 +950,7 @@ final class MovieOutside {
                 tunnel ? Double.NaN : q, tunnel ? left : Double.NaN, dim);
         float bad = (float) visuals.shudder(now, false);
         float[] colour = {light, 0.4f * light * (1 - 0.5f * bad), 0.9f * light * (1 - 0.7f * bad)};
+        WarpBreach.room(colour, now);
         double[] centre = h.at(camera, 0, 0, 0);
         double amount = visuals.swayAmount(now);
         if (roofed) {

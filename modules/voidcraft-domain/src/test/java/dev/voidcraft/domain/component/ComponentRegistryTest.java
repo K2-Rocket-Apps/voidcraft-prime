@@ -125,6 +125,30 @@ class ComponentRegistryTest {
     }
 
     @Test
+    @DisplayName("a capability count and first answer as the capability list does, without building it")
+    void capabilityCountAndFirstMatchTheList() {
+        ComponentRegistry registry = registry();
+        assertEquals(0, registry.countByCapability(SHIP, ProbeTypes.LOCATABLE, record -> true));
+        assertEquals(Optional.empty(), registry.firstByCapability(SHIP, ProbeTypes.LOCATABLE));
+        ComponentRecord first = registerMarker(registry, new BlockCell(0, 0, 0)).orElseThrow();
+        for (int x = 1; x < 12; x++) {
+            (x % 3 == 0 ? registerProbe(registry, new BlockCell(x, 0, 0))
+                    : registerMarker(registry, new BlockCell(x, 0, 0))).orElseThrow();
+        }
+        registry.remove(first.key(), SHIP, first.revision(), ComponentCause.EXPLICIT_MUTATION, T0).orElseThrow();
+        for (var capability : List.of(ProbeTypes.LOCATABLE, ProbeTypes.INSPECTABLE)) {
+            List<ComponentRecord> all = registry.byCapability(SHIP, capability);
+            assertEquals(all.stream().findFirst(), registry.firstByCapability(SHIP, capability));
+            assertEquals(all.size(), registry.countByCapability(SHIP, capability, record -> true));
+            assertEquals(all.stream().filter(record -> record.placement().cell().x() % 2 == 0).count(),
+                    registry.countByCapability(SHIP, capability, record -> record.placement().cell().x() % 2 == 0));
+        }
+        assertEquals(11, registry.countByCapability(SHIP, ProbeTypes.LOCATABLE, record -> true));
+        assertEquals(3, registry.countByCapability(SHIP, ProbeTypes.INSPECTABLE, record -> true));
+        assertEquals(0, registry.countByCapability(OTHER, ProbeTypes.LOCATABLE, record -> true));
+    }
+
+    @Test
     @DisplayName("a spatial query returns only components whose cells fall inside the region")
     void spatialQueryHonoursRegionBounds() {
         ComponentRegistry registry = registry();

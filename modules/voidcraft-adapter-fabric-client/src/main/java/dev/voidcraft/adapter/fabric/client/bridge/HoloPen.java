@@ -69,6 +69,16 @@ final class HoloPen {
     private boolean open;
     private boolean adding = true;
     private int clips;
+    private BridgePrograms pass;
+    private TacticalHoloFrame frame;
+
+    void program(TacticalHoloFrame owner, BridgePrograms next) {
+        if (pass != next) {
+            flush();
+            pass = next;
+            frame = owner;
+        }
+    }
 
     /**
      * @param graphics the frame's graphics, whose pose is already scaled to the console's units
@@ -168,6 +178,11 @@ final class HoloPen {
         return (int) Math.ceil(font.width(text) * heroScale);
     }
 
+    private boolean customPass() {
+        return pass != null && (adding || pass == BridgePrograms.FIELD
+                || pass == BridgePrograms.HULL || pass == BridgePrograms.PARTS);
+    }
+
     /** Shapes drawn from here add light. */
     void additive() {
         mode(true);
@@ -209,7 +224,13 @@ final class HoloPen {
                 HoloDraw.normal();
             }
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            if (customPass()) {
+                pass.bind(frame);
+            }
             HoloDraw.end();
+            if (customPass()) {
+                RenderSystem.setShader(net.minecraft.client.renderer.GameRenderer::getPositionColorShader);
+            }
             HoloDraw.restore();
             open = false;
         }

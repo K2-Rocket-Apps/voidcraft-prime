@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.Set;
 
 /**
@@ -292,6 +293,22 @@ public final class ScenarioReadouts {
     }
 
     /**
+     * How fast a ship turns about the world's up, from the engine's own angular velocity: what a pilot flying a turn
+     * by her frames alone would read only a few ticks late.
+     *
+     * @param ship the ship
+     * @return degrees a second, positive for a turn about up (to port, as Yaw Left turns her); empty when unreadable
+     */
+    public OptionalDouble yawRate(ScenarioShip ship) {
+        return ship.handle(systems.directory()).map(handle -> {
+            var kinematics = systems.state().kinematicsOf(handle);
+            return kinematics.isAvailable()
+                    ? OptionalDouble.of(Math.toDegrees(kinematics.orElseThrow().angularVelocityRadiansPerSecond().y()))
+                    : OptionalDouble.empty();
+        }).orElse(OptionalDouble.empty());
+    }
+
+    /**
      * A ship-local cell's centre, in the world, through the ship's current frame.
      *
      * @param ship the ship
@@ -336,6 +353,17 @@ public final class ScenarioReadouts {
     public LockState lock(CrewSeat seat, ShipKey target) {
         return systems.locks().of(observer(seat), target)
                 .map(LockRecord::cycle).map(cycle -> cycle.state()).orElse(LockState.UNLOCKED);
+    }
+
+    /**
+     * The solution a seat's lock on a ship guides by: where its sensors believe she is, which a guided round steers at.
+     *
+     * @param seat the seat
+     * @param target the ship locked
+     * @return the solution, empty while the seat holds no lock with one
+     */
+    public Optional<dev.voidcraft.domain.targeting.TargetSolution> lockSolution(CrewSeat seat, ShipKey target) {
+        return systems.locks().of(observer(seat), target).flatMap(LockRecord::solution);
     }
 
     /**

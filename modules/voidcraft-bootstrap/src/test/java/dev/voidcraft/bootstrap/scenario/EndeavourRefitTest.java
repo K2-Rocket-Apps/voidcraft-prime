@@ -230,6 +230,7 @@ class EndeavourRefitTest {
         dev.voidcraft.domain.gravity.GravityGeneratorDiscoveryRules.registerInto(catalog);
         dev.voidcraft.domain.warp.WarpCoilTypes.registerDiscoveryInto(catalog);
         dev.voidcraft.domain.warp.WarpDriveCoreTypes.registerDiscoveryInto(catalog);
+        dev.voidcraft.domain.sensor.WarpScannerTypes.registerDiscoveryInto(catalog);
         dev.voidcraft.domain.computer.ComputerCoreDiscoveryRules.registerInto(catalog);
         dev.voidcraft.domain.hullfield.HullFieldDiscoveryRules.registerInto(catalog);
         ThrusterDiscoveryRules.registerInto(catalog);

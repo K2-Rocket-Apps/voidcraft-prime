@@ -125,8 +125,11 @@ enum ResolutionRefit {
             for (BlockCell core : ResolutionHull.CORES) {
                 result.set(core, EndeavourHull.CAPITAL_CORE);
             }
+            // A class up under each plant's cores, in the lower deck's floor and the main deck's: the plain trunk
+            // alone cannot carry a capital Resolution's guns, coils and scanners, and its tie trips under them.
             for (int z = -13; z <= -4; z++) {
                 result.set(new BlockCell(0, 1, z), PowerTypes.CONDUIT_SUPERCAPITAL_BLOCK);
+                result.set(new BlockCell(0, 5, z), PowerTypes.CONDUIT_SUPERCAPITAL_BLOCK);
             }
         }
         var catalog = OriginalHulls.catalog();

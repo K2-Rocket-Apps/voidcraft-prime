@@ -321,7 +321,10 @@ drive() {
         echo "voidcraftdev scenario stop"
         sleep 6
         echo "voidcraftdev ship list"
+        # The ambush is fought in voidcraft:space (AmbushScenario.settle), so its chunks are forced there, and
+        # the console's own forceload query reads only the overworld: ask both.
         echo "forceload query"
+        echo "execute in voidcraft:space run forceload query"
         sleep 4
         witness report AFTER-SECOND-STOP
     fi
@@ -385,10 +388,14 @@ if [ "${stop_restart}" = "--stop-restart" ]; then
     check "both stops reported a complete cleanup" \
         '[ "$(count_server "\[${title}\] Cleanup complete: ships, pads")" -ge 2 ]'
     check "no stop reported a cleanup problem" '[ "$(count_server "Cleanup finished with")" = "0" ]'
-    # What these two can see: ships Voidcraft discovered, and the overworld's forced chunks. An
-    # engine ship that was never discovered would be named in the cleanup problems above instead.
+    # What these two can see: ships Voidcraft discovered, and the forced chunks of the overworld and of
+    # voidcraft:space, where the ambush is fought. An engine ship that was never discovered would be
+    # named in the cleanup problems above instead.
     check "no ship left after either stop" '[ "$(count_server "\(Minecraft\) no active ships$")" -ge 2 ]'
-    check "no chunk left force-loaded" '[ "$(count_server "No force loaded chunks were found")" -ge 1 ]'
+    check "no chunk left force-loaded in the overworld" \
+        '[ "$(count_server "No force loaded chunks were found in minecraft:overworld")" -ge 1 ]'
+    check "no chunk left force-loaded in voidcraft:space" \
+        '[ "$(count_server "No force loaded chunks were found in voidcraft:space")" -ge 1 ]'
 else
     check "exactly one start, from the player" '[ "${starts}" = "1" ]'
 fi

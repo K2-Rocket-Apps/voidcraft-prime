@@ -162,6 +162,22 @@ final class ReadTools {
                                 .orElseGet(() -> LumenToolResult.ok(JsonValue.object()
                                         .put("targets", JsonValue.array(List.of()))
                                         .put("explanation", "This ship has no transporter.").build()))),
+                tool("survey_log", "Read her own survey log, nearest first: each space object her instruments read,"
+                        + " what it is, detected or surveyed, bearing (0 north, 90 east), distance, and for a surveyed"
+                        + " station or derelict whether built and with life signs; her charting scanners' reach and"
+                        + " solar flare warning range. Never a coordinate.",
+                        Set.of(CommandDomain.SENSORS), true,
+                        ToolSchema.object().integer("limit", "most rows, default 12", 1,
+                                dev.voidcraft.bootstrap.survey.SurveyLumenRead.MAX_ROWS, false).build(),
+                        (caller, args) -> dev.voidcraft.bootstrap.survey.SurveyLumenRead.report(ship(caller),
+                                        args.number("limit").map(BigDecimal::intValue).orElse(12))
+                                .map(report -> LumenToolResult.ok(JsonValue.object()
+                                        .put("survey", RecordJson.render(report, LIMITS))
+                                        .put("reach", dev.voidcraft.domain.survey.SurveyReport.reachText(
+                                                report.reach())).build()))
+                                .orElseGet(() -> LumenToolResult.ok(JsonValue.object()
+                                        .put("survey", JsonValue.array(List.of()))
+                                        .put("explanation", "Scanning in space is off on this server.").build()))),
                 tool("voidcraft_manual", "Read the crew manual: how the ship's systems work and which station"
                         + " operates what. It is general knowledge, never the state of this ship.", Set.of(), false,
                         ToolSchema.object().choice("topic", "the topic", LumenManual.topics(), true).build(),

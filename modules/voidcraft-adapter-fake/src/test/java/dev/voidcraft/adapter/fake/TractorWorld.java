@@ -158,6 +158,21 @@ final class TractorWorld {
         return ship;
     }
 
+    /**
+     * Adds a ship anywhere, unturned, whose frames the tick integrates too.
+     *
+     * @param at where its model origin sits
+     * @param blocks its cells
+     * @param massKg its mass
+     * @return its key
+     */
+    ShipKey addShipAt(WorldPoint at, Map<BlockCell, BlockTypeId> blocks, double massKg) {
+        ShipKey ship = world.addShip(new ShipFrame(FakeShipWorld.OVERWORLD, ModelPoint.ORIGIN, at,
+                Rotation.IDENTITY, 1.0), new MassProperties(massKg, new ModelPoint(0.5, 0.5, 0.5)), blocks);
+        others.add(ship);
+        return ship;
+    }
+
     ShipHandle handle(ShipKey ship) {
         return world.handleOf(ship);
     }
@@ -170,6 +185,43 @@ final class TractorWorld {
         return tractors.requestMode(TractorCommandOrigin.SERVER, handle(source), emitter, mode, aim,
                 Optional.empty(), Optional.empty(), world.tick());
     }
+
+    /**
+     * Presses an engage and waits out tractor v2's start: ticks until the emitter latches or the press is refused
+     * by name, at most {@link #START_LIMIT_TICKS}. The cold start is 60 ticks on the standard class.
+     *
+     * @param mode the engage
+     * @return what the press answered
+     */
+    TractorCommandResult press(TractorMode mode) {
+        return press(mode, TractorAim.BORESIGHT);
+    }
+
+    TractorCommandResult press(TractorMode mode, TractorAim aim) {
+        int heard = events.size();
+        TractorCommandResult result = command(mode, aim);
+        if (result.isApplied() && mode.engages()) {
+            settle(emitter, heard);
+        }
+        return result;
+    }
+
+    /** Ticks until {@code key} latches or is refused after event {@code heard}, at most START_LIMIT_TICKS. */
+    void settle(ComponentKey key, int heard) {
+        for (int tick = 0; tick < START_LIMIT_TICKS; tick++) {
+            tick();
+            boolean linked = tractors.emittersOf(source).stream()
+                    .anyMatch(e -> e.emitter().equals(key) && e.link().isPresent());
+            boolean refused = events.subList(heard, events.size()).stream()
+                    .anyMatch(e -> e.emitter().equals(key) && e.kind() == TractorLinkHook.Kind.REFUSED);
+            if (linked || refused) {
+                return;
+            }
+        }
+    }
+
+    /** The longest {@link #press} waits: a strategic emitter's cold start with room to spare. */
+    static final int START_LIMIT_TICKS = 200;
 
     void useDesignations(TractorDesignations designations) {
         tractors.useDesignations(designations);
@@ -192,6 +244,11 @@ final class TractorWorld {
         tractors.resolve(world.directory(), tick);
         tractors.commit(tick);
         propulsion.publish(physics, world.directory(), tick);
+        stepPhysics();
+    }
+
+    /** Three physics steps per ship, as one server tick has. */
+    void stepPhysics() {
         for (int step = 0; step < 3; step++) {
             world.simulatePhysicsTick(source);
             world.simulatePhysicsTick(target);

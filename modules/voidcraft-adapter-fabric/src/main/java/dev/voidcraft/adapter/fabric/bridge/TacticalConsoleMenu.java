@@ -11,7 +11,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The synced menu behind the Tactical console screen.
  *
- * <p>Two things travel through this menu, and only two: the ship's alert level ({@code
+ * <p>The menu carries the crew's own vessel name at opening, the ship's alert level ({@code
  * TAC_IDX_SHIP_ALERT}), which draws this console's border the same way it draws Helm's and
  * Engineering's, and the button-click command surface for the shield overcharge, weapon/launcher
  * fire, and point-defense-mode presets {@link BridgeStationBlockEntity#handleTacticalButton}
@@ -25,6 +25,7 @@ import org.jetbrains.annotations.Nullable;
 public final class TacticalConsoleMenu extends AbstractContainerMenu implements ConsoleMenu {
 
     private final ContainerData data;
+    private final ContainerData label = BridgeStationBlockEntity.tacticalLabelData();
     @Nullable
     private final BridgeStationBlockEntity blockEntity;
 
@@ -47,6 +48,48 @@ public final class TacticalConsoleMenu extends AbstractContainerMenu implements 
         this.data = data;
         this.blockEntity = blockEntity;
         addDataSlots(data);
+        if (blockEntity != null) {
+            blockEntity.attendedShip(inventory.player).map(TacticalFleetChannel::aboard)
+                    .ifPresent(name -> encodeLabel(label, name));
+        }
+        addDataSlots(label);
+    }
+
+    // Vanilla menu properties are signed shorts. Pack two printable bitmap glyphs per property.
+    // Only the opening snapshot changes. These slots never carry the name of another contact.
+    static void encodeLabel(ContainerData slots, String name) {
+        String upper = name.strip().toUpperCase(java.util.Locale.ROOT);
+        for (int i = 0; i < slots.getCount(); i++) {
+            int at = i * 2;
+            slots.set(i, glyph(upper, at) | glyph(upper, at + 1) << 8);
+        }
+    }
+
+    private static int glyph(String name, int at) {
+        if (at >= name.length()) {
+            return 0;
+        }
+        char ch = name.charAt(at);
+        return ch >= 32 && ch <= 126 ? ch : '?';
+    }
+
+    static String decodeLabel(ContainerData slots) {
+        StringBuilder name = new StringBuilder();
+        for (int i = 0; i < slots.getCount(); i++) {
+            int pair = slots.get(i);
+            for (int shift = 0; shift <= 8; shift += 8) {
+                int glyph = (pair >>> shift) & 255;
+                if (glyph == 0) {
+                    return name.toString();
+                }
+                name.append((char) glyph);
+            }
+        }
+        return name.toString();
+    }
+
+    public String vesselName() {
+        return decodeLabel(label);
     }
 
     @Override

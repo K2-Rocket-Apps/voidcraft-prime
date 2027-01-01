@@ -51,6 +51,7 @@ import java.util.Optional;
  *     its craft, rounded up; otherwise the crew's tow length setting, which a TOW would use. Whole metres,
  *     saturating at {@value #MAXIMUM_METRES}; 0 for a setting the crew never made (ADR-0081)
  * @param docked whether a DOCK beam reports its craft docked: in place, turned, and at rest there
+ * @param cycle tractor v2: where it is in its cycle, its role, its group and its heat (readiness v6)
  */
 public record TractorEmitterReadiness(
         int slot,
@@ -68,7 +69,8 @@ public record TractorEmitterReadiness(
         Optional<TractorFaultCode> lastFault,
         boolean aimsAtDesignation,
         int towMetres,
-        boolean docked) {
+        boolean docked,
+        TractorCycleReadiness cycle) {
 
     /** The step a strength setting rides in, permille. */
     public static final int STRENGTH_STEP_PERMILLE = 10;
@@ -80,6 +82,7 @@ public record TractorEmitterReadiness(
     public static final int MAXIMUM_METRES = 255;
 
     public TractorEmitterReadiness {
+        Objects.requireNonNull(cycle, "cycle");
         Objects.requireNonNull(grade, "grade");
         Objects.requireNonNull(linkMode, "linkMode");
         Objects.requireNonNull(power, "power");
@@ -117,6 +120,45 @@ public record TractorEmitterReadiness(
         if (docked && linkMode.orElse(null) != TractorMode.DOCK) {
             throw new IllegalArgumentException("only a DOCK beam reports its craft docked");
         }
+    }
+
+    /**
+     * A row as version 5 carried it: no cycle, so cold.
+     *
+     * @param slot the slot
+     * @param grade its class
+     * @param operational whether it can act
+     * @param engaging whether an engage is waiting
+     * @param linkMode what its beam is doing
+     * @param strengthPermille its strength setting
+     * @param power its power feed
+     * @param alarm its heat alarm
+     * @param relation how this seat knows the held hull
+     * @param contact the seat's token for it
+     * @param beamMetres the beam's length
+     * @param strainPermille its strain
+     * @param lastFault why it last refused or let go
+     * @param aimsAtDesignation whether the seat's engage keys aim at its designation
+     * @param towMetres the tow length or distance to the dock
+     * @param docked whether a DOCK beam's craft is docked
+     */
+    public TractorEmitterReadiness(int slot, ComponentGrade grade, boolean operational, boolean engaging,
+            Optional<TractorMode> linkMode, int strengthPermille, PowerFeed power, ThermalAlarmLevel alarm,
+            FireTargetRelation relation, Optional<ContactToken> contact, int beamMetres, int strainPermille,
+            Optional<TractorFaultCode> lastFault, boolean aimsAtDesignation, int towMetres, boolean docked) {
+        this(slot, grade, operational, engaging, linkMode, strengthPermille, power, alarm, relation, contact,
+                beamMetres, strainPermille, lastFault, aimsAtDesignation, towMetres, docked,
+                TractorCycleReadiness.COLD);
+    }
+
+    /**
+     * @param next where the emitter is in its cycle
+     * @return this row with that cycle
+     */
+    public TractorEmitterReadiness withCycle(TractorCycleReadiness next) {
+        return new TractorEmitterReadiness(slot, grade, operational, engaging, linkMode, strengthPermille, power,
+                alarm, relation, contact, beamMetres, strainPermille, lastFault, aimsAtDesignation, towMetres, docked,
+                next);
     }
 
     /**

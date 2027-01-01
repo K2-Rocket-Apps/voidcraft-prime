@@ -466,7 +466,9 @@ public final class DevStationCommands {
      * @param actor the actor the seat is opened for
      * @param kind {@code warp.helm}, {@code warp.engineering} or (ADR-0171 Amendment 5's emergency override)
      *     {@code warp.command}
-     * @param payload the order: a {@code WarpPayload} or (ADR-0185) a {@code WarpFactorPayload}
+     * @param payload the order: a {@code WarpPayload}, (ADR-0185) a {@code WarpFactorPayload}, or (ADR-0186) an
+     *     {@code InterceptPayload} on {@code nav.intercept}, or (ADR-0187) a {@code SlipstreamPayload} or
+     *     {@code SlipstreamCancelPayload} on {@code nav.slipstream}
      * @return the submission-stage outcome
      * @throws DevCommandException when no station on the ship may issue the kind's domain
      */
@@ -474,7 +476,12 @@ public final class DevStationCommands {
             CommandPayload payload) {
         Objects.requireNonNull(ctx, "ctx");
         String order = payload instanceof CommandPayload.WarpPayload warp ? warp.intent().word()
-                : payload instanceof CommandPayload.WarpFactorPayload factor ? "factor " + factor.factor() : null;
+                : payload instanceof CommandPayload.WarpFactorPayload factor ? "factor " + factor.factor()
+                : payload instanceof CommandPayload.InterceptPayload intercept ? "intercept " + intercept.handle()
+                : payload instanceof CommandPayload.SlipstreamPayload chase ? "slipstream " + chase.handle() + " "
+                        + sideWord(chase.side())
+                : payload instanceof CommandPayload.SlipstreamCancelPayload ? "slipstream cancel"
+                : null;
         if (order == null) {
             throw new IllegalArgumentException("not a warp order: " + payload);
         }
@@ -486,6 +493,18 @@ public final class DevStationCommands {
                 engineering ? "voidcraft:engineering_console" : captain ? "voidcraft:captain_console"
                         : "voidcraft:helm_console",
                 " (warp " + order + ")");
+    }
+
+    /**
+     * @param side a chase's side, 0 to 2
+     * @return the word the command takes for it
+     */
+    static String sideWord(int side) {
+        return switch (side) {
+            case CommandPayload.SlipstreamPayload.BEHIND -> "behind";
+            case CommandPayload.SlipstreamPayload.ABOVE -> "above";
+            default -> "below";
+        };
     }
 
     private static void requireEmitter(ComponentRegistry registry, ShipHandle ship, ComponentKey emitter) {
