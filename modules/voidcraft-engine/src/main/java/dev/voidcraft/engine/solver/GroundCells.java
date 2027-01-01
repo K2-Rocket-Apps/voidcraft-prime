@@ -30,6 +30,7 @@ final class GroundCells implements CellGrid {
     /** The numbers of the bodies that crash into it together. */
     private final Set<Long> group;
     private final Map<BlockCell, Damage> kept;
+    private final Map<BlockCell, Damage> earlier;
     private final Map<BlockCell, Damage> changed = new HashMap<>();
     private final Map<Long, Part> parts = new HashMap<>();
     /** Whether only the cells nobody knows yet count, each as if it were solid. */
@@ -54,11 +55,18 @@ final class GroundCells implements CellGrid {
      * @param group the numbers of the bodies that crash into it together
      */
     GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group) {
-        this(source, materials, kept, group, false);
+        this(source, materials, kept, group, Map.of(), false);
+    }
+
+    /** Earlier writes in physical group order are read only by a retry. */
+    GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group,
+            Map<BlockCell, Damage> earlier) {
+        this(source, materials, kept, group, earlier, false);
     }
 
     private GroundCells(GroundSource source, Materials materials, Map<BlockCell, Damage> kept, Set<Long> group,
-            boolean onlyUnknown) {
+            Map<BlockCell, Damage> earlier, boolean onlyUnknown) {
+        this.earlier = earlier;
         this.onlyUnknown = onlyUnknown;
         this.source = source;
         this.materials = materials;
@@ -74,7 +82,7 @@ final class GroundCells implements CellGrid {
     /** The cells nobody knows yet, and nothing else. */
     GroundCells unknown() {
         if (unknown == null) {
-            unknown = new GroundCells(source, materials, Map.of(), Set.of(), true);
+            unknown = new GroundCells(source, materials, Map.of(), Set.of(), Map.of(), true);
         }
         return unknown;
     }
@@ -151,12 +159,13 @@ final class GroundCells implements CellGrid {
 
     private Damage damage(BlockCell cell) {
         Damage now = changed.get(cell);
-        return now != null ? now : kept.get(cell);
+        return now != null ? now : before(cell);
     }
 
     /** What earlier steps did to a cell, or null. */
     Damage before(BlockCell cell) {
-        return kept.get(cell);
+        Damage prior = earlier.isEmpty() ? null : earlier.get(cell);
+        return prior != null ? prior : kept.get(cell);
     }
 
     boolean rigid(int x, int y, int z) {
@@ -215,8 +224,15 @@ final class GroundCells implements CellGrid {
         cells.damage(index, wear, (byte) depth);
         // Record exactly what the section stores. Comparing the original double to a reloaded
         // float would report the same damage again even when a resting hull added no wear.
-        changed.put(new BlockCell(x, y, z), new Damage(false, cells.wear(index),
-                CellDepth.unpacked((byte) depth), by, packed(x, y, z)));
+        BlockCell cell = new BlockCell(x, y, z);
+        CellDepth dent = CellDepth.unpacked((byte) depth);
+        Damage prior = before(cell);
+        if (cells.wear(index) == (prior == null ? 0.0 : prior.wear())
+                && dent.equals(prior == null ? CellDepth.NONE : prior.depth())) {
+            changed.remove(cell);
+        } else {
+            changed.put(cell, new Damage(false, cells.wear(index), dent, by, packed(x, y, z)));
+        }
     }
 
     void remove(int x, int y, int z, long by) {

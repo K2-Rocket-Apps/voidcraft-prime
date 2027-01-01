@@ -395,11 +395,13 @@ public final class RegionSolver {
         crashes(starts, input.limited());
         Giving giving = new Giving(materials, input.rules());
         Map<Integer, GroupStep> done = new TreeMap<>();
+        Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
         boolean again = true;
         while (again) {
             Map<Integer, Long> open = new TreeMap<>();
             for (Start start : starts) {
                 if (start.held) {
+                    done.remove(start.group);
                     continue;
                 }
                 if (start.solved && !done.containsKey(start.group)) {
@@ -410,13 +412,34 @@ public final class RegionSolver {
             }
             // The biggest first, so that no thread is left alone with one of them at the end.
             List<Integer> groups = open.keySet().stream().sorted(Comparator.comparing(open::get).reversed()).toList();
-            List<GroupStep> solved = workers.run(groups.size(), at -> solve(input, giving, starts, groups.get(at)));
+            List<GroupStep> solved = workers.run(groups.size(),
+                    at -> solve(input, giving, starts, groups.get(at), Map.of()));
             for (int at = 0; at < groups.size(); at++) {
                 done.put(groups.get(at), solved.get(at));
             }
-            again = evened(starts, done) || joinWhatMet(starts, done) || holdBeforeUnknown(starts, done, cells);
+            // Workers all read the same ground. Only a second writer needs another solve, with
+            // the remaining wear and mass. A change to an earlier group invalidates its dependents.
+            groundNow.clear();
+            List<Integer> retried = new ArrayList<>();
+            for (var entry : done.entrySet()) {
+                var writes = entry.getValue().groundChanges();
+                if (!groundNow.isEmpty() && !writes.isEmpty()
+                        && !Collections.disjoint(groundNow.keySet(), writes.keySet())) {
+                    int group = entry.getKey();
+                    entry.setValue(solve(input, giving, starts, group, Map.copyOf(groundNow)));
+                    retried.add(group);
+                }
+                groundNow.putAll(entry.getValue().groundChanges());
+            }
+            // Revoke a tentative writer before a later group can be held or shortened by that write.
+            again = !retried.isEmpty() && holdBeforeUnknown(starts, done, cells)
+                    || evened(starts, done) || joinWhatMet(starts, done)
+                    || retried.isEmpty() && holdBeforeUnknown(starts, done, cells);
+            if (again) {
+                retried.forEach(done::remove);
+            }
         }
-        return outcome(input, starts, done);
+        return outcome(input, starts, done, groundNow);
     }
 
     /** Finds out which bodies belong to one crash, and which crashes have to wait. */
@@ -697,17 +720,21 @@ public final class RegionSolver {
      * were any.
      */
     private boolean holdBeforeUnknown(List<Start> starts, Map<Integer, GroupStep> done, GroundCells cells) {
-        boolean any = false;
+        Start first = null;
         for (Start start : starts) {
             if (!start.idle && !start.held && start.nearGround
+                    && (first == null || start.group < first.group)
                     && (cells.sawUnknown() || start.solved && done.get(start.group).sawUnknownGround())
                     && touchesUnknown(start.solved ? done.get(start.group).mover(start.rank)
                             : start.moved(start.alone), cells.unknown())) {
-                hold(starts, start.crash);
-                any = true;
+                first = start;
             }
         }
-        for (boolean more = any; more;) {
+        if (first == null) {
+            return false;
+        }
+        hold(starts, first.crash);
+        for (boolean more = true; more;) {
             more = false;
             for (Start held : starts) {
                 for (Start other : starts) {
@@ -719,7 +746,7 @@ public final class RegionSolver {
                 }
             }
         }
-        return any;
+        return true;
     }
 
     private static void hold(List<Start> starts, int crash) {
@@ -784,18 +811,20 @@ public final class RegionSolver {
         return any[0];
     }
 
-    private GroupStep solve(Input input, Giving giving, List<Start> starts, int group) {
+    private GroupStep solve(Input input, Giving giving, List<Start> starts, int group,
+            Map<BlockCell, GroundCells.Damage> earlier) {
         double share = starts.stream().filter(start -> start.group == group).findFirst().orElseThrow().share;
         // A crash that had to stop in the middle of a step has many blocks to take off, so it goes on carefully.
-        GroupStep one = group(input, share, share < 1.0, giving, starts, group);
+        GroupStep one = group(input, share, share < 1.0, giving, starts, group, earlier);
         if (!one.run()) {
-            one = group(input, share, true, giving, starts, group);
+            one = group(input, share, true, giving, starts, group, earlier);
             one.run();
         }
         return one;
     }
 
-    private GroupStep group(Input input, double share, boolean careful, Giving giving, List<Start> starts, int group) {
+    private GroupStep group(Input input, double share, boolean careful, Giving giving, List<Start> starts, int group,
+            Map<BlockCell, GroundCells.Damage> earlier) {
         List<Mover> movers = new ArrayList<>();
         boolean nearGround = false;
         for (Start start : starts) {
@@ -809,7 +838,7 @@ public final class RegionSolver {
         }
         Set<Long> numbers = numbers(movers);
         return new GroupStep(input, share, careful, config, giving, book, marks.of(numbers), movers,
-                nearGround ? new GroundCells(source, materials, ground, numbers) : null);
+                nearGround ? new GroundCells(source, materials, ground, numbers, earlier) : null);
     }
 
     private static Set<Long> numbers(List<Mover> movers) {
@@ -892,12 +921,9 @@ public final class RegionSolver {
         return start.coasts() ? start.reach : Reach.of(end.body, end.shields, Outside.NONE, 0.0, false);
     }
 
-    private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done) {
+    private Outcome outcome(Input input, List<Start> starts, Map<Integer, GroupStep> done,
+            Map<BlockCell, GroundCells.Damage> groundNow) {
         // Whatever may still fail comes first. From then on the step is kept, and nobody outside is asked any more.
-        Map<BlockCell, GroundCells.Damage> groundNow = new HashMap<>();
-        for (GroupStep group : done.values()) {
-            group.groundChanges().forEach((cell, damage) -> groundNow.merge(cell, damage, RegionSolver::worse));
-        }
         GroundCells cells = new GroundCells(source, materials, ground, Set.of());
         cells.changed().putAll(groundNow);
         Map<BodyId, Set<BlockCell>> stoodOn = new TreeMap<>();
@@ -1103,16 +1129,6 @@ public final class RegionSolver {
 
     private static BlockCell first(CellMask cells) {
         return Collections.min(cells.cells(), GroupStep.BY_CELL);
-    }
-
-    /** Two groups may dig in the same ground in one step. What is left of a cell is what the worse of them left. */
-    static GroundCells.Damage worse(GroundCells.Damage one, GroundCells.Damage other) {
-        if (one.gone() != other.gone()) {
-            return one.gone() ? one : other;
-        }
-        // Groups arrive in increasing physical rank. On equal wear the first keeps its packed support,
-        // even when the two ships are loaded in the opposite order.
-        return one.wear() >= other.wear() ? one : other;
     }
 
     private static List<ContactSpeedChange> told(Mover mover) {
