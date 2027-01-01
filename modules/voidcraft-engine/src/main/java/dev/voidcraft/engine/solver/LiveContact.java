@@ -50,7 +50,16 @@ final class LiveContact {
      * @param first whether it is a block of the first body
      * @param row   the material of the block that broke it
      */
-    record Waiting(boolean first, BlockCell cell, LossCause cause, int row) {
+    record Waiting(boolean first, BlockCell cell, LossCause cause, int row, double work, boolean reports) {
+        Waiting(boolean first, BlockCell cell, LossCause cause, int row) {
+            this(first, cell, cause, row, 0, true);
+        }
+
+        Waiting {
+            if (!(work >= 0 && Double.isFinite(work)) || work == 0 && !reports) {
+                throw new IllegalArgumentException("invalid work on a deferred block");
+            }
+        }
     }
 
     LiveContact(ContactId id, ContactAnswer answer) {

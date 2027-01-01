@@ -1818,6 +1818,57 @@ class HookMemoryTest {
         return turn.rotate(new ModelVector(way.x(), way.y(), way.z()));
     }
 
+    @Test
+    void aSharedPlateThatWaitedSlowsBothShipsAndComesOffOnce() {
+        RegionSolver resumed = solver();
+        BodyId third = new BodyId(3);
+        var left = single(ONE, -1, 10);
+        var middle = single(TWO, 0, 0);
+        var right = single(third, 1, -10);
+        BlockCell plate = new BlockCell(0, 0, 0);
+        int row = left.materialAt(0, 0, 0);
+        var a = new LiveContact(resumed.book.next(1, 2), contact.answer);
+        var b = new LiveContact(resumed.book.next(2, 3), contact.answer);
+        a.waiting.add(new LiveContact.Waiting(false, plate, LossCause.CRUSHED, row, 1_000, true));
+        b.waiting.add(new LiveContact.Waiting(true, plate, LossCause.CRUSHED, row, 1_000, false));
+        resumed.book.keep(a);
+        resumed.book.keep(b);
+        var after = run(resumed, List.of(left, middle, right), 1, 1);
+        assertEquals(2, after.size());
+        for (var body : after) {
+            assertEquals(10.0 / 1.5, Math.abs(body.motion().velocity().z()), 1e-8);
+        }
+    }
+
+    private static EngineBody single(BodyId id, double z, double speed) {
+        LabHull hull = LabHull.box("plate", LabTables.block("voidcraft:hull_plating"), 1, 1, 1);
+        var at = new BodyMotion(new WorldPoint(0, 0, z), Rotation.IDENTITY, new WorldVector(0, 0, speed),
+                WorldVector.ZERO);
+        return new EngineBody(BodyStart.hull(id, hull.with(TABLE), at), TABLE);
+    }
+
+    @Test
+    void aDeferredShareFollowsItsPlateWhenTheBodiesChangeOrder() {
+        var cell = new BlockCell(4, 4, 3);
+        var owed = new LiveContact.Waiting(true, cell, LossCause.CRUSHED, 7, 825.0, false);
+        LiveContact other = contact.of(contact.id, true, List.of(), List.of(owed));
+        assertEquals(List.of(new LiveContact.Waiting(false, cell, LossCause.CRUSHED, 7, 825.0, false)),
+                other.waiting);
+    }
+
+    @Test
+    void theContributionToADeferredPlateSurvivesReload() {
+        contact.waiting.add(new LiveContact.Waiting(true, new BlockCell(4, 4, 3), LossCause.CRUSHED, 7, 825, false));
+        contact.waiting.add(new LiveContact.Waiting(false, new BlockCell(2, 4, 4), LossCause.CRUSHED, 3, 1250, true));
+        MemoryWriter out = new MemoryWriter();
+        solver.write(out, bodies, step);
+        RegionSolver other = solver();
+        List<Runnable> deeds = new ArrayList<>();
+        other.read(new MemoryReader(out.values()), Map.of(ONE, bodies.get(0), TWO, bodies.get(1)), step, deeds);
+        deeds.forEach(Runnable::run);
+        assertEquals(contact.waiting, contact(other, bodies).waiting);
+    }
+
     /** Blocks that wait to come off are written down in their order. One that is gone by then is left out. */
     @Test
     void blocksThatWaitAreReadBack() {
