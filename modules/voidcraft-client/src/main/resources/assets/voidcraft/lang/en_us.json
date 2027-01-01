@@ -4470,6 +4470,7 @@
   "voidcraft.tactical.holo.mounts.omitted": "+%s BY BANK",
   "message.voidcraft.warp.not_seated": "Sit at the Helm, Engineering or the Captain's console to give warp orders",
   "message.voidcraft.warp.not_this_console": "This console gives no warp orders",
+  "message.voidcraft.warp.not_at_controls": "You are not at these controls any more. Right-click the console again.",
   "message.voidcraft.warp.sent": "Warp order sent: %s",
   "voidcraft.warp.panel.title": "WARP DRIVE",
   "voidcraft.warp.panel.key": "WARP",
