@@ -539,10 +539,9 @@ final class Patches {
     double when(Patch patch, double[] holder, double[] owner, double rest) {
         double push = solve.push[patch.number];
         double most = solve.most[patch.number];
-        if (push == 0.0) {
-            return rest;
-        }
-        double full = most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
+        // Keep the same lever arm as pressure approaches zero. Switching back to the
+        // midpoint at exactly zero can alternate a loaded patch with a sliding, unloaded one.
+        double full = push == 0.0 || most == Double.POSITIVE_INFINITY ? 0.0 : Math.min(1.0, push / most);
         double stopping = stopping(patch, holder, owner);
         return stopping * (patch.enters + (patch.mean - patch.enters) * full) + (1.0 - stopping) * rest;
     }
@@ -550,9 +549,11 @@ final class Patches {
     /** The share of what a patch pushed that took closing speed away. */
     double stopping(Patch patch, double[] holder, double[] owner) {
         double push = solve.push[patch.number];
-        return patch.closing <= 0.0 || push == 0.0 ? 0.0
-                : Math.min(patch.closing / Math.max(patch.closing, -closing(patch, holder, owner)),
-                        solve.stops(patch.number, patch.closing) / push);
+        if (patch.closing <= 0.0) {
+            return 0.0;
+        }
+        double share = patch.closing / Math.max(patch.closing, -closing(patch, holder, owner));
+        return push == 0.0 ? share : Math.min(share, solve.stops(patch.number, patch.closing) / push);
     }
 
     /** The share of what a patch held back sideways that took speed away with which the two slid past each other. */
