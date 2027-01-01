@@ -457,7 +457,7 @@ lives in `voidcraft-contract`, which can only see `voidcraft-model` — so a cod
 domain truth type. Registered `voidcraft:` payload channels include `ship_alerts`,
 `shield_impact`, `collision_event`, `crew_jolt`, `warp_state`, `warp_event`, `planet_transition`, `nav_map`,
 `fire_result`, `tactical_readiness`, `tactical_picture`, `science_report`, `bridge_readout`, `ship_systems`,
-`weapon_fire`, `hull_impact`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
+`weapon_fire`, `hull_impact`, `punch_through`, `projectile_snapshot`, `projectile_event`, `thruster_v2`, `point_defense_fire`,
 `tractor_beam`, `crew_gravity`, `decompression_state`, `simulation_timescale`, `sky_projection`,
 `hull_silhouette`, `match_results`, the seat pair `seat_command` and `seat_status`, the ship computer's pair
 `lumen_request` and `lumen_reply`, the appearance tool's pair `appearance_request` and `appearance_chunk`, the Automation

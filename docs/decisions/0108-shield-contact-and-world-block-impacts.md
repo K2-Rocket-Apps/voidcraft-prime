@@ -143,7 +143,37 @@ the hull where the round's own path would have met it, as one blast with only th
 **Presentation.** The shield flash is drawn from the committed shield impact's anchor, at the bubble; the round's own
 impact event (`ProjectileImpactEvent`, the client's explosion) is at the strike point on the bubble. Both are unchanged.
 The hull-hit sparks are drawn from the committed plan's first destroyed or damaged cell (`HullImpactProjector`), so they
-appear at the hull with no new field. No packet, shader or renderer changed.
+appear at the hull with no new field. When this amendment first landed, no packet, shader or renderer changed.
+
+**The punch-through picture.** Each committed carried hit is now told to the client so it can draw the leftover going
+through the bubble and striking the hull. A committed damage outcome names the hull cell the round was carried to
+(`DamageOutcome.carriedTo`, empty for every hit that was not carried). `PunchThroughPresentation` observes those outcomes
+and, for a torpedo or missile with energy left, sends one `voidcraft:punch_through` packet (`PunchThroughPacket`,
+exactly 69 bytes, any other length refused) on the next P10 flush, just before the hull impacts. The packet carries:
+
+- the struck ship's id;
+- the strike point on the bubble (the round's queued impact) and the hull point, both in her own space;
+- the share of the round's energy left at the hull, `residual / incoming`, which is after the shield, polarization and
+  breach field;
+- the source (`ShieldHitSource` TORPEDO or MISSILE);
+- the queued damage id, which sets the hit apart.
+
+At most 16 are sent a tick; the rest are counted and dropped. A player is sent one only under all four of these
+conditions:
+
+- they are in the same dimension;
+- they are within 192 m of either point;
+- `canSend` allows it;
+- the ship is not hidden from them (`ExteriorVisibility`), as for a hull impact.
+
+Nothing is sent when nothing carried, when the commit was refused or rolled back, or for another source. The client
+decides nothing. `PunchThroughClientNetworking` drops non-finite points, shares outside 0 to 1 and other sources. It
+hands the rest to `PunchThroughRenderer` and plays the round's own `EXPLOSION` at the hull point, 0.35 to 1.0 of its
+weight by the share, once, when the jet reaches the hull (one to four ticks). It does not play the hull impact's own
+at-impact sound beside it. The round's explosion and shield flash on the bubble are unchanged.
+`PunchThroughChainTest` fires the cascade torpedo through the real engine and reads back exactly one packet (share
+0.952, strike and hull points in her space); a face that holds yields none, and a carry with no hull behind the skin
+yields an empty `carriedTo` (`DamageEngineIntegrationTest`) and so no packet (`PunchThroughPresentationTest`).
 
 **Verification.** `TorpedoCarryThroughTest` (the round's search and its bounds, including a 260 m bubble, a path that
 misses her extent and walks nothing, and another ship's hull or holding face on the way stopping the carry),
