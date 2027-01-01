@@ -515,14 +515,19 @@ public final class RegionSolver {
                     || retried.isEmpty() && holdBeforeUnknown(starts, done, cells);
             if (again) {
                 for (int group : retried) {
-                    GroupStep discarded = done.remove(group);
-                    if (discarded != null) {
-                        starts.get(group).retryWork += discarded.work();
-                    }
+                    discard(starts, done, group);
                 }
             }
         }
         return outcome(input, starts, done, groundNow);
+    }
+
+    /** A retry spends the previous solve once, even if several members invalidate it. */
+    private static void discard(List<Start> starts, Map<Integer, GroupStep> done, int group) {
+        GroupStep previous = done.remove(group);
+        if (previous != null) {
+            starts.get(group).retryWork += previous.work();
+        }
     }
 
     /** Finds out which bodies belong to one crash, and which crashes have to wait. */
@@ -592,7 +597,7 @@ public final class RegionSolver {
             } else if (!start.solved) {
                 again |= start.alone == null;
             } else if (done.containsKey(start.group) && done.get(start.group).went() != share) {
-                done.remove(start.group);
+                discard(starts, done, start.group);
             }
             again |= !start.held && start.solved && !done.containsKey(start.group);
         }
@@ -909,6 +914,7 @@ public final class RegionSolver {
         // A crash that had to stop in the middle of a step has many blocks to take off, so it goes on carefully.
         GroupStep one = group(input, share, share < 1.0, giving, starts, group, earlier);
         if (!one.run()) {
+            starts.get(group).retryWork += one.work();
             one = group(input, share, true, giving, starts, group, earlier);
             one.run();
         }
@@ -994,8 +1000,8 @@ public final class RegionSolver {
                         && (inEachOther(ends.get(one), ends.get(other))
                         || Faces.touch(ends.get(one), ends.get(other)))) {
                     any = true;
-                    done.remove(one.group);
-                    done.remove(other.group);
+                    discard(starts, done, one.group);
+                    discard(starts, done, other.group);
                     for (Start start : List.of(one, other)) {
                         if (start.idle && !start.body.fixed()) {
                             wakePile(starts, start);
@@ -1185,7 +1191,8 @@ public final class RegionSolver {
             for (GroupStep group : groups) {
                 work += group.work();
                 blocks += group.hullBlocks();
-                changed |= !group.told().isEmpty() && !group.hangs();
+                // A detached wreck gets its own event outside told(). It still starts a fresh quiet period.
+                changed |= !group.pieces().isEmpty() || !group.told().isEmpty() && !group.hangs();
                 for (Breakup.Piece piece : group.pieces()) {
                     after.add(piece.body.id());
                     left.put(piece.body.id(), left.get(piece.parent.body.id()));

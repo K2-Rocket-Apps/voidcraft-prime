@@ -149,16 +149,24 @@ final class Hooks {
                 // Solve |gap + distance * direction| = depth for the exit ahead.
                 // A point near the rim can still travel a full chord on its way back in.
                 double inward = Math.min(0.0, parting);
+                // Taking up slack is free along the normal. Sliding during that time still
+                // moves the tooth towards the rim. Start the chord where traction begins.
+                double free = slack > LOOSE && parting > 0 && force > 0
+                        ? Math.min(maximum / force, slack / parting) : 0;
                 double projected = 0;
+                double squared = 0;
                 for (int axis = 0; axis < 3; axis++) {
                     double mean = 0.5 * (before[axis] + after[axis]);
-                    double slip = mean - inward * solve.normal[3 * number + axis];
+                    double normal = solve.normal[3 * number + axis];
+                    double slip = mean - inward * normal;
                     double offset = axis == 0 ? gap.x() : axis == 1 ? gap.y() : gap.z();
+                    offset += free * (mean - parting * normal);
                     projected += slip * offset;
+                    squared += offset * offset;
                 }
                 double along = projected / speed;
-                double left = Math.max(0, hook.depth * hook.depth - gap.dot(gap));
-                double distance = Math.sqrt(along * along + left) - along;
+                double left = hook.depth * hook.depth - squared;
+                double distance = left <= 0 ? 0 : Math.sqrt(along * along + left) - along;
                 wanted = Math.min(maximum, Math.min(tooth.left, force * distance) / speed);
             }
             // A partially paid press can carry this point past its buried anchor.
@@ -768,6 +776,19 @@ final class Hooks {
         hook.distances(gaps);
     }
 
+    /** A pivot can advance one edge while the opposite edge is still buried in its old dent. */
+    private static boolean withdrawingEdge(Hook hook, Mover driver, Mover taker) {
+        Hook end = hook.copy();
+        double[] travel = new double[4];
+        withdrawal(end, driver.body, taker.body, travel);
+        for (int i = 0; i < travel.length; i++) {
+            if ((end.clear & (1 << i)) == 0 && travel[i] <= 0.0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Hooks two blocks where they lie now. */
     private void drive(Hook hook, Worn wear) {
         Patches.Patch patch = wear.patch;
@@ -812,10 +833,18 @@ final class Hooks {
                 if (driver == patch.holder) {
                     ModelVector delta = point(wear.place).minus(point(hook.place));
                     ModelVector shift = corner(hook.span, delta);
+                    double centre = advance;
                     advance -= shift.dot(inward);
                     // Follow the same point in the caught plate. Starting from its current world
                     // position instead would forgive all the sideways travel since the first bite.
                     if (advance > 0) {
+                        if (centre + spread > 0 && withdrawingEdge(hook, driver, pair.against(driver))) {
+                            // Keep the old four points until the retreating edge clears. A fresh
+                            // centroid would assign the advancing corner's slack to both edges.
+                            hook.area = Math.min(patch.face, volume / hook.depth);
+                            unpaid(hook, centre, inward, wear.joules / (pressure * hook.area));
+                            return;
+                        }
                         gap = Math.max(0, advance - depth);
                         advance = Math.min(advance, depth);
                         carried = new ModelVector(hook.deepest[0], hook.deepest[1], hook.deepest[2])

@@ -190,6 +190,10 @@ final class GroupStep {
 
     /** Contacts, and cells that came off or changed. */
     long work() {
+        if (changes == null) {
+            // An overfull attempt stopped before producing a change set. Its contacts were still solved.
+            return contacts;
+        }
         // Debris has one event per piece. Wreck events are emitted later, after they have body ids.
         long work = contacts + changes.size() - breakup.debris.size() + breakup.lost;
         for (Breakup.Piece piece : breakup.pieces) {
@@ -680,7 +684,8 @@ final class GroupStep {
             }
         }
         hooks.hook();
-        contacts += patches.list.size() + hooks.pulls.size() + faces.list.size();
+        // Count every submitted contact, including a taut tow or both sides of a seated clamp.
+        contacts += solve.count;
         List<Patches.Giver> givers = patches.order;
         if (givers.stream().filter(giver -> giver.worked > 0.0).count() > room()) {
             // Maybe not all of them can go in this step. The last ones in cell order wait.

@@ -221,11 +221,15 @@ final class WorkShares {
      */
     void did(Crash before, List<BodyId> after, long work, boolean changed, int blocks, double seconds,
             boolean limited) {
-        if (!before.solved && before.bodies.size() == 1) {
+        // A lone survivor still has to finish the quiet period after the last other body disappears.
+        if (!before.solved && before.bodies.size() == 1 && !accounts.containsKey(before.first().value())) {
             return;
         }
         long owed = owed(before) + (limited ? work : 0);
-        int calm = changed ? 0 : 1 + before.bodies.stream().mapToInt(id -> account(id).calm).min().orElse(0);
+        int calm = changed ? 0 : 1 + before.bodies.stream().mapToInt(id -> {
+            Account previous = accounts.get(id.value());
+            return previous == null ? 0 : previous.calm;
+        }).min().orElse(0);
         after.stream().sorted().forEach(id -> {
             Account account = account(id);
             account.owed = owed;

@@ -103,6 +103,19 @@ class WorkLimitTest {
     }
 
     @Test
+    void anOverfullAttemptAlsoSpendsItsContactsBeforeTheCarefulRetry() {
+        Scene ram = Small.into("four plates abreast", box(PLATE, 2, 2, 3), at(0, 0, -3.1, 100), BodyKind.FIXED,
+                box(ARMOR, 6, 6, 2), at(-1, -1, 0, 0));
+        EngineRegion region = region(ram, limits(1, 500, NO_LIMIT, NO_LIMIT_ON_BLOCKS));
+        GroupTick tick = region.tick(StepInput.NONE).work().get(0);
+        // The first solve visits 144 contacts before it runs out of room. The careful solve
+        // visits another 484 and changes four cells. The first attempt publishes no writes.
+        assertEquals(144 + 484 + 4, tick.solverWork());
+        assertEquals(1, tick.steps());
+        assertEquals(4, tick.worldBlocks());
+    }
+
+    @Test
     void theLastOnesInCellOrderWaitAndMeanwhileNoTimeGoesBy() {
         RegionConfig like = cells(100);
         // One step a tick, so that the time of each step can be read.
