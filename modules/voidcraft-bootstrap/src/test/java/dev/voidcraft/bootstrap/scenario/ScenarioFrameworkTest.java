@@ -90,7 +90,7 @@ class ScenarioFrameworkTest {
         assertTrue(manager.active().isPresent());
         assertTrue(manager.status().stream().anyMatch(line -> line.equals("Failure: step s: the raider escaped")));
         assertTrue(stage.announcements().contains(
-                "[KEPT] The battlefield stays for inspection. /voidcraftdev scenario stop removes it."));
+                "[KEPT] The battlefield stays for inspection until the next scenario starts. /voidcraftdev scenario stop removes it now."));
     }
 
     @Test
@@ -193,6 +193,63 @@ class ScenarioFrameworkTest {
         manager.start("hold", request());
         ScenarioException refused = assertThrows(ScenarioException.class, () -> manager.start("hold", request()));
         assertTrue(refused.getMessage().contains("scenario stop first"), refused.getMessage());
+    }
+
+    /**
+     * 2027-01-01: TOW LINE had COMPLETED, and chase-fly was refused after the owner had been through the picker. A
+     * start while the held run is over stops it by its ordinary stop, says so in one line, and starts the next.
+     */
+    @Test
+    void aFinishedScenarioIsClearedByTheNextStart() {
+        List<String> released = new ArrayList<>();
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry()
+                .register(script("done", run -> List.of(ScenarioBuild.survey(),
+                        ScenarioStep.act(ScenarioLifecycle.SETUP, "take", "take", r -> {
+                            r.context().resources().hold("pad", () -> released.add("pad"));
+                            r.context().addShip(new ScenarioShip("Hull", new dev.voidcraft.model.ship.ShipKey(9_998L),
+                                    new dev.voidcraft.model.space.BlockCell(0, 0, 0)));
+                        }),
+                        ScenarioStep.act(ScenarioLifecycle.RUNNING, "end", "end", r -> r.outcome("done")))))
+                .register(waitsForever("next")), harness.systems, stage);
+        manager.start("done", request());
+        ScenarioRun first = manager.active().orElseThrow();
+        harness.runUntil(manager, 50, () -> first.lifecycle() == ScenarioLifecycle.COMPLETED);
+        assertEquals(ScenarioLifecycle.COMPLETED, first.lifecycle());
+        assertEquals("creative", stage.gameModeOf(PLAYER), "the finished run still holds the battlefield");
+        assertTrue(manager.startRefusal("next").isEmpty(), "a finished run refuses nothing");
+
+        List<String> lines = manager.start("next", request());
+
+        assertEquals(ScenarioLifecycle.CLEANED, first.lifecycle());
+        assertEquals(List.of("pad"), released, "given back once, by its ordinary stop");
+        assertEquals("Cleared the finished DONE (COMPLETED) first: crew stood down, ships, pads, force-loads and the"
+                + " observer returned.", lines.get(0));
+        assertEquals("Starting scenario: NEXT", lines.get(1));
+        ScenarioRun second = manager.active().orElseThrow();
+        assertEquals("next", second.definition().id());
+        assertEquals(List.of("observer game mode (survival)"), second.context().resources().descriptions(),
+                "the next run secured the game mode the first gave back, not the first one's creative");
+        manager.stop();
+        assertEquals("survival", stage.gameModeOf(PLAYER));
+    }
+
+    /** A run still SETUP or RUNNING refuses, by the words a picker is never opened past. */
+    @Test
+    void aScenarioStillGoingRefusesTheNext() {
+        ScenarioManager manager = new ScenarioManager(new ScenarioRegistry().register(waitsForever("hold"))
+                .register(waitsForever("other")), harness.systems, stage);
+        manager.start("hold", request());
+        ScenarioRun run = manager.active().orElseThrow();
+        assertEquals(ScenarioLifecycle.SETUP, run.lifecycle());
+        assertTrue(manager.startRefusal("other").orElseThrow().contains("is SETUP and holds the battlefield"));
+        harness.runUntil(manager, 10, () -> run.lifecycle() == ScenarioLifecycle.RUNNING);
+        String refusal = manager.startRefusal("other").orElseThrow();
+        assertTrue(refusal.contains("is RUNNING and holds the battlefield; /voidcraftdev scenario stop first"),
+                refusal);
+        ScenarioException refused = assertThrows(ScenarioException.class, () -> manager.start("other", request()));
+        assertEquals(refusal, refused.getMessage());
+        assertEquals(run, manager.active().orElseThrow(), "nothing of it was stopped");
+        assertTrue(manager.startRefusal("nothing").orElseThrow().startsWith("no scenario called nothing"));
     }
 
     @Test

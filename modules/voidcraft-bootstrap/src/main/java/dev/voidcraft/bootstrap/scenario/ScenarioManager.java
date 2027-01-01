@@ -182,6 +182,27 @@ public final class ScenarioManager {
     }
 
     /**
+     * Why a start of this scenario would be refused now, for a caller that asks before it shows the player anything
+     * (the cast and ship pickers): an unknown name, a run still going, or something else holding this server. A run
+     * that is over (COMPLETED, FAILED or CANCELLED) refuses nothing: the start clears it first.
+     *
+     * @param id the scenario's name
+     * @return the refusal, empty when a start would go ahead
+     */
+    public Optional<String> startRefusal(String id) {
+        Objects.requireNonNull(id, "id");
+        if (registry.find(id).isEmpty()) {
+            return Optional.of("no scenario called " + id + "; /voidcraftdev scenario list");
+        }
+        ScenarioRun run = active;
+        if (run != null && !run.lifecycle().ended()) {
+            return Optional.of("scenario " + run.definition().id() + " is " + run.lifecycle()
+                    + " and holds the battlefield; /voidcraftdev scenario stop first");
+        }
+        return otherBattlefield.get().map(other -> other + " holds this server; no scenario starts beside it");
+    }
+
+    /**
      * Starts a scenario.
      *
      * @param id its command-line name
@@ -195,13 +216,9 @@ public final class ScenarioManager {
         ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(
                 "no scenario called " + id + "; /voidcraftdev scenario list"));
         ScenarioStartRequest request = definition.settle(asked);
-        if (active != null) {
-            throw new ScenarioException("scenario " + active.definition().id() + " is "
-                    + active.lifecycle() + " and holds the battlefield; /voidcraftdev scenario stop first");
-        }
-        Optional<String> other = otherBattlefield.get();
-        if (other.isPresent()) {
-            throw new ScenarioException(other.orElseThrow() + " holds this server; no scenario starts beside it");
+        Optional<String> refused = startRefusal(id);
+        if (refused.isPresent()) {
+            throw new ScenarioException(refused.orElseThrow());
         }
         int size = definition.size().map(allowed -> allowed.resolve(definition.id(), request.size()))
                 .orElseGet(() -> {
@@ -216,6 +233,10 @@ public final class ScenarioManager {
         cast.forEach((role, chosen) -> castIds.put(role, chosen.id()));
         ScenarioStartRequest settled = ship.map(chosen -> request.withShip(chosen.id())).orElse(request)
                 .withCast(castIds);
+        // Everything the start could refuse has been checked: only now is a finished battlefield given back, by the
+        // ordinary stop, so its ships, seats, claims, force-loads and the observer's game mode are returned before
+        // the next run takes any of them.
+        List<String> cleared = clearFinished();
         runs++;
         ScenarioContext context = new ScenarioContext(
                 runs, "scenario-" + runs + "-" + definition.id(), systems, stage, settled, size);
@@ -231,7 +252,7 @@ public final class ScenarioManager {
                 })));
         LOGGER.info("starting scenario {} as run {} for {}", definition.id(), runs,
                 request.player().map(Object::toString).orElse("the console"));
-        List<String> lines = new ArrayList<>();
+        List<String> lines = new ArrayList<>(cleared);
         lines.add("Starting scenario: " + definition.title()
                 + definition.size().map(allowed -> " (" + size + " " + allowed.noun() + ")").orElse(""));
         lines.add(definition.summary());
@@ -245,6 +266,33 @@ public final class ScenarioManager {
             lines.add("Phase: " + run.lifecycle() + ". Progress is announced as it happens;"
                     + " /voidcraftdev scenario status for detail, /voidcraftdev scenario stop to end it.");
         }
+        return lines;
+    }
+
+    /**
+     * Stops a run that is over, as {@link #stop()} does, for a start about to take its place.
+     *
+     * @return one line that says so, and after it every problem the cleanup met; empty when nothing was held
+     */
+    private List<String> clearFinished() {
+        ScenarioRun run = active;
+        if (run == null) {
+            return List.of();
+        }
+        if (!run.lifecycle().ended()) {
+            throw new IllegalStateException(run.definition().id() + " is " + run.lifecycle());
+        }
+        ScenarioLifecycle was = run.lifecycle();
+        LOGGER.info("[{}] cleared by the next start ({})", run.definition().title(), was);
+        List<String> cleanup = cleanUp(run);
+        List<String> problems = cleanup.stream().filter(line -> line.startsWith("  ")).toList();
+        String first = "Cleared the finished " + run.definition().title() + " (" + was + ") first: ";
+        if (problems.isEmpty()) {
+            return List.of(first + "crew stood down, ships, pads, force-loads and the observer returned.");
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add(first + "its cleanup met " + problems.size() + " problem(s):");
+        lines.addAll(problems);
         return lines;
     }
 
