@@ -237,6 +237,7 @@ public final class FarHullPass {
         List<Planned> planned = new ArrayList<>();
         double nearest = Double.POSITIVE_INFINITY;
         double farthest = 0;
+        int crossing = 0;
         FarHullWarps warps = FarHullWarp.warps();
         long nanos = System.nanoTime();
         for (FarHullStore.Hull hull : FarHullClient.store().hulls()) {
@@ -248,13 +249,16 @@ public final class FarHullPass {
             double dy = pose.worldAnchor().y() - eye.y;
             double dz = pose.worldAnchor().z() - eye.z;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (wholly(distance - hull.radius(), viewFar) != beyond) {
+            if (!drawnIn(distance - hull.radius(), distance + hull.radius(), viewFar, beyond)) {
                 continue;
             }
             Planned each = plan(hull, pose, distance, hull.radius(), null, pixels, main);
             if (each != null) {
                 planned.add(each);
-                nearest = Math.min(nearest, distance - hull.radius());
+                // Of a hull across the end of the view only what is past it belongs to the far range.
+                nearest = Math.min(nearest, beyond ? Math.max(distance - hull.radius(), 0.95 * viewFar)
+                        : distance - hull.radius());
+                crossing += beyond && !wholly(distance - hull.radius(), viewFar) ? 1 : 0;
                 farthest = Math.max(farthest, distance + hull.radius());
             }
         }
@@ -271,13 +275,16 @@ public final class FarHullPass {
             // (FarHullWarp.nearest): drawn out toward the eye in the view's own range, she would be cut off at its far
             // plane.
             double rest = FarHullWarps.rest(m.pose(), m.shape(), eye.x, eye.y, eye.z);
-            if (wholly(rest, viewFar) != beyond) {
+            if (!drawnIn(rest, distance + sphere[3], viewFar, beyond)) {
                 continue;
             }
+            boolean crosses = beyond && !wholly(rest, viewFar);
             Planned each = plan(m.shape(), m.pose(), distance, sphere[3], moved, pixels, main);
             if (each != null) {
                 planned.add(each);
-                nearest = Math.min(nearest, Math.max(distance - sphere[3], rest * 0.05));
+                nearest = Math.min(nearest, crosses ? 0.95 * viewFar
+                        : Math.max(distance - sphere[3], rest * 0.05));
+                crossing += crosses ? 1 : 0;
                 farthest = Math.max(farthest, distance + sphere[3]);
             }
         }
@@ -326,7 +333,7 @@ public final class FarHullPass {
             }
         }
         if (main) {
-            drawnLastFrame += planned.size();
+            drawnLastFrame += planned.size() - crossing;
         }
     }
 
@@ -461,6 +468,20 @@ public final class FarHullPass {
      */
     static boolean wholly(double nearest, double viewFar) {
         return nearest > 0.95 * viewFar;
+    }
+
+    /**
+     * Whether a hull is drawn in a range. One that lies across the end of the view is drawn in both: the view's own
+     * projection cuts her off at its far plane, and the range past it, drawn first, holds the rest of her.
+     *
+     * @param rest how near she comes to the eye, at rest when a warp moves her
+     * @param farthest how far off her farthest point is
+     * @param viewFar the view's far plane
+     * @param beyond the range past the end of the view, or the view's own
+     * @return whether she is drawn in it
+     */
+    static boolean drawnIn(double rest, double farthest, double viewFar, boolean beyond) {
+        return wholly(rest, viewFar) == beyond || beyond && farthest > viewFar;
     }
 
     /**
