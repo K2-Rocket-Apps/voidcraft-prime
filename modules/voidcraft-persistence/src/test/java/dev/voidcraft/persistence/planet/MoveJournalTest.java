@@ -80,4 +80,31 @@ class MoveJournalTest {
         }));
         assertThrows(IllegalArgumentException.class, () -> MoveJournal.decode(bad, WORLD));
     }
+
+    @Test
+    void aPersonOrShipCannotBeInTwoUnfinishedTransfers() throws IOException {
+        var one = move(1, Stage.INTENT);
+        var two = move(2, Stage.ALL_SAFE);
+        var duplicateShip = new Move(2, Stage.ALL_SAFE, one.ships(), two.people(), two.chunks(), two.files());
+        var duplicatePerson = new Move(2, Stage.ALL_SAFE, two.ships(), one.people(), two.chunks(), two.files());
+        for (var conflict : List.of(duplicateShip, duplicatePerson)) {
+            assertThrows(IllegalArgumentException.class, () -> MoveJournal.encode(WORLD, List.of(one, conflict)));
+            var done = new Move(1, Stage.DONE, one.ships(), one.people(), one.chunks(), two.files());
+            var bytes = MoveJournal.encode(WORLD, List.of(done, conflict));
+            assertEquals(List.of(done, conflict), MoveJournal.decode(bytes, WORLD));
+            var payload = PlanetJournalCodec.unframe(PlanetJournalCodec.MAGIC, 2, bytes,
+                    PlanetJournalCodec.MAX_FILE_BYTES);
+            // Keep the valid file list and checksum, but turn the completed transfer back into an open one.
+            var changed = payload.copy();
+            int stage = PlanetJournalCodec.write(out -> {
+                PlanetJournalCodec.string(out, WORLD.world());
+                out.writeInt(WORLD.block());
+                out.writeInt(2);
+                out.writeLong(1);
+            }).size();
+            changed[stage] = (byte) Stage.ALL_SAFE.ordinal();
+            var overlapping = PlanetJournalCodec.frame(PlanetJournalCodec.MAGIC, 2, new Bytes(changed));
+            assertThrows(IllegalArgumentException.class, () -> MoveJournal.decode(overlapping, WORLD));
+        }
+    }
 }

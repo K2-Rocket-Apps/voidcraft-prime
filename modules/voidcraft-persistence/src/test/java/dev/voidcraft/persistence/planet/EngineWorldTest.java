@@ -103,4 +103,42 @@ class EngineWorldTest {
         assertEquals("unreadable", Files.readString(file));
         assertFalse(Files.exists(marker()));
     }
+
+    @Test
+    void aMarkerWriteFailureCannotLeaveAnOrphanedJournal() throws IOException {
+        Path failed = marker().resolveSibling("engine.properties.pending");
+        Files.createDirectories(failed);
+        assertThrows(IOException.class, () -> EngineWorld.openOwn(root));
+        Files.delete(failed);
+        assertFalse(Files.exists(root.resolve("voidcraft/planets/journal.dat")));
+        assertEquals(EngineWorld.openOwn(root), EngineWorld.openOwn(root));
+    }
+
+    @Test
+    void interruptedInitializationKeepsItsIdentityAndRefusesForeignJournals() throws IOException {
+        Path file = root.resolve("voidcraft/planets/journal.dat");
+        Path failed = file.resolveSibling("journal.dat.pending");
+        Files.createDirectories(failed);
+        assertThrows(IOException.class, () -> EngineWorld.openOwn(root));
+        Files.delete(failed);
+        String pending = Files.readString(marker());
+        assertTrue(EngineWorld.inspect(root, OWN).allowed());
+        assertFalse(EngineWorld.inspect(root, OLD).allowed());
+        assertFalse(Files.exists(file));
+        var identity = EngineWorld.openOwn(root);
+        String finished = Files.readString(marker());
+        assertNotEquals(pending, finished);
+        assertTrue(pending.contains("world=" + identity.world()));
+        Files.writeString(marker(), pending);
+        assertEquals(identity, EngineWorld.openOwn(root));
+        assertEquals(finished, Files.readString(marker()));
+        Files.writeString(marker(), pending);
+        var foreign = MoveJournal.empty(new EngineWorld.Identity("c".repeat(32), 19, 0));
+        Files.write(file, foreign.copy());
+        assertThrows(IOException.class, () -> EngineWorld.openOwn(root));
+        assertEquals(pending, Files.readString(marker()));
+        assertEquals(foreign, new FilePlanetJournal(file).read().orElseThrow());
+        Files.delete(marker());
+        assertThrows(IOException.class, () -> EngineWorld.openOwn(root));
+    }
 }
