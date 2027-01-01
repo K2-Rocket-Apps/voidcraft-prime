@@ -671,6 +671,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        if (VoidcraftBuildIdentity.ownEngine()) {
+            // Selection is read-only. Only initialize after Minecraft acquired the save's session lock.
+            ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+                try {
+                    dev.voidcraft.persistence.planet.EngineWorld.openOwn(server.getWorldPath(LevelResource.ROOT));
+                } catch (java.io.IOException failure) {
+                    throw new java.io.UncheckedIOException("Cannot initialize the ship engine for this world", failure);
+                }
+            });
+        }
         shipEngine.registerAttachments();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }

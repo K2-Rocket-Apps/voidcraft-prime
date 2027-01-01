@@ -34,7 +34,8 @@ public final class PlanetRecoveryGuard {
         // RECOVERY_REQUIRED opens the world: PlanetRuntime fences the named ship before it can activate and proves
         // its owner from the live world. Only a quarantine or an unreadable/newer journal keeps the save closed.
         if (inspection.startup() == Startup.REFUSED) {
-            throw new IllegalStateException("VOIDCRAFT_PLANET_STARTUP_REFUSED " + inspection.fault()
+            throw new dev.voidcraft.adapter.fabric.planet.PlanetWorldAccess.Refused(
+                    "VOIDCRAFT_PLANET_STARTUP_REFUSED " + inspection.fault()
                     + ": " + inspection.diagnostic());
         }
     }

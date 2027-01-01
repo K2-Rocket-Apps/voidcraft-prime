@@ -50,7 +50,8 @@
     "EntityRenderDispatcherDissolveMixin",
     "ItemInHandRendererDissolveMixin",
     "ClientLevelHullSkinMixin",
-    "GameRendererFlakKickMixin"
+    "GameRendererFlakKickMixin",
+    "WorldOpenFlowsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

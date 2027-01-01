@@ -59,6 +59,7 @@ dev.voidcraft.adapter.fabric.client.mixin.RebuildTaskAppearanceMixin	client	Chun
 dev.voidcraft.adapter.fabric.client.mixin.ReceivingLevelScreenTransitionMixin	client	ReceivingLevelScreen	no	keep	-	How space and the trip into it look
 dev.voidcraft.adapter.fabric.client.mixin.RenderChunkRegionAppearanceMixin	client	RenderChunkRegion	partly	keep	3	Draws a block's chosen look; new ship drawing must ask for it too
 dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor	client	RenderSystem	no	keep	-	Viewscreen's second view of the world
+dev.voidcraft.adapter.fabric.client.mixin.WorldOpenFlowsMixin	client	WorldOpenFlows	no	keep	-	Shows the reason a selected save cannot open before acquiring its lock
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionAccessor	both	Explosion	no	keep	-	Gives a blast and a moving TNT their shield contact
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin	both	Explosion	partly	keep	4	Keeps a match arena's blocks safe from a blast and hands every blast to shields and hulls; the engine tells it which ships are near, instead of hull blocks in the blast's list
 dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin	both	PrimedTnt	no	keep	-	Gives a blast and a moving TNT their shield contact
@@ -76,6 +77,7 @@ dev.voidcraft.adapter.fabric.match.mixin.RegionFileStorageAccessor	both	RegionFi
 dev.voidcraft.adapter.fabric.match.mixin.SlotMayPlaceMixin	both	Slot	no	keep	-	Match rule: kit items stay in the match
 dev.voidcraft.adapter.fabric.persist.mixin.MinecraftServerSaveMixin	both	MinecraftServer	no	keep	-	Flushes Voidcraft's own stores after the world's chunks are saved
 dev.voidcraft.adapter.fabric.planet.mixin.LevelStorageSourceMixin	both	LevelStorageSource	no	keep	-	Checks planet records before a world opens
+dev.voidcraft.adapter.fabric.planet.mixin.ServerWorldChoiceMixin	server	Main	no	keep	-	Declines incompatible worlds before starting a dedicated server
 dev.voidcraft.adapter.fabric.profile.mixin.MinecraftServerSavePhasesMixin	both	MinecraftServer	no	keep	-	Times each phase of a whole-server save for the slow-tick log
 dev.voidcraft.adapter.fabric.profile.mixin.ServerLevelSavePhasesMixin	both	ServerLevel	no	keep	-	Times each phase of one world's save for the slow-tick log
 dev.voidcraft.adapter.fabric.seat.mixin.SeatDismountMixin	both	Player	no	keep	-	Sneaking does not tip a pilot out of a seat

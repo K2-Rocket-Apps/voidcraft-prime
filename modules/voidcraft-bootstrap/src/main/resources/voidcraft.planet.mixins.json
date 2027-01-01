@@ -5,6 +5,9 @@
   "mixins": [
     "LevelStorageSourceMixin"
   ],
+  "server": [
+    "ServerWorldChoiceMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }
