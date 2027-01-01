@@ -236,6 +236,72 @@ from sample 330 to 780 as the cell went from 222 to 199 EU. The second client sa
 an obstructed view of the source bay. The cut uses the wearer throughout this
 scene. See the [transport record](transport.txt).
 
+## Sustained load
+
+Run `python verification/ps01/scale.py --sustained` on a private runtime. Use one
+rendered observer and 1, 10, 25 and 50 Survival protocol connections. After each
+180-tick idle interval, fire a 1 HP arrow at each holder every 50 ticks for
+1,200 ticks. The 60-tick delay prevents regeneration between impacts. Each
+holder must report 24 contacts at 2 EU each and have 12 EU remaining. This
+checks continuous fire without injecting power during the measured interval.
+The workstation and reference runs are separate qualifications.
+
+## Additional station tests
+
+Run `python verification/ps01/qualify.py ffmpeg array flak spinal`. The staging
+helper finds the bore of a registered mount, places two Survival players and,
+for warheads, builds a stone backstop. The station command goes through the
+normal fire handler. At b02625766 the [phaser array](array-b02625766.txt)
+and [Thessaly spinal mount](spinal-b02625766.txt) each exhausted the 60 EU field
+and killed the wearer. The [flak shot](flak-b02625766.txt) also spent 60 EU
+but passed 19 EU to the suited wearer, leaving 9.2 HP. The first evidence
+check expected death for every mount. The same footage and logs passed the
+corrected flak check. The stone backstop obscures the flak observer at impact.
+The mount type and station receipt identify the weapon. The personnel log uses
+the generic ship beam label for ship-originated residuals.
+
+For a guided round run `python verification/ps01/qualify.py ffmpeg launcher`.
+The station refused the initial targetless request. The fixture now assembles
+a second ship beyond the backstop, reads its actual ship key and designates it
+through the station. A first targeted run ended with a server exception in
+LumenService during disconnect ([#1104](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1104)).
+The [d6897b59c retry](launcher-d6897b59c.txt) finished with a clean server exit.
+The guided blast spent 60 EU and dealt a lethal 36 EU to the wearer. This
+does not establish a fix for the disconnect crash.
+
+## Camouflage and cloak
+
+Run `python verification/ps01/capture.py --cloak`. At b02625766 the wearer was
+on the Endeavour and the second player was 36 m above the lane. Both clients
+reported the field while the ship was visible. The owner kept the active view
+through both concealment modes, while the exterior client lost it each time and
+regained it on release. See the [disclosure samples](cloak-b02625766.txt).
+
+## Survival workbench and movement
+
+Run `python verification/ps01/qualify.py ffmpeg course`. The operator supplies nine
+ingredients in the hotbar. The player opens a real crafting table, places each
+item, moves the one result to the offhand and closes the menu. The operator
+then supplies a pistol and pack. The [d6897b59c trace](course-d6897b59c.txt)
+captures server inventories and samples from both rendered clients. The
+projector stopped a 5 EU arrow, recharged, stayed active through walking,
+crouching, sprinting, jumping and swimming, and switched off under water.
+The observer's view of the swimmer is partially obstructed by the pool edge.
+Capture starts after crafting. The inventory trace covers the earlier steps.
+
+## Sol to Centauri
+
+Run `python verification/ps01/qualify.py ffmpeg warp`. This uses the existing
+warp crew capture settings of two seconds per standard-coil light-year and
+120,000 m arrival standoff in its own world. Two suited Survival players board
+an Endeavour. After the projector reaches full charge, the station plans the
+route, arms, confirms and engages. After arrival the second player fires a
+pistol. The [d6897b59c trace](warp-d6897b59c.txt) records departure at tick
+5190 and arrival at 5440. Both clients reported deck attachment and an
+active field before and after the transition. The server spent 6 EU at the
+post-arrival intersection. The field recovered to 60 EU and the wearer had
+20 HP. Battery readings went from 223 to 170 EU including maintenance.
+
 ## Editing the recordings
 
 After recording all seven scenes with audio, place the verified takes under
@@ -246,3 +312,7 @@ from the paired clips and uses wearer audio where available. A silent EVA take i
 on the subject during the mounted impacts. Allow both clients to leave normally.
 A dying player's entity stops ticking before the observer's camera does, so the
 battery scenes use the client tick clock for the final camera hold.
+
+Pass `--extended` after the font to add the movement course, turn, flak,
+phaser array, spinal and guided launcher trials. This writes
+`PS-01-Extended.mp4` separately. The flak cut uses the wearer camera.

@@ -215,6 +215,104 @@ public final class AegisTour implements ClientModInitializer {
         if (has("stop")) end();
     }
 
+    // Survival workbench and movement route. The two ordinary clients report the actor
+    // and field they actually received. No projector stack is installed by the fixture.
+    private final boolean course = Boolean.getBoolean("ps.course");
+    private int slot, nextSlot;
+
+    private void craft() {
+        if (observer || has("crafted") || mc.player.tickCount < nextSlot) return;
+        nextSlot=mc.player.tickCount+5;
+        if (mc.screen==null && slot==0) {
+            var table=new net.minecraft.core.BlockPos(1,96,0);
+            var point=net.minecraft.world.phys.Vec3.atCenterOf(table).add(-.5,0,0);
+            mc.gameMode.useItemOn(mc.player,net.minecraft.world.InteractionHand.MAIN_HAND,
+                    new net.minecraft.world.phys.BlockHitResult(point,net.minecraft.core.Direction.WEST,table,false));
+            nextSlot+=25;
+        } else if (mc.player.containerMenu instanceof net.minecraft.world.inventory.CraftingMenu menu) {
+            var type=net.minecraft.world.inventory.ClickType.SWAP;
+            if (slot<9) {
+                mc.gameMode.handleInventoryMouseClick(menu.containerId,1+slot,slot,type,mc.player);
+                slot++;
+            } else if (slot==9) {
+                var result=menu.getSlot(0).getItem();
+                if (result.isEmpty()) return;
+                var key=net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(result.getItem());
+                if (!key.toString().equals("voidcraft:personal_shield_projector") || result.getCount()!=1)
+                    throw new IllegalStateException("Unexpected crafting result "+result);
+                System.out.println("PS_CRAFT result="+key+" count="+result.getCount());
+                mc.gameMode.handleInventoryMouseClick(menu.containerId,0,40,type,mc.player);
+                slot++;
+            } else {
+                mc.player.closeContainer();
+                signal("crafted");
+            }
+        }
+    }
+
+    private void course(int t) {
+        var wearer=Aegis.views.values().stream().filter(v->v.actor.getScoreboardName().equals("AegisPilot"))
+                .findFirst().orElse(null);
+        if (wearer!=null && t%3==0) {
+            var p=wearer.actor;
+            System.out.println("PS_COURSE "+t+" "+wearer.phase+" "+p.getPose()+" sprint="+p.isSprinting()
+                    +" ground="+p.onGround()+" water="+p.isInWater()+" "+p.position());
+            if (observer) {
+                var delta=p.getEyePosition().subtract(mc.player.getEyePosition());
+                mc.player.setYRot((float)Math.toDegrees(Math.atan2(-delta.x,delta.z)));
+                mc.player.setXRot((float)-Math.toDegrees(Math.atan2(delta.y,delta.horizontalDistance())));
+            }
+        }
+        if (!observer) {
+            if (t==319) signal("arrow");
+            if (t==390) mc.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            if (t==410) mc.options.keyUp.setDown(true);
+            if (t==426) mc.options.keyShift.setDown(true);
+            if (t==450) mc.options.keyShift.setDown(false);
+            if (t==454) mc.options.keySprint.setDown(true);
+            if (t==458) mc.options.keyJump.setDown(true);
+            if (t==462) mc.options.keyJump.setDown(false);
+            if (t==502) mc.options.keySprint.setDown(false);
+            if (t==516) mc.options.keySprint.setDown(true);
+            if (t==550) {
+                mc.options.keyUp.setDown(false);
+                mc.options.keySprint.setDown(false);
+            }
+            if (t==568) KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_KP_5));
+        }
+        if (t==615) {
+            recording=false;
+            signal(observer?"end2":"end1");
+        }
+        if (has("stop")) end();
+    }
+
+    private int landed;
+
+    private void warp(int t) {
+        var pose=dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.status();
+        if (pose.isPresent()) {
+            var v=pose.get();
+            mc.player.turn(net.minecraft.util.Mth.wrapDegrees((observer?180:0)-v.yawDegrees())/.15,
+                    ((observer?6:0)-v.pitchDegrees())/.15);
+        }
+        if (!observer && t>=330 && status().equals("ACTIVE") && !has("live")) signal("live");
+        if (has("arrival") && landed==0) landed=t;
+        if (t%10==0) {
+            var field=Aegis.views.values().stream().filter(v->v.actor.getScoreboardName().equals("AegisPilot"))
+                    .findFirst().orElse(null);
+            System.out.println("PS_WARP "+t+" "+(landed==0?"flight":"arrival")+" "+pose.isPresent()+" "
+                    +(field==null?"none":field.phase)+" "+mc.player.position()+" "+mc.player.getHealth());
+        }
+        if (landed>0 && observer && t==landed+65)
+            System.out.println("PS_WARP_FIRE "+t+" "+PersonalWeaponClient.onAttackPressed(mc));
+        if (landed>0 && t>=landed+180) {
+            recording=false;
+            if (!has(observer?"end2":"end1")) signal(observer?"end2":"end1");
+        }
+        if (has("stop")) end();
+    }
+
     private int attempts;
     private boolean activated;
     private int stable;
@@ -238,11 +336,12 @@ public final class AegisTour implements ClientModInitializer {
             ConnectScreen.startConnecting(mc.screen,mc,ServerAddress.parseString(addr),
                     new ServerData("Aegis qualification",addr,false),false);
         }
-        if (mc.player==null || mc.level==null || (mc.screen!=null && !((battery || transport) && phase==3))) return;
+        if (mc.player==null || mc.level==null || (mc.screen!=null && !(course && phase==2) && !((battery || transport) && phase==3))) return;
         if (phase==1) {
             phase=2;
             signal(observer?"joined2":"joined1");
         }
+        if (phase==2 && course && has("workbench")) craft();
         if (phase==2 && has("roll")) {
             // An equipment model can arrive before its lease after changing dimension.
             // Neither camera nor the key script starts until the owner can actually act.
@@ -299,6 +398,8 @@ public final class AegisTour implements ClientModInitializer {
             if (has("stop")) end();
             return;
         }
+        if (Boolean.getBoolean("ps.warp")) { warp(t); return; }
+        if (course) { course(t); return; }
         if (transport) { transfer(t); return; }
         if (observer && Boolean.getBoolean("ps.turn")) {
             if (t==278) signal("turn");

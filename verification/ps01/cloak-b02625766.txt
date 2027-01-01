@@ -1,0 +1,20 @@
+[11:20:38] [Server thread/INFO] (Minecraft)   player AegisPilot ABOARD ROOM room=1 outline hidden=false
+[11:20:38] [Server thread/INFO] (Minecraft)   player AegisLens outside hidden=false
+[11:20:51] [Server thread/INFO] (Minecraft)   player AegisPilot ABOARD ROOM room=1 outline hidden=false
+[11:20:51] [Server thread/INFO] (Minecraft)   player AegisLens outside hidden=true
+[11:21:05] [Server thread/INFO] (Minecraft)   player AegisPilot ABOARD ROOM room=1 outline hidden=false
+[11:21:05] [Server thread/INFO] (Minecraft)   player AegisLens outside hidden=false
+[11:21:18] [Server thread/INFO] (Minecraft)   player AegisPilot ABOARD ROOM room=1 outline hidden=false
+[11:21:18] [Server thread/INFO] (Minecraft)   player AegisLens outside hidden=true
+[11:21:32] [Server thread/INFO] (Minecraft)   player AegisPilot ABOARD ROOM room=1 outline hidden=false
+[11:21:32] [Server thread/INFO] (Minecraft)   player AegisLens outside hidden=false
+client open 340 true
+client camouflage 610 true
+client recover 880 true
+client cloak 1155 true
+client visible 1420 true
+observer open 340 true
+observer camouflage 610 false
+observer recover 880 true
+observer cloak 1150 false
+observer visible 1420 true

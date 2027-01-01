@@ -1,0 +1,16 @@
+[11:41:32] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.54, 105.37, -908948.59) heading -0.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 2516200 kg
+[11:42:16] [Server thread/INFO] (voidcraft/warp) WARP-DEPART ship=ship#1 request=1 slot=0 tick=5190 place=0 beat=0
+[11:42:28] [Server thread/INFO] (voidcraft/warp) WARP-ARRIVE ship=ship#1 request=1 reached=1000 at=WorldPoint[x=4915147.186257615, y=128.5, z=-4915147.186257615] tick=5440
+[11:42:29] [Server thread/INFO] (Minecraft) 9 pose: at (4915147.19, 128.50, -4915147.19) heading -135.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 2516200 kg
+[11:42:32] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=183500 heat=12 state=DAMAGED at=WorldPoint[x=4915145.041416221, y=127.22019994079318, z=-4915145.10425223]
+[11:42:38] [Server thread/INFO] (Minecraft) 9 pose: at (4915147.19, 128.50, -4915147.19) heading -135.0 pitch +0.00 roll +0.00 deg (up.y 1.0000) | v (+0.000, +0.000, +0.000) m/s | omega ship (pitch +0.0000, yaw +0.0000, roll +0.0000) rad/s | mass 2516200 kg
+client 310 flight true ACTIVE (-1207999.5, 103.0, -908952.5) 20.0
+client 1010 flight true ACTIVE (5599997.7062788345, 126.13425005961312, 5600003.230884338) 20.0
+client 1030 arrival true ACTIVE (4915144.39253645, 126.13425005961312, -4915144.455373278) 20.0
+client 1230 arrival true ACTIVE (4915144.39253645, 126.13425005961312, -4915144.455373278) 20.0
+310 ACTIVE 60/60 EU    CELL 223/300    HEAT 0/100 HP 20.0
+1230 ACTIVE 60/60 EU    CELL 170/300    HEAT 0/100 HP 20.0
+observer 310 flight true ACTIVE (-1207999.5, 103.0, -908946.5) 20.0
+observer 1030 flight true ACTIVE (4915148.635177767, 126.13425005961312, -4915148.698013335) 20.0
+observer 1040 arrival true ACTIVE (4915148.635177767, 126.13425005961312, -4915148.698013335) 20.0
+observer 1230 arrival true ACTIVE (4915148.635177767, 126.13425005961312, -4915148.698013335) 20.0

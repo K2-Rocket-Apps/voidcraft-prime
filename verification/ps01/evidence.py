@@ -2,6 +2,59 @@
 import re,math
 from pathlib import Path
 
+def crossing(run):
+    log=(run/'server.log').read_text(errors='replace')
+    assert 'Encountered an unexpected exception' not in log,run
+    takeoff=log.index('WARP-DEPART ship=ship#')
+    landing=log.index('WARP-ARRIVE ship=ship#',takeoff)
+    assert 'PS01 absorbed=6 ' in log[landing:]
+    proof=[l for l in log.splitlines() if any(tag in l for tag in (
+        'WARP-DEPART ship=', 'WARP-ARRIVE ship=', 'PS01 absorbed=', 'pose: at ('))]
+    for which in ('client','observer'):
+        lines=(run/(which+'.log')).read_text(errors='replace')
+        assert 'PS DONE' in lines
+        samples=[l.split('PS_WARP ')[1] for l in lines.splitlines() if 'PS_WARP ' in l]
+        for stage in ('flight','arrival'):
+            hits=[s for s in samples if ' '+stage+' true ACTIVE ' in s and s.endswith(' 20.0')]
+            assert len(hits)>=2,(which,stage)
+            proof.extend([which+' '+hits[0],which+' '+hits[-1]])
+        if which=='client':
+            trace=[l.split('WEARER ')[1] for l in lines.splitlines() if 'WEARER ' in l]
+            charged=[s for s in trace if 'ACTIVE 60/60' in s]
+            first,last=charged[0],charged[-1]
+            assert int(last.split()[0])>int(hits[0].split()[0])
+            charge=lambda s:int(s.split('CELL ')[1].split('/')[0])
+            assert charge(first)>charge(last)>0
+            assert all('OFF' not in s and 'DEPLETED' not in s for s in trace[trace.index(first):])
+            proof.extend([first,last])
+    (run/'crossing.txt').write_text('\n'.join(proof)+'\n')
+    print('Warp arrival, paid shield and post-warp phaser contact',run)
+
+def movement(run):
+    log=(run/'server.log').read_text(errors='replace')
+    assert 'Encountered an unexpected exception' not in log,run
+    inventories=[l for l in log.splitlines() if 'AegisPilot has the following entity data: [' in l]
+    before,crafted,finished=inventories
+    assert 'personal_shield_projector' not in before and before.count('Count: 1b')==9
+    assert crafted.count('Count: 1b')==1 and 'voidcraft:personal_shield_projector' in crafted
+    assert finished.count('personal_shield_projector')==1
+    assert 'PS01 absorbed=' in log
+    proof=[before,crafted,finished]
+    for which in ('client','observer'):
+        lines=(run/(which+'.log')).read_text(errors='replace')
+        assert 'PS DONE' in lines
+        if which=='client':
+            assert 'PS_CRAFT result=voidcraft:personal_shield_projector count=1' in lines
+            assert 'WEARER 600 OFF' in lines
+        samples=[l.split('PS_COURSE ')[1] for l in lines.splitlines() if 'PS_COURSE ' in l]
+        for expected in ['STANDING sprint=false ground=true','CROUCHING','STANDING sprint=true',
+                         'ground=false water=false','SWIMMING']:
+            match=next((l for l in samples if 410<=int(l.split()[0])<=555 and ' ACTIVE ' in l and expected in l),None)
+            assert match,(which,expected)
+            proof.append(which+' '+match)
+    (run/'course.txt').write_text('\n'.join(proof)+'\n')
+    print('Survival workbench, arrow, movement and deactivation',run)
+
 def rack(log):
     rows=[tuple(map(int, row)) for row in re.findall(
         r'PS_RACK t=(\d+) served=(\d+) wanted=(\d+) milli=(\d+) last=(\d+)',log)]
@@ -125,6 +178,12 @@ def check(run,aboard,eva,reverse,battery=None):
 if __name__=='__main__':
     import sys
     scene=sys.argv[2]
+    if scene=='warp':
+        crossing(Path(sys.argv[1]))
+        sys.exit(0)
+    if scene=='course':
+        movement(Path(sys.argv[1]))
+        sys.exit(0)
     if scene=='cloak':
         concealment(Path(sys.argv[1]))
         sys.exit(0)

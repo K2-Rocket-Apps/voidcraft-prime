@@ -39,7 +39,26 @@ cuts=[
     ('beam',1,13.75,19.9,"Ship-mounted beam","Field overload"),
     ('nullstar',1,14.5,20.5,"Nullstar","Field overload"),
 ]
-final=base/'PS-01-Field-Trials.mp4'
+extended='--extended' in sys.argv
+if extended:
+    def insert(scene,extra):
+        index=next(i for i,row in enumerate(cuts) if row[0]==scene)
+        cuts[index:index]=extra
+    insert('strategic',[
+        ('course',1,20.2,23.6,"Survival","Workbench-built projector"),
+        ('course',0,24.5,27.85,"Underwater",""),
+    ])
+    insert('transport',[
+        ('turn',1,14.5,18.55,"Turning under fire","Endeavour"),
+        ('turn',0,19.1,23.8,"",""),
+    ])
+    insert('beam',[
+        ('flak',0,15.1,19.1,"Flak","60 EU absorbed     /     19 EU through"),
+        ('array',1,15.2,18.85,"Phaser array",""),
+        ('spinal',1,15.2,18.85,"Spinal mount",""),
+        ('launcher',1,15.2,19.4,"Guided launcher",""),
+    ])
+final=base/('PS-01-Extended.mp4' if extended else 'PS-01-Field-Trials.mp4')
 with tempfile.TemporaryDirectory(dir=base) as scratch:
     tmp=Path(scratch)
     shutil.copyfile(font,tmp/'type.ttf')

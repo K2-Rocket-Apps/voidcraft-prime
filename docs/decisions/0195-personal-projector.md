@@ -78,7 +78,10 @@ player UUID. An explicitly empty set forbids a second sweep. Records without any
 of those additions still use the earlier compatible encoding. Version 10 also records
 the remaining contact budget so deferred continuations cannot reset it on restart.
 When available, the physical entry defines the line through the first occupied
-voxel. A screened wearer assigned by UUID can be outside the hull block extent.
+voxel. A ship weapon with the production personnel adapter always supplies it, including
+when nobody is in range. Moving a player behind an impenetrable plate cannot change
+which upstream blocks the beam hits. Hull-only simulations without that adapter
+retain their historical cell-centred penetration path. A screened wearer assigned by UUID can be outside the hull block extent.
 The blast still checks exposure, distance and shell membership.
 
 ## Qualification limits

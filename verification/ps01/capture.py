@@ -66,7 +66,9 @@ battery=next((s for s in ('beam','nullstar','array','spinal','flak','launcher') 
 transport='--transport' in sys.argv
 turn='--turn' in sys.argv
 cloak='--cloak' in sys.argv
-aboard=cloak or turn or transport or '--endeavour' in sys.argv or strategic or bool(battery)
+course='--course' in sys.argv
+warp='--warp' in sys.argv
+aboard=warp or cloak or turn or transport or '--endeavour' in sys.argv or strategic or bool(battery)
 eva='--eva' in sys.argv
 reverse='--reverse' in sys.argv or strategic
 if aboard:
@@ -79,6 +81,8 @@ if aboard:
     # Reuse the existing operator-only helper, searching once in the test world during setup.
     source=source.replace('ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);',
         (Path(__file__).with_name('Pad.java.txt' if transport else 'Lane.java.txt')).read_text())
+    if warp:
+        source=source.replace('if (player.getScoreboardName().equals("AegisPilot")) placeRack(world,lo,hi,lane);','')
     if cloak:
         source=source.replace('if (player.getScoreboardName().equals("AegisPilot")) placeRack(world,lo,hi,lane);',
             '''if (player.getScoreboardName().equals("AegisLens")) {
@@ -113,6 +117,10 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
 server = run/'server'
 server.mkdir()
+if warp:
+    (server/'config').mkdir()
+    (server/'config/voidcraft-warp.properties').write_text(
+        'enabled=true\nseconds_per_light_year=2\narrival_standoff_metres=120000\n')
 (server/'eula.txt').write_text('eula=true\n')
 (server/'server.properties').write_text(f'server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\n'
     'enforce-secure-profile=false\nlevel-type=minecraft:flat\nspawn-protection=0\nview-distance=4\n'
@@ -164,7 +172,7 @@ if __name__=='__main__':
                 'soundCategory_master:'+('0.7' if name=='client' and os.environ.get('PS01_CAPTURE_AUDIO')=='1'
                     and os.name=='nt' else '0.0')+'\n')
             launch(name,'client',folder,cp,['--gameDir',folder,'--username',user,'--width','1280','--height','720'],
-                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.cloak='+str(cloak).lower(),'-Dps.turn='+str(turn).lower(),'-Dps.transport='+str(transport).lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower(),'-Dps.battery='+str(bool(battery)).lower()])
+                   ['-Dax.port='+str(port),'-Dax.shared='+str(run),'-Dax.observer='+str(name=='observer').lower(),'-Dps.warp='+str(warp).lower(),'-Dps.course='+str(course).lower(),'-Dps.cloak='+str(cloak).lower(),'-Dps.turn='+str(turn).lower(),'-Dps.transport='+str(transport).lower(),'-Dps.aboard='+str(aboard).lower(),'-Dps.eva='+str(eva).lower(),'-Dps.reverse='+str(reverse).lower(),'-Dps.battery='+str(bool(battery)).lower()])
             if name=='client': wait(lambda:(run/'joined1').exists())
         wait(lambda:all((run/x).exists() for x in ('joined1','joined2')))
         for cmd in [
@@ -178,7 +186,26 @@ if __name__=='__main__':
             'item replace entity AegisLens hotbar.0 with voidcraft:phaser_pistol',
             'item replace entity AegisLens hotbar.1 with voidcraft:annihilator_player',
             'give AegisLens voidcraft:phaser_power_pack']:
+            if course and ('item replace entity AegisPilot' in cmd or 'give AegisPilot' in cmd): continue
             command(cmd)
+        if course:
+            # Place the nine ingredients separately so all nine SWAP clicks are genuine.
+            command('setblock 1 96 0 crafting_table')
+            command('tp AegisPilot 0.5 96 0.5 -90 48')
+            for i,item in enumerate(('iron_ingot','gold_ingot','iron_ingot','diamond','amethyst_shard',
+                                     'diamond','iron_ingot','redstone_block','iron_ingot')):
+                command(f'item replace entity AegisPilot hotbar.{i} with minecraft:{item}')
+            command('data get entity AegisPilot Inventory')
+            (run/'workbench').touch()
+            wait(lambda:(run/'crafted').exists(),60)
+            command('data get entity AegisPilot Inventory')
+            command('item replace entity AegisPilot weapon.mainhand with voidcraft:phaser_pistol')
+            command('give AegisPilot voidcraft:phaser_power_pack')
+            command('tp AegisPilot 0.5 96 0.5 0 0')
+            command('tp AegisLens -6.5 96 6.5 -130 6')
+            command('fill -4 91 11 4 96 39 sea_lantern hollow')
+            command('fill -3 96 11 3 101 38 air')
+            command('fill -3 92 12 3 95 38 water')
         if transport:
             command('item replace entity AegisPilot weapon.mainhand with minecraft:air')
         if reverse:
@@ -200,7 +227,7 @@ if __name__=='__main__':
                 wait(lambda:re.search(pattern,serverText()) or 'Unknown or incomplete command' in serverText(),270)
                 ship=re.search(pattern,serverText())[1]
                 time.sleep(20)
-                if battery or transport or cloak:
+                if battery or transport or cloak or warp:
                     command('voidcraftdev helm '+ship+' estop')
                 else:
                     command('voidcraftdev helm '+ship+' up')
@@ -212,11 +239,11 @@ if __name__=='__main__':
                 command(f'execute in voidcraft:space run tp {user} {homeX} 120 {homeZ+z} {angle}')
             if aboard:
                 # Bring the ship to cruise before placing the crew. No further helm changes during combat.
-                if not (battery or transport or cloak): command('voidcraftdev helm '+ship+' forward')
+                if not (battery or transport or cloak or warp): command('voidcraftdev helm '+ship+' forward')
                 # The strategic engines apply much higher thrust. Use a short tap to
                 # keep relative motion below the placement handoff's corridor width.
                 if not strategic: time.sleep(2)
-                if not (battery or transport or cloak): command('voidcraftdev helm '+ship+' idle')
+                if not (battery or transport or cloak or warp): command('voidcraftdev helm '+ship+' idle')
                 time.sleep(3)
                 command('voidcraftdev inspect flight '+ship)
                 if transport:
@@ -232,10 +259,41 @@ if __name__=='__main__':
                     command(f'execute as {who} at @s run movingtest stage {ship} 0 0 0')
                 wait(lambda:serverText().count('MOVING STAGED')>=2 or 'error occurred trying' in serverText(),60)
                 assert serverText().count('MOVING STAGED')>=2,run
+                if battery=='launcher':
+                    # A lock-following magazine needs a genuine target ship. Assemble a plate
+                    # another 50 m along the bore, past the stone backstop and the wearer.
+                    position=re.search(r'PS_MOUNT .*?target=\(([^)]+)\)',serverText())[1]
+                    x,y,z=(int(float(c)//1) for c in position.split(','))
+                    assert 'aim=WorldVector[x=0.0, y=0.0, z=1.0]' in serverText()
+                    command(f'execute in voidcraft:space run forceload add {x-4} {z+46} {x+4} {z+54}')
+                    command(f'execute in voidcraft:space run voidcraftdev ship spawnfixture {x} {y} {z+50}')
+                    wait(lambda:'assembled Valkyrien Skies ship' in serverText(),60)
+                    time.sleep(12)
+                    command('voidcraftdev ship list')
+                    wait(lambda:'active ships: ' in serverText(),20)
+                    active=re.findall('active ships: (.*)',serverText())[-1]
+                    target,=set(re.findall(r'ship#(\d+)',active))-{ship}
                 command('data get entity AegisPilot Inventory')
                 command('data get entity AegisPilot Health')
         time.sleep(3)
         (run/'roll').touch()
+        if warp:
+            wait(lambda:(run/'live').exists(),120)
+            command('data get entity AegisPilot Inventory')
+            command('voidcraftdev nav plan '+ship+' confirm voidcraft:centauri fastest')
+            time.sleep(3)
+            command('voidcraftdev warp '+ship+' arm')
+            for i in range(30):
+                command('voidcraftdev warp '+ship+' inspect')
+                time.sleep(3)
+                if 'warp ship#'+ship+': READY' in serverText(): break
+            else: raise RuntimeError('Could not arm Endeavour')
+            command('voidcraftdev warp '+ship+' confirm')
+            time.sleep(2)
+            command('voidcraftdev warp '+ship+' engage')
+            wait(lambda:'WARP-ARRIVE ship=ship#'+ship in serverText(),180)
+            command('voidcraftdev inspect flight '+ship)
+            (run/'arrival').touch()
         if cloak:
             wait(lambda:(run/'live').exists(),120)
             for label,mode in [('open',None),('camouflage','camouflage'),('recover','off'),('cloak','cloak'),('visible','off')]:
@@ -264,13 +322,13 @@ if __name__=='__main__':
         if battery:
             wait(lambda:(run/'fire').exists(),90)
             mount=re.search(r'PS_MOUNT (\d+)',serverText())[1]
-            command(f'voidcraftdev fire {ship} {mount}')
+            command(f'voidcraftdev fire {ship} {mount}'+(' '+target if battery=='launcher' else ''))
         if not (aboard or eva):
             wait(lambda:(run/'arrow').exists())
             command('summon minecraft:arrow 0.5 97 4.5 {Motion:[0.0d,0.0d,-1.35d],damage:2.0d}')
-            wait(lambda:(run/'blast').exists())
-            command('tp AegisLens 0.5 96 10.5 180 5')
-            command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
+            if not course: wait(lambda:(run/'blast').exists())
+            if not course: command('tp AegisLens 0.5 96 10.5 180 5')
+            if not course: command('execute at AegisPilot run summon minecraft:tnt ~ ~ ~3 {Fuse:10s}')
         def scene_finished():
             if aboard and not battery:
                 log=serverText()
@@ -287,7 +345,13 @@ if __name__=='__main__':
         for p in procs: p.wait(timeout=45)
         assert host.returncode==0,run
         from evidence import check
-        if cloak:
+        if warp:
+            from evidence import crossing
+            crossing(run)
+        elif course:
+            from evidence import movement
+            movement(run)
+        elif cloak:
             from evidence import concealment
             concealment(run)
         elif transport:

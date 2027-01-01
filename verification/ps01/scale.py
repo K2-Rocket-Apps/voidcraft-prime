@@ -156,16 +156,26 @@ def sample(n,combat):
     nf=len(frames())
     start=len(cost())
     t0=time.monotonic()
-    for i in range(6):
+    # Twenty-four ordinary 1 HP arrows cost 48 EU, keeping the field up
+    # throughout 1,200 ticks without a refill or touching the regen timer.
+    sustained='--sustained' in sys.argv
+    count,spacing,damage=(24,50,'0.5d') if sustained and combat else (6,30,'1.0d')
+    initial=[b.hits for b in bots]
+    for i in range(count):
         if combat:
-            command('execute as @a[tag=holder] at @s run summon minecraft:arrow ~ ~1 ~1.45 {Motion:[0.0d,0.0d,-1.25d],damage:1.0d}')
-        until(lambda:len(cost())>=start+(i+1)*30)
+            command('execute as @a[tag=holder] at @s run summon minecraft:arrow ~ ~1 ~1.45 '
+                    '{Motion:[0.0d,0.0d,-1.25d],damage:'+damage+'}')
+        until(lambda:len(cost())>=start+(i+1)*spacing)
     elapsed=time.monotonic()-t0
     window=cost()[start:]
     gpu=frames()[nf:]
     hits=sum(b.hits for b in bots)-hit0
     assert len(gpu)>1 and all(b.field>=1000 for b in bots)
     assert not combat or hits>=n*5,(hits,n)
+    if sustained and combat:
+        for b,prior in zip(bots,initial):
+            assert b.hits-prior==count and b.paid[prior:]==[2]*count,(b.name,b.paid[prior:])
+            assert b.enabled and b.field==12000,(b.name,b.field)
     ms=[r[0]/1e6 for r in window]
     render=[r[1]/1e6 for r in gpu]
     result=[n,combat,len(ms),statistics.median(ms),q95(ms),max(r[1] for r in window)/1048576,
