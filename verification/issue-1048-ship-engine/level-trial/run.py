@@ -68,10 +68,14 @@ def stage(package, dest, fixture, eula):
         + f"{fingerprint(fixture)}  mods/leveltrial.jar\n", encoding="utf8")
 
 
-def launch(dest):
+def launch(dest, deck=False, cube_fault=False):
     log = dest / "console.log"
     command = ["java", "-XX:ActiveProcessorCount=2", "-XX:+UseSerialGC", "-Xms1200m", "-Xmx3200m",
                "-Djava.awt.headless=true", "-Dvoidcraft.levelTrial=true", "-jar", "fabric-server-launch.jar", "nogui"]
+    if deck:
+        command.insert(1, "-Dvoidcraft.deckTrial=true")
+    if cube_fault:
+        command.insert(1, "-Dvoidcraft.cubeFault=true")
     print(" ".join(command), flush=True)
     with log.open("xb") as output:
         server = subprocess.Popen(command, cwd=dest, stdin=subprocess.PIPE, stdout=output, stderr=subprocess.STDOUT,
@@ -98,6 +102,8 @@ def launch(dest):
             print(line)
     if code or "LEVEL_TRIAL PASS" not in text or "LEVEL_TRIAL FAIL" in text or "Saving worlds" not in text:
         raise RuntimeError(f"Trial failed, see {log}")
+    if deck and ("LEVEL_TRIAL DECK plate=32x32 samples=1201" not in text or "LEVEL_TRIAL DECK host chunks" not in text):
+        raise RuntimeError(f"Missing deck evidence, see {log}")
     print("Server saved and exited cleanly")
 
 
@@ -105,13 +111,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path, help="output from package-dedicated-server.sh for the own engine")
     parser.add_argument("--eula", type=Path, required=True, help="existing operator-accepted eula.txt")
+    parser.add_argument("--deck", action="store_true", help="run ship block shape checks instead of the memory trial")
+    parser.add_argument("--cube-fault", action="store_true", help="deliberately replace the deck shapes with full cubes")
     args = parser.parse_args()
+    if args.cube_fault and not args.deck:
+        parser.error("--cube-fault requires --deck")
     build = Path(__file__).resolve().parents[3] / "build/level-trial"
     fixture = build / "leveltrial.jar"
     dest = Path(tempfile.mkdtemp(prefix="trial-", dir=build)) / "server"
     print(dest, flush=True)
     stage(args.package.resolve(), dest, fixture, args.eula)
-    launch(dest)
+    launch(dest, args.deck, args.cube_fault)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,11 @@ public final class Trial implements DedicatedServerModInitializer {
             try {
                 if (!"level-trial".equals(server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize()
                         .getFileName().toString())) throw new IllegalStateException("Not a trial world");
-                run(server);
+                if (Boolean.getBoolean("voidcraft.deckTrial")) {
+                    DeckTrial.run(server);
+                } else {
+                    run(server);
+                }
                 System.out.println("LEVEL_TRIAL PASS");
             } catch (Throwable t) {
                 t.printStackTrace();
