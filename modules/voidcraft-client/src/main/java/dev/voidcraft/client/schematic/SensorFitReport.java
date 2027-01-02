@@ -39,8 +39,10 @@ import java.util.Optional;
  * feed is a component the solve did not serve.
  *
  * <p>The feed carries health rounded to the nearest 10 permille, and every least health is a multiple of 10, so a
- * reading exactly at a kind's least health may be up to 5 permille under it on the server. Such a sensor is counted
- * as working, and as weakened when it sweeps; the seat's own contacts say whether the sweep holds anything.
+ * reading exactly at a kind's least health may be up to 5 permille under it on the server, where it reads nothing,
+ * or up to 5 over it, where it works. Such a sensor is <em>at its limit</em>: it is said so, drawn as a warning, and
+ * never counted as working, so it is never the proof that she can see. A reading one step above the least health is
+ * at least 5 permille over it and works; one step below is at least 5 under it and does not.
  *
  * <p>What the seat is not sent is never filled in: an array's heat is not on the Captain's feed, so an array shut
  * down by its own heat reads as working here until it is damaged or unfed; the arrays' modes are Science's and reach
@@ -157,7 +159,7 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         }
     }
 
-    /** Why one sensor reads nothing, worst first. */
+    /** Why one sensor cannot be counted on, worst first: every reason but the last means it reads nothing. */
     public enum Fault {
         /** Destroyed. */
         DESTROYED(ConsoleState.CRITICAL),
@@ -166,7 +168,9 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         /** Below the least health its kind works at. */
         DAMAGED(ConsoleState.WARNING),
         /** The last power solve did not serve it. */
-        UNPOWERED(ConsoleState.WARNING);
+        UNPOWERED(ConsoleState.WARNING),
+        /** Fed exactly at its least health, which the feed's rounding cannot tell from just under it. */
+        AT_LIMIT(ConsoleState.WARNING);
 
         private final ConsoleState state;
 
@@ -200,7 +204,10 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         NO_SHIP_SENSORS,
         /** The feed could not list her sensors: she may carry some beyond its cap. */
         NOT_LISTED,
-        /** Every sweep array listed is down, and the list was capped, so one beyond it might work. */
+        /**
+         * No sweep array listed surely works, but one might: a listed one is at its limit, or the list was capped and
+         * one beyond it may work.
+         */
         UNCERTAIN,
         /** She carries sweep arrays and none of them works. */
         BLIND,
@@ -361,7 +368,7 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         if (sweeping > 0) {
             picture = Picture.SEEING;
         } else if (sweep > 0) {
-            picture = omitted > 0 ? Picture.UNCERTAIN : Picture.BLIND;
+            picture = omitted > 0 || sweepFaults.containsKey(Fault.AT_LIMIT) ? Picture.UNCERTAIN : Picture.BLIND;
         } else if (omitted > 0) {
             picture = Picture.NOT_LISTED;
         } else {
@@ -387,7 +394,7 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
      *
      * @param kind its kind
      * @param row its row on the systems feed
-     * @return the reason, empty while it works
+     * @return the reason, empty while it surely works
      */
     public static Optional<Fault> faultOf(Kind kind, SystemsComponentRow row) {
         Objects.requireNonNull(kind, "kind");
@@ -399,11 +406,16 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         if (row.state() == ComponentOperatingState.INOPERATIVE) {
             return Optional.of(Fault.OFF_LINE);
         }
-        if (row.healthPermille() < kind.leastHealthPermille(row.grade())) {
+        int least = kind.leastHealthPermille(row.grade());
+        if (row.healthPermille() < least) {
             return Optional.of(Fault.DAMAGED);
         }
         if (row.power().isEmpty() || row.power().get().servedPermille() == 0) {
             return Optional.of(Fault.UNPOWERED);
+        }
+        // Unpowered is certain and so named first; a health on the limit only may be too little.
+        if (least > 0 && row.healthPermille() == least) {
+            return Optional.of(Fault.AT_LIMIT);
         }
         return Optional.empty();
     }
@@ -428,14 +440,17 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
                         working += fit.working();
                     }
                 }
-                yield new TextRow(ConsoleText.of(PREFIX + "seeing", working, fitted),
-                        working == fitted ? ConsoleState.NORMAL : ConsoleState.WARNING);
+                // A capped list counts only the arrays it names, so the figure is said to be of those.
+                yield new TextRow(ConsoleText.of(PREFIX + (omittedComponents > 0 ? "seeing_listed" : "seeing"),
+                        working, fitted), working == fitted ? ConsoleState.NORMAL : ConsoleState.WARNING);
             }
         };
     }
 
     /**
-     * What the contacts on the display are, said so a blind ship's picture is never read as an empty sky.
+     * What the contacts on the display are, said so a blind ship's picture is never read as an empty sky. Only a
+     * ship with a sweep array that surely works can be told the sky is empty; otherwise an empty report is said to
+     * hold nothing, which is not the same.
      *
      * @return the lines, at least one
      */
@@ -445,11 +460,15 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         }
         Contacts held = contacts.get();
         List<TextRow> rows = new ArrayList<>();
-        if (picture == Picture.SEEING || picture == Picture.NOT_LISTED || picture == Picture.UNCERTAIN
-                || picture == Picture.NO_FEED) {
-            // Her own sweep may be what holds them, or may not be listed: the report's own figure is the truth.
+        if (picture == Picture.SEEING) {
             rows.add(held.held() == 0
                     ? new TextRow(ConsoleText.of("voidcraft.systems.contacts.none"), ConsoleState.NORMAL)
+                    : new TextRow(ConsoleText.of(PREFIX + "held", held.held()), ConsoleState.WARNING));
+        } else if (picture == Picture.NOT_LISTED || picture == Picture.UNCERTAIN || picture == Picture.NO_FEED) {
+            // Her own sweep may be what holds them, or may not be working: the report's own figure is the truth.
+            rows.add(held.held() == 0
+                    ? new TextRow(ConsoleText.of(PREFIX + "holds_none"),
+                            picture == Picture.UNCERTAIN ? ConsoleState.WARNING : ConsoleState.DISABLED)
                     : new TextRow(ConsoleText.of(PREFIX + "held", held.held()), ConsoleState.WARNING));
         } else {
             if (held.own() > 0) {
@@ -534,7 +553,8 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
 
     /**
      * The Sensors chip as this report reads it: the contacts she holds while she can see, and otherwise what is
-     * wrong, with no figure that could be read as an empty sky.
+     * wrong, with no figure that could be read as an empty sky. A hull whose sensors were not listed shows the
+     * report's figure only while it holds something.
      *
      * @return the chip
      */
@@ -542,16 +562,36 @@ public record SensorFitReport(Picture picture, List<Fit> fits, int omittedCompon
         SystemsDisplayMode mode = SystemsDisplayMode.SENSORS;
         ConsoleText dash = ConsoleText.of("voidcraft.systems.chip.dash");
         TextRow headline = headline();
+        Chip noReport = new Chip(mode, dash, ConsoleText.of("voidcraft.systems.contacts.no_report"), 0,
+                ConsoleState.DISABLED);
         return switch (picture) {
-            case SEEING, NOT_LISTED, UNCERTAIN -> contacts.map(held -> new Chip(mode,
-                    ConsoleText.of("voidcraft.systems.chip.count", held.held()), headline.text(),
-                    Math.min(ShipSystemsProjection.FULL_PERMILLE, held.held() * 125),
-                    headline.state() == ConsoleState.NORMAL && held.held() > 0 ? ConsoleState.WARNING
-                            : headline.state()))
-                    .orElseGet(() -> new Chip(mode, dash, ConsoleText.of("voidcraft.systems.contacts.no_report"), 0,
-                            ConsoleState.DISABLED));
+            case SEEING -> contacts.map(held -> count(held, headline)).orElse(noReport);
+            case NOT_LISTED -> contacts.map(held -> held.held() > 0 ? count(held, headline)
+                    : new Chip(mode, dash, headline.text(), 0, headline.state())).orElse(noReport);
             case NO_FEED -> new Chip(mode, dash, headline.text(), 0, ConsoleState.DISABLED);
-            case NO_SENSORS, NO_SHIP_SENSORS, BLIND -> new Chip(mode, dash, headline.text(), 0, headline.state());
+            case NO_SENSORS, NO_SHIP_SENSORS, UNCERTAIN, BLIND -> new Chip(mode, dash, headline.text(), 0,
+                    headline.state());
         };
+    }
+
+    private static Chip count(Contacts held, TextRow headline) {
+        return new Chip(SystemsDisplayMode.SENSORS, ConsoleText.of("voidcraft.systems.chip.count", held.held()),
+                headline.text(), Math.min(ShipSystemsProjection.FULL_PERMILLE, held.held() * 125),
+                headline.state() == ConsoleState.NORMAL && held.held() > 0 ? ConsoleState.WARNING : headline.state());
+    }
+
+    /**
+     * The display's chips with the Sensors chip replaced by {@link #chip()}, so a ship that cannot see is never shown
+     * a contact count that reads as an empty sky.
+     *
+     * @param chips the display's own chips
+     * @return the same chips in the same order, the Sensors one this report's
+     */
+    public List<Chip> onChips(List<Chip> chips) {
+        List<Chip> honest = new ArrayList<>(chips.size());
+        for (Chip chip : chips) {
+            honest.add(chip.mode() == SystemsDisplayMode.SENSORS ? chip() : chip);
+        }
+        return List.copyOf(honest);
     }
 }

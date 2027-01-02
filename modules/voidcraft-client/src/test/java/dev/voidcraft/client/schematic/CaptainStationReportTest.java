@@ -138,6 +138,76 @@ class CaptainStationReportTest {
     }
 
     @Test
+    @DisplayName("on a capped component list every count taken from it says it is of the listed parts only")
+    void cappedCounts() {
+        ShipSystemsProjection capped = projection(List.of(
+                row(THRUSTER, ComponentOperatingState.OPERATIONAL),
+                row(THRUSTER, ComponentOperatingState.OPERATIONAL),
+                row(BEAM, ComponentOperatingState.OPERATIONAL),
+                row(SEARCH, ComponentOperatingState.OPERATIONAL)), 7, faces(0), 0, 0);
+        CaptainStationReport report = report(readout(List.of(), 0), capped, Optional.empty());
+        Row helm = row(report, Station.HELM);
+        assertEquals("voidcraft.captain.station.helm.engines_listed", helm.value().key());
+        assertEquals(List.of(2, 2), helm.value().args());
+        Row tactical = row(report, Station.TACTICAL);
+        assertEquals("voidcraft.captain.station.tactical.both_listed", tactical.value().key());
+        assertEquals(List.of(6, 6, 1, 1), tactical.value().args());
+        Row science = row(report, Station.SCIENCE);
+        assertEquals("voidcraft.captain.sensors.seeing_listed", science.value().key());
+        assertEquals(List.of(1, 1), science.value().args());
+
+        ShipSystemsProjection whole = projection(capped.components(), 0, faces(0), 0, 0);
+        CaptainStationReport listed = report(readout(List.of(), 0), whole, Optional.empty());
+        assertEquals("voidcraft.captain.station.helm.engines", row(listed, Station.HELM).value().key());
+        assertEquals("voidcraft.captain.station.tactical.both", row(listed, Station.TACTICAL).value().key());
+        assertEquals("voidcraft.captain.sensors.seeing", row(listed, Station.SCIENCE).value().key());
+    }
+
+    @Test
+    @DisplayName("no weapon on a capped list is not proof she is unarmed")
+    void cappedArms() {
+        List<SystemsComponentRow> thrusters = List.of(row(THRUSTER, ComponentOperatingState.OPERATIONAL));
+        Row shielded = row(report(readout(List.of(), 0), projection(thrusters, 3, faces(2), 0, 0), Optional.empty()),
+                Station.TACTICAL);
+        assertEquals("voidcraft.captain.station.tactical.shields_unlisted", shielded.value().key());
+        assertEquals(List.of(4, 6), shielded.value().args());
+        assertEquals(ConsoleState.WARNING, shielded.state(), "two faces down");
+        Row bare = row(report(readout(List.of(), 0), projection(thrusters, 3, List.of(), 0, 0), Optional.empty()),
+                Station.TACTICAL);
+        assertEquals("voidcraft.captain.station.tactical.no_shields_unlisted", bare.value().key());
+        List<SystemsComponentRow> gun = List.of(row(BEAM, ComponentOperatingState.DESTROYED));
+        Row armed = row(report(readout(List.of(), 0), projection(gun, 3, List.of(), 0, 0), Optional.empty()),
+                Station.TACTICAL);
+        assertEquals("voidcraft.captain.station.tactical.arms_only_listed", armed.value().key());
+        assertEquals(List.of(0, 1), armed.value().args());
+        assertEquals(ConsoleState.CRITICAL, armed.state());
+    }
+
+    @Test
+    @DisplayName("who is at a station: the controls over a seat, a seat over a suspended one, and never a guess")
+    void crewWords() throws IOException {
+        StationRole helm = StationRoles.HELM;
+        assertEquals(Crew.AT_CONTROLS, crew(List.of(seat(helm, SessionState.OPEN, false),
+                seat(helm, SessionState.OPEN, true)), 0));
+        assertEquals(Crew.MANNED, crew(List.of(seat(helm, SessionState.SUSPENDED, false),
+                seat(helm, SessionState.OPEN, false)), 0));
+        assertEquals(Crew.SUSPENDED, crew(List.of(seat(helm, SessionState.SUSPENDED, true)), 0),
+                "a suspended seat does not hold the controls, whatever it last held");
+        assertEquals(Crew.UNMANNED, crew(List.of(seat(StationRoles.TACTICAL, SessionState.OPEN, true)), 0),
+                "another station's crew is not at this one");
+        assertEquals(Crew.MANNED, crew(List.of(seat(helm, SessionState.OPEN, false)), 4),
+                "a seat the capped roster did list still proves the station manned");
+        assertEquals(Crew.NOT_LISTED, crew(List.of(seat(StationRoles.TACTICAL, SessionState.OPEN, false)), 4));
+        JsonObject lang = SystemsFixtures.lang();
+        assertEquals("At the controls", lang.get(Crew.AT_CONTROLS.key()).getAsString());
+        assertEquals("Manned", lang.get(Crew.MANNED.key()).getAsString());
+        assertEquals("Seat suspended", lang.get(Crew.SUSPENDED.key()).getAsString());
+        assertEquals("Unmanned", lang.get(Crew.UNMANNED.key()).getAsString());
+        assertEquals("Crew not listed", lang.get(Crew.NOT_LISTED.key()).getAsString());
+        assertEquals("No report", lang.get(Crew.NO_REPORT.key()).getAsString());
+    }
+
+    @Test
     @DisplayName("a scrammed reactor on the systems feed is Engineering's line, before the supply")
     void scram() {
         ShipSystemsProjection systems = new ShipSystemsProjection(TYPES, List.of(), 0, List.of(),
@@ -246,6 +316,12 @@ class CaptainStationReportTest {
         reports.add(report(readout(List.of(seat(StationRoles.TRANSPORTER, SessionState.OPEN, true)), 0),
                 projection(List.of(), 0, faces(0), 0, 0),
                 Optional.of(TransporterShipStatus.NONE)));
+        List<SystemsComponentRow> mixed = List.of(row(THRUSTER, ComponentOperatingState.OPERATIONAL),
+                row(BEAM, ComponentOperatingState.OPERATIONAL), row(SEARCH, ComponentOperatingState.OPERATIONAL));
+        reports.add(report(readout(List.of(), 0), projection(mixed, 2, faces(0), 0, 0), Optional.empty()));
+        reports.add(report(readout(List.of(), 0), projection(mixed, 2, List.of(), 0, 0), Optional.empty()));
+        reports.add(report(readout(List.of(), 0), projection(List.of(), 2, faces(0), 0, 0), Optional.empty()));
+        reports.add(report(readout(List.of(), 0), projection(List.of(), 2, List.of(), 0, 0), Optional.empty()));
         for (CaptainStationReport report : reports) {
             for (Row row : report.rows()) {
                 SystemsFixtures.collectMissing(row.value(), lang, missing);
@@ -305,6 +381,10 @@ class CaptainStationReportTest {
     private static TransporterShipStatus.Load load(TransporterShipStatus.LoadState state, boolean tripped) {
         return new TransporterShipStatus.Load(ComponentGrade.STANDARD, state, 100, 100, 0,
                 ThermalAlarmLevel.NOMINAL, tripped);
+    }
+
+    private static Crew crew(List<StationSessionProjection> seats, int omitted) {
+        return CaptainStationReport.crewOf(Optional.of(readout(seats, omitted)), StationRoles.HELM);
     }
 
     private static List<Station> stations(CaptainStationReport report) {

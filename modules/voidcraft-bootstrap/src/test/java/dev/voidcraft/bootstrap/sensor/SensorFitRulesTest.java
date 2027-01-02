@@ -8,10 +8,23 @@ import dev.voidcraft.client.schematic.SensorFitReport.Kind;
 import dev.voidcraft.domain.sensor.SensorTypes;
 import dev.voidcraft.domain.sensor.WarpScannerTypes;
 import dev.voidcraft.domain.survey.SurveyInstrumentTypes;
+import dev.voidcraft.model.component.ComponentCause;
 import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.component.ComponentHealth;
+import dev.voidcraft.model.component.ComponentKey;
+import dev.voidcraft.model.component.ComponentOperatingState;
+import dev.voidcraft.model.component.ComponentOrigin;
+import dev.voidcraft.model.component.ComponentPlacement;
+import dev.voidcraft.model.component.ComponentRecord;
+import dev.voidcraft.model.component.ComponentRevision;
 import dev.voidcraft.model.component.ComponentTypeId;
+import dev.voidcraft.model.ship.ShipKey;
+import dev.voidcraft.model.space.BlockCell;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
@@ -58,8 +71,7 @@ class SensorFitRulesTest {
                     case SHIP -> SensorTypes.tuningOf(type, grade).orElseThrow().minimumHealthPermille();
                     case SURVEY -> SurveyInstrumentTypes.rowOf(type, grade).orElseThrow().tuning()
                             .minimumHealthPermille();
-                    // WarpScannerTypes.blindness: damaged below half its maximum health.
-                    case WARP -> 500;
+                    case WARP -> warpLeastHealthPermille(grade);
                 };
                 if (kind.leastHealthPermille(grade) != server) {
                     wrong.add(kind + " " + grade + ": " + kind.leastHealthPermille(grade) + " against " + server);
@@ -71,6 +83,46 @@ class SensorFitRulesTest {
             }
         }
         assertTrue(wrong.isEmpty(), String.join("\n", wrong));
+    }
+
+    @Test
+    @DisplayName("a warp scanner's least health is where the server's own rule lets it read, at every health")
+    void warpLeastHealthIsTheServersRule() {
+        List<String> wrong = new ArrayList<>();
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            long least = Kind.WARP_SCANNER.leastHealthPermille(grade);
+            for (int health = 1; health <= grade.maxHealth(); health++) {
+                boolean reads = WarpScannerTypes.blindness(scanner(grade, health), true, false)
+                        == WarpScannerTypes.Blindness.NONE;
+                // The client's rule in the server's terms: the true health's share of the whole, not rounded.
+                boolean client = 1_000L * health >= least * grade.maxHealth();
+                if (reads != client) {
+                    wrong.add(grade + " at " + health + "/" + grade.maxHealth() + ": server reads " + reads);
+                }
+            }
+        }
+        assertTrue(wrong.isEmpty(), String.join("\n", wrong));
+    }
+
+    /**
+     * @param grade a warp scanner's class
+     * @return the least health, in permille of its whole, at which {@link WarpScannerTypes#blindness} lets it read
+     */
+    private static int warpLeastHealthPermille(ComponentGrade grade) {
+        for (int health = 1; health <= grade.maxHealth(); health++) {
+            if (WarpScannerTypes.blindness(scanner(grade, health), true, false) == WarpScannerTypes.Blindness.NONE) {
+                return (int) Math.ceil(1_000.0 * health / grade.maxHealth());
+            }
+        }
+        throw new AssertionError(grade + " never reads");
+    }
+
+    private static ComponentRecord scanner(ComponentGrade grade, int health) {
+        return new ComponentRecord(new ComponentKey(1L), new ShipKey(1L), WarpScannerTypes.WARP_SCANNER,
+                ComponentOrigin.EXPLICIT, new ComponentPlacement(new BlockCell(0, 0, 0), new ModelVector(0, 1, 0)),
+                new ComponentHealth(health, grade.maxHealth()), ComponentOperatingState.OPERATIONAL,
+                new ComponentRevision(1L), Optional.empty(), new TickStamp(1L), ComponentCause.EXPLICIT_MUTATION,
+                grade);
     }
 
     private static ComponentTypeId typeOf(Kind kind) {

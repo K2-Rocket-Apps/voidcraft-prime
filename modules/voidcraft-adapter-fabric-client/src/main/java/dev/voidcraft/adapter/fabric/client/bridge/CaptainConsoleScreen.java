@@ -15,6 +15,7 @@ import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
+import dev.voidcraft.client.schematic.CaptainConsoleSwap;
 import dev.voidcraft.client.schematic.CaptainLayoutMode;
 import dev.voidcraft.client.schematic.CaptainPage;
 import dev.voidcraft.client.schematic.DisplayTransition;
@@ -138,10 +139,8 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
     private boolean crewOnOpen;
     /** Whether {@link #init()} has run once: a resize runs it again. */
     private boolean opened;
-    /** Whether H is down: a held key swaps the consoles once, not at the key's repeat rate. */
-    private static boolean swapKeyDown;
-    /** Set by a swap, so the screen it opens knows H is genuinely still down. */
-    private static boolean swapping;
+    /** H, which swaps the consoles once a press, and what a swap carries across. */
+    private static final CaptainConsoleSwap SWAP = new CaptainConsoleSwap();
     /** Whether the interior cutaway was last open, and at which deck (lowest 0), kept as the mode is. */
     private static boolean lastCutaway;
     private static int lastCutDeck = -1;
@@ -178,11 +177,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
         super.init();
         if (!opened) {
             opened = true;
-            if (!swapping) {
-                // Opened afresh, not by a swap: an H released while no console was open is not still down.
-                swapKeyDown = false;
-            }
-            swapping = false;
+            crewOnOpen = SWAP.opened();
         }
         // Not centred: the panel leaves room under itself for the ship-alert strip.
         this.leftPos = layout.panel().x();
@@ -257,8 +252,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
                 : CaptainLayoutMode.HOLO;
         CaptainLayoutMode.choose(next);
         CaptainConsoleScreen other = open(next, menu, minecraft.player.getInventory(), title);
-        other.crewOnOpen = crewPage;
-        swapping = true;
+        SWAP.swapping(crewPage);
         minecraft.setScreen(other);
     }
 
@@ -272,8 +266,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
         if (keyCode != GLFW.GLFW_KEY_H) {
             return false;
         }
-        if (!swapKeyDown) {
-            swapKeyDown = true;
+        if (SWAP.pressed()) {
             swapConsoles();
         }
         return true;
@@ -282,7 +275,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
     @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_H) {
-            swapKeyDown = false;
+            SWAP.released();
         }
         return super.keyReleased(keyCode, scanCode, modifiers);
     }

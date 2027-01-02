@@ -38,6 +38,8 @@ import java.util.Optional;
  * roster and the alerts and no station's detail; a server that lends the seat more domains sends more. What the
  * Captain is always sent is the whole-ship systems feed (ADR-0061), so each line is taken from the station's own
  * detail when the seat has it, from the systems feed otherwise, and says NO REPORT when neither has anything for it.
+ * The feed lists a capped number of components; on a hull past the cap every count taken from the list says it is of
+ * the listed parts only, and finding none of a kind there is not taken as proof she has none.
  *
  * <p>Each line also says who is at the station, from the roster: at the controls, manned, or unmanned. A roster that
  * was capped or names a seat with no role cannot prove a station is empty, and says so.
@@ -81,28 +83,17 @@ public record CaptainStationReport(List<Row> rows) {
     /** Who is at a station, as the roster tells it. */
     public enum Crew {
         /** A crew member sits there and holds its controls. */
-        AT_CONTROLS(ConsoleState.NORMAL),
+        AT_CONTROLS,
         /** A crew member sits there. */
-        MANNED(ConsoleState.NORMAL),
+        MANNED,
         /** A crew member's seat there is suspended. */
-        SUSPENDED(ConsoleState.WARNING),
+        SUSPENDED,
         /** Nobody sits there. */
-        UNMANNED(ConsoleState.DISABLED),
+        UNMANNED,
         /** The roster could not list every seat, so it cannot say. */
-        NOT_LISTED(ConsoleState.DISABLED),
+        NOT_LISTED,
         /** The seat has no roster. */
-        NO_REPORT(ConsoleState.DISABLED);
-
-        private final ConsoleState state;
-
-        Crew(ConsoleState state) {
-            this.state = state;
-        }
-
-        /** @return the state its word is drawn in */
-        public ConsoleState state() {
-            return state;
-        }
+        NO_REPORT;
 
         /** @return the translation key of its word */
         public String key() {
@@ -274,13 +265,13 @@ public record CaptainStationReport(List<Row> rows) {
             }
             lost |= condition == Condition.DESTROYED;
         }
+        boolean capped = projection.omittedComponents() > 0;
         if (fitted == 0) {
-            return projection.omittedComponents() > 0 ? NO_REPORT
-                    : new TextValue(ConsoleText.of(PREFIX + noneKey), ConsoleState.WARNING);
+            return capped ? NO_REPORT : new TextValue(ConsoleText.of(PREFIX + noneKey), ConsoleState.WARNING);
         }
         ConsoleState state = sound == fitted ? ConsoleState.NORMAL : lost || sound == 0 ? ConsoleState.CRITICAL
                 : ConsoleState.WARNING;
-        return new TextValue(ConsoleText.of(PREFIX + countKey, sound, fitted), state);
+        return new TextValue(ConsoleText.of(PREFIX + countKey + (capped ? "_listed" : ""), sound, fitted), state);
     }
 
     private static TextValue tactical(Optional<TacticalStationProjection> detail,
@@ -325,6 +316,18 @@ public record CaptainStationReport(List<Row> rows) {
         // Weapons are only on the systems feed; a seat without it names the shields alone.
         if (systems.isEmpty()) {
             return new TextValue(ConsoleText.of(PREFIX + "tactical.shields", up, faces), shields);
+        }
+        // The shield faces are sent whole; the weapons are counted from a component list that may be capped, and
+        // then are said to be of the listed ones, and none listed is not proof she is unarmed.
+        if (systems.get().omittedComponents() > 0) {
+            if (arms == 0) {
+                return faces == 0
+                        ? new TextValue(ConsoleText.of(PREFIX + "tactical.no_shields_unlisted"), ConsoleState.WARNING)
+                        : new TextValue(ConsoleText.of(PREFIX + "tactical.shields_unlisted", up, faces), shields);
+            }
+            return faces == 0
+                    ? new TextValue(ConsoleText.of(PREFIX + "tactical.arms_only_listed", armed, arms), state)
+                    : new TextValue(ConsoleText.of(PREFIX + "tactical.both_listed", up, faces, armed, arms), state);
         }
         if (faces == 0) {
             return arms == 0 ? new TextValue(ConsoleText.of(PREFIX + "tactical.nothing"), ConsoleState.WARNING)

@@ -13,27 +13,35 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * The Captain's second console's geometry at every window the owner plays in and the odd ones: nothing leaves the
- * window, none of the pages, chips, card, drone key, AUTHORIZE key or foot keys sit on one another, and the ship's
- * stage is clear of the chips and the card, in the layout's own units and again in GUI pixels, where the mouse and
- * the gamepad meet them.
+ * The Captain's second console's geometry at the common window sizes and some odd ones, at GUI scales 1 to 4 and at 5
+ * and 6 wherever Minecraft can use them: nothing leaves the window, none of the pages, chips, card, drone key,
+ * AUTHORIZE key or foot keys sit on one another, and the ship's stage is clear of the chips and the card, in the
+ * layout's own units and again in GUI pixels, where the mouse and the gamepad meet them.
  */
 class CaptainHoloLayoutTest {
 
     private static final int[][] WINDOWS = {
-        {640, 360}, {854, 480}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {3440, 1440},
-        {1080, 1920},
+        {640, 360}, {854, 480}, {1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}, {3200, 1800}, {3840, 2160},
+        {3440, 1440}, {1080, 1920},
     };
+
+    /** The highest GUI scale the console is held to. */
+    private static final int LARGEST_SCALE = 6;
 
     static Stream<Arguments> windows() {
         List<Arguments> all = new ArrayList<>();
         for (int[] window : WINDOWS) {
-            for (int scale = 1; scale <= 4; scale++) {
+            for (int scale = 1; scale <= LARGEST_SCALE; scale++) {
+                // Past 4, only where the window is large enough for Minecraft to give that scale.
+                if (scale > 4 && effectiveScale(scale, window[0], window[1]) != scale) {
+                    continue;
+                }
                 for (boolean full : new boolean[] {false, true}) {
                     all.add(Arguments.of(window[0], window[1], scale, full));
                 }
@@ -53,6 +61,21 @@ class CaptainHoloLayoutTest {
             scale++;
         }
         return scale;
+    }
+
+    @Test
+    @DisplayName("GUI scales 5 and 6 are held on the windows large enough for them")
+    void largeScalesAreCovered() {
+        List<String> large = new ArrayList<>();
+        windows().forEach(arguments -> {
+            Object[] values = arguments.get();
+            if ((int) values[2] > 4) {
+                large.add(values[0] + "x" + values[1] + "@" + values[2]);
+            }
+        });
+        for (String window : List.of("2560x1440@5", "2560x1440@6", "3200x1800@6", "3840x2160@5", "3840x2160@6")) {
+            assertTrue(large.contains(window), window + " is in " + large);
+        }
     }
 
     @ParameterizedTest(name = "{0}x{1} at GUI scale {2}, full {3}")

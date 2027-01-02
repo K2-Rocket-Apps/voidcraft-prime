@@ -254,10 +254,8 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (typing()) {
-            if (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_TAB) {
-                return super.keyPressed(keyCode, scanCode, modifiers);
-            }
+        boolean typing = typing();
+        if (fieldTakes(typing, keyCode)) {
             // The field first, as the screen would ask it. A letter it leaves is still being typed (it arrives as a
             // character), so nothing else may have the key: not a foot key, and not the inventory key's close.
             GuiEventListener field = getFocused();
@@ -266,13 +264,10 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
             }
             return true;
         }
-        Optional<Key> foot = switch (keyCode) {
-            case GLFW.GLFW_KEY_Q -> Optional.of(Key.PREVIOUS);
-            case GLFW.GLFW_KEY_E -> Optional.of(Key.NEXT);
-            case GLFW.GLFW_KEY_O -> Optional.of(Key.OVERVIEW);
-            case GLFW.GLFW_KEY_F -> Optional.of(Key.FULL_VIEW);
-            default -> Optional.empty();
-        };
+        if (typing) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        Optional<Key> foot = footKeyOf(keyCode);
         if (foot.isPresent()) {
             press(foot.get());
             return true;
@@ -281,6 +276,32 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         boolean used = super.keyPressed(keyCode, scanCode, modifiers);
         settle();
         return used;
+    }
+
+    /**
+     * Whether the crew page's name field takes a key and nothing else may have it: while a name is typed, every key
+     * but Escape, which still closes the console, and Tab, which still moves the focus.
+     *
+     * @param typing whether a name is being typed
+     * @param keyCode the key pressed
+     * @return whether only the field may answer it
+     */
+    static boolean fieldTakes(boolean typing, int keyCode) {
+        return typing && keyCode != GLFW.GLFW_KEY_ESCAPE && keyCode != GLFW.GLFW_KEY_TAB;
+    }
+
+    /**
+     * @param keyCode a key pressed while no name is typed
+     * @return the foot key it presses here; I, ], [ and H are the first console's own and answer as they do there
+     */
+    static Optional<Key> footKeyOf(int keyCode) {
+        return switch (keyCode) {
+            case GLFW.GLFW_KEY_Q -> Optional.of(Key.PREVIOUS);
+            case GLFW.GLFW_KEY_E -> Optional.of(Key.NEXT);
+            case GLFW.GLFW_KEY_O -> Optional.of(Key.OVERVIEW);
+            case GLFW.GLFW_KEY_F -> Optional.of(Key.FULL_VIEW);
+            default -> Optional.empty();
+        };
     }
 
     @Override
@@ -338,11 +359,7 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         if (chips != chipsOf || report != chipsSensors) {
             chipsOf = chips;
             chipsSensors = report;
-            List<SystemsDisplayChips.Chip> honest = new ArrayList<>(chips.size());
-            for (SystemsDisplayChips.Chip chip : chips) {
-                honest.add(chip.mode() == SystemsDisplayMode.SENSORS ? report.chip() : chip);
-            }
-            honestChips = List.copyOf(honest);
+            honestChips = report.onChips(chips);
         }
         return honestChips;
     }
@@ -362,7 +379,8 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
                 hasAlerts ? Optional.of(conditionLine(shipAlert)) : Optional.empty(),
                 AlertPalette.levelArgb(shipAlert, accessibility) & 0xFFFFFF);
         table.alarm(AlertPalette.levelArgb(shipAlert, accessibility) & 0xFFFFFF,
-                shipAlert >= AlertLevel.CRITICAL.ordinal() ? 0.8 : shipAlert >= AlertLevel.WARNING.ordinal() ? 0.5 : 0.0);
+                shipAlert >= AlertLevel.CRITICAL.ordinal() ? 0.8
+                        : shipAlert >= AlertLevel.WARNING.ordinal() ? 0.5 : 0.0);
         if (!page().hologram()) {
             look.desk(accentOf(page(), bubbleRgb));
         }
