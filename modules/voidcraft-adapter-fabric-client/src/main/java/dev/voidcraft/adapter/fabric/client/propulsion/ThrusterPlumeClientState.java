@@ -101,6 +101,7 @@ public final class ThrusterPlumeClientState {
         EFFECTS.clear();
         TRAILS.clear();
         FIRES.clear();
+        EngineFireRenderer.reset();
         observedLevel = null;
     }
 }

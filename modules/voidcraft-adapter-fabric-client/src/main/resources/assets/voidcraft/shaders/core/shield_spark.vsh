@@ -11,7 +11,6 @@ uniform vec3 AxisX;
 uniform vec3 AxisY;
 uniform vec3 AxisZ;
 uniform vec3 Radii;
-uniform float Girth;
 uniform float Time;
 uniform mat4 Hit;
 uniform float Calm;

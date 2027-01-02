@@ -96,36 +96,96 @@ public final class Pad {
 
     private int device = -1;
     private Object context;
-    private boolean armed;
     private boolean active;
     private int edges;
+    /** Buttons seen down in a frame since the last tick: a quick tap must not fall between two ticks. */
+    private int tapped;
+    /** What was held when the context changed. It counts for nothing until it is let go. */
+    private int stale;
+    private boolean staleLeft;
+    private boolean staleRight;
+    private boolean staleTriggers;
+    private Sample raw = Sample.IDLE;
     private Sample previous = Sample.IDLE;
     private double cruise;
     private boolean suspended;
 
-    /** Disarm on ownership changes. Neutral reconnects never steal keyboard focus. */
-    public boolean update(int id, Sample current, Object owner) {
-        if (id < 0 || device != id || !Objects.equals(context, owner)) {
-            if (id < 0 || device != id) {
+    /**
+     * A drawn frame between two ticks.
+     *
+     * @return what counts of it
+     */
+    public Sample frame(Sample now) {
+        Sample counts = masked(now);
+        tapped |= counts.buttons;
+        return counts;
+    }
+
+    /**
+     * One tick. What is held across a change of context stays behind until it is let go, each control by itself, so
+     * that nothing chosen in one place acts in the next. A neutral pad never takes the prompts from the keyboard.
+     *
+     * @param id the device, negative for none
+     * @param now what it reports
+     * @param owner whose controls these are now
+     * @param sticksCarry whether sticks already held go on working here, as they do when a walker closes a menu
+     * @return whether the pad is what the player uses
+     */
+    public boolean update(int id, Sample now, Object owner, boolean sticksCarry) {
+        boolean other = id < 0 || device != id;
+        if (other || !Objects.equals(context, owner)) {
+            if (other) {
                 active = false;
             }
             device = id;
             context = owner;
-            armed = false;
+            hold(now, !other && sticksCarry);
+            previous = Sample.IDLE;
             clear();
         }
         edges = 0;
-        if (id >= 0 && armed) {
-            edges = current.buttons & ~previous.buttons;
-            active |= !current.idle();
-        } else {
-            armed = id >= 0 && current.idle();
+        raw = now;
+        if (id < 0) {
+            return false;
         }
+        Sample current = masked(now);
+        edges = (current.buttons | tapped) & ~previous.buttons;
+        tapped = 0;
+        active |= edges != 0 || !current.idle();
         if (current.idle()) {
             suspended = false;
         }
         previous = current;
-        return active && armed;
+        return active;
+    }
+
+    private void hold(Sample now, boolean sticksCarry) {
+        stale = now.buttons;
+        staleLeft = !sticksCarry;
+        staleRight = !sticksCarry;
+        staleTriggers = true;
+        tapped = 0;
+    }
+
+    /** What counts of a report, and what has been let go since. */
+    private Sample masked(Sample now) {
+        stale &= now.buttons;
+        staleLeft &= now.lx != 0 || now.ly != 0;
+        staleRight &= now.rx != 0 || now.ry != 0;
+        staleTriggers &= now.lt != 0 || now.rt != 0;
+        return new Sample(now.buttons & ~stale, staleLeft ? 0 : now.lx, staleLeft ? 0 : now.ly,
+                staleRight ? 0 : now.rx, staleRight ? 0 : now.ry, staleTriggers ? 0 : now.lt,
+                staleTriggers ? 0 : now.rt);
+    }
+
+    /** What counts of the last tick's report. */
+    public Sample current() {
+        return previous;
+    }
+
+    /** @return whether anything was pressed since the last tick */
+    public boolean pressedAny() {
+        return edges != 0;
     }
 
     public boolean pressed(int button) {
@@ -134,7 +194,8 @@ public final class Pad {
 
     public void keyboard() {
         active = false;
-        armed = previous.idle();
+        hold(raw, false);
+        previous = Sample.IDLE;
         edges = 0;
         clear();
     }

@@ -132,11 +132,16 @@ class HullSkinLookTest {
     void impactRing() {
         HullSkin skin = plate();
         double[] point = {1.5, 1.5, 60.5};
-        HullSkinLook.Ripple early = HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point, 2, 2)
-                .orElseThrow();
-        HullSkinLook.Ripple late = HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point, 20, 20)
-                .orElseThrow();
+        double size = HullArmourLook.bite(178, HullFieldBand.STRONG);
+        HullSkinLook.Ripple early = HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point, 2, 2,
+                size).orElseThrow();
+        HullSkinLook.Ripple late = HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point, 20, 20,
+                size).orElseThrow();
         assertTrue(late.reach() > early.reach());
+        assertEquals(20.0, late.age());
+        assertEquals(size, late.size());
+        assertTrue(HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point, 20, 20, 1.0)
+                .orElseThrow().reach() > late.reach(), "a bigger hit's shock runs further");
         double nearEarly = 0;
         double farLate = 0;
         double nearLate = 0;
@@ -154,6 +159,6 @@ class HullSkinLookTest {
         assertTrue(farLate > 0, "further out later");
         assertEquals(0.0, nearLate, "and gone from where it started");
         assertFalse(HullSkinLook.ripple(HullFieldEventProjection.Kind.POLARIZED_IMPACT, point,
-                HullFieldClientStore.EFFECT_TICKS + 1, 0).isPresent());
+                HullFieldClientStore.EFFECT_TICKS + 1, 0, size).isPresent());
     }
 }

@@ -63,6 +63,11 @@ section, and only what it cannot hold reaches the plating. Sections restore on t
 fresh section toward the enemy works as it does for shields. With shields down, a polarized hull still shrugs off a good
 deal; with both up, a hit has to get through both.
 
+Her hull shows it. Switched on, a white front runs out from each emitter and her blocks turn into broad metal plates
+with current in their seams. The fewer plates a section has, the less charge it has left: blue and filling in, it is
+charging up; orange and broken, hits have worn it down. A hit cracks the plating and glows until it cools, a big one
+wide, a small one a spot.
+
 **Breach fields** are always up whenever the ship has power: there is no switch. A hole in her hull inside an
 emitter's reach is sealed at once, and the field stays up for as long as its emitter is powered. It goes down only when
 it loses power (the emitter unpowered, destroyed or overheated) or when it is shot down: it holds the room's air and

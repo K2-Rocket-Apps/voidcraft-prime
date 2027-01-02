@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.propulsion.ActuatorClass;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
+import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.ModelVector;
 import java.util.List;
@@ -144,6 +145,81 @@ class ThrusterTrailHistoryTest {
         assertTrue(points.size() >= 4);
         assertEquals(0, points.get(0).x());
         assertTrue(points.stream().skip(1).allMatch(ThrusterTrailHistory.Point::joinsPrevious));
+    }
+
+    @Test
+    void aShortLivedStreakIsGoneWhileALongOneStillGlows() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        var palette = ThrusterPlumeStyle.Palette.CYAN;
+        var puff = new ThrusterTrailHistory.Kind(palette, 0, 0.22, 3.4, 18);
+        for (int tick = 0; tick <= 40; tick++) {
+            history.advance(tick, List.of(source(tick, 0), new ThrusterTrailHistory.Source(8, ModelPoint.ORIGIN,
+                    BURN, new ThrusterTrailHistory.WorldPoint(tick, 0, 9), puff)));
+        }
+        for (var trail : history.snapshot(40)) {
+            long oldest = 40 - trail.points().get(0).tick();
+            assertTrue(trail.shipId() == 8 ? oldest < 18 : oldest == 40, trail.shipId() + " " + oldest);
+        }
+    }
+
+    @Test
+    void theBiggestEnginesLeaveStreaksWhenThereAreTooManyAndKeepThem() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        var palette = ThrusterPlumeStyle.Palette.CYAN;
+        var small = new ThrusterTrailHistory.Kind(palette, 0, 0.22, 3.4, 18);
+        var sources = new java.util.ArrayList<ThrusterTrailHistory.Source>();
+        for (int ship = 100; ship < 100 + 2 * ThrusterTrailHistory.MAX_TRACKS; ship++) {
+            sources.add(new ThrusterTrailHistory.Source(ship, ModelPoint.ORIGIN, BURN,
+                    new ThrusterTrailHistory.WorldPoint(0, 0, ship), small));
+        }
+        sources.add(source(0, 0));
+        history.advance(1, sources);
+        var first = history.snapshot(1).stream().map(ThrusterTrailHistory.Trail::shipId).toList();
+        assertTrue(first.contains(7L), "the main engine");
+        java.util.Collections.reverse(sources);
+        history.advance(2, sources);
+        assertEquals(java.util.Set.copyOf(first), java.util.Set.copyOf(
+                history.snapshot(2).stream().map(ThrusterTrailHistory.Trail::shipId).toList()), "none flickers");
+    }
+
+    @Test
+    void aBiggerEngineTakesOneSmallStreakAndRestartsNone() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        var sources = new java.util.ArrayList<ThrusterTrailHistory.Source>();
+        for (int ship = 0; ship < ThrusterTrailHistory.MAX_TRACKS; ship++) {
+            sources.add(sized(100 + ship, 0, 0.9 - 0.01 * ship));
+        }
+        history.advance(1, sources);
+        for (int ship = 0; ship < ThrusterTrailHistory.MAX_TRACKS; ship++) {
+            sources.set(ship, sized(100 + ship, 2, 0.9 - 0.01 * ship));
+        }
+        sources.add(sized(7, 2, 9.0));
+        history.advance(2, sources);
+
+        var kept = history.snapshot(2);
+        assertEquals(ThrusterTrailHistory.MAX_TRACKS, kept.size());
+        assertTrue(kept.stream().anyMatch(trail -> trail.shipId() == 7), "the big one that lights up");
+        assertTrue(kept.stream().noneMatch(trail -> trail.shipId() == 99 + ThrusterTrailHistory.MAX_TRACKS),
+                "in the place of the smallest");
+        assertTrue(kept.stream().allMatch(trail -> trail.shipId() == 7 || trail.points().size() == 2),
+                "and the others go on");
+    }
+
+    @Test
+    void aCutEnginesStreakIsGoneInTheNextFrameOfTheSameTick() {
+        ThrusterTrailHistory history = new ThrusterTrailHistory();
+        history.advance(1, List.of(source(0, 0)));
+        history.advance(2, List.of(source(4, 0)));
+        history.advance(2, List.of(source(4, 0)));
+        assertEquals(1, history.snapshot(2).size(), "a second frame changes nothing while it burns");
+        history.advance(2, List.of());
+        assertTrue(history.snapshot(2).isEmpty());
+    }
+
+    private static ThrusterTrailHistory.Source sized(long ship, double x, double radius) {
+        return new ThrusterTrailHistory.Source(ship, ModelPoint.ORIGIN, BURN,
+                new ThrusterTrailHistory.WorldPoint(x, 0, ship),
+                new ThrusterTrailHistory.Kind(ThrusterPlumeStyle.Palette.CYAN, 0, radius, 3.4, 60));
     }
 
     private static ThrusterTrailHistory.Source source(double x, double z) {

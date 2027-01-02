@@ -5,9 +5,14 @@ import static dev.voidcraft.client.gamepad.Pad.Action.*;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.client.gamepad.Pad.Sample;
+import dev.voidcraft.client.gamepad.Profile;
 import dev.voidcraft.client.seat.HoldTimer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 
 /** Hold View and point, or open Orders and confirm. The seat consumes the choice exactly once. */
 public final class SeatWheel {
@@ -35,10 +40,13 @@ public final class SeatWheel {
         }
     }
 
-    private static final String[] PAGES = {"Quick", "Orders", "Panels", "Crew", "Shield focus"};
+    private static final String[] PAGES = {"quick", "orders", "panels", "crew", "shields"};
     private static final Choice[] ITEMS = Choice.values();
+    /** After a seat's own pages come the command wheel's, so that a pilot reaches every key a walker does. */
+    private static final int ALL_PAGES = PAGES.length + new Profile().slots.length / PadWheel.KEYS;
 
     private final HoldTimer handoff = new HoldTimer(SeatInput.RELEASE_TICKS);
+    private final PadWheel face = new PadWheel();
     private boolean held;
     private boolean cancelled;
     private int page;
@@ -93,22 +101,31 @@ public final class SeatWheel {
         page = 0;
         selection = -1;
         pending = null;
+        face.reset();
     }
 
     void commands() {
-        page = page % (PAGES.length - 1) + 1;
+        page = page % (ALL_PAGES - 1) + 1;
         selection = -1;
     }
 
+    /** The stick, in every frame, so that the wheel answers at once. */
+    void point(Sample now) {
+        selection = face.point(now.lx(), now.ly(), now.rx(), now.ry(), selection);
+    }
+
     void point(double x, double y) {
-        if (Math.hypot(x, y) > .5) {
-            int sector = (int) Math.round(Math.atan2(x, -y) * 4 / Math.PI);
-            selection = Math.floorMod(sector, 8);
-        }
+        selection = face.point(x, y, selection);
     }
 
     Choice selected() {
-        return selection < 0 ? null : ITEMS[page * 8 + selection];
+        return selection < 0 || page >= PAGES.length ? null : ITEMS[page * 8 + selection];
+    }
+
+    /** The command the chosen place holds on the pages behind a seat's own, or null. */
+    String command() {
+        return selection < 0 || page < PAGES.length ? null
+                : Gamepad.profile().slots[(page - PAGES.length) * PadWheel.KEYS + selection];
     }
 
     boolean tick(Sample sample) {
@@ -127,14 +144,19 @@ public final class SeatWheel {
             return true;
         }
         held = !ordersOpen() && Gamepad.held(WHEEL);
-        point(sample.lx(), sample.ly());
+        point(sample);
         if (ordersOpen() ? Gamepad.pressed(FIRE) : !held) {
             pending = selected();
+            String command = command();
             if (pending == Choice.CONTROLS) {
                 Minecraft.getInstance().setScreen(new Settings(null));
             }
             page = 0;
             selection = -1;
+            face.reset();
+            if (command != null) {
+                Gamepad.command(command);
+            }
         }
         return true;
     }
@@ -144,32 +166,29 @@ public final class SeatWheel {
             return;
         }
         if (!open()) {
-            String hint = Gamepad.hint(WHEEL, "") + "  Hold for wheel    " + Gamepad.hint(COMMANDS, "")
-                    + "  Orders / stand    " + Gamepad.hint(STOP, "") + "  Stop";
-            graphics.drawCenteredString(client.font, hint, graphics.guiWidth() / 2, graphics.guiHeight() - 12,
-                    0xffb1e9ff);
+            PadArt.hints(graphics, client.font, Component.translatable("voidcraft.pad.hints.seat",
+                    Gamepad.hint(WHEEL, ""), Gamepad.hint(COMMANDS, ""), Gamepad.hint(STOP, "")),
+                    graphics.guiWidth(), graphics.guiHeight());
             return;
         }
-        int x = graphics.guiWidth() / 2;
-        int y = graphics.guiHeight() / 2;
-        int r = Math.min(80, y - 20);
-        graphics.fill(x - r - 55, y - r - 14, x + r + 55, y + r + 14, 0xdf041225);
-        for (int i = 0; i < 8; i++) {
-            double angle = i * Math.PI / 4;
-            String label = ITEMS[page * 8 + i].name().replace('_', ' ');
-            graphics.drawCenteredString(client.font, label, x + (int) ((r + 12) * Math.sin(angle)),
-                    y - 4 - (int) (r * Math.cos(angle)), selection == i ? 0xffffc853 : 0xffa4f4ff);
+        List<PadWheel.Key> keys = new ArrayList<>();
+        for (int i = 0; i < PadWheel.KEYS; i++) {
+            if (page < PAGES.length) {
+                Choice choice = ITEMS[page * PadWheel.KEYS + i];
+                keys.add(new PadWheel.Key(PadIcon.values()[choice.ordinal()], Component.translatable(
+                        "voidcraft.pad.seat." + choice.name().toLowerCase(Locale.ROOT))));
+            } else {
+                keys.add(PadCommands.key(Gamepad.profile().slots[(page - PAGES.length) * PadWheel.KEYS + i]));
+            }
         }
-        String title = PAGES[page] + (ordersOpen() ? "   " + Gamepad.hint(COMMANDS, "") + " Next" : "");
-        graphics.drawCenteredString(client.font, title, x, y - 27, 0xff61f6ff);
-        String confirm = ordersOpen() ? Gamepad.hint(FIRE, "") + " Confirm" : "Release";
-        graphics.drawCenteredString(client.font, confirm, x, y - 12, 0xffffffff);
-        graphics.drawCenteredString(client.font, Gamepad.hint(STOP, "") + " Cancel", x, y + 1, 0xff95cded);
-        String lever = Gamepad.hint(DESCEND, "") + " -  Throttle  + " + Gamepad.hint(LIFT, "");
-        graphics.drawCenteredString(client.font, lever, x, y + 14, 0xff95cded);
-        if (ordersOpen()) {
-            String handoff = Gamepad.hint(CHASE, "") + " Tap take / hold release";
-            graphics.drawCenteredString(client.font, handoff, x, y + 28, 0xff95cded);
-        }
+        String name = page < PAGES.length ? PAGES[page] : "commands";
+        Component foot = ordersOpen()
+                ? Component.translatable("voidcraft.pad.hints.orders", Gamepad.hint(FIRE, ""),
+                        Gamepad.hint(STOP, ""), Gamepad.hint(COMMANDS, ""), Gamepad.hint(DESCEND, ""),
+                        Gamepad.hint(LIFT, ""), Gamepad.hint(CHASE, ""))
+                : Component.translatable("voidcraft.pad.hints.quick", Gamepad.hint(WHEEL, ""),
+                        Gamepad.hint(STOP, ""), Gamepad.hint(DESCEND, ""), Gamepad.hint(LIFT, ""));
+        face.draw(graphics, client.font, keys, selection, Component.translatable("voidcraft.pad.page." + name),
+                Math.max(0, page - 1), ordersOpen() ? ALL_PAGES - 1 : 1, foot, releaseProgress());
     }
 }

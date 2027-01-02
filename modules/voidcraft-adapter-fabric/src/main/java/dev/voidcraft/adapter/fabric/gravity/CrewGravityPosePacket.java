@@ -54,9 +54,11 @@ public final class CrewGravityPosePacket {
     /**
      * How often a held player's client reports (chasestage, 2026-12-30): every tick while their feet move in her frame
      * or the world carries them (she is under way), at once on another ship or a server move, and otherwise every
-     * {@link #KEEP_TICKS} ticks, inside the server's freshness ({@code CrewGravityHook.POSE_FRESH_TICKS}, 4). Standing
-     * still on a ship at rest, the server's own reading of their world position finds the same feet, so nothing is
-     * lost; each report it takes in costs it a log line on its network thread.
+     * {@link #KEEP_TICKS} ticks; each report the server takes in costs it a log line on its network thread. Those ticks
+     * are the client's, which a slow client runs in one burst a frame, so a kept report can be older than the server's
+     * freshness ({@code CrewGravityHook.POSE_FRESH_TICKS}, 4 server ticks) by the time a click reaches it, and the
+     * server judges a held player without a fresh one nowhere: so a click is also preceded by a report of its own
+     * ({@link #dueBeforeAction}, 2027-01-01). Never more than one report a tick, but on another ship or a server move.
      */
     public static final class Pace {
 
@@ -81,19 +83,42 @@ public final class CrewGravityPosePacket {
          */
         public boolean due(Pose pose, double worldX, double worldY, double worldZ, long now) {
             Objects.requireNonNull(pose, "pose");
-            boolean due = last == null || last.shipId() != pose.shipId() || last.moves() != pose.moves()
-                    || now - tick >= KEEP_TICKS || now < tick
+            boolean due = anotherHold(pose) || now != tick && (now - tick >= KEEP_TICKS || now < tick
                     || moved(last.feet().x() - pose.feet().x(), last.feet().y() - pose.feet().y(),
                             last.feet().z() - pose.feet().z())
-                    || moved(x - worldX, y - worldY, z - worldZ);
-            if (due) {
-                last = pose;
-                x = worldX;
-                y = worldY;
-                z = worldZ;
-                tick = now;
-            }
-            return due;
+                    || moved(x - worldX, y - worldY, z - worldZ));
+            return due && sent(pose, worldX, worldY, worldZ, now);
+        }
+
+        /**
+         * Whether a report goes just ahead of a packet the server judges by where the player stands (2027-01-01): at
+         * once, unless one has already gone this tick, so a slow client's click is never judged by a report its last
+         * burst of ticks sent a frame ago, and a held button sends no more than one report a tick.
+         *
+         * @param pose the pose now
+         * @param worldX their feet in the world, as the client has them
+         * @param worldY their feet in the world
+         * @param worldZ their feet in the world
+         * @param now the client's tick
+         * @return whether it is sent; when it is, it is the last sent
+         */
+        public boolean dueBeforeAction(Pose pose, double worldX, double worldY, double worldZ, long now) {
+            Objects.requireNonNull(pose, "pose");
+            return (anotherHold(pose) || now != tick) && sent(pose, worldX, worldY, worldZ, now);
+        }
+
+        /** No report yet, or the last named another ship or was made before the server's last move of them. */
+        private boolean anotherHold(Pose pose) {
+            return last == null || last.shipId() != pose.shipId() || last.moves() != pose.moves();
+        }
+
+        private boolean sent(Pose pose, double worldX, double worldY, double worldZ, long now) {
+            last = pose;
+            x = worldX;
+            y = worldY;
+            z = worldZ;
+            tick = now;
+            return true;
         }
 
         private static boolean moved(double dx, double dy, double dz) {

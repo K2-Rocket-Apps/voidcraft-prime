@@ -145,7 +145,7 @@ final class ClientAssetCompletenessTest {
     // quality and never to swap or squeeze them, so the budget grew to hold them. The 137 files total about 4082 KiB,
     // which leaves about 14 KiB: the next cue must raise it again.
     // ADR-0189's engine sounds raised it to 4480 KiB: sixteen files under sounds/engine/ (four 4-second loops, the
-    // ignites, the surge, the cuts, three puffs and two coughs; about 332 KiB, scripts/render-engine-sounds.py) in
+    // ignites, the surge, the cuts, three puffs and two coughs; about 332 KiB then, scripts/render-engine-sounds.py) in
     // place of the 18 KiB engine loop they replaced. The 152 files total about 4396 KiB.
     // The tractor's own sounds raised it to 4864 KiB: fifteen files (about 365 KiB, tools/tractor/render_sounds.py) in
     // place of the three (37 KiB) of ADR-0072, and AX-07's, which were already here. All of them total about 4782 KiB.

@@ -59,12 +59,16 @@ class ThrusterFlameMaterialTest {
     }
 
     @Test
-    void impairedBurnUsesWarmFlameAndWakeRemainsNeutralWhite() {
+    void impairedBurnUsesWarmFlameAndAWakeKeepsTheColourOfItsFlame() {
         int warning = ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.GLOW, true));
         assertTrue(((warning >> 16) & 255) > 220
                 && ((warning >> 8) & 255) < 100 && (warning & 255) < 100);
-        int color = ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.TRAIL_CORE, false));
-        assertTrue(((color >> 16) & 255) > 200 && ((color >> 8) & 255) > 200 && (color & 255) > 200);
+        for (boolean impaired : new boolean[] {false, true}) {
+            assertEquals(ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.CORE, impaired)),
+                    ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.TRAIL_CORE, impaired)));
+            assertEquals(ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.GLOW, impaired)),
+                    ThrusterFlameMaterial.color(quad(ThrusterPlumeGeometry.Layer.TRAIL_GLOW, impaired)));
+        }
     }
 
     @Test
