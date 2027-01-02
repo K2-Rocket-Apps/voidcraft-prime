@@ -25,7 +25,6 @@ final class OverlayEditor extends Screen {
     private static final int[] SECONDS = {5, 10, 30, 60};
 
     final ProfileHud owner;
-    private final OverlaySettings before;
     private boolean kept;
     private boolean failed;
     private boolean moving;
@@ -40,7 +39,6 @@ final class OverlayEditor extends Screen {
     OverlayEditor(ProfileHud owner) {
         super(TickInk.tr("editor.title"));
         this.owner = owner;
-        before = owner.settings();
     }
 
     @Override
@@ -51,7 +49,7 @@ final class OverlayEditor extends Screen {
     @Override
     public void removed() {
         if (!kept) {
-            owner.preview(before);
+            owner.preview(null);
         }
         owner.hold(false);
     }

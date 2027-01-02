@@ -44,6 +44,7 @@ final class ShipPicture {
         texture.setFilter(true, false);
         RenderSystem.enableBlend();
         g.blit(picture.get(), x, y, width, width * HIGH / WIDE, 0.0f, 0.0f, WIDE, HIGH, WIDE, HIGH);
+        RenderSystem.disableBlend();
         texture.setFilter(false, false);
         return true;
     }

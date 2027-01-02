@@ -4,7 +4,10 @@ import dev.voidcraft.client.profile.OverlayUnits;
 import dev.voidcraft.client.profile.SystemFamily;
 import dev.voidcraft.client.profile.TickBoard;
 import dev.voidcraft.model.profile.TickWork;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -66,6 +69,22 @@ final class TickInk {
 
     static Component name(TickBoard.Line line) {
         return line.work() == null ? name(line.family()) : name(line.work());
+    }
+
+    /**
+     * How many ships with work {@code lines} leaves out. A ship that has left fades out of the list for a few seconds
+     * and is no longer among those counted, so she takes nobody's place.
+     */
+    static int unlisted(TickBoard board, List<TickBoard.ShipLine> lines) {
+        Set<Integer> here = new HashSet<>();
+        board.overview().ifPresent(overview -> overview.ships().forEach(ship -> here.add(ship.id())));
+        int listed = 0;
+        for (TickBoard.ShipLine line : lines) {
+            if (here.contains(line.id())) {
+                listed++;
+            }
+        }
+        return Math.max(0, board.shipCount() - listed);
     }
 
     /** The ships a list leaves out. */

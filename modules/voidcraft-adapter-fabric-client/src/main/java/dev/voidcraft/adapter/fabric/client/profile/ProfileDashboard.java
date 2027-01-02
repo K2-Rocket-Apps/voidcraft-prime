@@ -584,7 +584,7 @@ final class ProfileDashboard extends Screen {
             slices.add(SliceStrip.Slice.ship(line.id(), name, line.name(), line.ms(), chosen, () -> look(line)));
             rows.add(Item.ship(name, line.name(), line.ms(), line.peakMs(), chosen, () -> look(line)));
         }
-        int more = board.shipCount() - lines.size();
+        int more = TickInk.unlisted(board, lines);
         if (more > 0) {
             double others = board.shipsRestMs(SHIPS);
             listed += others;
