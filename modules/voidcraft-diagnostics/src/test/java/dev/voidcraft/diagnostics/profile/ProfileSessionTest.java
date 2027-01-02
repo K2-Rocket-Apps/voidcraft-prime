@@ -141,10 +141,10 @@ class ProfileSessionTest {
     }
 
     /**
-     * A real clock moves between any two reads, by however long the code between them took: here every read is later
-     * than the one before by up to 100 microseconds, so the gap after the tick's last mark is as often longer as shorter
-     * than the gap after its first. The ledger must still end where the wall ends, keep every tick, and keep each ship's
-     * alias.
+     * A real clock moves between any two reads, by however long the code between them took: here every read is
+     * later than the one before by up to 100 microseconds, so the gap after the tick's last mark is as often longer
+     * as shorter than the gap after its first. The ledger must still end where the wall ends, keep every tick, and
+     * keep each ship's alias.
      */
     @Test
     void aClockThatMovesOnEveryReadKeepsEveryOpenedTickAndEveryShipsAlias() {
