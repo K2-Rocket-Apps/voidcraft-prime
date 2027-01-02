@@ -1,0 +1,99 @@
+# The Captain's console, whole ship first and then hurt: one picture of each page and of the changes between them.
+say gamemode creative
+wait 20
+walk
+wait 40
+say voidcraftdev ship here
+wait 30
+claims
+wait 20
+mouse 0.002 0.002
+sit
+wait 14
+shot 01-rising
+wait 10
+shot 02-rising
+wait 60
+shot 03-all
+key 2
+wait 50
+shot 04-shields
+key 3
+wait 50
+shot 05-power
+key 4
+wait 50
+shot 06-guns
+key 7
+wait 50
+shot 07-sensors
+key 8
+wait 50
+shot 08-defense
+key 9
+wait 50
+shot 09-viewer
+key 0
+wait 50
+shot 10-crew
+# Her port face (+X) is worn down and falls.
+key 2
+wait 40
+hit 24 5 12 4000
+wait 12
+hit 24 5 12 4000
+wait 12
+hit 24 5 12 4000
+wait 4
+shot 11-shield-hit
+wait 12
+hit 24 5 12 4000
+wait 12
+hit 24 5 12 4000
+wait 12
+hit 24 5 12 4000
+wait 40
+shot 12-port-down
+key 5
+wait 30
+hurt -9 3 6 900
+wait 25
+hurt -10 3 14 900
+wait 25
+hurt -6 6 20 900
+wait 25
+hurt 3 1 -12 900
+wait 25
+hurt -5 3 4 6000
+wait 70
+shot 13-damage
+key 6
+wait 50
+shot 14-air
+key 3
+find
+wait 30
+scram
+wait 60
+shot 15-power-scram
+key 1
+wait 50
+shot 16-all-hurt
+zoom 6
+wait 30
+shot 17-near
+key I
+wait 30
+shot 18-cutaway
+key RIGHT_BRACKET
+wait 30
+shot 19-deck-up
+key I
+zoom -6
+key F
+wait 40
+shot 20-full-view
+key F
+wait 20
+leave
+wait 20

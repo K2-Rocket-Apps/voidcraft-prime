@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "voidcraft_captain_playtest",
+  "version": "1.0.0",
+  "name": "Captain playtest",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.voidcraft.adapter.fabric.client.bridge.CaptainPlaytest"]
+  },
+  "depends": {
+    "voidcraft": "*"
+  }
+}

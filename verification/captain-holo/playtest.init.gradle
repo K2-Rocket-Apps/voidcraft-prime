@@ -1,0 +1,47 @@
+// Loaded only by playtest.ps1. The extra Fabric entrypoint lives on runClient's classpath alone.
+gradle.beforeProject { p ->
+    if (p != p.rootProject) {
+        return
+    }
+    p.pluginManager.withPlugin("fabric-loom") {
+        def world = p.findProperty("captainWorld")
+        if (!(world ==~ /captain-[a-f0-9]{12}/)) {
+            throw new GradleException("Use verification/captain-holo/playtest.ps1 to create a fresh run directory.")
+        }
+        p.loom.runs.named("client") { run ->
+            run.runDir("run/" + world)
+            run.vmArg("-Dvoidcraft.captain.layout=" + p.findProperty("captainLayout"))
+            run.vmArg("-Dvoidcraft.captain.playtest.live=" + p.findProperty("captainLive"))
+        }
+
+        def here = p.file("verification/captain-holo")
+        def generated = p.layout.buildDirectory.dir("captain-playtest")
+        def prepare = p.tasks.register("prepareCaptainPlaytest", Sync) { t ->
+            t.from(here) {
+                include "CaptainPlaytest.java.txt"
+                rename "CaptainPlaytest.java.txt", "CaptainPlaytest.java"
+            }
+            t.into(generated.map { it.dir("src") })
+        }
+        def compile = p.tasks.register("compileCaptainPlaytest", JavaCompile) { t ->
+            t.source(prepare)
+            t.classpath = p.sourceSets.client.compileClasspath + p.sourceSets.client.output
+            t.destinationDirectory.set(generated.map { it.dir("classes") })
+            t.options.release.set(17)
+            t.options.encoding = "UTF-8"
+            t.options.compilerArgs.add("-proc:none")
+        }
+        def mod = p.tasks.register("assembleCaptainPlaytest", Sync) { t ->
+            t.from(compile.flatMap { it.destinationDirectory })
+            t.from(here) {
+                include "playtest.fabric.mod.json"
+                rename "playtest.fabric.mod.json", "fabric.mod.json"
+            }
+            t.into(generated.map { it.dir("mod") })
+        }
+        p.tasks.named("runClient") { t ->
+            t.dependsOn(mod)
+            t.classpath(p.files(mod))
+        }
+    }
+}
