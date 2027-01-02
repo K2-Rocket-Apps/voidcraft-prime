@@ -10,45 +10,75 @@ import net.minecraft.network.chat.Component;
  */
 final class BudgetBar {
 
+    private static final int GAP = 14;
+
     private BudgetBar() {
     }
 
-    /** The bar alone, for the overlay. */
-    static void thin(GuiGraphics g, TickBoard.Budget spent, int x, int y, int width, int height) {
-        bar(g, spent, x, y, width, height);
-    }
-
-    /** The bar with each part's name and time printed inside it wherever they fit, for the dashboard. */
-    static void tall(GuiGraphics g, TickBoard.Budget spent, int x, int y, int width, int height) {
-        double[] ends = bar(g, spent, x, y, width, height);
+    /** What each part of the bar is, in one line: as much as fits, Minecraft and Voidcraft first. */
+    static void legend(GuiGraphics g, TickBoard.Budget spent, int x, int y, int width) {
         double voidcraft = spent.voidcraftMs() + spent.otherMs();
         if (spent.minecraftMs() + voidcraft <= 0.0) {
             return;
         }
-        inside(g, TickInk.tr("minecraft"), spent.minecraftMs(), x, ends[0], y, height, 0xFF06130B);
-        inside(g, TickInk.tr("voidcraft"), voidcraft, ends[0] + 1, ends[1], y, height, 0xFF04121D);
-        if (spent.totalMs() <= TickInk.TICK_MS) {
-            inside(g, TickInk.tr("free"), spent.freeMs(), ends[1] + 1, x + width, y, height, TickInk.SOFT);
+        boolean over = spent.totalMs() > TickInk.TICK_MS;
+        Component[] names = {TickInk.tr("minecraft"), TickInk.tr("voidcraft"), TickInk.tr(over ? "over" : "free")};
+        double[] times = {spent.minecraftMs(), voidcraft, over ? spent.totalMs() - TickInk.TICK_MS : spent.freeMs()};
+        int[] hues = {TickInk.MINECRAFT, TickInk.VOIDCRAFT, -1};
+        boolean shares = true;
+        for (int pass = 0; pass < 2; pass++) {
+            int whole = -GAP;
+            for (int i = 0; i < names.length; i++) {
+                whole += GAP + entry(null, names[i], times[i], hues[i], shares, 0, 0, 0);
+            }
+            if (whole > width) {
+                shares = false;
+            }
+        }
+        int at = x;
+        for (int i = 0; i < names.length; i++) {
+            int wide = entry(null, names[i], times[i], hues[i], shares, 0, 0, 0);
+            if (at + wide > x + width) {
+                break;
+            }
+            entry(g, names[i], times[i], hues[i], shares, at, y, over && i == 2 ? TickInk.CRITICAL : TickInk.TEXT);
+            at += wide + GAP;
         }
     }
 
-    private static void inside(GuiGraphics g, Component name, double milliseconds, double left, double right, int y,
-            int height, int ink) {
-        String time = TickInk.ms(milliseconds) + " ms";
-        int room = (int) (right - left) - 10;
-        int nameWidth = TickInk.font().width(name);
-        int timeWidth = TickInk.font().width(time);
-        int top = y + (height - 8) / 2;
-        if (room >= nameWidth + 6 + timeWidth) {
-            TickInk.text(g, name, (int) left + 5, top, nameWidth, ink, false);
-            TickInk.text(g, time, (int) left + 5 + nameWidth + 6, top, ink, false);
-        } else if (room >= timeWidth) {
-            TickInk.text(g, time, (int) left + 5, top, ink, false);
+    /** One part of the legend. Without graphics it only measures. */
+    private static int entry(GuiGraphics g, Component name, double milliseconds, int hue, boolean share, int x, int y,
+            int ink) {
+        var font = TickInk.font();
+        int at = hue >= 0 ? 9 : 0;
+        String time = TickInk.whole(milliseconds);
+        String percent = share ? Math.round(milliseconds * 100.0 / TickInk.TICK_MS) + "%" : "";
+        if (g != null) {
+            if (hue >= 0) {
+                TickInk.swatch(g, x, y + 1, hue);
+            }
+            TickInk.text(g, name, x + at, y, font.width(name), TickInk.SOFT, false);
         }
+        at += font.width(name) + 5;
+        if (g != null) {
+            TickInk.text(g, time, x + at, y, ink, false);
+        }
+        at += font.width(time) + 2;
+        if (g != null) {
+            TickInk.text(g, "ms", x + at, y, TickInk.DIM, false);
+        }
+        at += font.width("ms");
+        if (share) {
+            at += 5;
+            if (g != null) {
+                TickInk.text(g, percent, x + at, y, TickInk.DIM, false);
+            }
+            at += font.width(percent);
+        }
+        return at;
     }
 
-    /** @return where Minecraft's part and Voidcraft's part end */
-    private static double[] bar(GuiGraphics g, TickBoard.Budget spent, int x, int y, int width, int height) {
+    static void draw(GuiGraphics g, TickBoard.Budget spent, int x, int y, int width, int height) {
         double voidcraft = spent.voidcraftMs() + spent.otherMs();
         double named = spent.minecraftMs() + voidcraft;
         double whole = Math.max(TickInk.TICK_MS, Math.max(spent.totalMs(), named));
@@ -68,6 +98,5 @@ final class BudgetBar {
             double end = x + width * TickInk.TICK_MS / whole;
             TickInk.fine(g, end, y - 2, end + 1, y + height + 2, TickInk.CRITICAL);
         }
-        return new double[] {first, second};
     }
 }

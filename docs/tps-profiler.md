@@ -25,9 +25,9 @@ HUD, and it makes way for the F3 screen.
 | --- | --- |
 | TPS and tick time | Ticks in the last second, and how long one takes. White is healthy. Amber is under 19 TPS or over 40 ms, red under 15 TPS or over 50 ms. |
 | Tick budget | The 50 ms as one bar: green is Minecraft, blue is Voidcraft, the rest is free. Under it, each in ms and as a percent of the tick. Minecraft includes Valkyrien Skies and other mods. |
-| Tick graph | One bar per tick, newest at the right, in the same two colours. A tick over 50 ms has a red cap. When there are more ticks than room, each bar is the worst of its group, so a spike always shows. |
-| Systems | The costliest systems. Pinned ones come first. "Everything else" is the Voidcraft time not listed, so the list adds up to the blue line. |
-| Ships | The costliest ships by name, and what each spends most on. |
+| Tick graph | One bar per tick, newest at the right, in the same two colours. A tick over 50 ms has a red cap. When there are more ticks than room, each bar is the worst of its group, so a spike always shows. A spike taller than the graph is cut off at the top, so that it does not flatten the rest. |
+| Systems | The costliest groups of systems, such as power and heat, ship collisions or sensors. Ungrouped, the costliest single systems. Pinned ones come first. "Everything else" is the Voidcraft time not listed, so the list adds up to the blue line. |
+| Ships | The costliest ships by name, and, when asked for, what each spends most on. |
 | Details | Typical tick, the slowest 5%, the worst, how many took over 50 ms, CPU time and Java cleanup, over the last minute. |
 
 Figures are averaged over about three seconds so they can be read. The graph is never averaged.

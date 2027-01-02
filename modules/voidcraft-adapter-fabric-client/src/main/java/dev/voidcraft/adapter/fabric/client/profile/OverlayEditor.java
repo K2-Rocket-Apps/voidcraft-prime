@@ -24,7 +24,7 @@ final class OverlayEditor extends Screen {
     private static final int ROW = 15;
     private static final int[] SECONDS = {5, 10, 30, 60};
 
-    private final ProfileHud owner;
+    final ProfileHud owner;
     private final OverlaySettings before;
     private boolean kept;
     private boolean failed;
@@ -187,13 +187,16 @@ final class OverlayEditor extends Screen {
         }
         TickInk.text(g, TickInk.tr("editor.look"), left, y + 3, CARD - 20, TickInk.DIM, false);
         TickInk.text(g, TickInk.tr("editor.values"), left, y + 14 + 22 + 3, 42, TickInk.SOFT, false);
-        var hint = TickInk.tr(failed ? "editor.failed" : "editor.hint");
+        var hint = TickInk.tr(failed ? "failed" : "editor.hint");
         int below = cardY + CARD_HEIGHT + 4;
-        if (failed || below + 20 < height) {
-            int line = failed ? cardY + 8 : below;
-            for (var wrapped : font.split(hint, CARD)) {
-                g.drawString(font, wrapped, failed ? left : cardX + 2, line, failed ? TickInk.CRITICAL : TickInk.SOFT,
-                        true);
+        if (failed || below + 30 < height) {
+            var lines = font.split(hint, CARD - 20);
+            int line = failed ? cardY + 8 : below + 5;
+            if (!failed) {
+                TickInk.glass(g, cardX, below, CARD, 8 + 10 * lines.size(), 0xD8, 0x30);
+            }
+            for (var wrapped : lines) {
+                g.drawString(font, wrapped, left, line, failed ? TickInk.CRITICAL : TickInk.SOFT, false);
                 line += 10;
             }
         }
@@ -291,7 +294,7 @@ final class OverlayEditor extends Screen {
             OverlayPainter.View view = OverlayPainter.view(owner);
             change(s -> s.moveTo((int) Math.round(x / view.factor() - grabX),
                     (int) Math.round(y / view.factor() - grabY), view.screenWidth(), view.screenHeight(),
-                    OverlayPainter.WIDTH, view.panelHeight()));
+                    view.panelWidth(), view.panelHeight()));
             return true;
         }
         if (corner >= 0) {
@@ -309,7 +312,7 @@ final class OverlayEditor extends Screen {
         boolean lower = (corner & 2) != 0;
         double fixedX = right ? box.x() : box.x() + box.width();
         double fixedY = lower ? box.y() : box.y() + box.height();
-        double wide = (right ? x / view.factor() - fixedX : fixedX - x / view.factor()) / OverlayPainter.WIDTH;
+        double wide = (right ? x / view.factor() - fixedX : fixedX - x / view.factor()) / view.panelWidth();
         double high = (lower ? y / view.factor() - fixedY : fixedY - y / view.factor()) / view.panelHeight();
         resize(Math.max(wide, high), fixedX, fixedY, right, lower);
     }
@@ -323,7 +326,7 @@ final class OverlayEditor extends Screen {
         OverlayPainter.View view = OverlayPainter.view(owner);
         int left = (int) Math.round(right ? fixedX : fixedX - view.box().width());
         int top = (int) Math.round(lower ? fixedY : fixedY - view.box().height());
-        change(s -> s.moveTo(left, top, view.screenWidth(), view.screenHeight(), OverlayPainter.WIDTH,
+        change(s -> s.moveTo(left, top, view.screenWidth(), view.screenHeight(), view.panelWidth(),
                 view.panelHeight()));
         size.follow(sizeAt(scale));
     }
@@ -364,7 +367,7 @@ final class OverlayEditor extends Screen {
             int step = hasShiftDown() ? 10 : 1;
             OverlayPainter.View view = OverlayPainter.view(owner);
             change(s -> s.nudge(across * step, down * step, view.screenWidth(), view.screenHeight(),
-                    OverlayPainter.WIDTH, view.panelHeight()));
+                    view.panelWidth(), view.panelHeight()));
             return true;
         }
         return super.keyPressed(key, scan, modifiers);

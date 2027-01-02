@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.profile;
 
+import dev.voidcraft.client.profile.TickBoard;
 import dev.voidcraft.contract.profile.TickOverview;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,19 +11,29 @@ import net.minecraft.client.gui.GuiGraphics;
  */
 final class TickGraph {
 
-    private static final int[] TOPS = {10, 25, 50, 100, 250, 1000};
+    private static final int[] TOPS = {25, 50, 100};
 
     private TickGraph() {
     }
 
-    /** What the top of the graph stands for, in milliseconds: the first step that holds its tallest tick. */
+    /** How many bars a span holds: one a tick, or one a second when the server only tells each second's mean. */
+    static int slots(TickBoard board, int seconds) {
+        return board.limited() ? seconds : seconds * 20;
+    }
+
+    /**
+     * What the top of the graph stands for, in milliseconds: the first step that holds all but the slowest twentieth of
+     * the ticks. A lone spike is cut off at the top, under its red cap, and does not flatten the rest.
+     */
     static int top(List<TickOverview.Tick> ticks) {
-        int most = 0;
-        for (TickOverview.Tick tick : ticks) {
-            most = Math.max(most, tick.wallUs());
-        }
         for (int top : TOPS) {
-            if (most <= top * 1000) {
+            int above = 0;
+            for (TickOverview.Tick tick : ticks) {
+                if (tick.wallUs() > top * 1000) {
+                    above++;
+                }
+            }
+            if (above * 20 <= ticks.size()) {
                 return top;
             }
         }

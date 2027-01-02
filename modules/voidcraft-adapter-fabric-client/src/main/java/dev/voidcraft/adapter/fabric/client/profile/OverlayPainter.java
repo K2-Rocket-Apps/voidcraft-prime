@@ -21,18 +21,17 @@ import net.minecraft.network.chat.Component;
  */
 final class OverlayPainter {
 
-    static final int WIDTH = 176;
-    private static final int PAD = 7;
-    private static final int INNER = WIDTH - 2 * PAD;
+    private static final int PAD = 6;
     private static final int ROW = 11;
-    private static final int GAP = 6;
-    private static final int GRAPH = 26;
+    private static final int GAP = 5;
+    private static final int GRAPH = 20;
 
     private OverlayPainter() {
     }
 
     /** Where the panel is this frame. */
-    record View(float factor, int screenWidth, int screenHeight, int panelHeight, OverlaySettings.Box box) {
+    record View(float factor, int screenWidth, int screenHeight, int panelWidth, int panelHeight,
+            OverlaySettings.Box box) {
 
         /** Whether a point of the screen, in its own GUI pixels, is on the panel. */
         boolean holds(double x, double y) {
@@ -42,13 +41,19 @@ final class OverlayPainter {
         }
     }
 
+    /** Just wide enough for the longest system name beside the figures that were asked for. */
+    private static int width(OverlaySettings settings) {
+        return settings.units() == OverlayUnits.BOTH ? 190 : 160;
+    }
+
     static View view(ProfileHud owner) {
         var window = Minecraft.getInstance().getWindow();
         float factor = HudLayout.scale(window.getGuiScale());
         int width = (int) Math.floor(window.getGuiScaledWidth() / factor);
         int height = (int) Math.floor(window.getGuiScaledHeight() / factor);
-        int panel = new Sheet(null, owner).lay();
-        return new View(factor, width, height, panel, owner.settings().place(width, height, WIDTH, panel));
+        int wide = width(owner.settings());
+        int tall = new Sheet(null, owner).lay();
+        return new View(factor, width, height, wide, tall, owner.settings().place(width, height, wide, tall));
     }
 
     static void draw(GuiGraphics g, ProfileHud owner) {
@@ -60,7 +65,7 @@ final class OverlayPainter {
         g.pose().scale((float) view.box().scale(), (float) view.box().scale(), 1.0f);
         HoloChrome.batch(g, () -> {
             int alpha = settings.opacity() * 255 / 100;
-            TickInk.glass(g, 0, 0, WIDTH, view.panelHeight(), alpha, alpha / 6);
+            TickInk.glass(g, 0, 0, view.panelWidth(), view.panelHeight(), alpha, alpha / 6);
             new Sheet(g, owner).lay();
         });
         g.pose().popPose();
@@ -73,6 +78,9 @@ final class OverlayPainter {
         private final OverlaySettings settings;
         private final TickBoard.State state;
         private final boolean shadow;
+        private final int dim;
+        private final int soft;
+        private final int inner;
         private int y = PAD;
         private boolean any;
 
@@ -83,6 +91,10 @@ final class OverlayPainter {
             state = owner.state();
             // Bare text over the world needs its shadow; on the glass it would only blur.
             shadow = settings.opacity() < 45;
+            // Grey is for the glass too: over a bright sky it would be lost.
+            dim = shadow ? TickInk.TEXT : TickInk.DIM;
+            soft = shadow ? TickInk.TEXT : TickInk.SOFT;
+            inner = width(settings) - 2 * PAD;
         }
 
         int lay() {
@@ -90,7 +102,7 @@ final class OverlayPainter {
             if (state != TickBoard.State.LIVE || !known) {
                 part();
                 line(TickInk.tr(state.name().toLowerCase(java.util.Locale.ROOT)),
-                        known ? TickInk.WARNING : TickInk.SOFT);
+                        known ? TickInk.WARNING : soft);
             }
             if (known) {
                 TickSummary summary = board.summary().orElseThrow();
@@ -107,9 +119,9 @@ final class OverlayPainter {
                 boolean ships = settings.shows(OverlayPart.SHIPS);
                 if (board.limited() && (systems || ships)) {
                     part();
-                    for (var wrapped : TickInk.font().split(TickInk.tr("limited"), INNER)) {
+                    for (var wrapped : TickInk.font().split(TickInk.tr("limited"), inner)) {
                         if (g != null) {
-                            g.drawString(TickInk.font(), wrapped, PAD, y, TickInk.DIM, shadow);
+                            g.drawString(TickInk.font(), wrapped, PAD, y, dim, shadow);
                         }
                         y += 10;
                     }
@@ -137,7 +149,7 @@ final class OverlayPainter {
 
         private void line(Component text, int ink) {
             if (g != null) {
-                TickInk.text(g, text, PAD, y, INNER, ink, shadow);
+                TickInk.text(g, text, PAD, y, inner, ink, shadow);
             }
             y += ROW;
         }
@@ -145,10 +157,26 @@ final class OverlayPainter {
         private void heading(Component text, String note) {
             if (g != null) {
                 int room = note.isEmpty() ? 0 : TickInk.font().width(note) + 6;
-                TickInk.text(g, text, PAD, y, INNER - room, TickInk.DIM, shadow);
-                TickInk.right(g, note, PAD + INNER, y, TickInk.DIM, shadow);
+                TickInk.text(g, text, PAD, y, inner - room, dim, shadow);
+                TickInk.right(g, note, PAD + inner, y, dim, shadow);
             }
             y += ROW;
+        }
+
+        /** A list's heading, with the unit of each column over it. */
+        private void columns(Component text) {
+            if (g != null) {
+                int right = PAD + inner;
+                TickInk.text(g, text, PAD, y, inner - TickInk.valueWidth(settings.units()) - 4, dim, shadow);
+                if (settings.units() != OverlayUnits.MS) {
+                    TickInk.right(g, "%", right, y, dim, shadow);
+                }
+                if (settings.units() != OverlayUnits.SHARE) {
+                    TickInk.right(g, "ms", right - TickInk.valueWidth(settings.units())
+                            + TickInk.valueWidth(OverlayUnits.MS), y, dim, shadow);
+                }
+            }
+            y += ROW + 1;
         }
 
         private void rate(TickSummary summary) {
@@ -159,10 +187,10 @@ final class OverlayPainter {
                 String ticks = TickInk.rate(summary.one());
                 TickInk.sized(g, ticks, PAD, y, 1.5f, TickInk.rateInk(summary.one()), shadow);
                 TickInk.text(g, TickInk.tr("tps"), PAD + 4 + TickInk.font().width(ticks) * 3 / 2, y + 4, 40,
-                        TickInk.DIM, shadow);
-                String time = TickInk.ms(spent);
-                int right = PAD + INNER - 14;
-                TickInk.right(g, "ms", PAD + INNER, y + 4, TickInk.DIM, shadow);
+                        dim, shadow);
+                String time = TickInk.whole(spent);
+                int right = PAD + inner - 14;
+                TickInk.right(g, "ms", PAD + inner, y + 4, dim, shadow);
                 TickInk.sized(g, time, right - TickInk.font().width(time) * 1.5, y, 1.5f, TickInk.timeInk(spent),
                         shadow);
             }
@@ -179,7 +207,7 @@ final class OverlayPainter {
             double voidcraft = spent.voidcraftMs() + spent.otherMs();
             boolean named = spent.minecraftMs() + voidcraft > 0.0;
             if (g != null) {
-                BudgetBar.thin(g, spent, PAD, y, INNER, 5);
+                BudgetBar.draw(g, spent, PAD, y, inner, 5);
             }
             y += 10;
             if (named) {
@@ -188,7 +216,7 @@ final class OverlayPainter {
             }
             boolean over = spent.totalMs() > TickInk.TICK_MS;
             share(TickInk.tr(over ? "over" : "free"), -1,
-                    over ? spent.totalMs() - TickInk.TICK_MS : spent.freeMs(), over ? TickInk.CRITICAL : TickInk.SOFT);
+                    over ? spent.totalMs() - TickInk.TICK_MS : spent.freeMs(), over ? TickInk.CRITICAL : soft);
         }
 
         private void share(Component name, int rgb, double milliseconds, int ink) {
@@ -196,9 +224,13 @@ final class OverlayPainter {
                 if (rgb >= 0) {
                     TickInk.swatch(g, PAD, y + 1, rgb);
                 }
-                int room = INNER - 10 - TickInk.valueWidth(OverlayUnits.BOTH);
-                TickInk.text(g, name, PAD + 9, y, room, TickInk.SOFT, shadow);
-                TickInk.value(g, milliseconds, OverlayUnits.BOTH, PAD + INNER, y, ink, shadow);
+                int right = PAD + inner;
+                int unit = right - 30;
+                TickInk.text(g, name, PAD + 9, y, inner - 9 - 72, soft, shadow);
+                TickInk.right(g, Math.round(milliseconds * 100.0 / TickInk.TICK_MS) + "%", right, y, dim,
+                        shadow);
+                TickInk.right(g, "ms", unit, y, dim, shadow);
+                TickInk.right(g, TickInk.whole(milliseconds), unit - 14, y, ink, shadow);
             }
             y += ROW;
         }
@@ -208,7 +240,8 @@ final class OverlayPainter {
             var ticks = board.ticks(settings.graphSeconds());
             heading(TickInk.tr("last", settings.graphSeconds()), TickGraph.top(ticks) + " ms");
             if (g != null) {
-                TickGraph.draw(g, ticks, settings.graphSeconds() * 20, PAD, y, INNER, GRAPH, Double.NaN);
+                TickGraph.draw(g, ticks, TickGraph.slots(board, settings.graphSeconds()), PAD, y, inner, GRAPH,
+                        Double.NaN);
             }
             y += GRAPH + 2;
         }
@@ -216,7 +249,7 @@ final class OverlayPainter {
         private void systems() {
             List<TickBoard.Line> lines = board.systems(settings);
             part();
-            heading(TickInk.tr("part.systems"), "");
+            columns(TickInk.tr("part.systems"));
             double most = 0.0;
             for (TickBoard.Line line : lines) {
                 most = Math.max(most, line.ms());
@@ -227,16 +260,16 @@ final class OverlayPainter {
             // What is not listed, so that the list adds up to the Voidcraft line above it.
             double rest = board.systemsRestMs(settings) + board.budget().map(TickBoard.Budget::otherMs).orElse(0.0);
             if (rest >= 0.005) {
-                row(TickInk.tr("rest"), rest, 0.0, TickInk.SOFT, false);
+                row(TickInk.tr("rest"), rest, 0.0, soft, false);
             }
         }
 
         private void ships() {
             List<TickBoard.ShipLine> lines = board.ships(settings.shipRows());
             part();
-            heading(TickInk.tr("part.ships"), board.shipCount() > 0 ? Integer.toString(board.shipCount()) : "");
+            columns(TickInk.tr("part.ships"));
             if (lines.isEmpty()) {
-                line(TickInk.tr("no_ships"), TickInk.SOFT);
+                line(TickInk.tr("no_ships"), soft);
                 return;
             }
             double most = 0.0;
@@ -251,7 +284,7 @@ final class OverlayPainter {
             }
             int more = board.shipCount() - lines.size();
             if (more > 0) {
-                row(TickInk.tr("more_ships", more), board.shipsRestMs(settings.shipRows()), 0.0, TickInk.SOFT, false);
+                row(TickInk.tr("more_ships", more), board.shipsRestMs(settings.shipRows()), 0.0, soft, false);
             }
         }
 
@@ -263,11 +296,11 @@ final class OverlayPainter {
                     String name = TickInk.name(system).getString() + " ";
                     String time = TickInk.ms(system.ms());
                     int width = TickInk.font().width(name + time);
-                    if (x + width > PAD + INNER) {
+                    if (x + width > PAD + inner) {
                         break;
                     }
-                    TickInk.text(g, name, x, y, TickInk.DIM, shadow);
-                    TickInk.text(g, time, x + TickInk.font().width(name), y, TickInk.SOFT, shadow);
+                    TickInk.text(g, name, x, y, dim, shadow);
+                    TickInk.text(g, time, x + TickInk.font().width(name), y, soft, shadow);
                     x += width + 8;
                 }
             }
@@ -276,39 +309,39 @@ final class OverlayPainter {
 
         private void row(Component name, double milliseconds, double most, int ink, boolean pinned) {
             if (g != null) {
+                if (most > 0.0) {
+                    TickInk.measure(g, PAD - 3, y - 1.5, inner + 6, ROW - 1, milliseconds / most);
+                }
                 int indent = pinned ? 8 : 0;
                 if (pinned) {
-                    TickInk.pin(g, PAD, y + 0.5, TickInk.DIM);
+                    TickInk.pin(g, PAD, y + 0.5, soft);
                 }
-                int room = INNER - indent - TickInk.valueWidth(settings.units()) - 4;
-                TickInk.text(g, name, PAD + indent, y, room, ink == TickInk.TEXT ? TickInk.SOFT : TickInk.DIM, shadow);
-                TickInk.value(g, milliseconds, settings.units(), PAD + INNER, y, ink, shadow);
-                if (most > 0.0) {
-                    TickInk.measure(g, PAD, y + 9, INNER, milliseconds / most, TickInk.VOIDCRAFT);
-                }
+                int room = inner - indent - TickInk.valueWidth(settings.units()) - 4;
+                TickInk.text(g, name, PAD + indent, y, room, ink, shadow);
+                TickInk.value(g, milliseconds, settings.units(), PAD + inner, y, ink, shadow);
             }
-            y += most > 0.0 ? ROW + 1 : ROW;
+            y += ROW;
         }
 
         private void stats(TickSummary summary) {
             part();
             heading(TickInk.tr("part.stats"), "");
-            figure(TickInk.tr("stat.typical"), TickInk.ms(summary.p50() / 1000.0) + " ms", summary.p50());
-            figure(TickInk.tr("stat.slow"), TickInk.ms(summary.p95() / 1000.0) + " ms", summary.p95());
-            figure(TickInk.tr("stat.worst"), TickInk.ms(summary.max() / 1000.0) + " ms", summary.max());
+            figure(TickInk.tr("stat.typical"), TickInk.whole(summary.p50() / 1000.0) + " ms", summary.p50());
+            figure(TickInk.tr("stat.slow"), TickInk.whole(summary.p95() / 1000.0) + " ms", summary.p95());
+            figure(TickInk.tr("stat.worst"), TickInk.whole(summary.max() / 1000.0) + " ms", summary.max());
             figure(TickInk.tr("stat.late"), summary.late() + " / " + summary.samples(), 0);
             board.overview().ifPresent(overview -> {
                 if (overview.cpuUs() >= 0) {
-                    figure(TickInk.tr("stat.cpu"), TickInk.ms(overview.cpuUs() / 1000.0) + " ms", 0);
+                    figure(TickInk.tr("stat.cpu"), TickInk.whole(overview.cpuUs() / 1000.0) + " ms", 0);
                 }
-                figure(TickInk.tr("stat.gc"), TickInk.ms(overview.gcUs() / 1000.0) + " ms", 0);
+                figure(TickInk.tr("stat.gc"), TickInk.whole(overview.gcUs() / 1000.0) + " ms", 0);
             });
         }
 
         private void figure(Component name, String value, int micros) {
             if (g != null) {
-                TickInk.text(g, name, PAD, y, INNER - TickInk.font().width(value) - 6, TickInk.SOFT, shadow);
-                TickInk.right(g, value, PAD + INNER, y, TickInk.timeInk(micros / 1000.0), shadow);
+                TickInk.text(g, name, PAD, y, inner - TickInk.font().width(value) - 6, soft, shadow);
+                TickInk.right(g, value, PAD + inner, y, TickInk.timeInk(micros / 1000.0), shadow);
             }
             y += ROW;
         }

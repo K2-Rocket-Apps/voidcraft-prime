@@ -123,7 +123,7 @@ final class ProfileDashboard extends Screen {
         addRenderableWidget(new TickWidgets.Toggle(right - 244, y, 66, 14, TickInk.tr("dash.overlay"),
                 () -> owner.settings().on(), () -> owner.save(owner.settings().on(!owner.settings().on()))));
         roomForGraph = tall >= 300;
-        int tabs = top + 84 + (roomForGraph ? 58 : 0);
+        int tabs = top + 89 + (roomForGraph ? 60 : 0);
         for (Tab each : Tab.values()) {
             addRenderableWidget(new TickWidgets.Key(left + PAD + each.ordinal() * 64, tabs, 60, 14,
                     () -> TickInk.tr("dash." + each.name().toLowerCase(Locale.ROOT)), () -> tab == each,
@@ -183,13 +183,14 @@ final class ProfileDashboard extends Screen {
         tiles(g, summary.get(), x, top + 28, inner);
         board.budget().ifPresent(budget -> {
             int y = top + 62;
-            BudgetBar.tall(g, budget, x, y, inner, 15);
-            if (mouseY >= y && mouseY < y + 15 && mouseX >= x && mouseX < x + inner) {
+            BudgetBar.draw(g, budget, x, y, inner, 8);
+            BudgetBar.legend(g, budget, x, y + 12, inner);
+            if (mouseY >= y && mouseY < y + 21 && mouseX >= x && mouseX < x + inner) {
                 about(budget);
             }
         });
         if (roomForGraph) {
-            graph(g, board, x, top + 84, inner, mouseX, mouseY);
+            graph(g, board, x, top + 91, inner, mouseX, mouseY);
         }
         if (board.limited()) {
             first.width = 0;
@@ -211,11 +212,11 @@ final class ProfileDashboard extends Screen {
         int each = (inner - 18) / 4;
         tile(g, x, y, each, TickInk.tr("tps"), TickInk.rate(summary.one()), "", TickInk.rateInk(summary.one()),
                 TickInk.tr("dash.rates", TickInk.rate(summary.five()), TickInk.rate(summary.minute())));
-        tile(g, x + each + 6, y, each, TickInk.tr("dash.tick_time"), TickInk.ms(spent), "ms", TickInk.timeInk(spent),
+        tile(g, x + each + 6, y, each, TickInk.tr("dash.tick_time"), TickInk.whole(spent), "ms", TickInk.timeInk(spent),
                 TickInk.tr("of_tick"));
         double worst = summary.max() / 1000.0;
-        tile(g, x + 2 * (each + 6), y, each, TickInk.tr("dash.worst_minute"), TickInk.ms(worst), "ms",
-                TickInk.timeInk(worst), TickInk.tr("dash.typical", TickInk.ms(summary.p50() / 1000.0)));
+        tile(g, x + 2 * (each + 6), y, each, TickInk.tr("dash.worst_minute"), TickInk.whole(worst), "ms",
+                TickInk.timeInk(worst), TickInk.tr("dash.typical", TickInk.whole(summary.p50() / 1000.0)));
         tile(g, x + 3 * (each + 6), y, each, TickInk.tr("dash.late_minute"), Integer.toString(summary.late()), "",
                 summary.late() == 0 ? TickInk.TEXT : TickInk.WARNING,
                 TickInk.tr("dash.of_samples", summary.samples()));
@@ -241,11 +242,11 @@ final class ProfileDashboard extends Screen {
         TickInk.right(g, TickGraph.top(ticks) + " ms", x + inner, y, TickInk.DIM, false);
         int plot = y + 11;
         boolean over = mouseX >= x && mouseX < x + inner && mouseY >= plot && mouseY < plot + 40;
-        TickOverview.Tick under = TickGraph.draw(g, ticks, GRAPH_SECONDS * 20, x, plot, inner, 40,
-                over ? mouseX + 0.25 : Double.NaN);
+        TickOverview.Tick under = TickGraph.draw(g, ticks, TickGraph.slots(board, GRAPH_SECONDS), x, plot, inner,
+                40, over ? mouseX + 0.25 : Double.NaN);
         if (under != null) {
             List<Component> lines = new ArrayList<>();
-            lines.add(TickInk.tr("dash.one_tick", TickInk.ms(under.wallUs() / 1000.0)));
+            lines.add(TickInk.tr("dash.one_tick", TickInk.whole(under.wallUs() / 1000.0)));
             if (under.minecraftUs() + under.voidcraftUs() > 0) {
                 lines.add(figure("minecraft", under.minecraftUs() / 1000.0));
                 lines.add(figure("voidcraft", (under.wallUs() - under.minecraftUs()) / 1000.0));
@@ -255,7 +256,7 @@ final class ProfileDashboard extends Screen {
     }
 
     private static Component figure(String name, double milliseconds) {
-        return Component.literal(TickInk.ms(milliseconds) + " ms  ").append(TickInk.tr(name));
+        return Component.literal(TickInk.whole(milliseconds) + " ms  ").append(TickInk.tr(name));
     }
 
     private void about(TickBoard.Budget budget) {
@@ -419,19 +420,25 @@ final class ProfileDashboard extends Screen {
             return;
         }
         boolean narrow = pane == first && tab != Tab.PHASES;
-        int right = pane.x + pane.width - 8;
+        int right = pane.x + pane.width - 9;
         int shareEnd = right;
-        int worstEnd = right - 38;
-        int meanEnd = narrow ? right : right - 92;
+        // A narrow window gives the share's room to the names.
+        boolean shares = pane.width >= 260;
+        int worstEnd = shares ? right - 42 : right;
+        int meanEnd = narrow ? right : worstEnd - 54;
         int y = pane.y - 12;
         boolean back = pane == second && system >= 0;
         boolean overBack = back && mouseX >= pane.x && mouseX < meanEnd - 50 && mouseY >= y - 1 && mouseY < pane.y - 2;
         TickInk.text(g, heading(pane == first), pane.x + 3, y, meanEnd - 46 - pane.x, overBack ? TickInk.TEXT
                 : back ? TickInk.SOFT : TickInk.DIM, false);
-        if (!narrow) {
+        if (narrow) {
+            TickInk.right(g, "ms", meanEnd, y, TickInk.DIM, false);
+        } else {
             TickInk.right(g, TickInk.tr("dash.average").getString(), meanEnd, y, TickInk.DIM, false);
             TickInk.right(g, TickInk.tr("dash.worst").getString(), worstEnd, y, TickInk.DIM, false);
-            TickInk.right(g, TickInk.tr("dash.share").getString(), shareEnd, y, TickInk.DIM, false);
+            if (shares) {
+                TickInk.right(g, TickInk.tr("dash.share").getString(), shareEnd, y, TickInk.DIM, false);
+            }
         }
         double most = 0.0;
         for (Item item : pane.items) {
@@ -447,7 +454,7 @@ final class ProfileDashboard extends Screen {
             int rowY = (int) Math.round(pane.y + i * ROW - pane.scroll);
             if (rowY + ROW > pane.y && rowY < pane.y + pane.height) {
                 row(g, pane, pane.items.get(i), rowY, scale, hovered, mouseX, meanEnd,
-                        narrow ? -1 : worstEnd, shareEnd);
+                        narrow ? -1 : worstEnd, shares ? shareEnd : -1);
             }
         }
         if (pane.most() > 0.0) {
@@ -466,12 +473,16 @@ final class ProfileDashboard extends Screen {
         boolean lit = item == hovered;
         boolean idle = item.ms() < 0.005;
         int end = pane.x + pane.width - 5;
-        if (item.chosen()) {
-            g.fill(pane.x, y, end, y + ROW, 0x482F9FE0);
-        } else if (lit && item.press() != null) {
-            g.fill(pane.x, y, end, y + ROW, 0x20BFDDF2);
+        if (most > 0.0) {
+            TickInk.measure(g, pane.x, y + 0.5, end - pane.x, ROW - 1, item.ms() / most);
         }
-        int x = pane.x + 3;
+        if (item.chosen()) {
+            g.fill(pane.x, y, end, y + ROW, 0x24FFFFFF);
+            HoloChrome.outline(g, pane.x, y, end - pane.x, ROW, 0, 0xA0CFE4F5);
+        } else if (lit && item.press() != null) {
+            g.fill(pane.x, y, end, y + ROW, 0x24FFFFFF);
+        }
+        int x = pane.x + 4;
         if (item.pin() != null) {
             boolean pinned = owner.settings().pinned().contains(item.pin());
             boolean over = lit && mouseX < pane.x + 11;
@@ -491,17 +502,16 @@ final class ProfileDashboard extends Screen {
             tip = lines;
         }
         int ink = idle ? TickInk.DIM : TickInk.TEXT;
-        TickInk.text(g, item.name(), x, y + 2, meanEnd - 46 - x, idle ? TickInk.DIM : TickInk.SOFT, false);
-        TickInk.value(g, item.ms(), OverlayUnits.MS, meanEnd, y + 2, ink, false);
+        TickInk.text(g, item.name(), x, y + 3, meanEnd - 36 - x, ink, false);
+        TickInk.value(g, item.ms(), OverlayUnits.MS, meanEnd, y + 3, ink, false);
         if (worstEnd > 0) {
             if (!Double.isNaN(item.peakMs())) {
-                TickInk.value(g, item.peakMs(), OverlayUnits.MS, worstEnd, y + 2,
+                TickInk.value(g, item.peakMs(), OverlayUnits.MS, worstEnd, y + 3,
                         idle ? TickInk.DIM : TickInk.SOFT, false);
             }
-            TickInk.right(g, TickInk.share(item.ms()), shareEnd, y + 2, idle ? TickInk.DIM : TickInk.SOFT, false);
         }
-        if (most > 0.0) {
-            TickInk.measure(g, pane.x + 3, y + ROW - 2, end - pane.x - 6, item.ms() / most, TickInk.VOIDCRAFT);
+        if (worstEnd > 0 && shareEnd > 0) {
+            TickInk.right(g, TickInk.share(item.ms()), shareEnd, y + 3, idle ? TickInk.DIM : TickInk.SOFT, false);
         }
     }
 

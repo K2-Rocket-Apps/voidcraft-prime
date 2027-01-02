@@ -26,7 +26,7 @@ final class TickInk {
 
     static final int TEXT = 0xFFF2F6FA;
     static final int SOFT = 0xFFBCC8D3;
-    static final int DIM = 0xFF8696A5;
+    static final int DIM = 0xFF9DABB9;
     static final int WARNING = 0xFFF5BD55;
     static final int CRITICAL = 0xFFFF7566;
     static final int GLASS = 0x0A131D;
@@ -69,15 +69,19 @@ final class TickInk {
         return Math.max(0, Math.min(255, alpha)) << 24 | rgb & 0xFFFFFF;
     }
 
-    /** Three figures at most, so a column of them keeps its width while it changes. */
+    /** A system's or a ship's time: always two decimals, so that the points of a column line up. */
     static String ms(double value) {
-        return String.format(Locale.ROOT, value >= 99.95 ? "%.0f" : value >= 9.995 ? "%.1f" : "%.2f",
-                Math.max(0.0, value));
+        return String.format(Locale.ROOT, value >= 99.995 ? "%.0f" : "%.2f", Math.max(0.0, value));
+    }
+
+    /** A time as large as a whole tick. */
+    static String whole(double value) {
+        return String.format(Locale.ROOT, value >= 99.95 ? "%.0f" : "%.1f", Math.max(0.0, value));
     }
 
     static String share(double milliseconds) {
         double percent = Math.max(0.0, milliseconds) * 100.0 / TICK_MS;
-        return String.format(Locale.ROOT, percent >= 9.95 ? "%.0f%%" : "%.1f%%", percent);
+        return String.format(Locale.ROOT, percent >= 99.95 ? "%.0f%%" : "%.1f%%", percent);
     }
 
     static String rate(double ticksPerSecond) {
@@ -122,25 +126,26 @@ final class TickInk {
                 Math.max(0, width - font().width(dots))).stripTrailing() + dots);
     }
 
+    /** How wide a column of shares is, and where a column of times beside it ends. */
+    private static final int SHARE = 36;
+
     /** How much room {@link #value} takes. */
     static int valueWidth(OverlayUnits units) {
         return switch (units) {
-            case MS -> 42;
-            case SHARE -> 30;
-            case BOTH -> 74;
+            case MS -> 30;
+            case SHARE -> SHARE - 4;
+            case BOTH -> 30 + SHARE;
         };
     }
 
-    /** A time, its figures bright and its unit quiet, ending at {@code right}. */
+    /** A row's time, its share of the tick, or both, ending at {@code right}. The heading carries the unit. */
     static void value(GuiGraphics g, double milliseconds, OverlayUnits units, int right, int y, int ink,
             boolean shadow) {
         if (units != OverlayUnits.MS) {
-            right(g, share(milliseconds), right, y, units == OverlayUnits.BOTH ? DIM : ink, shadow);
+            right(g, share(milliseconds).replace("%", ""), right, y, units == OverlayUnits.BOTH ? SOFT : ink, shadow);
         }
         if (units != OverlayUnits.SHARE) {
-            int end = units == OverlayUnits.BOTH ? right - 31 : right;
-            right(g, "ms", end, y, DIM, shadow);
-            right(g, ms(milliseconds), end - 14, y, ink, shadow);
+            right(g, ms(milliseconds), units == OverlayUnits.BOTH ? right - SHARE : right, y, ink, shadow);
         }
     }
 
@@ -153,12 +158,12 @@ final class TickInk {
         g.pose().popPose();
     }
 
-    /** The thin measure under a row: a faint track and how far along it the value reaches. */
-    static void measure(GuiGraphics g, double x, double y, double width, double fraction, int rgb) {
-        fine(g, x, y, x + width, y + 1, argb(0x18, 0xFFFFFF));
+    /** The bar behind a row: how its time compares with the costliest row of the same list. */
+    static void measure(GuiGraphics g, double x, double y, double width, double height, double fraction) {
         double reach = width * Math.max(0.0, Math.min(1.0, fraction));
         if (reach >= 0.5) {
-            fine(g, x, y, x + reach, y + 1, argb(0xFF, rgb));
+            fine(g, x, y, x + reach, y + height, argb(0x58, VOIDCRAFT));
+            fine(g, x, y, x + 1, y + height, argb(0xFF, VOIDCRAFT));
         }
     }
 

@@ -40,9 +40,11 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         boolean holds(Minecraft client) throws Exception;
     }
 
-    private record Step(String name, int wait, int limit, Check ready, Act act) { }
+    private record Step(String name, int after, int limit, Check ready, Act act) { }
 
     private final List<Step> steps = new ArrayList<>();
+    private final List<String> failed = new ArrayList<>();
+    private ProfileHud hud;
     private int ticks;
     private int at;
     private int pictures;
@@ -90,15 +92,16 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                 (FabricClientCommandSource) client.player.connection.getSuggestionsProvider());
     }
 
-    private static void check(boolean holds, String what) {
+    /** A failed check is kept until the end, so that one run shows every problem and every picture. */
+    private void check(boolean holds, String what) {
         if (!holds) {
-            throw new AssertionError("PROFILER_SMOKE FAIL " + what);
+            failed.add(what);
         }
-        System.out.println("PROFILER_SMOKE PASS " + what);
+        System.out.println("PROFILER_SMOKE " + (holds ? "PASS " : "FAIL ") + what);
     }
 
-    private static ProfileHud hud() {
-        return ProfileHud.active();
+    private ProfileHud hud() {
+        return hud;
     }
 
     private static void scale(Minecraft client, int gui) {
@@ -121,7 +124,9 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget
                     && widget.getMessage().getString().equals(label)) {
                 client.screen.mouseClicked(widget.getX() + 4, widget.getY() + 4, 0);
-                client.screen.mouseReleased(widget.getX() + 4, widget.getY() + 4, 0);
+                if (client.screen != null) {
+                    client.screen.mouseReleased(widget.getX() + 4, widget.getY() + 4, 0);
+                }
                 return;
             }
         }
@@ -129,7 +134,13 @@ public final class ProfilerPlaytest implements ClientModInitializer {
     }
 
     private void script() {
-        then("no access: overlay on", 45, client -> command(client, "vctps on"));
+        then("find the overlay", 45, client -> command(client, "vctps edit"));
+        then("no access: overlay on", 5, client -> {
+            hud = ((OverlayEditor) client.screen).owner;
+            client.screen.onClose();
+            check(!hud().settings().on(), "the overlay starts hidden, and Escape leaves it hidden");
+            command(client, "vctps on");
+        });
         step("limited feed", 140, 900, client -> hud().board().limited() && hud().board().summary().isPresent(),
                 client -> check(hud().board().overview().isEmpty(), "a viewer without access is sent no systems"));
         shot("01-no-access", 40);
@@ -149,7 +160,26 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             check(board.ships(4).stream().noneMatch(ship -> ship.name().isBlank()), "every ship has a name: "
                     + board.ships(4).stream().map(TickBoard.ShipLine::name).toList());
         });
-        shot("02-overlay", 220);
+        then("settled", 200, client -> {
+            var board = hud().board();
+            var budget = board.budget().orElseThrow();
+            var all = board.allSystems();
+            System.out.println("PROFILER_SMOKE budget " + budget);
+            for (var line : all.subList(0, 24)) {
+                System.out.printf("PROFILER_SMOKE system %-26s %7.3f ms, worst %7.3f%n", line.work(), line.ms(),
+                        line.peakMs());
+            }
+            boolean sorted = true;
+            for (int i = 0; i < all.size(); i++) {
+                for (int j = i + 1; j < all.size(); j++) {
+                    sorted &= all.get(j).ms() <= all.get(i).ms() * 1.25 + 0.03;
+                }
+            }
+            check(sorted, "the costliest systems are at the top");
+            check(budget.otherMs() < 0.25 * (budget.voidcraftMs() + budget.otherMs()),
+                    "nearly all of Voidcraft's time has a system's name on it");
+        });
+        shot("02-overlay", 20);
         then("gui 3", 1, client -> scale(client, 3));
         shot("03-overlay-gui3", 20);
         then("gui 2", 1, client -> {
@@ -160,10 +190,12 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         then("drag", 2, client -> {
             var view = OverlayPainter.view(hud());
             double f = view.factor();
-            drag(client, (view.box().x() + 40) * f, (view.box().y() + 5) * f, 52 * f, 120 * f);
+            // Left of the middle and a third of the way down: clear of every place it would snap to.
+            int down = (view.screenHeight() - view.box().height()) / 3;
+            drag(client, (view.box().x() + 40) * f, (view.box().y() + 5) * f, 70 * f, (down + 5) * f);
             var moved = OverlayPainter.view(hud()).box();
-            check(Math.abs(moved.x() - 12) <= 1 && Math.abs(moved.y() - 115) <= 1, "the overlay goes where it is "
-                    + "dragged: " + moved);
+            check(Math.abs(moved.x() - 30) <= 1 && Math.abs(moved.y() - down) <= 1, "the overlay goes where it is "
+                    + "dragged: " + moved + " for 30, " + down);
             press(client, "Details");
             press(client, "Both");
             check(hud().settings().shows(OverlayPart.STATS) && hud().settings().units() == OverlayUnits.BOTH,
@@ -236,8 +268,12 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         shot("15-revoked", 60);
         step("done", 20, 400, client -> pictures == wanted, client -> {
             client.player.connection.sendCommand("voidcraftdev scenario stop");
-            Files.writeString(client.gameDirectory.toPath().resolve("tps-pass.txt"),
-                    "Every check passed and " + pictures + " pictures were taken.");
+            if (failed.isEmpty()) {
+                Files.writeString(client.gameDirectory.toPath().resolve("tps-pass.txt"),
+                        "Every check passed and " + pictures + " pictures were taken.");
+            } else {
+                System.out.println("PROFILER_SMOKE FAIL " + failed.size() + " checks: " + failed);
+            }
             client.stop();
         });
     }
@@ -274,7 +310,7 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         if (ticks > step.limit()) {
             throw new IOException("PROFILER_SMOKE FAIL timed out at " + step.name());
         }
-        if (ticks >= step.wait() && step.ready().holds(client)) {
+        if (ticks >= step.after() && step.ready().holds(client)) {
             System.out.println("PROFILER_SMOKE " + step.name());
             step.act().run(client);
             at++;
