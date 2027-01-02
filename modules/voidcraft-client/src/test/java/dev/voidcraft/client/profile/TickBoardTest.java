@@ -51,8 +51,8 @@ class TickBoardTest {
 
     private void assertAddsUp() {
         var budget = board.budget().orElseThrow();
-        assertEquals(budget.totalMs(), budget.minecraftMs() + budget.skiesMs() + budget.voidcraftMs() + budget.otherMs(),
-                1e-9);
+        assertEquals(budget.totalMs(),
+                budget.minecraftMs() + budget.skiesMs() + budget.voidcraftMs() + budget.otherMs(), 1e-9);
         for (var s : List.of(settings, settings.systemRows(1), settings.families(true).systemRows(2))) {
             double listed = board.systems(s).stream().mapToDouble(TickBoard.Line::ms).sum();
             assertEquals(budget.voidcraftMs(), listed + board.systemsRestMs(s), 1e-9);
@@ -285,8 +285,8 @@ class TickBoardTest {
         assertEquals(2.0, board.systems(settings).get(0).ms(), 1e-9);
         var o = frame(2, costs(TickWork.HELM, 2000), 0, List.of(new int[] {3, 1000})).overview().orElseThrow();
         var focused = new TickOverview(o.ticks(), o.solves(), o.wallUs(), o.cpuUs(), o.gcUs(), o.minecraftUs(),
-                o.skiesUs(), o.voidcraftUs(), o.otherUs(), o.shipsUs(), o.sharedUs(), o.systems(), o.ships(), 0, 0, o.phases(),
-                o.recent(), Optional.of(new TickOverview.Focus(FocusKind.SHIP, 3, "Ship3", 1000, 3000, 0,
+                o.skiesUs(), o.voidcraftUs(), o.otherUs(), o.shipsUs(), o.sharedUs(), o.systems(), o.ships(), 0, 0,
+                o.phases(), o.recent(), Optional.of(new TickOverview.Focus(FocusKind.SHIP, 3, "Ship3", 1000, 3000, 0,
                         List.of(new TickOverview.Work(TickWork.HELM.ordinal(), 500, 500, 1, 1)), List.of())));
         board.accept(new ProfileFrame(2, 2000, RATE, Optional.of(focused), false, 1, 1000, 2,
                 ProfileFrame.Interval.EMPTY), 1000);

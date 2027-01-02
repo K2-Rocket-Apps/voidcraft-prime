@@ -56,7 +56,7 @@ class ObfuscationInventoryTest {
         String rules = inventory.render();
         List<String> sections = new ArrayList<>(inventory.sections().keySet());
         assertEquals(6, sections.size());
-        assertTrue(sections.get(1).startsWith("2. 14 mixin configs, 122 classes"), sections.get(1));
+        assertTrue(sections.get(1).startsWith("2. 15 mixin configs, 125 classes"), sections.get(1));
         for (String required : List.of(
                 "-keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }",
                 "-keep class dev.voidcraft.adapter.fabric.client.VoidcraftClientBootstrap { *; }",
@@ -69,6 +69,9 @@ class ObfuscationInventoryTest {
                 "-keep class dev.voidcraft.adapter.fabric.client.mixin.LevelRendererTerrainLodMixin { *; }",
                 "-keep class dev.voidcraft.adapter.fabric.client.mixin.LivingEntityRendererGravityMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.mixin.VsShipDeltaFanOutMixin { *; }",
+                // The tick overlay's marks: two carriers and the config plugin that weaves them.
+                "-keep class dev.voidcraft.adapter.vs.mixin.tick.MinecraftServerTickMarks { *; }",
+                "-keep class dev.voidcraft.adapter.vs.profile.VsTickWeaver { *; }",
                 "-keep class dev.voidcraft.adapter.vs.client.mixin.ShipTeleportInterpolationMixin { *; }",
                 "-keep class dev.voidcraft.adapter.vs.client.mixin.SoundEngineHideMixin { *; }",
                 // The duck interface MinecraftPlayerIdentityMixin copies onto Valkyrien Skies' MinecraftPlayer.

@@ -101,6 +101,46 @@ class ProfileSessionTest {
     }
 
     @Test
+    void anOpenedTickIsMeasuredFromItsHeadToItsTailAndWithoutOneFromVoidcraftsStart() {
+        service.watch(op, ProfileRequest.of(ProfileView.OVERVIEW), true, true);
+        for (int i = 0; i < 21; i++) {
+            service.open(); // the head of the server's tick
+            service.work().engineEnter();
+            time.addAndGet(2_000_000); // the engine before Voidcraft's start-of-tick callback
+            service.work().engineLeave();
+            time.addAndGet(1_000_000); // vanilla
+            service.start();
+            assertTrue(service.edged(), "start inside an opened tick does not begin another");
+            service.work().next(7, TickWork.DAMAGE);
+            time.addAndGet(3_000_000);
+            service.work().outside();
+            time.addAndGet(1_000_000);
+            service.work().engineEnter();
+            time.addAndGet(4_000_000); // the engine after Voidcraft's end-of-tick callback
+            service.work().engineLeave();
+            long wall = service.close();
+            assertEquals(11_000_000, wall);
+            assertFalse(service.edged());
+            assertEquals(-1, service.close(), "closed once");
+            service.end(wall, -1, 0, id -> true, true, (id, frame) -> frames.add(frame));
+            time.addAndGet(39_000_000); // between ticks: nobody's
+        }
+        var o = frames.get(0).overview().orElseThrow();
+        assertEquals(11_000, o.wallUs());
+        assertEquals(2_000, o.minecraftUs());
+        assertEquals(6_000, o.skiesUs());
+        assertEquals(3_000, o.voidcraftUs());
+        assertEquals(0, o.otherUs());
+        // Without the marks (the engine's hooks missing), the tick is Voidcraft's start to its end, as before.
+        frames.clear();
+        run(21);
+        var fallback = frames.get(0).overview().orElseThrow();
+        assertEquals(8_000, fallback.wallUs());
+        assertEquals(0, fallback.skiesUs());
+        assertEquals(3_000, fallback.voidcraftUs());
+    }
+
+    @Test
     void sleepingIntegratedServerLetsAUserRenewWithoutAFalseDenial() {
         var ask = ProfileRequest.of(ProfileView.SUMMARY);
         assertTrue(service.watch(op, ask, true, true));

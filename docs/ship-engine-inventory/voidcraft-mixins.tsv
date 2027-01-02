@@ -121,3 +121,5 @@ dev.voidcraft.adapter.vs.mixin.VsShipDeltaFanOutMixin	both	org.valkyrienskies.co
 dev.voidcraft.adapter.vs.mixin.VsShipReportFrameMixin	both	org.valkyrienskies.mod.common.networking.VSGamePackets	yes	drop	-	Rejects stale Valkyrien Skies motion reports after a teleport
 dev.voidcraft.adapter.vs.mixin.VsTeleportDragMixin	both	org.valkyrienskies.mod.common.util.EntityDragger	yes	drop	-	Prevents the Valkyrien Skies dragger from applying a teleport to nearby entities
 dev.voidcraft.adapter.vs.mixin.VsTransferReloadMixin	both	org.valkyrienskies.core.impl.shadow.FC	yes	drop	-	Repairs a body after a Valkyrien Skies move between worlds
+dev.voidcraft.adapter.vs.mixin.tick.MinecraftServerTickMarks	both	MinecraftServer	yes	drop	-	Times Valkyrien Skies 2's server tick hooks for the tick overlay; our engine marks its own work
+dev.voidcraft.adapter.vs.mixin.tick.ServerLevelTickMarks	both	ServerLevel	yes	drop	-	Times Valkyrien Skies 2's level tick hook for the tick overlay; our engine marks its own work

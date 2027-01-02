@@ -10,13 +10,21 @@ import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import java.util.function.Predicate;
 
-/** One server lifetime. No subscription or measurements survive a restart. */
+/**
+ * One server lifetime. No subscription or measurements survive a restart.
+ *
+ * <p>A tick is measured from {@link #start} (Voidcraft's start-of-tick callback) to {@link #end}, or, when the ship
+ * engine's adapter marks the server's whole tick, from {@link #open} to {@link #close}: that wider tick also holds
+ * the engine's work before the first callback and after the last, and still not the pause between ticks. The
+ * summary's tick times and the overview's wall use the same measure, so the two always agree.
+ */
 public final class ProfileSession {
     private final LongSupplier clock;
     private final TickHistory history = new TickHistory();
     private final ProfileWatch watch = new ProfileWatch();
     private final WorkLedger work;
-    private boolean started;
+    private boolean started, edged;
+    private long opened;
     private long origin, last, sequence, intervalMillis;
     private long generation = 1;
     private long tick, peakTick, peak, sum;
@@ -48,11 +56,49 @@ public final class ProfileSession {
     }
 
     public void start() {
+        if (edged) {
+            // Voidcraft's start-of-tick work, inside a tick already opened.
+            work.unassigned();
+            return;
+        }
+        begin();
+    }
+
+    private void begin() {
         if (!started) {
             started = true;
             last = origin = clock.getAsLong();
         }
         work.begin(watch.detailed());
+    }
+
+    /**
+     * The server's whole tick begins, before anything else in it: the tick is measured from here to {@link #close},
+     * and until {@link #start} its time is Minecraft's (and the engine's, for what the engine marks).
+     */
+    public void open() {
+        opened = clock.getAsLong();
+        edged = true;
+        begin();
+        work.outside();
+    }
+
+    /** @return whether the tick under way was opened by {@link #open}, so {@link #close} is what ends it */
+    public boolean edged() {
+        return edged;
+    }
+
+    /**
+     * The server's whole tick ends, after everything else in it. The caller then gives {@link #end} this measure.
+     *
+     * @return nanoseconds since {@link #open}, or -1 when no tick was opened
+     */
+    public long close() {
+        if (!edged) {
+            return -1;
+        }
+        edged = false;
+        return Math.max(0, clock.getAsLong() - opened);
     }
 
     public void end(long nanos, long cpuNanos, long gcMillis, Predicate<UUID> operator, boolean aggregate,
@@ -165,7 +211,7 @@ public final class ProfileSession {
     public void reset() {
         tick = sum = peak = peakTick = count = late = 0;
         generation++;
-        started = false;
+        started = edged = false;
         sequence = 0;
         work.reset();
         history.reset();

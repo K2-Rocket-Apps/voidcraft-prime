@@ -24,6 +24,11 @@ class TickCoverageTest {
         assertTrue(ticks.contains("profiles.end("));
         var missing = EnumSet.allOf(TickWork.class);
         missing.remove(TickWork.PROPULSION); // The propulsion batch owns its nested timing.
+        // Voidcraft's work the ship engine calls is timed by the engine's marks (VsServerWork), inside its hooks.
+        missing.remove(TickWork.SHIP_ENGINE);
+        assertTrue(source.contains("timing.enter(null, TickWork.SHIP_ENGINE);"));
+        assertTrue(source.contains("shipEngine.profile(engineTime);"));
+        assertTrue(ticks.contains("profiles.close();"));
         for (int phase = 0; phase <= 10; phase++) {
             assertTrue(ticks.contains("timing.next(" + phase + ", "), "Missing phase " + phase);
         }

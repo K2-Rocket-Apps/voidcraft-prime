@@ -1,5 +1,6 @@
 package dev.voidcraft.bootstrap.engine;
 
+import dev.voidcraft.model.profile.EngineProbe;
 import java.io.InputStream;
 import net.minecraft.server.MinecraftServer;
 
@@ -28,6 +29,14 @@ public interface ShipEngine {
      * @param watch the watch, or null when the server stops
      */
     void watchAssemblies(AssemblyWatch watch);
+
+    /**
+     * Sets who is told where the engine's own work on the server thread begins and ends, and where the server's whole
+     * tick does: the tick overlay's split of a tick into Minecraft, the engine and Voidcraft. Measurement only.
+     *
+     * @param probe the observer, or {@link EngineProbe#OFF} when the server stops
+     */
+    void profile(EngineProbe probe);
 
     /** @return the ship load distances the engine is running with */
     ShipLoadDistances loadDistances();

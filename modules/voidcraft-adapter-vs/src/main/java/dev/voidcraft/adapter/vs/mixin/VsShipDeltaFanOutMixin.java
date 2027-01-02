@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.voidcraft.adapter.vs.networking.ShipDeltaFanOut;
+import dev.voidcraft.adapter.vs.profile.VsServerWork;
 import io.netty.buffer.ByteBuf;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -64,7 +65,13 @@ public abstract class VsShipDeltaFanOutMixin {
     private ShipDataCommon voidcraft$sentWholeResetsHerEncoder(ServerShipInternal ship,
             Operation<ShipDataCommon> original) {
         if (ship instanceof Es loaded) {
-            loaded.d.b = VSJacksonUtil.INSTANCE.getDeltaMapper().valueToTree(loaded.b);
+            // Voidcraft's own serialization inside the engine's network pass (the tick overlay's SHIP_ENGINE).
+            VsServerWork.voidcraftEnter();
+            try {
+                loaded.d.b = VSJacksonUtil.INSTANCE.getDeltaMapper().valueToTree(loaded.b);
+            } finally {
+                VsServerWork.voidcraftLeave();
+            }
         }
         return original.call(ship);
     }

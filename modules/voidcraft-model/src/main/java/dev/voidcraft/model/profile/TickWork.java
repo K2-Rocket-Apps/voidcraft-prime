@@ -86,5 +86,7 @@ public enum TickWork {
     DIAGNOSTICS,
     FAR_HULLS,
     REMOTE_TERRAIN,
-    FAR_HULL_GALLERY
+    FAR_HULL_GALLERY,
+    /** Voidcraft's own work the ship engine calls from inside its server-thread work: listeners, and its mixins. */
+    SHIP_ENGINE
 }

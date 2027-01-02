@@ -14,12 +14,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongSupplier;
 
-/** Exclusive elapsed time on the server thread. The simulation never reads the measurements. */
+/**
+ * Exclusive elapsed time on the server thread. The simulation never reads the measurements.
+ *
+ * <p>Every nanosecond of a tick is counted once, in one of four places: Minecraft (outside Voidcraft's callbacks and
+ * the engine's calls), the ship engine's own calls ({@link #engineEnter}), Voidcraft's measured systems, or nowhere
+ * (gaps inside Voidcraft's callbacks, which the overview reports as other). Voidcraft's work the engine calls from
+ * inside one of its calls ({@link #enter(ShipHandle, TickWork)}) is Voidcraft's, not the engine's.
+ */
 public final class WorkLedger implements ShipProbe {
     private static final int WORKS = TickWork.values().length;
     private static final int TOTAL = WORKS;
     private static final int OUTSIDE = -1;
     private static final int UNKNOWN = -2;
+    private static final int ENGINE = -3;
     private static final int CAPACITY = 256;
     private final LongSupplier clock;
     private final Counter systems = new Counter(0);
@@ -32,11 +40,12 @@ public final class WorkLedger implements ShipProbe {
     private final int[] recentWall = new int[TickOverview.RECENT];
     private final int[] recentOutside = new int[TickOverview.RECENT];
     private final int[] recentMeasured = new int[TickOverview.RECENT];
-    private int depth, ticks, alias, skipped;
-    private long accountedAtStart, outsideAtStart, measuredAtStart;
-    private long wall, cpu, gc, shared, outside, last, measured;
-    private Counter owner;
-    private int phase, work;
+    private final int[] recentEngine = new int[TickOverview.RECENT];
+    private int depth, ticks, alias, skipped, engineDepth;
+    private long accountedAtStart, outsideAtStart, measuredAtStart, engineAtStart;
+    private long wall, cpu, gc, shared, outside, last, measured, engine;
+    private Counter owner, engineOwner;
+    private int phase, work, engineWork, enginePhase;
     private boolean enabled;
 
     public WorkLedger(LongSupplier clock) {
@@ -51,14 +60,44 @@ public final class WorkLedger implements ShipProbe {
     public void begin(boolean detailed) {
         enabled = detailed;
         if (enabled) {
-            accountedAtStart = measured + outside;
+            accountedAtStart = measured + outside + engine;
             outsideAtStart = outside;
             measuredAtStart = measured;
+            engineAtStart = engine;
             last = clock.getAsLong();
-            depth = phase = 0;
+            depth = phase = engineDepth = 0;
             work = UNKNOWN;
-            owner = null;
+            owner = engineOwner = null;
         }
+    }
+
+    /**
+     * The ship engine's own call begins: until {@link #engineLeave}, time is the engine's, except Voidcraft's work it
+     * calls ({@link #enter(ShipHandle, TickWork)}). Calls nest; only the outermost one counts. What the tick was doing
+     * before is what it does after.
+     */
+    public void engineEnter() {
+        if (!enabled || engineDepth++ != 0) {
+            return;
+        }
+        settle();
+        engineWork = work;
+        enginePhase = phase;
+        engineOwner = owner;
+        work = ENGINE;
+        owner = null;
+    }
+
+    /** The engine's call ends. */
+    public void engineLeave() {
+        if (!enabled || engineDepth == 0 || --engineDepth != 0) {
+            return;
+        }
+        settle();
+        work = engineWork;
+        phase = enginePhase;
+        owner = engineOwner;
+        engineOwner = null;
     }
 
     public void next(int phase, TickWork work) {
@@ -166,6 +205,8 @@ public final class WorkLedger implements ShipProbe {
         last = now;
         if (work == OUTSIDE) {
             outside += elapsed;
+        } else if (work == ENGINE) {
+            engine += elapsed;
         } else if (work >= 0) {
             measured += elapsed;
             systems.add(work, elapsed, ticks);
@@ -185,7 +226,7 @@ public final class WorkLedger implements ShipProbe {
         }
         settle();
         enabled = false;
-        if (wallNanos < measured + outside - accountedAtStart || depth != 0) {
+        if (wallNanos < measured + outside + engine - accountedAtStart || depth != 0 || engineDepth != 0) {
             // Drop the inconsistent interval. The client ages its previous detail sample.
             reset();
             return;
@@ -194,6 +235,7 @@ public final class WorkLedger implements ShipProbe {
         recentWall[slot] = TickHistory.micros(wallNanos);
         recentOutside[slot] = TickHistory.micros(outside - outsideAtStart);
         recentMeasured[slot] = TickHistory.micros(measured - measuredAtStart);
+        recentEngine[slot] = TickHistory.micros(engine - engineAtStart);
         ticks++;
         wall += wallNanos;
         cpu = cpuNanos < 0 || cpu < 0 ? -1 : cpu + cpuNanos;
@@ -213,7 +255,7 @@ public final class WorkLedger implements ShipProbe {
     /** Keep the aliases of active incarnations across consecutive intervals. */
     public void roll() {
         ticks = skipped = 0;
-        wall = shared = outside = cpu = gc = measured = 0;
+        wall = shared = outside = cpu = gc = measured = engine = 0;
         systems.clear();
         phases.clear();
         overflow.clear();
@@ -227,6 +269,7 @@ public final class WorkLedger implements ShipProbe {
         enabled = false;
         ships.clear();
         Arrays.fill(parents, null);
+        engineOwner = null;
         roll();
     }
 
@@ -244,8 +287,8 @@ public final class WorkLedger implements ShipProbe {
      */
     public TickOverview overview(FocusKind focus, int focusId, ShipLabels names) {
         long spill = overflow.sum[TOTAL];
-        int voidcraft = mean(measured), sharedUs = mean(shared), minecraft = mean(outside);
-        int wallUs = Math.max(mean(wall), minecraft + voidcraft);
+        int voidcraft = mean(measured), sharedUs = mean(shared), minecraft = mean(outside), skies = mean(engine);
+        int wallUs = Math.max(mean(wall), minecraft + skies + voidcraft);
         var systemRows = new ArrayList<TickOverview.Work>();
         systems.collect(systemRows, WORKS);
         var phaseRows = new ArrayList<TickOverview.Work>();
@@ -312,10 +355,11 @@ public final class WorkLedger implements ShipProbe {
         var recent = new ArrayList<TickOverview.Tick>(Math.min(ticks, TickOverview.RECENT));
         for (int i = Math.max(0, ticks - TickOverview.RECENT); i < ticks; i++) {
             int slot = i % TickOverview.RECENT;
-            recent.add(new TickOverview.Tick(recentWall[slot], recentOutside[slot], 0, recentMeasured[slot]));
+            recent.add(new TickOverview.Tick(recentWall[slot], recentOutside[slot], recentEngine[slot],
+                    recentMeasured[slot]));
         }
-        return new TickOverview(ticks, ticks - skipped, wallUs, cpu < 0 ? -1 : mean(cpu), mean(gc), minecraft, 0,
-                voidcraft, wallUs - minecraft - voidcraft, voidcraft - sharedUs, sharedUs, sorted(systemRows),
+        return new TickOverview(ticks, ticks - skipped, wallUs, cpu < 0 ? -1 : mean(cpu), mean(gc), minecraft, skies,
+                voidcraft, wallUs - minecraft - skies - voidcraft, voidcraft - sharedUs, sharedUs, sorted(systemRows),
                 shipRows, more, more == 0 ? 0 : mean(rest), sorted(phaseRows), recent, selected);
     }
 

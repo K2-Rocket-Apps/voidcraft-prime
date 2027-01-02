@@ -104,18 +104,46 @@ code reads only the aggregate query. Gameplay does not consume timings.
 
 ## Measurement boundary
 
-MSPT is the existing server tick meter from the start of Voidcraft's START callback to its
-END callback's final meter read. Server pacing sleep, callbacks outside these boundaries,
-the profiler's post-read delivery, asynchronous workers and the VS solver's own thread time
-are excluded. CPU is optional, GC is JVM-wide. Both can overlap wall time. Neither is added to it.
+The profiler's tick is the server's whole tick: from the first instruction of
+`MinecraftServer.tickServer` to its last, so it takes in Valkyrien Skies 2's work at the head
+of the tick (before Voidcraft's START callback) and at its tail (after the END callback).
+`VsTickWeaver`, the plugin of `voidcraft.engine-tick.mixins.json`, marks those edges and puts
+a mark either side of each call to VS2's four server-tick hooks once every mod's mixins are in
+the class, whatever order they were applied in: `MixinMinecraftServer.preTick` (head of
+`tickServer`), `preConnectionTick` (in `tickChildren`, before the network tick), `postTick`
+(tail of `tickServer`) and `MixinServerLevel.postTick` (tail of each level's tick).
+`VsTickWeavingTest` checks the weaving and the pinned jar's hooks, and
+`EngineTickMarksRegistrationTest` (`registryTest`) the real weave.
 
-Each tick's wall time splits into Minecraft, Voidcraft and other, and they add up exactly.
-Minecraft is the time outside Voidcraft's callbacks between START and END: vanilla's own
-work and other mods, except wrapped publishers measured separately. Voidcraft is its measured
-work markers. Other is the remainder, including measurement overhead and unclassified gates.
-Voidcraft splits again into ships and shared, exactly: shared is indivisible cross-ship work
-and global driver setup. The last 64 ticks are sent raw, one wall, Minecraft and Voidcraft
-time each, and the overlay graphs them unsmoothed.
+The existing server tick meter, START to END, is unchanged, and the slow tick log, admission,
+scenario budgets and server status read it as before. Only the profiler's wall is widened.
+CPU and GC still come from that meter, START to END, so the engine's work at the edges adds to
+the wall and not to CPU. Server pacing sleep between ticks, the profiler's post-read delivery,
+asynchronous workers and VS2's physics thread are excluded. CPU is optional, GC is JVM-wide.
+Both can overlap wall time. Neither is added to it.
+
+Each tick's wall time splits into Minecraft, Valkyrien Skies 2, Voidcraft and other, and they
+add up exactly. VS2 is the time inside its four hooks, but for Voidcraft's own work they call.
+That work is Voidcraft's, as the *Ship engine* system (family *Engine*): `VsShipAdapter`'s
+ship-load and tick-end listeners, `VsTeleportDragMixin`, `VsDepartureWatchMixin` and
+`VsShipDeltaFanOutMixin`'s encoder reset. Time is counted once: nested engine calls count as
+one, and Voidcraft's work inside them pauses them. Minecraft is the rest of the tick outside
+Voidcraft's callbacks: vanilla's own work and other mods, except wrapped publishers measured
+separately. VS2 mixins that change vanilla code rather than call a hook (collision, chunk
+loading, entity tracking, `MinecraftPlayerIdentityMixin` and the like) are inside vanilla's
+methods and stay Minecraft's. Voidcraft is its measured work markers. Other
+is the remainder, including measurement overhead and unclassified gates. Voidcraft splits
+again into ships and shared, exactly: shared is indivisible cross-ship work and global driver
+setup. The last 64 ticks are sent raw, one wall, Minecraft, VS2 and Voidcraft time each, and
+the overlay graphs them unsmoothed. Each part's share of the TPS is 20 times its milliseconds
+over 50; the TPS without a part is 1000 over the tick less that part, at most 20.
+
+If a hook is not found (a VS2 version that moved or renamed it), the plugin leaves the
+class as it was and logs one warning on `voidcraft/profile`: VS2 then reads 0, its time falls
+into Minecraft, and without the tick's edges the profiler's wall is START to END, as before.
+A tick whose engine call did not end is dropped. Off, an engine mark is a volatile write, a
+volatile read and a call that returns at once, with no clock read and nothing allocated; the
+tick's edges read the clock once each, as the meter does.
 
 Work markers in `VoidcraftBootstrap` follow P0-P10, including slow-clock gates, persistence
 and replication. Existing flight, helm, propulsion, shield, sensor and damage loops carry the

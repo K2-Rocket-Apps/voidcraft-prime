@@ -72,6 +72,7 @@ class WorkLedgerTest {
         assertEquals(7, o.phases().get(0).id());
         assertEquals(6, o.phases().get(0).meanUs());
         assertEquals(List.of(new TickOverview.Tick(17, 6, 0, 10)), o.recent());
+        assertEquals(0, o.skiesUs(), "no engine hook was marked: nothing is the engine's");
         assertEquals(2, asked.size(), "each listed ship is named once");
 
         var ship = ledger.overview(FocusKind.SHIP, top.id(), labels).focus().orElseThrow();
@@ -90,6 +91,108 @@ class WorkLedgerTest {
         var idle = ledger.overview(FocusKind.SYSTEM, TickWork.WARP.ordinal(), labels).focus().orElseThrow();
         assertEquals(0, idle.meanUs());
         assertTrue(idle.ships().isEmpty());
+    }
+
+    /**
+     * A whole tick as the engine's marks give it: the engine before the start-of-tick callback, inside vanilla's tick
+     * with Voidcraft's work nested in it, and after the end-of-tick callback, again with Voidcraft's work nested.
+     */
+    private void engineTick() {
+        ledger.begin(true);
+        ledger.outside();
+        ledger.engineEnter(); // the engine's preTick, before Voidcraft's start-of-tick callback
+        time.addAndGet(3000);
+        ledger.engineLeave();
+        time.addAndGet(1000); // vanilla, before the callback
+        ledger.unassigned(); // the start-of-tick callback
+        ledger.next(0, TickWork.SCHEDULER);
+        time.addAndGet(2000);
+        ledger.outside();
+        time.addAndGet(2000); // vanilla
+        ledger.engineEnter(); // the engine's chunk loading, inside vanilla's tick
+        time.addAndGet(1000);
+        ledger.enter(null, TickWork.SHIP_ENGINE); // Voidcraft's mixin inside it
+        time.addAndGet(1000);
+        ledger.leave();
+        time.addAndGet(1000);
+        ledger.engineLeave();
+        time.addAndGet(3000); // vanilla
+        ledger.unassigned(); // the end-of-tick callback
+        time.addAndGet(1000);
+        ledger.next(3, TickWork.HELM);
+        time.addAndGet(2000);
+        ledger.unassigned();
+        ledger.outside();
+        time.addAndGet(1000);
+        ledger.engineEnter(); // the engine's postTick, after Voidcraft's end-of-tick callback
+        time.addAndGet(2000);
+        ledger.enter(null, TickWork.SHIP_ENGINE); // a listener of Voidcraft's the engine calls
+        time.addAndGet(1000);
+        ledger.leave();
+        time.addAndGet(2000);
+        ledger.engineLeave();
+        ledger.finish(23_000, -1, 0);
+    }
+
+    @Test
+    void theEnginesWorkBeforeInsideAndAfterVoidcraftsCallbacksIsItsOwnAndTheSplitAddsUp() {
+        engineTick();
+        var o = overview();
+        assertEquals(23, o.wallUs());
+        assertEquals(7, o.minecraftUs(), "vanilla only: 1 before the callback, 5 in its tick, 1 after the callback");
+        assertEquals(9, o.skiesUs(), "3 before, 2 inside, 4 after: not Voidcraft's work nested in it");
+        assertEquals(6, o.voidcraftUs(), "SCHEDULER 2, HELM 2, and the 2 of Voidcraft's the engine called");
+        assertEquals(1, o.otherUs());
+        assertEquals(o.wallUs(), o.minecraftUs() + o.skiesUs() + o.voidcraftUs() + o.otherUs());
+        var inside = o.systems().stream().filter(w -> w.id() == TickWork.SHIP_ENGINE.ordinal()).findFirst()
+                .orElseThrow();
+        assertEquals(2, inside.meanUs(), "counted once, as Voidcraft's");
+        assertEquals(2, inside.calls());
+        assertEquals(List.of(new TickOverview.Tick(23, 7, 9, 6)), o.recent());
+    }
+
+    @Test
+    void enginesCallsNestCountOnceAndGiveBackWhatTheTickWasDoing() {
+        ledger.begin(true);
+        ledger.next(3, TickWork.HELM);
+        time.addAndGet(1000);
+        ledger.engineEnter();
+        time.addAndGet(1000);
+        ledger.engineEnter();
+        time.addAndGet(2000);
+        ledger.engineLeave();
+        time.addAndGet(1000);
+        ledger.engineLeave();
+        time.addAndGet(1000); // HELM again
+        ledger.engineLeave(); // one too many: ignored
+        time.addAndGet(1000);
+        ledger.finish(7000, -1, 0);
+        var o = overview();
+        assertEquals(4, o.skiesUs());
+        assertEquals(3, o.voidcraftUs());
+        assertEquals(3, o.systems().get(0).meanUs(), "HELM, either side of the engine");
+        assertEquals(3, o.phases().get(0).meanUs(), "and its phase");
+    }
+
+    @Test
+    void anEngineCallLeftOpenDropsTheTickAndAnUnopenedTickCountsNoEngine() {
+        ledger.begin(true);
+        ledger.engineEnter();
+        time.addAndGet(5000);
+        ledger.finish(5000, -1, 0);
+        assertEquals(0, ledger.ticks(), "the engine's call never ended: the interval is inconsistent");
+        // The fallback: the tick is measured from Voidcraft's start-of-tick callback, so an engine call before it is
+        // neither counted nor in the wall.
+        ledger.engineEnter();
+        time.addAndGet(4000);
+        ledger.engineLeave();
+        ledger.begin(true);
+        ledger.next(0, TickWork.SCHEDULER);
+        time.addAndGet(1000);
+        ledger.finish(1000, -1, 0);
+        var o = overview();
+        assertEquals(0, o.skiesUs());
+        assertEquals(1, o.wallUs());
     }
 
     @Test
@@ -182,6 +285,10 @@ class WorkLedgerTest {
         off.enter(first);
         off.leave();
         off.outside();
+        off.engineEnter();
+        off.enter(null, TickWork.SHIP_ENGINE);
+        off.leave();
+        off.engineLeave();
         off.finish(123, -1, 0);
         ledger.begin(true);
         ledger.next(7, TickWork.DAMAGE, first);
@@ -257,7 +364,7 @@ class WorkLedgerTest {
         }
         // The constructor checks every sum; getting here proves they hold.
         var o = ledger.overview(FocusKind.SYSTEM, TickWork.SPACE.ordinal(), ShipLabels.NONE);
-        assertEquals(o.wallUs(), o.minecraftUs() + o.voidcraftUs() + o.otherUs());
+        assertEquals(o.wallUs(), o.minecraftUs() + o.skiesUs() + o.voidcraftUs() + o.otherUs());
         assertEquals(8, o.moreShips());
         assertTrue(o.gcUs() > 0);
     }

@@ -167,8 +167,8 @@ public final class ProfileWire {
             focus = Optional.of(new TickOverview.Focus(kind, id, name, mean, peak, alone,
                     works(in, TickWork.values().length), ships(in, TickOverview.SHIPS)));
         }
-        return new TickOverview(ticks, solves, wall, cpu, gc, minecraft, skies, voidcraft, other, ships, shared, systems,
-                rows, more, moreUs, phases, recent, focus);
+        return new TickOverview(ticks, solves, wall, cpu, gc, minecraft, skies, voidcraft, other, ships, shared,
+                systems, rows, more, moreUs, phases, recent, focus);
     }
 
     private static List<TickOverview.Work> works(ByteBuffer in, int limit) {

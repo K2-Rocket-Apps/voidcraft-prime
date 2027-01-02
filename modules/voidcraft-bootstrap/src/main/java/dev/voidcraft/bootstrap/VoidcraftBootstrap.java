@@ -687,6 +687,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                 () -> System.getProperty(dev.voidcraft.model.collision.CollisionConfigFiles.PROPERTY));
         collisionConfig.logBootLine();
         dev.voidcraft.adapter.fabric.profile.ProfileCallbacks.observe(timing);
+        shipEngine.profile(engineTime);
         profileServer = new dev.voidcraft.adapter.fabric.profile.ProfileServer(serverConfig.adminLevel());
         profileServer.register(profiles::summary, (id, request, detail, aggregate) ->
                 profiles.subscribe(id, request, detail, aggregate)
@@ -4795,6 +4796,45 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SlowTickLog.fromProperty(LoggerFactory.getLogger("voidcraft/slow-tick")::info);
     private final ProfileSession profiles = new ProfileSession(System::nanoTime);
     private final WorkLedger timing = profiles.work();
+    /**
+     * The tick overlay's marks from the ship engine: the server's whole tick opens and closes round the engine's own
+     * work before the start-of-tick callback and after the end-of-tick one, and each of the engine's server-tick
+     * calls is its own time, but for Voidcraft's work inside it (docs/tps-profiler.md, "Measurement boundary").
+     */
+    private final dev.voidcraft.model.profile.EngineProbe engineTime = new dev.voidcraft.model.profile.EngineProbe() {
+        @Override
+        public void tickOpened() {
+            profiles.open();
+        }
+
+        @Override
+        public void tickClosed() {
+            closeProfiledTick();
+        }
+
+        @Override
+        public void engineEnter() {
+            timing.engineEnter();
+        }
+
+        @Override
+        public void engineLeave() {
+            timing.engineLeave();
+        }
+
+        @Override
+        public void voidcraftEnter() {
+            timing.enter(null, TickWork.SHIP_ENGINE);
+        }
+
+        @Override
+        public void voidcraftLeave() {
+            timing.leave();
+        }
+    };
+    /** The end-of-tick callback's cost and server, kept for {@link #closeProfiledTick} when the engine marks edges. */
+    private Optional<dev.voidcraft.bootstrap.match.ServerTickCost> profiledCost = Optional.empty();
+    private MinecraftServer profiledServer;
     /** The tick overlay's ship names: each engine label, read only when a frame is published (ADR-0141 D4). */
     private final dev.voidcraft.diagnostics.profile.ShipLabels profileLabels =
             new dev.voidcraft.diagnostics.profile.ShipLabels() {
@@ -5252,10 +5292,37 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::gcMillis).orElse(0L),
                         tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::cpuNanos).orElse(-1L));
             }
-            tickCost.ifPresent(cost -> profiles.end(cost.wallNanos(), cost.cpuNanos(), cost.gcMillis(),
-                    id -> profileServer.allowed(server, id), profileServer.aggregate(), profileLabels,
-                    (id, frame) -> profileServer.send(server, id, frame)));
+            if (profiles.edged()) {
+                // The engine's work after this callback is in this tick too: closeProfiledTick ends it. Until then
+                // the time is Minecraft's, but for what the engine marks as its own.
+                timing.outside();
+                profiledCost = tickCost;
+                profiledServer = server;
+            } else {
+                tickCost.ifPresent(cost -> profiles.end(cost.wallNanos(), cost.cpuNanos(), cost.gcMillis(),
+                        id -> profileServer.allowed(server, id), profileServer.aggregate(), profileLabels,
+                        (id, frame) -> profileServer.send(server, id, frame)));
+            }
         }
+    }
+
+    /**
+     * The server's whole tick has ended: the profiler's tick is its wall, from the engine's first mark to its last,
+     * with the CPU and collection time the end-of-tick callback measured. A tick whose end-of-tick callback never ran,
+     * or whose meter was not started, is not counted, as without the marks.
+     */
+    private void closeProfiledTick() {
+        long wall = profiles.close();
+        MinecraftServer server = profiledServer;
+        Optional<dev.voidcraft.bootstrap.match.ServerTickCost> cost = profiledCost;
+        profiledServer = null;
+        profiledCost = Optional.empty();
+        if (wall < 0 || server == null || cost.isEmpty()) {
+            return;
+        }
+        profiles.end(wall, cost.get().cpuNanos(), cost.get().gcMillis(),
+                id -> profileServer.allowed(server, id), profileServer.aggregate(), profileLabels,
+                (id, frame) -> profileServer.send(server, id, frame));
     }
 
     private void runEndTick(MinecraftServer server) {

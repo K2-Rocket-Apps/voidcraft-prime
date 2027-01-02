@@ -60,6 +60,16 @@
     public static ** valueOf(java.lang.String);
 }
 
+# ---- Calls woven into game classes ------------------------------------------
+# VsTickWeaver writes calls to these methods by name into MinecraftServer and
+# ServerLevel as they load, after ProGuard has run, so neither may be renamed.
+-keep class dev.voidcraft.adapter.vs.profile.VsServerWork {
+    public static void tickOpened();
+    public static void tickClosed();
+    public static void engineEnter();
+    public static void engineLeave();
+}
+
 # ---- Backstops -------------------------------------------------------------
 # The inventory lists every mixin by name; these catch a mixin or config
 # plugin added without regenerating it (the inventory test fails as well).

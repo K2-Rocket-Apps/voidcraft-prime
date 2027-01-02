@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "package": "dev.voidcraft.adapter.vs.mixin.tick",
+  "plugin": "dev.voidcraft.adapter.vs.profile.VsTickWeaver",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "MinecraftServerTickMarks",
+    "ServerLevelTickMarks"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

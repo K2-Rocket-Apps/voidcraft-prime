@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 14 mixin configs, 122 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 15 mixin configs, 125 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -131,6 +131,9 @@
 -keep class dev.voidcraft.adapter.vs.mixin.VsShipReportFrameMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsTeleportDragMixin { *; }  # voidcraft.mixins.json
 -keep class dev.voidcraft.adapter.vs.mixin.VsTransferReloadMixin { *; }  # voidcraft.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.tick.MinecraftServerTickMarks { *; }  # voidcraft.engine-tick.mixins.json
+-keep class dev.voidcraft.adapter.vs.mixin.tick.ServerLevelTickMarks { *; }  # voidcraft.engine-tick.mixins.json
+-keep class dev.voidcraft.adapter.vs.profile.VsTickWeaver { *; }  # voidcraft.engine-tick.mixins.json (config plugin)
 
 # 3. Voidcraft interfaces a mixin copies onto a Minecraft or Valkyrien Skies class.
 -keep class dev.voidcraft.adapter.fabric.client.appearance.AppearanceRegion { *; }
@@ -466,7 +469,8 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.AxSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
--keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.profile.OverlayEditor
+-keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileDashboard
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen
