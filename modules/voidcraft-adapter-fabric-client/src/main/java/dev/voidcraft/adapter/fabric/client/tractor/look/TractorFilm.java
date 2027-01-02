@@ -251,8 +251,8 @@ final class TractorFilm {
         }
         Vector3d up = source.get().transformDirection(new Vector3d(0.0, 1.0, 0.0)).normalize();
         Vector3d ahead = source.get().transformDirection(along(holder.get())).normalize();
-        double width = EmitterViews.root(BlockPos.containing(of.lead().x(), of.lead().y(), of.lead().z()))
-                .map(EmitterViews.Root::width).orElse(4.0);
+        double width = TractorLook.emitterWidth(EmitterViews.root(BlockPos.containing(of.lead().x(), of.lead().y(),
+                of.lead().z())));
         return Optional.of(TractorShots.Scene.of(lead, of.second() == null ? null : world(source.get(), of.second()),
                 grip, middle, length(held.get()), bow, source.get().transformPosition(middle(holder.get())),
                 length(holder.get()), up, ahead, width));

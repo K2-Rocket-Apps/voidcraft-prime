@@ -82,8 +82,7 @@ public final class TractorLook {
             out.mul(TractorBeamStyle.SURFACE_OFFSET_METRES / length);
             to.sub(out);
             Optional<EmitterViews.Root> root = EmitterViews.root(block(life.sample().emitter()));
-            BeamFilm.Width width = BeamFilm.Width.of(root.map(EmitterViews.Root::width).orElse(4.0) / 4.0, length,
-                    wide(level, target));
+            BeamFilm.Width width = BeamFilm.Width.of(emitterWidth(root) / 4.0, length, wide(level, target));
             if (root.isPresent() && root.get().radius() < length * 0.5) {
                 // It leaves the field round the emitter's core, as wide as the page has it there.
                 Vector3d core = root.get().core();
@@ -184,6 +183,11 @@ public final class TractorLook {
     /** What draws an emitter's block entity, told of it by {@code watch}. */
     public static <T extends BlockEntity> BlockEntityRenderer<T> renderer(EmitterRenderer.Watch watch) {
         return new EmitterRenderer<>(watch);
+    }
+
+    /** @return how wide an emitter is, blocks, whether or not its metal was drawn in this view */
+    static double emitterWidth(Optional<EmitterViews.Root> root) {
+        return root.map(EmitterViews.Root::width).orElse(EmitterRoom.WIDTH);
     }
 
     private static BlockPos block(ModelPoint at) {
