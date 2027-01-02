@@ -13,6 +13,11 @@ import java.util.List;
  * <p>Stages (STANDARD profile): 0-5 precharge, 6-15 energy field, 16-31 dematerialize, 32 transfer, 33-49 materialize,
  * 50-59 completion. The passenger is hidden from tick 31 until the materialize begins at 33, the fallback dissolve of
  * section 14.4; the beam and its motes carry the effect around it.
+ *
+ * <p>Every curve takes the tick with its fraction, so a frame between two ticks draws between their values; at whole
+ * ticks each is what it was before #1114. An abort never brightens anything: from the tick it was cut at, the source
+ * column, its ring, its ribbons, the dissolve and the anchor keep the value they had there and fall with
+ * {@link #cutShare} to nothing over {@value #CUT_TICKS} ticks, however far the clock runs on.
  */
 public final class TransportEffectTimeline {
 
@@ -22,33 +27,63 @@ public final class TransportEffectTimeline {
     /** The commit tick. */
     public static final int COMMIT = 32;
 
+    /** How many ticks an aborted beam takes to go. */
+    public static final int CUT_TICKS = 12;
+
+    /** The standard tick of a transport nothing cut, and the ticks since that: under 0. */
+    public static final double NOT_CUT = -1.0;
+
     private TransportEffectTimeline() {
     }
 
     /**
-     * @param tick the sequence tick
-     * @param ended whether the server has ended it
-     * @return the source column's strength, 0 to 1
+     * How much of what an aborted beam showed at its cut is left: all of it at the cut, falling smoothly to nothing
+     * {@value #CUT_TICKS} ticks later.
+     *
+     * @param since ticks since the cut, with their fraction; under 0 before it
+     * @return the share, 1 to 0
      */
-    public static double sourceColumn(int tick, boolean ended) {
-        if (ended && tick < COMMIT) {
+    public static double cutShare(double since) {
+        if (since <= 0.0) {
+            return 1.0;
+        }
+        if (since >= CUT_TICKS) {
             return 0.0;
         }
+        double x = since / CUT_TICKS;
+        return 1.0 - x * x * (3.0 - 2.0 * x);
+    }
+
+    /**
+     * @param tick the standard tick, with its fraction
+     * @return the source column's strength, 0 to 1, for a transport nothing cut
+     */
+    public static double sourceColumn(double tick) {
         if (tick < 6) {
-            return tick / 12.0;
+            return Math.max(0.0, tick / 12.0);
         }
         if (tick < COMMIT) {
-            return 0.5 + 0.5 * (tick - 6) / 25.0;
+            return Math.min(1.0, 0.5 + 0.5 * (tick - 6) / 25.0);
         }
         return Math.max(0.0, 1.0 - (tick - COMMIT) / 6.0);
     }
 
     /**
-     * @param tick the sequence tick
-     * @param committed whether the server reported the passengers moved
-     * @return the destination column's strength, 0 to 1
+     * @param tick the standard tick, with its fraction
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
+     * @return the source column's strength, 0 to 1
      */
-    public static double destinationColumn(int tick, boolean committed) {
+    public static double sourceColumn(double tick, double cut, double since) {
+        return cut < 0.0 ? sourceColumn(tick) : sourceColumn(cut) * cutShare(since);
+    }
+
+    /**
+     * @param tick the standard tick, with its fraction
+     * @param committed whether the server reported the passengers moved
+     * @return the destination column's strength, 0 to 1, for a transport nothing cut
+     */
+    public static double destinationColumn(double tick, boolean committed) {
         if (tick < 16) {
             return 0.0;
         }
@@ -56,9 +91,20 @@ public final class TransportEffectTimeline {
             return Math.min(0.4, (tick - 16) / 40.0);
         }
         if (tick < 50) {
-            return 1.0 - 0.6 * Math.max(0, tick - 33) / 16.0;
+            return 1.0 - 0.6 * Math.max(0.0, tick - 33) / 16.0;
         }
         return Math.max(0.0, 0.4 - (tick - 50) / 25.0);
+    }
+
+    /**
+     * @param tick the standard tick, with its fraction
+     * @param committed whether the server reported the passengers moved
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
+     * @return the destination column's strength, 0 to 1
+     */
+    public static double destinationColumn(double tick, boolean committed, double cut, double since) {
+        return cut < 0.0 ? destinationColumn(tick, committed) : destinationColumn(cut, false) * cutShare(since);
     }
 
     /**
@@ -79,16 +125,18 @@ public final class TransportEffectTimeline {
     /**
      * How far a passenger's body, armour and held items have dissolved (plan section 14.2), 0 solid to 1 gone. At the
      * source the dissolve runs from tick 16 to at least 95% by tick 30 and is whole at 31; after the commit the body
-     * reconstructs from tick 33 to solid at 49. A transport ended without the move leaves the passenger solid.
+     * reconstructs from tick 33 to solid at 49. A transport ended without the move gives the passenger back: from what
+     * they were at the cut to solid over {@value #CUT_TICKS} ticks.
      *
-     * @param tick the sequence tick, with its fraction
+     * @param tick the standard tick, with its fraction
      * @param committed whether the server reported the passengers moved
-     * @param ended whether the server ended it without anyone moved
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
      * @return the dissolve
      */
-    public static double dissolve(double tick, boolean committed, boolean ended) {
-        if (ended && !committed) {
-            return 0.0;
+    public static double dissolve(double tick, boolean committed, double cut, double since) {
+        if (cut >= 0.0) {
+            return dissolve(cut, false, NOT_CUT, NOT_CUT) * cutShare(since);
         }
         if (!committed || tick < 33) {
             if (tick < 16) {
@@ -117,11 +165,11 @@ public final class TransportEffectTimeline {
     /**
      * The first-person shimmer over the passenger's view, 0 to 1.
      *
-     * @param tick the sequence tick
+     * @param tick the standard tick, with its fraction
      * @param reducedMotion whether the viewer asked for reduced motion
      * @return its strength
      */
-    public static double vignette(int tick, boolean reducedMotion) {
+    public static double vignette(double tick, boolean reducedMotion) {
         if (reducedMotion) {
             return 0.0;
         }
@@ -135,14 +183,14 @@ public final class TransportEffectTimeline {
     }
 
     /**
-     * The flash at the transfer: at most 150 ms, none in reduced-flash mode.
+     * The flash at the transfer: three ticks, 150 ms, none in reduced-flash mode.
      *
-     * @param tick the sequence tick
+     * @param tick the standard tick, with its fraction
      * @param reducedFlash whether the viewer asked for reduced flashes
      * @return its strength, 0 to 1
      */
-    public static double flash(int tick, boolean reducedFlash) {
-        if (reducedFlash || tick < COMMIT || tick > COMMIT + 2) {
+    public static double flash(double tick, boolean reducedFlash) {
+        if (reducedFlash || tick < COMMIT || tick >= COMMIT + 3) {
             return 0.0;
         }
         return 1.0 - (tick - COMMIT) / 3.0;
@@ -204,13 +252,17 @@ public final class TransportEffectTimeline {
      * The six helical ribbons around the source slot (plan section 14.2, stage 2): they rise from tick 6, stand to the
      * commit, and go with the column.
      *
-     * @param tick the standard tick
-     * @param ended whether the server ended it
+     * @param tick the standard tick, with its fraction
      * @param committed whether the server reported the passengers moved
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
      * @return their strength, 0 to 1
      */
-    public static double ribbons(double tick, boolean committed, boolean ended) {
-        if ((ended && !committed) || tick < 6 || tick >= COMMIT + 2) {
+    public static double ribbons(double tick, boolean committed, double cut, double since) {
+        if (cut >= 0.0) {
+            return ribbons(cut, false, NOT_CUT, NOT_CUT) * cutShare(since);
+        }
+        if (tick < 6 || tick >= COMMIT + 2) {
             return 0.0;
         }
         if (tick < 16) {
@@ -236,14 +288,15 @@ public final class TransportEffectTimeline {
     /**
      * The floor ring decal under the source slot: it expands over the precharge and goes with the column.
      *
-     * @param tick the standard tick
+     * @param tick the standard tick, with its fraction
      * @param committed whether the server reported the passengers moved
-     * @param ended whether the server ended it
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
      * @return its radius share, 0 to 1 (0 when it is not drawn)
      */
-    public static double sourceRing(double tick, boolean committed, boolean ended) {
-        if (ended && !committed && tick < COMMIT) {
-            return 0.0;
+    public static double sourceRing(double tick, boolean committed, double cut, double since) {
+        if (cut >= 0.0) {
+            return sourceRing(cut, false, NOT_CUT, NOT_CUT) * cutShare(since);
         }
         if (tick < 6) {
             return 0.3 + 0.7 * tick / 6.0;
@@ -256,16 +309,17 @@ public final class TransportEffectTimeline {
 
     /**
      * The anchor at the destination slot (plan section 14.2): a faint spark over the precharge, a disc on the floor
-     * from tick 6, a bright pulse at the commit, gone by the completion's end; nothing at all for an abort.
+     * from tick 6, a bright pulse at the commit, gone by the completion's end; for an abort it fades from what it was.
      *
-     * @param tick the standard tick
+     * @param tick the standard tick, with its fraction
      * @param committed whether the server reported the passengers moved
-     * @param ended whether the server ended it
+     * @param cut the standard tick it was aborted at, under 0 when it was not
+     * @param since ticks since the abort
      * @return its brightness, 0 to 1 (above 1 for the commit's pulse, at most 1.6)
      */
-    public static double anchor(double tick, boolean committed, boolean ended) {
-        if (ended && !committed) {
-            return 0.0;
+    public static double anchor(double tick, boolean committed, double cut, double since) {
+        if (cut >= 0.0) {
+            return anchor(cut, false, NOT_CUT, NOT_CUT) * cutShare(since);
         }
         if (tick < 6) {
             return 0.15;

@@ -139,7 +139,8 @@ public final class TransportEffects {
                 continue;
             }
             double tick = TransportEffectTimeline.standardTick(effect.tick() + partialTick, effect.commitTick);
-            double progress = TransportEffectTimeline.dissolve(tick, effect.committed, effect.ended);
+            double progress = TransportEffectTimeline.dissolve(tick, effect.committed, effect.cut,
+                    effect.since(partialTick));
             if (progress > 0.0) {
                 return Optional.of(new Dissolve(progress, TransportEffectTimeline.fromFeet(effect.committed),
                         (entity.getLeastSignificantBits() & 0xFFFF) / 1024.0f, colour(effect.look, tick,
@@ -200,6 +201,9 @@ public final class TransportEffects {
                 effect.endedAt = clientTick;
             }
             case ABORT -> {
+                if (!effect.ended && !effect.committed) {
+                    effect.cut = effect.standard();
+                }
                 if (!effect.ended && level != null && !effect.committed) {
                     for (TransportCycleEvent.Leg leg : effect.legs) {
                         play(level, CombatCue.TRANSPORTER_ABORT, leg.from());
@@ -402,11 +406,13 @@ public final class TransportEffects {
                         ? 0.7 + 0.3 * TransportEffectTimeline.emergencyPulse(raw) : 1.0;
                 boolean broken = effect.look == TransportCycleEvent.Look.INVOLUNTARY;
                 double gain = brightness * pulse;
-                double source = effect.sourceStrength() * gain;
-                double destination = effect.destinationStrength() * gain;
-                double ribbon = TransportEffectTimeline.ribbons(tick, effect.committed, effect.ended) * gain;
-                double ring = TransportEffectTimeline.sourceRing(tick, effect.committed, effect.ended);
-                double anchor = TransportEffectTimeline.anchor(tick, effect.committed, effect.ended);
+                double since = effect.since(partial);
+                double source = TransportEffectTimeline.sourceColumn(tick, effect.cut, since) * gain;
+                double destination = TransportEffectTimeline.destinationColumn(tick, effect.committed, effect.cut,
+                        since) * gain;
+                double ribbon = TransportEffectTimeline.ribbons(tick, effect.committed, effect.cut, since) * gain;
+                double ring = TransportEffectTimeline.sourceRing(tick, effect.committed, effect.cut, since);
+                double anchor = TransportEffectTimeline.anchor(tick, effect.committed, effect.cut, since);
                 double angle = TransportEffectTimeline.ribbonAngle(tick, reducedMotion);
                 for (TransportCycleEvent.Leg leg : effect.legs) {
                     leg.from().map(TransportCycleEvent.End::at).ifPresent(at -> {
@@ -670,6 +676,8 @@ public final class TransportEffects {
         private boolean committed;
         private boolean ended;
         private long endedAt;
+        /** The standard tick it was aborted at, under 0 when it was not. */
+        private double cut = TransportEffectTimeline.NOT_CUT;
         private int lastCueTick = -1;
 
         private Effect(long start) {
@@ -727,17 +735,9 @@ public final class TransportEffects {
             return false;
         }
 
-        private double sourceStrength() {
-            double strength = TransportEffectTimeline.sourceColumn(standard(), ended && !committed);
-            return ended && !committed ? strength * fade() : strength;
-        }
-
-        private double destinationStrength() {
-            return ended && !committed ? 0.0 : TransportEffectTimeline.destinationColumn(standard(), committed);
-        }
-
-        private double fade() {
-            return Math.max(0.0, 1.0 - (clientTick - endedAt) / (double) FADE_TICKS);
+        /** @return ticks since it ended, with the frame's fraction; under 0 while it runs */
+        private double since(float partialTick) {
+            return ended ? clientTick - endedAt + partialTick : TransportEffectTimeline.NOT_CUT;
         }
     }
 }
