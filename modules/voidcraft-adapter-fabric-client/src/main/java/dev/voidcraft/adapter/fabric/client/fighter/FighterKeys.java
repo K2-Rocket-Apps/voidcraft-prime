@@ -1,8 +1,11 @@
 package dev.voidcraft.adapter.fabric.client.fighter;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -15,7 +18,7 @@ import org.lwjgl.glfw.GLFW;
 final class FighterKeys {
 
     /** Starts with the older fighter profile's prefix: a mapping named so never takes a key from the ordinary game. */
-    private static final String PREFIX = "key.voidcraft.fighter.ace.";
+    private static final String PREFIX = FighterFlightInput.PREFIX + "ace.";
     private static final String CATEGORY = "key.categories.voidcraft.fighter_arena";
 
     enum Key {
@@ -48,6 +51,17 @@ final class FighterKeys {
         for (Key key : Key.values()) {
             KEYS.put(key, KeyBindingHelper.registerKeyBinding(new KeyMapping(PREFIX + key.name,
                     key == Key.FIRE ? InputConstants.Type.MOUSE : InputConstants.Type.KEYSYM, key.code, CATEGORY)));
+        }
+    }
+
+    /** Drops presses of other bindings on the fighter's keys, so H does not also change the combat HUD behind it. */
+    static void keepFromOthers(KeyMapping[] all) {
+        Set<InputConstants.Key> mine = KEYS.values().stream().map(KeyBindingHelper::getBoundKeyOf)
+                .collect(Collectors.toSet());
+        for (KeyMapping other : all) {
+            if (!KEYS.containsValue(other) && mine.contains(KeyBindingHelper.getBoundKeyOf(other))) {
+                FighterPilot.drain(other);
+            }
         }
     }
 

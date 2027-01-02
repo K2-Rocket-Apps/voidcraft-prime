@@ -1,7 +1,7 @@
 # The Halcyon as a fighter
 
-`/voidcraftdev scenario halcyon-fighter` puts you straight in the pilot's seat of a Halcyon that flies by a fighter
-flight model of her own ([ADR-0196](decisions/0196-a-fighter-flight-model-for-the-halcyon.md)). No other ship, and no
+`/voidcraftdev scenario halcyon-fighter [arcade|simlite|dogfight]` (Arcade when none is named)
+puts you straight in the pilot's seat of a Halcyon that flies by a fighter flight model of her own ([ADR-0196](decisions/0196-a-fighter-flight-model-for-the-halcyon.md)). No other ship, and no
 other Halcyon, flies by it. It needs `-Dvoidcraft.devCommands=true` and operator level 4 (cheats on, in singleplayer).
 She is built in open space beside the Cradle Field. `/voidcraftdev scenario stop` takes her away and puts you back.
 

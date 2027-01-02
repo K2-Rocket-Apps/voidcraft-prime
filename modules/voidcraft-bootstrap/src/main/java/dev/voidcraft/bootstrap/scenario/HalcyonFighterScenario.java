@@ -2,6 +2,7 @@ package dev.voidcraft.bootstrap.scenario;
 
 import dev.voidcraft.bootstrap.fighter.FighterWing;
 import dev.voidcraft.domain.fighter.FighterArena;
+import dev.voidcraft.model.fighter.FighterStyle;
 import dev.voidcraft.model.ship.ShipKinematics;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.WorldPoint;
@@ -20,6 +21,8 @@ import java.util.function.Predicate;
 public final class HalcyonFighterScenario implements ScenarioDefinition {
 
     static final String ID = "halcyon-fighter";
+    private static final ScenarioSize STYLE = new ScenarioSize("for the flight style", 1, FighterStyle.values().length,
+            FighterStyle.ARCADE.id());
     /** Open space beside the Cradle Field, inside its screen: elsewhere this near the Sun the heat eats her hull. */
     static final BlockCell CENTRE = new BlockCell(150_000, 128, 4_800);
     private static final int HOLD_TICKS = 5_000;
@@ -60,6 +63,12 @@ public final class HalcyonFighterScenario implements ScenarioDefinition {
     @Override
     public String summary() {
         return "you in a Halcyon that flies like a fighter: three styles, rings, and drones that fight back";
+    }
+
+    /** The number after the name is the flight style she starts in; the command takes its name too. */
+    @Override
+    public Optional<ScenarioSize> size() {
+        return Optional.of(STYLE);
     }
 
     @Override
@@ -106,11 +115,16 @@ public final class HalcyonFighterScenario implements ScenarioDefinition {
                             ? StepOutcome.DONE : StepOutcome.CONTINUE;
                 }, r -> "the player could not be seated"));
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "briefing", "say how to fly her", r -> r.beat(
-                "You have the Halcyon. 1/2/3 change flight style, N what you fight, H shows every key.")));
+                "You have the Halcyon, flying " + style(r).label()
+                        + ". 1/2/3 change flight style, N what you fight, H shows every key.")));
         steps.add(ScenarioStep.of(ScenarioLifecycle.RUNNING, "fly", "fly and fight her", HOLD_TICKS + 1,
                 r -> { }, r -> r.stepElapsedTicks() >= HOLD_TICKS ? StepOutcome.goTo("fly") : StepOutcome.CONTINUE,
                 r -> wing.arena().map(HalcyonFighterScenario::line).orElse("she is not flown")));
         return steps;
+    }
+
+    private static FighterStyle style(ScenarioRun run) {
+        return FighterStyle.fromId(run.context().request().size().orElse(FighterStyle.ARCADE.id()));
     }
 
     private static String line(FighterArena a) {
@@ -139,7 +153,7 @@ public final class HalcyonFighterScenario implements ScenarioDefinition {
                 .ifPresent(before -> ctx.resources().hold("the player's place", () -> {
                     ctx.stage().returnPlayerAcross(before);
                 }));
-        wing.enrol(ship.key(), pilot, chair, hull);
+        wing.enrol(ship.key(), pilot, chair, hull, style(run));
         ctx.resources().hold("the fighter flight model", () -> release.release(ship.key()));
     }
 }

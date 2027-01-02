@@ -12,6 +12,7 @@ import dev.voidcraft.domain.ship.ShipDirectory;
 import dev.voidcraft.domain.ship.ShipStatePort;
 import dev.voidcraft.model.fighter.FighterEvent;
 import dev.voidcraft.model.fighter.FighterInput;
+import dev.voidcraft.model.fighter.FighterStyle;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -82,11 +83,13 @@ public final class FighterWing {
      * @param pilot the only player who may fly her
      * @param chair her Conn seat, in her shipyard
      * @param hull her frame and velocity now
+     * @param style the style she starts in
      */
-    public void enrol(ShipKey ship, UUID pilot, BlockCell chair, ShipKinematics hull) {
+    public void enrol(ShipKey ship, UUID pilot, BlockCell chair, ShipKinematics hull, FighterStyle style) {
         WorldPoint at = hull.frame().toWorld(hull.mass().centreOfMassInModel());
         flight = new Flight(ship, pilot, new BlockPos(chair.x(), chair.y(), chair.z()),
                 new FighterArena(at, hull.frame().rotation(), System.nanoTime()));
+        flight.arena.style(style);
         LOG.info("{} flies as a fighter for {}", ship, pilot);
     }
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.adapter.fake.FakeShipWorld;
 import dev.voidcraft.bootstrap.fighter.FighterWing;
+import dev.voidcraft.model.fighter.FighterStyle;
 import dev.voidcraft.model.helm.DimensionGravity;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
@@ -13,7 +14,11 @@ import dev.voidcraft.model.time.TickStamp;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
+import net.minecraft.SharedConstants;
+import net.minecraft.server.Bootstrap;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -21,6 +26,12 @@ import org.junit.jupiter.api.Test;
 class HalcyonFighterScenarioTest {
 
     private static final UUID PLAYER = new UUID(7, 7);
+
+    @BeforeAll
+    static void theGamesOwnRegistries() {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
 
     @Test
     @DisplayName("one command puts the player in a Halcyon in space that flies as a fighter; stop gives both back")
@@ -37,7 +48,7 @@ class HalcyonFighterScenarioTest {
                 })), harness.systems, stage);
         harness.step(null);
         manager.start("halcyon-fighter", new ScenarioStartRequest(FakeShipWorld.OVERWORLD,
-                new WorldPoint(0.5, 63, 0.5), 0f, Optional.of(PLAYER)));
+                new WorldPoint(0.5, 63, 0.5), 0f, Optional.of(PLAYER), OptionalInt.of(3)));
         ScenarioRun run = manager.active().orElseThrow();
         harness.runUntil(manager, 6_000, () -> run.lifecycle() == ScenarioLifecycle.RUNNING || run.lifecycle().ended());
 
@@ -45,6 +56,7 @@ class HalcyonFighterScenarioTest {
         assertEquals(List.of(PLAYER), sat);
         assertEquals(DimensionGravity.SPACE, stage.dimensionOf(PLAYER));
         assertTrue(wing.arena().isPresent(), "she flies as a fighter");
+        assertEquals(FighterStyle.DOGFIGHT, wing.arena().orElseThrow().style(), "the style asked for");
         assertEquals(1, run.context().ships().size());
 
         ShipKey key = run.context().ships().iterator().next().key();

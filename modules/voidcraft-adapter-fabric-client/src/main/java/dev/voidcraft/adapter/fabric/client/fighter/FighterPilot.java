@@ -136,6 +136,8 @@ public final class FighterPilot {
 
     private static void heard(FighterScene scene, double now) {
         if (craft == null) {
+            style = scene.style();
+            assist = true;
             craft = new FighterCraft(style.tuning(), scene.attitude());
             aim = scene.attitude();
             at = scene.at();
@@ -286,9 +288,10 @@ public final class FighterPilot {
             o.keyUse, o.keyTogglePerspective}) {
             drain(key);
         }
+        FighterKeys.keepFromOthers(o.keyMappings);
     }
 
-    private static void drain(KeyMapping key) {
+    static void drain(KeyMapping key) {
         while (key.consumeClick()) {
             // Taken, and nothing done with it.
         }
