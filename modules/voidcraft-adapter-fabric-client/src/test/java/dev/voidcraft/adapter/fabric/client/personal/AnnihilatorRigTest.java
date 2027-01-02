@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.personal;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -67,6 +68,71 @@ class AnnihilatorRigTest {
             assertEquals(mode.idle, AnnihilatorRenderer.preview(rig, mode, 5).clip());
         }
         assertFalse(sample(rig, "AN_Launch", 1).containsKey("Super_Torpedo"));
+    }
+
+    @Test
+    void aClipTakesOverFromWhereTheLastOneWas() throws IOException {
+        var rig = new AnnihilatorRig(AnnihilatorRigTest::resource);
+        for (var mode : AnnihilatorRenderer.Mode.values()) {
+            float idling = rig.duration(mode.idle) / 2;
+            var before = sample(rig, mode.idle, idling);
+            var after = sample(rig, mode.discharge, 0);
+            Map<String, Matrix4f> earlier = null;
+            for (int i = 20; i >= 0; i--) {
+                PoseStack poses = new PoseStack();
+                Map<String, Matrix4f> now = new HashMap<>();
+                rig.sample(poses, mode.discharge, 0, new AnnihilatorRig.Leaving(mode.idle, idling, i / 20f, null),
+                        0,
+                        (name, mesh) -> now.put(name, new Matrix4f(poses.last().pose())));
+                if (i == 20) {
+                    before.forEach((name, at) -> assertTrue(at.equals(now.get(name), .0001f), "starts at " + name));
+                }
+                if (i == 0) {
+                    after.forEach((name, at) -> assertTrue(at.equals(now.get(name), .0001f), "ends at " + name));
+                }
+                if (earlier != null) {
+                    // The vents have 68 degrees to open and the rotors half a turn to make.
+                    earlier.forEach((name, at) -> assertTrue(at.equals(now.get(name), .2f), "jumps at " + name));
+                }
+                earlier = now;
+            }
+        }
+    }
+
+    @Test
+    void aFadeThatIsInterruptedGoesOnFromWhatItShowed() throws IOException {
+        var rig = new AnnihilatorRig(AnnihilatorRigTest::resource);
+        var mode = AnnihilatorRenderer.Mode.PENETRATOR;
+        var playing = new AnnihilatorRenderer.Playing();
+        var idle = new AnnihilatorRenderer.Frame(mode.idle, rig.duration(mode.idle) / 2, 200);
+        var fired = new AnnihilatorRenderer.Frame(mode.discharge, 0, 255);
+        var changing = new AnnihilatorRenderer.Frame(mode.change, 0, 225);
+        assertNull(playing.play("idle", false, idle, 10), "nothing to take over from");
+        assertEquals(1, playing.play("fire", true, fired, 11).weight(), 1e-6);
+        // Asked where the muzzle will be at the end of the tick, before the next frame is drawn.
+        assertNull(playing.leaving(13));
+        var fading = playing.play("fire", true, fired, 11.8);
+        assertEquals(.5f, fading.weight(), 1e-6, "looking ahead did not end it");
+        var before = shown(rig, fired, fading);
+        var after = shown(rig, changing, playing.play("switch", false, changing, 11.8));
+        before.forEach((name, at) -> assertTrue(at.equals(after.get(name), .0001f), "jumps at " + name));
+        for (int i = 0; i < 50; i++) {
+            playing.play("again " + i, false, changing, 12 + i);
+        }
+        int depth = 0;
+        for (var fade = playing.leaving(61); fade != null; fade = fade.before()) {
+            depth++;
+        }
+        assertTrue(depth <= 5, "what no longer shows is dropped: " + depth);
+    }
+
+    private static Map<String, Matrix4f> shown(AnnihilatorRig rig, AnnihilatorRenderer.Frame frame,
+            AnnihilatorRig.Leaving fade) {
+        PoseStack poses = new PoseStack();
+        Map<String, Matrix4f> parts = new HashMap<>();
+        rig.sample(poses, frame.clip(), frame.seconds(), fade, 0,
+                (name, mesh) -> parts.put(name, new Matrix4f(poses.last().pose())));
+        return parts;
     }
 
     @Test

@@ -30,16 +30,19 @@ public final class PersonalWeaponClientState {
         }
     }
 
-    /** One player's last shot, for their recoil. */
-    public record ShotMemo(long tick, int energy) {
+    /**
+     * One player's last shot, for the mechanism of their weapon.
+     *
+     * @param at when it was first seen, in ticks, to the frame
+     * @param energy its energy
+     */
+    public record ShotMemo(double at, int energy) {
     }
 
     private static final Deque<Beam> BEAMS = new ArrayDeque<>();
     private static final Map<Integer, ShotMemo> LAST_SHOT = new HashMap<>();
     private static long tick;
     private static long equipTick = Long.MIN_VALUE / 2;
-    private static long swapTick = Long.MIN_VALUE / 2;
-    private static long settingTick = Long.MIN_VALUE / 2;
     private static Component status = Component.empty();
     private static long statusUntil;
     private static int statusColour = 0xFFFFFFFF;
@@ -57,8 +60,6 @@ public final class PersonalWeaponClientState {
         BEAMS.clear();
         LAST_SHOT.clear();
         equipTick = Long.MIN_VALUE / 2;
-        swapTick = Long.MIN_VALUE / 2;
-        settingTick = Long.MIN_VALUE / 2;
         status = Component.empty();
         statusUntil = 0;
         hitMarkerUntil = 0;
@@ -70,7 +71,7 @@ public final class PersonalWeaponClientState {
         BEAMS.removeIf(beam -> tick - beam.startTick() > PersonalBeamStyles.of(beam.family(), beam.setting())
                 .lifetimeTicks());
         if (LAST_SHOT.size() > 256) {
-            LAST_SHOT.entrySet().removeIf(entry -> tick - entry.getValue().tick() > 40);
+            LAST_SHOT.entrySet().removeIf(entry -> tick - entry.getValue().at() > 40);
         }
     }
 
@@ -105,9 +106,10 @@ public final class PersonalWeaponClientState {
      *
      * @param shooterEntityId the shooter
      * @param energy the shot's energy
+     * @param shown how much of this tick was on screen before it
      */
-    public static void noteShot(int shooterEntityId, int energy) {
-        LAST_SHOT.put(shooterEntityId, new ShotMemo(tick, energy));
+    public static void noteShot(int shooterEntityId, int energy, double shown) {
+        LAST_SHOT.put(shooterEntityId, new ShotMemo(tick + shown, energy));
     }
 
     /**
@@ -126,26 +128,6 @@ public final class PersonalWeaponClientState {
     /** @return ticks since a phaser came to hand */
     public static long ticksSinceEquip() {
         return tick - equipTick;
-    }
-
-    /** Notes a cell swap starting. */
-    public static void swapped() {
-        swapTick = tick;
-    }
-
-    /** @return ticks since the last cell swap began */
-    public static long ticksSinceSwap() {
-        return tick - swapTick;
-    }
-
-    /** Notes a setting change. */
-    public static void settingChanged() {
-        settingTick = tick;
-    }
-
-    /** @return ticks since the setting last changed */
-    public static long ticksSinceSetting() {
-        return tick - settingTick;
     }
 
     /**

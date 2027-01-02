@@ -1,0 +1,216 @@
+package dev.voidcraft.adapter.fabric.client.personal;
+
+import dev.voidcraft.client.personal.PhaserHold;
+import java.io.PrintWriter;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.Locale;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.system.MemoryUtil;
+
+/**
+ * Drives every handheld gun through one scripted run in the real client, in first person and from outside, and
+ * writes down where the drawn weapon was on every frame. film.py reads it. Never ships: film.py compiles it into a
+ * disposable copy of the client.
+ */
+public final class GunMotionTour implements ClientModInitializer {
+    private static final String[] GUNS = {"phaser_pistol", "phaser_rifle", "annihilator_player"};
+    private static final CameraType[] VIEWS = {CameraType.FIRST_PERSON, CameraType.THIRD_PERSON_BACK,
+        CameraType.THIRD_PERSON_FRONT};
+    private static final int SETTLE = 30;
+    private static final int LENGTH = 190;
+
+    private final boolean film = Boolean.getBoolean("gun.film");
+    private Minecraft mc;
+    private int phase;
+    private int wait;
+    private int take;
+    private int tick = -SETTLE;
+    private double turned = Double.NaN;
+    private PrintWriter poses;
+    private FileChannel frames;
+    private ByteBuffer pixels;
+
+    @Override public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        WorldRenderEvents.START.register(context -> look());
+        HudRenderCallback.EVENT.register((gui, delta) -> frame());
+    }
+
+    /** The mouse, moved by what a hand would have moved it since the last frame rather than once a tick. */
+    private void look() {
+        if (phase != 2 || tick < 0) {
+            return;
+        }
+        double now = tick + (double) mc.getFrameTime();
+        if (now >= 92 && now < 116 && turned >= 92) {
+            double sweep = 46 * Math.sin((now - 92) * Math.PI / 12);
+            double before = 46 * Math.sin((turned - 92) * Math.PI / 12);
+            mc.player.turn((sweep - before) / .15, (sweep - before) * .3 / .15);
+        }
+        turned = now;
+        // Away and back, between two ticks, as the wheel does it.
+        mc.player.getInventory().selected = now >= 172.4 && now < 178.4 ? 1 : 0;
+    }
+
+    private void frame() {
+        if (phase != 2 || tick < 0) {
+            return;
+        }
+        float partial = mc.getFrameTime();
+        boolean first = VIEWS[take % VIEWS.length] == CameraType.FIRST_PERSON;
+        PhaserHold.Vec muzzle;
+        PhaserHold.Rot turn;
+        if (first) {
+            var hold = PersonalWeaponAnimation.firstPersonHold(mc.player, partial);
+            if (hold == null) {
+                empty(partial);
+                return;
+            }
+            muzzle = hold.muzzle();
+            turn = hold.rotation();
+        } else {
+            var hold = PersonalWeaponAnimation.thirdPersonHold(mc.player, partial);
+            if (hold == null) {
+                empty(partial);
+                return;
+            }
+            // As it is seen: the model turns with the body, so what the body does is part of the motion.
+            double yaw = Math.toRadians(180 - PersonalWeaponAnimation.renderedBodyYaw(mc.player, partial));
+            var upright = PhaserHold.Rot.aboutY(yaw).times(PhaserHold.Rot.MESH_TO_MODEL);
+            muzzle = upright.apply(hold.muzzle().times(1 / 16.0));
+            turn = upright.times(hold.rotation());
+        }
+        var barrel = turn.apply(new PhaserHold.Vec(0, 0, -1));
+        poses.printf(Locale.ROOT, "%s,%s,%.5f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f%n", GUNS[take / VIEWS.length],
+                VIEWS[take % VIEWS.length], tick + (double) partial, muzzle.x(), muzzle.y(), muzzle.z(), barrel.x(),
+                barrel.y(), barrel.z());
+        if (film) {
+            grab();
+        }
+    }
+
+    /** Nothing in hand to measure, but the film goes on: a gun that was put away is still going down. */
+    private void empty(float partial) {
+        poses.printf(Locale.ROOT, "%s,%s,%.5f,nan,nan,nan,nan,nan,nan%n", GUNS[take / VIEWS.length],
+                VIEWS[take % VIEWS.length], tick + (double) partial);
+        if (film) {
+            grab();
+        }
+    }
+
+    private void grab() {
+        try {
+            var target = mc.getMainRenderTarget();
+            if (frames == null) {
+                frames = FileChannel.open(Path.of("capture.rgb"), StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE);
+                pixels = MemoryUtil.memAlloc(target.width * target.height * 3);
+                System.out.println("GUN FILM " + target.width + " " + target.height);
+            }
+            pixels.clear();
+            GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
+            GL11.glReadPixels(0, 0, target.width, target.height, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, pixels);
+            while (pixels.hasRemaining()) {
+                frames.write(pixels);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void command(String line) {
+        mc.player.connection.sendCommand(line);
+    }
+
+    private void tick(Minecraft client) {
+        mc = client;
+        if (wait-- > 0 || mc.getOverlay() != null) {
+            return;
+        }
+        if (phase == 0 && mc.screen instanceof TitleScreen) {
+            phase = 1;
+            wait = 40;
+            mc.options.pauseOnLostFocus = false;
+            mc.options.bobView().set(true);
+            var settings = new LevelSettings("Guns", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                    new GameRules(), WorldDataConfiguration.DEFAULT);
+            mc.createWorldOpenFlows().createFreshLevel("Guns", settings, new WorldOptions(149L, false, false),
+                    r -> r.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                            .createWorldDimensions());
+        } else if (phase == 1 && mc.player != null && mc.level != null && mc.screen == null) {
+            phase = 2;
+            wait = 60;
+            try {
+                poses = new PrintWriter(Files.newBufferedWriter(Path.of("poses.csv")));
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            System.out.println("GUN GL " + GL11.glGetString(GL11.GL_RENDERER));
+            command("gamerule sendCommandFeedback false");
+            command("gamerule doDaylightCycle false");
+            command("gamerule doMobSpawning false");
+            command("time set 2000");
+            command("weather clear");
+        } else if (phase == 2) {
+            act();
+        }
+    }
+
+    private void act() {
+        var keys = mc.options;
+        if (tick == -SETTLE) {
+            keys.setCameraType(VIEWS[take % VIEWS.length]);
+            mc.player.getInventory().selected = 0;
+            command("item replace entity @s hotbar.0 with voidcraft:" + GUNS[take / VIEWS.length]);
+            command("tp @s 0.5 -60 0.5 0 4");
+            mc.gui.getChat().clearMessages(false);
+            turned = Double.NaN;
+        }
+        tick++;
+        keys.keyUp.setDown(tick >= 12 && tick < 62);
+        keys.keySprint.setDown(tick >= 36 && tick < 62);
+        keys.keyJump.setDown(tick == 50);
+        keys.keyRight.setDown(tick >= 72 && tick < 82);
+        keys.keyLeft.setDown(tick >= 82 && tick < 92);
+        keys.keyUse.setDown(tick >= 120 && tick < 138);
+        if (tick == 130 || tick == 146 || tick == 158) {
+            PersonalWeaponClient.onAttackPressed(mc);
+        }
+        if (tick == LENGTH) {
+            System.out.println("GUN TAKE " + take + " " + mc.getFps() + " fps");
+            tick = -SETTLE;
+            if (++take == GUNS.length * VIEWS.length) {
+                phase = 3;
+                poses.close();
+                try {
+                    if (frames != null) {
+                        frames.close();
+                    }
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+                System.out.println("GUN TOUR DONE");
+                mc.stop();
+            }
+        }
+    }
+}

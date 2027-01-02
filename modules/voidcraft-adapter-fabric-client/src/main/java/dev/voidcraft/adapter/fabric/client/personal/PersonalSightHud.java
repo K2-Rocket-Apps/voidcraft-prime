@@ -85,7 +85,7 @@ public final class PersonalSightHud {
         LocalPlayer player = client.player;
         PersonalWeaponFamily family = PersonalOptics.heldInFirstPerson();
         if (player == null || client.level == null || family == null
-                || PersonalWeaponClient.blends(player.getId())[0] <= 0.0) {
+                || WeaponHandling.aim(player, 1.0f) <= 0.0) {
             return;
         }
         Vec3 eye = player.getEyePosition();
@@ -178,7 +178,7 @@ public final class PersonalSightHud {
         if (player == null || client.level == null || family == null || client.options.hideGui) {
             return;
         }
-        double aim = PersonalWeaponClient.blends(player.getId(), partialTick)[0];
+        double aim = WeaponHandling.aim(player, partialTick);
         if (aim <= 0.02) {
             return;
         }

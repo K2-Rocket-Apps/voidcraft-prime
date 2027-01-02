@@ -31,6 +31,7 @@ public abstract class ItemInHandRendererPersonalMixin {
     @Inject(method = "renderHandsWithItems", at = @At("HEAD"), cancellable = true)
     private void voidcraft$axHands(float partial, PoseStack poses, MultiBufferSource.BufferSource buffers,
             net.minecraft.client.player.LocalPlayer player, int light, CallbackInfo callback) {
+        PersonalWeaponAnimation.beforeHands(poses);
         if (PersonalWeaponAnimation.axInHand() && PersonalWeaponAnimation.drawFirstPerson(entityRenderDispatcher,
                 player, partial, InteractionHand.MAIN_HAND, player.getMainHandItem(), poses, buffers, light)) {
             buffers.endBatch();
