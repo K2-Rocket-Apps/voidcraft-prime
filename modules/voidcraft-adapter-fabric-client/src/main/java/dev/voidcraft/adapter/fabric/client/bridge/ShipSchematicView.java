@@ -22,6 +22,7 @@ import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Condition;
 import dev.voidcraft.client.schematic.hologram.HoloCamera;
 import dev.voidcraft.client.schematic.hologram.HullDecks;
 import dev.voidcraft.client.schematic.hologram.HullScan;
+import dev.voidcraft.client.schematic.hologram.LightTableLook;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
 import dev.voidcraft.contract.systems.SystemsCompartmentRow;
 import dev.voidcraft.contract.systems.SystemsComponentRow;
@@ -114,6 +115,9 @@ final class ShipSchematicView implements AutoCloseable {
     private static final int BOW_RIGHT = 21;
     private static final int SCRATCH_SLOTS = 22;
 
+    /** The rays a ship rises out of a light table on. */
+    private static final int RISING_RAYS = 72;
+
     private static final double[] PROJECTOR_BANDS = {0.35, 0.62, 0.9};
     private static final int[][] BOX_QUADS = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 1, 5, 4}, {3, 2, 6, 7}, {0, 3, 7, 4},
         {1, 2, 6, 5}};
@@ -166,6 +170,18 @@ final class ShipSchematicView implements AutoCloseable {
          * @return whether it drew the hull; false falls back to the schematic mesh
          */
         boolean draw(ClientLevel level, HoloCamera camera);
+    }
+
+    private LightTable table;
+
+    /**
+     * Stands the ship on a console's light table: its room, hull, systems and shield in place of this view's own
+     * backdrop, projector, hull, marks and wireframe. Every other overlay, and what the mouse finds, is the same.
+     *
+     * @param table the console's table, or null for the hologram as the Master Systems Display first drew it
+     */
+    void standOn(LightTable table) {
+        this.table = table;
     }
 
     /** The last frame's camera and cut, for a caller that draws marks of its own (ADR-0152 Amendment 7). */
@@ -255,7 +271,11 @@ final class ShipSchematicView implements AutoCloseable {
     }
 
     /** One mark the mouse can point at: where it landed and what it names. */
-    private record Mark(double x, double y, int priority, Supplier<List<Component>> lines) {
+    private record Mark(double x, double y, int priority, Supplier<List<Component>> lines, BlockCell cell) {
+
+        Mark(double x, double y, int priority, Supplier<List<Component>> lines) {
+            this(x, y, priority, lines, null);
+        }
     }
 
     /** A callout's label, placed before any tag so the tags keep clear of it. */
@@ -391,23 +411,43 @@ final class ShipSchematicView implements AutoCloseable {
 
         graphics.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
         try {
+            LightTable lit = table != null && hullOverride == null && table.ready() ? table : null;
             HoloDraw.additive();
-            drawBackdrop(frame, viewport);
+            if (lit == null) {
+                drawBackdrop(frame, viewport);
+            }
             renderer.begin(viewport);
             try {
+                if (lit != null) {
+                    lit.begin(camera, stage, shape.centre(), radii, extent, hologram.mesh().isPresent(),
+                            scene.seconds(), scene.accessibility());
+                    lit.drawGround(sinceStruck(scene.seconds()));
+                }
                 int height = extent.max().y() - extent.min().y() + 1;
                 Optional<SystemsHullDefense> defense = scene.systems().flatMap(ShipSystemsProjection::defense);
                 float[] veil = veilOf(frame, defense);
-                if (hullOverride == null || !hullOverride.draw(level, camera)) {
+                if (lit != null) {
+                    hologram.mesh().ifPresent(mesh -> lit.drawHull(mesh, scene.view(), cut, veil, veilTint));
+                    scene.systems().ifPresent(projection ->
+                            lit.drawParts(projection, extent.min(), scene.view(), cut));
+                } else if (hullOverride == null || !hullOverride.draw(level, camera)) {
                     hologram.mesh().ifPresent(mesh -> renderer.drawHull(mesh, camera, scene.view(),
                             scene.accessibility(), scene.seconds(), height, cut, veil, veilTint));
                 }
                 BufferBuilder fields = HoloDraw.beginDepth();
-                drawProjector(frame, fields);
+                if (lit == null) {
+                    drawProjector(frame, fields);
+                } else {
+                    drawRise(frame, lit, fields);
+                }
                 drawRing(frame, fields);
                 if (scene.systems().isPresent()) {
                     ShipSystemsProjection projection = scene.systems().get();
-                    drawShields(frame, projection, fields);
+                    if (lit == null) {
+                        drawShields(frame, projection, fields);
+                    } else {
+                        drawCaps(frame, projection, fields);
+                    }
                     drawFlow(frame, projection, fields);
                     drawRooms(frame, projection, fields);
                     drawAims(frame, fields);
@@ -423,7 +463,7 @@ final class ShipSchematicView implements AutoCloseable {
                 if (scene.systems().isPresent()) {
                     ShipSystemsProjection projection = scene.systems().get();
                     drawDamage(frame, projection, points);
-                    drawComponents(frame, projection, points);
+                    drawComponents(frame, projection, points, lit != null);
                     drawReactors(frame, projection, points);
                     drawBreaches(frame, projection, points);
                 }
@@ -434,6 +474,10 @@ final class ShipSchematicView implements AutoCloseable {
                 }
                 drawFlashes(frame, scene.systems(), points);
                 renderer.drawOverlay(finish(), true, camera, scene.view());
+                if (lit != null) {
+                    scene.systems().ifPresent(projection -> lit.drawShield(projection, scene.shownCharges(),
+                            scene.bubbleRgb(), scene.view(), shieldHits(scene.seconds())));
+                }
             } finally {
                 renderer.end();
             }
@@ -545,6 +589,19 @@ final class ShipSchematicView implements AutoCloseable {
      * @return the lines naming the nearest mark, most important marks first when two are equally near
      */
     Optional<List<Component>> hoverAt(double mouseX, double mouseY) {
+        return markAt(mouseX, mouseY).map(mark -> mark.lines().get());
+    }
+
+    /**
+     * @param mouseX the mouse's GUI x
+     * @param mouseY its GUI y
+     * @return the system the mouse is on, in the last frame, for the light table to light where it is
+     */
+    Optional<BlockCell> systemAt(double mouseX, double mouseY) {
+        return markAt(mouseX, mouseY).map(Mark::cell);
+    }
+
+    private Optional<Mark> markAt(double mouseX, double mouseY) {
         Mark best = null;
         double bestScore = Double.MAX_VALUE;
         for (Mark mark : marks) {
@@ -558,7 +615,7 @@ final class ShipSchematicView implements AutoCloseable {
                 best = mark;
             }
         }
-        return best == null ? Optional.empty() : Optional.of(best.lines().get());
+        return Optional.ofNullable(best);
     }
 
     private void useExtent(BlockRegion box) {
@@ -707,13 +764,70 @@ final class ShipSchematicView implements AutoCloseable {
             }
         }
         if (capWeight >= 0.01) {
-            for (int index = 0; index < projection.shields().size(); index++) {
-                SystemsShieldFace face = projection.shields().get(index);
-                int argb = SystemsDisplayPresentation.faceArgb(face, shownOf(frame, projection, index),
-                        frame.scene().bubbleRgb(), index, frame.seconds(), frame.scene().accessibility());
-                cap(buffer, frame, face.region(), HoloDraw.fade(argb, 0.22 * capWeight));
+            drawCaps(frame, projection, buffer);
+        }
+    }
+
+    /** In the shields mode, each face of the bubble as a lit cap. */
+    private void drawCaps(Frame frame, ShipSystemsProjection projection, BufferBuilder buffer) {
+        double weight = frame.weight(Overlay.SHIELD_LABELS);
+        if (weight < 0.01) {
+            return;
+        }
+        for (int index = 0; index < projection.shields().size(); index++) {
+            SystemsShieldFace face = projection.shields().get(index);
+            int argb = SystemsDisplayPresentation.faceArgb(face, shownOf(frame, projection, index),
+                    frame.scene().bubbleRgb(), index, frame.seconds(), frame.scene().accessibility());
+            cap(buffer, frame, face.region(), HoloDraw.fade(argb, 0.22 * weight));
+        }
+    }
+
+    /** The light a ship rises out of her table on: fine rays from the ring to the blocks arriving. */
+    private void drawRise(Frame frame, LightTable lit, BufferBuilder buffer) {
+        double risen = lit.risen();
+        if (risen <= 0.0 || risen >= 1.0) {
+            return;
+        }
+        BlockRegion extent = frame.extent();
+        double floor = lit.ground().floor();
+        double height = extent.max().y() - extent.min().y() + 1.0;
+        double across = extent.max().x() - extent.min().x() + 1.0;
+        double along = extent.max().z() - extent.min().z() + 1.0;
+        int rgb = frame.scene().view().mode().accentRgb();
+        double light = Math.sin(Math.PI * Math.min(1.0, risen * 1.15));
+        for (int ray = 0; ray < RISING_RAYS; ray++) {
+            // The golden ratio's steps: spread over her plan with no two in a line.
+            double u = (ray * 0.6180339887) % 1.0;
+            double v = (ray * 0.7548776662) % 1.0;
+            double late = (ray * 0.5698402910) % 1.0;
+            double top = Math.min(height, LightTableLook.front(risen, height, late));
+            if (top <= 0.0) {
+                continue;
+            }
+            double x = extent.min().x() + across * u;
+            double z = extent.min().z() + along * v;
+            double[] p = project(frame, x, floor, z, frame.slot(P));
+            double[] q = project(frame, x, extent.min().y() + top, z, frame.slot(Q));
+            HoloDraw.line(buffer, p, q, 0.5, HoloDraw.argb(0.05 * light, rgb), HoloDraw.argb(0.6 * light, rgb));
+        }
+    }
+
+    /** How long ago something aboard last got worse, seconds; infinity for not lately. */
+    private double sinceStruck(double seconds) {
+        LiveFlash last = flashes.peekLast();
+        return last == null ? Double.POSITIVE_INFINITY : seconds - last.started();
+    }
+
+    /** The shield faces the server has just shown losing charge, newest first. */
+    private List<LightTable.Hit> shieldHits(double seconds) {
+        List<LightTable.Hit> hits = new ArrayList<>();
+        for (var each = flashes.descendingIterator(); each.hasNext() && hits.size() < LightTable.HITS;) {
+            LiveFlash live = each.next();
+            if (live.flash().face().isPresent() && !live.flash().plating()) {
+                hits.add(new LightTable.Hit(live.flash().face().get(), Math.max(0.0, seconds - live.started())));
             }
         }
+        return hits;
     }
 
     /** One face of the bubble as a lit cap: the part of the ellipsoid within 50 degrees of its axis. */
@@ -983,7 +1097,8 @@ final class ShipSchematicView implements AutoCloseable {
      * healthy, pulsing when it is hurt or starved, crossed when it is destroyed. Systems the mode is
      * not about recede; a system in trouble never recedes below half.
      */
-    private void drawComponents(Frame frame, ShipSystemsProjection projection, BufferBuilder buffer) {
+    private void drawComponents(Frame frame, ShipSystemsProjection projection, BufferBuilder buffer,
+            boolean asBlocks) {
         double weight = frame.weight(Overlay.SYSTEMS);
         if (projection.components().isEmpty() || weight < 0.01) {
             return;
@@ -1011,6 +1126,13 @@ final class ShipSchematicView implements AutoCloseable {
             }
             double[] at = project(frame, row.cell().x() + 0.5, row.cell().y() + 0.5, row.cell().z() + 0.5,
                     frame.slot(AT));
+            if (asBlocks) {
+                // The light table has drawn the block itself; only what the mouse finds there is left to say.
+                if (!frame.cutAway(row.cell().y() + 0.5)) {
+                    marks.add(new Mark(at[0], at[1], 2, () -> componentLines(projection, row, null), row.cell()));
+                }
+                continue;
+            }
             int argb = HoloDraw.fade(SystemsDisplayPresentation.markerArgb(family, condition, frame.seconds(),
                     frame.scene().accessibility()), strength);
             if (condition == Condition.NOMINAL) {

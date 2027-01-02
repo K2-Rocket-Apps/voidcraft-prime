@@ -23,6 +23,9 @@ import org.slf4j.LoggerFactory;
  *       added as light.</li>
  * </ul>
  *
+ * <p>and the three a ship standing on a console's light table is drawn with ({@link LightTable}):
+ * {@code voidcraft:light_hull}, {@code light_part} and {@code light_shield}.
+ *
  * <p><b>A shader that fails does not take the game with it.</b> Minecraft loads core shaders inside
  * one reload, and a program a driver refuses there throws out of the whole reload. Each of these is
  * therefore registered inside its own guard: one that fails to load is logged and left absent, and the
@@ -36,6 +39,9 @@ final class HologramShaders {
     private static ShaderInstance hull;
     private static ShaderInstance edge;
     private static ShaderInstance overlay;
+    private static ShaderInstance lightHull;
+    private static ShaderInstance lightPart;
+    private static ShaderInstance lightShield;
 
     private HologramShaders() {
     }
@@ -52,9 +58,15 @@ final class HologramShaders {
             hull = null;
             edge = null;
             overlay = null;
+            lightHull = null;
+            lightPart = null;
+            lightShield = null;
             load(context, "hologram_hull", DefaultVertexFormat.POSITION_COLOR_NORMAL, shader -> hull = shader);
             load(context, "hologram_edge", DefaultVertexFormat.POSITION_COLOR_NORMAL, shader -> edge = shader);
             load(context, "hologram_overlay", DefaultVertexFormat.POSITION_COLOR, shader -> overlay = shader);
+            load(context, "light_hull", DefaultVertexFormat.POSITION_COLOR_NORMAL, shader -> lightHull = shader);
+            load(context, "light_part", DefaultVertexFormat.POSITION_COLOR, shader -> lightPart = shader);
+            load(context, "light_shield", DefaultVertexFormat.POSITION_COLOR, shader -> lightShield = shader);
         });
     }
 
@@ -81,5 +93,20 @@ final class HologramShaders {
     /** @return the overlays' shader, when it loaded */
     static Optional<ShaderInstance> overlay() {
         return Optional.ofNullable(overlay);
+    }
+
+    /** @return the shader of a hull standing on a light table, when it loaded */
+    static Optional<ShaderInstance> lightHull() {
+        return Optional.ofNullable(lightHull);
+    }
+
+    /** @return the shader of a ship's systems on a light table, when it loaded */
+    static Optional<ShaderInstance> lightPart() {
+        return Optional.ofNullable(lightPart);
+    }
+
+    /** @return the shader of a ship's shield on a light table, when it loaded */
+    static Optional<ShaderInstance> lightShield() {
+        return Optional.ofNullable(lightShield);
     }
 }
