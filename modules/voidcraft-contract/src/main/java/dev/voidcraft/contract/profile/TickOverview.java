@@ -160,7 +160,7 @@ public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcU
             if (kind == null || kind == FocusKind.NONE || name == null || !name.equals(cleanName(name))
                     || meanUs < 0 || peakUs < meanUs || sharedUs < 0 || sharedUs > meanUs
                     || kind == FocusKind.SHIP && (id <= 0 || sharedUs != 0 || !ships.isEmpty())
-                    || kind == FocusKind.SYSTEM && (id >= TickWork.values().length || !name.isEmpty()
+                    || kind == FocusKind.SYSTEM && (id < 0 || id >= TickWork.values().length || !name.isEmpty()
                     || !systems.isEmpty() || ships.size() > SHIPS)) {
                 throw new IllegalArgumentException("invalid focus");
             }

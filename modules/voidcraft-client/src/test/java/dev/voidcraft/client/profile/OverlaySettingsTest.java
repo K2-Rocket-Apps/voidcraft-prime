@@ -139,6 +139,7 @@ class OverlaySettingsTest {
         assertEquals(d, OverlaySettings.parse(""));
         assertEquals(d, OverlaySettings.parse(null));
         assertEquals(d, OverlaySettings.parse("garbage"));
+        assertEquals(s, OverlaySettings.parse("\uFEFF" + s.save() + "\r\n"), "a byte order mark and a CRLF");
     }
 
     @Test

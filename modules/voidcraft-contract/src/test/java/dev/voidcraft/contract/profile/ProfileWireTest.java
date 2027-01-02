@@ -135,6 +135,9 @@ class ProfileWireTest {
                 0, List.of(), List.of()), "a system focus has no name");
         assertThrows(IllegalArgumentException.class, () -> new TickOverview.Focus(FocusKind.SHIP, 1, "", 5, 5, 1,
                 List.of(), List.of()), "a ship has no shared time");
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview.Focus(FocusKind.SYSTEM, -1, "", 5, 5, 0,
+                List.of(), List.of()), "no system has a negative id");
+        assertDoesNotThrow(() -> new TickOverview.Focus(FocusKind.SYSTEM, 0, "", 5, 5, 0, List.of(), List.of()));
     }
 
     @Test

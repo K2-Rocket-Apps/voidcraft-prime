@@ -88,7 +88,14 @@ public final class ProfileServer {
                 });
             });
         });
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> remove.accept(handler.player.getUUID()));
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            // A request queued just before the player left holds the connection, and with it the player and their
+            // level, until its task runs; a server that stops first never runs it.
+            pending.remove(handler);
+            remove.accept(handler.player.getUUID());
+        });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED
+                .register(server -> pending.clear());
         net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD
                 .register((player, from, to) -> remove.accept(player.getUUID()));
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> {

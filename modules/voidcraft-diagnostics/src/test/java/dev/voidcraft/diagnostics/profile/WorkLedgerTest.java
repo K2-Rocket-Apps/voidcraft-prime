@@ -362,9 +362,14 @@ class WorkLedgerTest {
             time.addAndGet(777);
             ledger.finish(200_000, -1, 3);
         }
-        // The constructor checks every sum; getting here proves they hold.
+        // The constructor checks every sum; getting here proves they hold. Each part, rounded down: Voidcraft's
+        // 40 ships of 999 + w ns and SPACE's 1,333 ns are 42,113 ns; Minecraft's 777 ns; nothing of the engine.
         var o = ledger.overview(FocusKind.SYSTEM, TickWork.SPACE.ordinal(), ShipLabels.NONE);
-        assertEquals(o.wallUs(), o.minecraftUs() + o.skiesUs() + o.voidcraftUs() + o.otherUs());
+        assertEquals(200, o.wallUs());
+        assertEquals(42, o.voidcraftUs());
+        assertEquals(0, o.minecraftUs());
+        assertEquals(0, o.skiesUs());
+        assertEquals(158, o.otherUs());
         assertEquals(8, o.moreShips());
         assertTrue(o.gcUs() > 0);
     }

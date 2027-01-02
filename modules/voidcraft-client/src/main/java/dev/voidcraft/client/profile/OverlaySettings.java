@@ -244,7 +244,8 @@ public record OverlaySettings(boolean on, double x, double y, double scale, int 
         if (text == null) {
             return DEFAULT;
         }
-        String line = text.strip();
+        // A file written by an editor that puts a byte order mark first (PowerShell 5's UTF8) reads the same.
+        String line = (text.startsWith("\uFEFF") ? text.substring(1) : text).strip();
         if (line.startsWith("v1,")) {
             return legacy(line);
         }

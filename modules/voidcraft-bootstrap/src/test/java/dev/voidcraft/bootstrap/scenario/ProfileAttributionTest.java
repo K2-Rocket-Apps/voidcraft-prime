@@ -78,8 +78,7 @@ class ProfileAttributionTest {
         assertEquals(4, overview.ships().size());
         assertEquals(0, overview.moreShips());
         assertEquals(overview.shipsUs(), overview.ships().stream().mapToInt(r -> r.meanUs()).sum());
-        assertEquals(overview.wallUs(), overview.minecraftUs() + overview.skiesUs() + overview.voidcraftUs()
-                + overview.otherUs());
+        assertEquals(0, overview.skiesUs(), "the in-process harness marks no ship engine work");
         assertEquals(true, overview.ships().stream().allMatch(r -> r.name().startsWith("Corvette ")),
                 overview.ships().toString());
         for (TickWork system : java.util.List.of(TickWork.DAMAGE, TickWork.PROPULSION, TickWork.HELM,
