@@ -1,0 +1,17 @@
+{
+    "blend": { "func": "add", "srcrgb": "srcalpha", "dstrgb": "1-srcalpha" },
+    "vertex": "voidcraft:pad_ui",
+    "fragment": "voidcraft:pad_cursor",
+    "attributes": [ "Position", "UV0" ],
+    "samplers": [ ],
+    "uniforms": [
+        { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+        { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+        { "name": "Size", "type": "float", "count": 2, "values": [1.0, 1.0] },
+        { "name": "Time", "type": "float", "count": 1, "values": [0.0] },
+        { "name": "Snap", "type": "float", "count": 1, "values": [0.0] },
+        { "name": "Pressed", "type": "float", "count": 1, "values": [0.0] },
+        { "name": "Framed", "type": "float", "count": 1, "values": [0.0] },
+        { "name": "Accent", "type": "float", "count": 3, "values": [0.31, 0.88, 1.0] }
+    ]
+}

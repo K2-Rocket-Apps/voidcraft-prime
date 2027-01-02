@@ -628,7 +628,7 @@ final class BridgeTactical {
         for (HoloPage tab : HoloPage.values()) {
             int i = tab.ordinal();
             Box at = new Box((int) Math.round(x + i * (tw + 2) * g.k), keyY, g.u(tw), keyH);
-            g.capped(at, Gamepad.hint(Pad.Action.ACCEPT, Integer.toString(i + 1)),
+            g.capped(at, keyOnly(Integer.toString(i + 1)),
                     upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
                     CYAN, page == tab, () -> show(tab));
         }
@@ -679,8 +679,8 @@ final class BridgeTactical {
             };
             int split = labels[i].indexOf(' ');
             if (split > 0) {
-                String cap = Gamepad.hint(i == 2 ? Pad.Action.TACTICAL_FIRE : Pad.Action.ACCEPT,
-                        labels[i].substring(0, split));
+                String cap = labels[i].substring(0, split);
+                cap = i == 2 ? Gamepad.hint(Pad.Action.TACTICAL_FIRE, cap) : keyOnly(cap);
                 g.capped(key, cap, labels[i].substring(split + 1), null,
                         colour[i], selected, actions[i]);
             } else {
@@ -690,6 +690,14 @@ final class BridgeTactical {
         if (g.h - y > g.u(40)) {
             footnotes(y + g.u(31), hover);
         }
+    }
+
+    /**
+     * The key that presses a button, and nothing while a controller is in hand: there A presses whichever one is
+     * picked, as the line below says once, and its picture on every button only took the room of their words.
+     */
+    private static String keyOnly(String key) {
+        return Gamepad.active() ? "" : key;
     }
 
     private void footnotes(int y, int hover) {
@@ -733,11 +741,10 @@ final class BridgeTactical {
         int y = box.bottom() - g.u(22);
         int x = box.x() + (int) (box.w() * .42);
         Box buttons = new Box(x, y, box.right() - x - 5, g.u(18));
-        g.key(cell(buttons, 0, 2, y, buttons.h()), Gamepad.active() ? Gamepad.hint(Pad.Action.ACCEPT, "")
-                + " CAM" : t("i_cam"), CYAN, false,
+        g.key(cell(buttons, 0, 2, y, buttons.h()), Gamepad.active() ? "CAM" : t("i_cam"), CYAN, false,
                 () -> show(HoloPage.VIEW));
-        g.key(cell(buttons, 1, 2, y, buttons.h()), Gamepad.active() ? Gamepad.hint(Pad.Action.ACCEPT, "")
-                + " HOLOGRAM" : t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
+        g.key(cell(buttons, 1, 2, y, buttons.h()), Gamepad.active() ? "HOLOGRAM" : t("y_hologram"), CYAN, false,
+                () -> show(HoloPage.TARGET));
     }
 
     private void popup() {

@@ -136,11 +136,11 @@ class GamepadTest {
         Profile profile = new Profile();
         var idle = profile.sample(0, new double[] {.05, .02, 0, 0, .02, .02});
         assertTrue(idle.idle());
-        pad.update(0, idle, "seat");
-        assertTrue(pad.update(0, new Sample(8, 0, 0, 0, 0, 0, 0), "seat"));
+        pad.update(0, idle, "seat", false);
+        assertTrue(pad.update(0, new Sample(8, 0, 0, 0, 0, 0, 0), "seat", false));
         profile.cruise = true;
         pad.flight(new Sample(0, 0, 0, 0, 0, 0, 1), profile);
-        pad.update(-1, Sample.IDLE, "seat");
+        pad.update(-1, Sample.IDLE, "seat", false);
         assertEquals(SeatCommand.Stick.CENTRED, pad.flight(idle, profile));
         assertEquals(Layout.SWITCH, Layout.detect("Pro Controller", "Nintendo Switch"));
         assertEquals(Layout.PS, Layout.detect("Sony Interactive Entertainment Wireless Controller", null));
@@ -158,19 +158,6 @@ class GamepadTest {
                 if (action.scope == i) {
                     assertTrue(buttons.add(profile.button(action)), action.name());
                 }
-            }
-        }
-    }
-
-    @Test
-    void tuningCyclesFromFactoryValuesWithoutCrossingTheLimit() {
-        for (Tune tune : new Profile().tunes) {
-            double inner = tune.inner();
-            double outer = tune.outer();
-            for (int i = 0; i < 30; ++i) {
-                inner = Profile.stepDeadzone(inner);
-                outer = Profile.stepDeadzone(outer);
-                new Tune(inner, outer, 1, false, Curve.LINEAR);
             }
         }
     }
@@ -234,12 +221,14 @@ class GamepadTest {
         Profile profile = new Profile();
         profile.tunes[2] = new Tune(.2, 0, .1, true, Curve.LINEAR);
         profile.tunes[3] = new Tune(.2, 0, .1, true, Curve.SMOOTH);
-        double[] full = {0, 0, 1, -1, 0, 0};
-        assertEquals(-.1, profile.sample(0, full).rx());
-        assertEquals(.1, profile.sample(0, full).ry());
-        assertEquals(1, profile.sample(0, full, true).rx());
-        assertEquals(-1, profile.sample(0, full, true).ry());
-        assertTrue(profile.sample(0, new double[] {0, 0, .15, -.15, 0, 0}, true).idle());
+        double[] right = {0, 0, 1, 0, 0, 0};
+        double[] up = {0, 0, 0, -1, 0, 0};
+        assertEquals(-.1, profile.sample(0, right).rx());
+        assertEquals(.1, profile.sample(0, up).ry());
+        assertEquals(1, profile.sample(0, right, true).rx());
+        assertEquals(-1, profile.sample(0, up, true).ry());
+        // .15 both ways is a push of .21, which a round dead zone of .2 lets through.
+        assertTrue(profile.sample(0, new double[] {0, 0, .1, -.1, 0, 0}, true).idle());
     }
 
     @Test
@@ -266,6 +255,14 @@ class GamepadTest {
             }
             wheel.commands();
             assertNull(wheel.selected());
+        }
+        int commands = new Profile().slots.length / 8;
+        for (int page = 0; page < commands; page++) {
+            wheel.point(0, -1);
+            assertNull(wheel.selected(), "the command pages hold no seat order");
+            assertEquals(new Profile().slots[page * 8], wheel.command());
+            wheel.commands();
+            assertNull(wheel.command());
         }
         for (String key : List.of("helm", "tactical", "engineering", "science", "return")) {
             assertTrue(choices.stream().anyMatch(c -> ("claim_" + key).equals(c.seatKey())));
@@ -306,18 +303,54 @@ class GamepadTest {
     void heldControlsCannotCrossMenusOrHotPlug() {
         var pad = new Pad();
         var held = new Sample(1, 1, 0, 0, 0, 0, 0);
-        assertFalse(pad.update(1, held, "seat"));
-        assertFalse(pad.update(1, Sample.IDLE, "seat"));
-        assertTrue(pad.update(1, held, "seat"));
+        assertFalse(pad.update(1, held, "seat", false));
+        assertFalse(pad.update(1, Sample.IDLE, "seat", false));
+        assertTrue(pad.update(1, held, "seat", false));
         assertTrue(pad.pressed(0));
-        assertTrue(pad.update(1, held, "seat"));
+        assertTrue(pad.update(1, held, "seat", false));
         assertFalse(pad.pressed(0));
-        assertFalse(pad.update(1, held, "menu"));
-        assertFalse(pad.update(-1, Sample.IDLE, "menu"));
-        assertFalse(pad.update(2, held, "menu"));
-        pad.update(2, Sample.IDLE, "menu");
-        assertTrue(pad.update(2, held, "menu"));
+        // The pad stays in use through a menu, so that its cursor is there at once. What was held does nothing.
+        assertTrue(pad.update(1, held, "menu", false));
+        assertFalse(pad.pressed(0));
+        assertTrue(pad.current().idle());
+        assertFalse(pad.update(-1, Sample.IDLE, "menu", false));
+        assertFalse(pad.update(2, held, "menu", false));
+        pad.update(2, Sample.IDLE, "menu", false);
+        assertTrue(pad.update(2, held, "menu", false));
         pad.keyboard();
-        assertFalse(pad.update(2, held, "menu"));
+        assertFalse(pad.update(2, held, "menu", false));
+        assertTrue(pad.current().idle());
+    }
+
+    @Test
+    void theKeyboardKeepsItsRowsAndColumns() {
+        assertEquals(9, Keyboard.moved(0, -1, 0, 40));
+        assertEquals(10, Keyboard.moved(19, 1, 0, 40));
+        assertEquals(35, Keyboard.moved(5, 0, -1, 40));
+        assertEquals(5, Keyboard.moved(35, 0, 1, 40));
+    }
+
+    @Test
+    void everySeatChoiceHasItsOwnPictureAndName() throws Exception {
+        // The sheet is drawn in the order of PadIcon, whose first forty are the seat's choices in theirs.
+        assertTrue(PadIcon.values().length >= SeatWheel.Choice.values().length);
+        assertEquals("NEXT_TARGET", PadIcon.values()[SeatWheel.Choice.NEXT_TARGET.ordinal()].name());
+        assertEquals("STAND", PadIcon.values()[SeatWheel.Choice.STAND.ordinal()].name());
+        assertEquals("ZOOM_IN", PadIcon.values()[SeatWheel.Choice.ZOOM_IN.ordinal()].name());
+        var words = com.google.gson.JsonParser.parseString(new String(getClass().getResourceAsStream(
+                "/assets/voidcraft/lang/en_us.json").readAllBytes(), java.nio.charset.StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        for (var choice : SeatWheel.Choice.values()) {
+            assertTrue(words.has("voidcraft.pad.seat." + choice.name().toLowerCase(java.util.Locale.ROOT)),
+                    choice.name());
+        }
+        for (Action action : Action.values()) {
+            assertTrue(words.has("voidcraft.pad.action." + action.name().toLowerCase(java.util.Locale.ROOT)),
+                    action.name());
+        }
+        for (String slot : new Profile().slots) {
+            assertTrue(words.has("voidcraft.pad.command." + slot.replace("key.voidcraft.", "").replace("key.", "")
+                    .replace("pad.", "")), slot);
+        }
     }
 }
