@@ -1,0 +1,165 @@
+package dev.voidcraft.adapter.fabric.client.economy;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * The client half of {@code scripts/survival-economy-smoke.sh}. Copied in for one run and removed afterwards. It
+ * acts only as a player can: it types commands, clicks slots of the open chest screen and closes it, and it reads
+ * the tooltip the game itself builds. The server decides every price and every trade.
+ */
+public final class EconomyWitness {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/economy-smoke");
+
+    private static long sequence;
+    private static int ticks;
+    private static int busy;
+    private static int misses;
+
+    private EconomyWitness() {
+    }
+
+    /** Registers the tick that reads {@code econ-requests.txt}. */
+    public static void register() {
+        LOGGER.info("ECON harness installed");
+        ClientTickEvents.END_CLIENT_TICK.register(EconomyWitness::tick);
+    }
+
+    private static void tick(Minecraft client) {
+        if (client.level == null || client.player == null || client.gameMode == null) {
+            return;
+        }
+        ticks++;
+        if (busy > 0) {
+            busy--;
+        } else if (ticks % 4 == 0) {
+            request(client);
+        }
+    }
+
+    private static void request(Minecraft client) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(client.gameDirectory.toPath().resolve("econ-requests.txt"),
+                    StandardCharsets.UTF_8);
+        } catch (IOException missing) {
+            return;
+        }
+        String name = client.player.getGameProfile().getName();
+        for (String line : lines) {
+            String[] parts = line.trim().split("\\s+");
+            if (parts.length < 2) {
+                continue;
+            }
+            long at;
+            try {
+                at = Long.parseLong(parts[0]);
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (at <= sequence) {
+                continue;
+            }
+            if (!act(client, name, at, parts)) {
+                return;
+            }
+            sequence = at;
+            misses = 0;
+            LOGGER.info("ECON-REQUEST player={} {} {}", name, at, parts[1]);
+            busy = 4;
+            return;
+        }
+    }
+
+    /** @return false when the screen is not ready yet and the same line should be tried again */
+    private static boolean act(Minecraft client, String name, long at, String[] parts) {
+        String verb = parts[1];
+        switch (verb) {
+            case "command" -> {
+                String command = Arrays.stream(parts, 2, parts.length).collect(Collectors.joining(" "));
+                client.player.connection.sendCommand(command);
+                return true;
+            }
+            case "slot" -> {
+                client.player.getInventory().selected = Integer.parseInt(parts[2]);
+                return true;
+            }
+            case "screen" -> {
+                if (client.screen instanceof AbstractContainerScreen<?> open
+                        && open.getTitle().getString().startsWith(parts[2].replace('_', ' '))) {
+                    LOGGER.info("ECON-SCREEN player={} title=\"{}\"", name, open.getTitle().getString());
+                    return true;
+                }
+                return waitFor(client, name, at, verb);
+            }
+            case "click", "quick" -> {
+                if (!(client.screen instanceof AbstractContainerScreen<?>)) {
+                    return waitFor(client, name, at, verb);
+                }
+                int from = Integer.parseInt(parts[2]);
+                int to = parts.length > 3 ? Integer.parseInt(parts[3]) : from;
+                for (int slot = from; slot <= to; slot++) {
+                    client.gameMode.handleInventoryMouseClick(client.player.containerMenu.containerId, slot, 0,
+                            "quick".equals(verb) ? ClickType.QUICK_MOVE : ClickType.PICKUP, client.player);
+                }
+                return true;
+            }
+            case "close" -> {
+                if (client.player.containerMenu != client.player.inventoryMenu) {
+                    client.player.closeContainer();
+                }
+                client.setScreen(null);
+                return true;
+            }
+            case "tooltip" -> {
+                ItemStack held = client.player.getMainHandItem();
+                String text = held.getTooltipLines(client.player, TooltipFlag.NORMAL).stream()
+                        .map(Component::getString).collect(Collectors.joining(" | "));
+                LOGGER.info("ECON-TOOLTIP player={} item={} count={} lines=\"{}\"", name,
+                        BuiltInRegistries.ITEM.getKey(held.getItem()), held.getCount(), text);
+                return true;
+            }
+            case "inventory" -> {
+                StringBuilder seen = new StringBuilder();
+                for (ItemStack stack : client.player.getInventory().items) {
+                    if (!stack.isEmpty()) {
+                        seen.append(BuiltInRegistries.ITEM.getKey(stack.getItem())).append('x')
+                                .append(stack.getCount()).append(' ');
+                    }
+                }
+                LOGGER.info("ECON-INVENTORY player={} {}", name, seen.toString().trim());
+                return true;
+            }
+            default -> {
+                LOGGER.info("ECON-SKIP player={} {} {}", name, at, verb);
+                return true;
+            }
+        }
+    }
+
+    private static boolean waitFor(Minecraft client, String name, long at, String verb) {
+        misses++;
+        if (misses > 60) {
+            LOGGER.info("ECON-MISS player={} {} {} screen={}", name, at, verb,
+                    client.screen == null ? "none" : client.screen.getTitle().getString());
+            return true;
+        }
+        busy = 2;
+        return false;
+    }
+}

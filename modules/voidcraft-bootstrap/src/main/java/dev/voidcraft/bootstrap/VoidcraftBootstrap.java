@@ -770,6 +770,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         dev.voidcraft.adapter.fabric.farhull.FarHullNetworking.register(() -> farHulls);
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.registerNetworking();
+        dev.voidcraft.bootstrap.economy.EconomyHost.register();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);
@@ -5368,6 +5369,11 @@ public final class VoidcraftBootstrap implements ModInitializer {
             farHullRuntime.tick();
             timing.unassigned();
         }
+        // The Survival economy's prices to newly listening clients and its expired listings (ADR-0196): players'
+        // trade, not simulation, so before the developer timescale can skip the solve.
+        timing.next(3, TickWork.ECONOMY);
+        dev.voidcraft.bootstrap.economy.EconomyHost.tick(server);
+        timing.unassigned();
         var remoteTerrain = dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.running();
         if (remoteTerrain != null) {
             timing.next(3, TickWork.REMOTE_TERRAIN);

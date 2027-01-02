@@ -1,0 +1,137 @@
+# Voidcraft server sell prices: the hand-set raw goods (Issue #956, docs/economy.md).
+#
+# Every price follows one number, the mining hour (config/voidcraft-economy.properties, mining_hour_credits,
+# 1,000 credits by default): what one hour of normal mining earns when sold to the server.
+#
+# A line is:  <item or #tag>  <how many a normal player gathers in an hour of doing just that>  [share]
+# and one of them sells for  share x mining hour / count.  The share (1 when left out) is what an hour of that
+# activity is worth against an hour of normal mining. Everything not named here is priced from its recipe
+# (ingredients plus a 5 to 9 percent bonus), from what it turns into (90 percent), or at the floor.
+
+# --- Mining: these ten are found together in one mining hour, and their shares add up to about one hour.
+minecraft:cobblestone           20000
+minecraft:cobbled_deepslate     20000
+minecraft:coal                  1000
+minecraft:raw_iron              333
+minecraft:raw_copper            1500
+minecraft:raw_gold              150
+minecraft:redstone              1000
+minecraft:lapis_lazuli          667
+minecraft:diamond               17
+minecraft:emerald               20
+
+# --- Other blocks and minerals.
+minecraft:dirt                  4000    0.1
+minecraft:sand                  3000    0.3
+minecraft:red_sand              3000    0.3
+minecraft:gravel                3000    0.3
+minecraft:flint                 800     0.3
+minecraft:clay_ball             800     0.4
+minecraft:netherrack            6000    0.2
+minecraft:blackstone            3000    0.3
+minecraft:basalt                3000    0.2
+minecraft:soul_sand             3000    0.3
+minecraft:end_stone             4000    0.5
+minecraft:obsidian              200     0.5
+minecraft:ice                   2000    0.3
+minecraft:snowball              2000    0.2
+minecraft:glowstone_dust        800     0.6
+minecraft:quartz                400     0.8
+minecraft:amethyst_shard        300     0.5
+minecraft:ancient_debris        4
+
+# --- Wood: one price for every log and stem.
+#minecraft:logs                 600     0.5
+
+# --- Farming.
+minecraft:wheat                 1500    0.5
+minecraft:carrot                2000    0.5
+minecraft:potato                2000    0.5
+minecraft:beetroot              1500    0.5
+minecraft:sugar_cane            2500    0.5
+minecraft:melon_slice           3000    0.5
+minecraft:pumpkin               800     0.5
+minecraft:cocoa_beans           1500    0.5
+minecraft:nether_wart           1500    0.5
+minecraft:bamboo                4000    0.3
+minecraft:cactus                2000    0.4
+minecraft:kelp                  4000    0.3
+minecraft:egg                   300     0.3
+minecraft:apple                 100     0.3
+minecraft:honeycomb             200     0.5
+
+# --- Mob drops.
+minecraft:rotten_flesh          800     0.4
+minecraft:bone                  600     0.5
+minecraft:string                600     0.5
+minecraft:spider_eye            300     0.5
+minecraft:gunpowder             400     0.6
+minecraft:ender_pearl           120     0.8
+minecraft:blaze_rod             200     0.8
+minecraft:slime_ball            400     0.6
+minecraft:leather               300     0.6
+minecraft:feather               400     0.4
+minecraft:ink_sac               400     0.4
+minecraft:white_wool            600     0.4
+minecraft:ghast_tear            20      0.6
+minecraft:phantom_membrane      60      0.6
+minecraft:prismarine_shard      400     0.6
+minecraft:prismarine_crystals   200     0.6
+minecraft:shulker_shell         30
+minecraft:beef                  300     0.4
+minecraft:porkchop              300     0.4
+minecraft:chicken               300     0.4
+minecraft:mutton                300     0.4
+minecraft:cod                   200     0.4
+minecraft:salmon                200     0.4
+
+# --- Rare finds.
+minecraft:nether_star           0.25
+minecraft:elytra                0.2
+minecraft:totem_of_undying      15      0.8
+minecraft:heart_of_the_sea      0.5
+minecraft:nautilus_shell        10      0.6
+minecraft:trident               1       0.8
+minecraft:echo_shard            8       0.8
+minecraft:enchanted_book        30      0.6
+minecraft:dragon_egg            0.05
+# Smithing templates copy themselves (one and 7 diamonds make two), so a recipe alone never prices them.
+minecraft:netherite_upgrade_smithing_template 0.5
+#minecraft:trim_templates       1
+
+# --- Anything else: 40,000 of it are one mining hour (a flower, a vine, a block of this mod with no recipe).
+floor 40000
+
+# --- Never sold: nothing in Survival makes these.
+exclude minecraft:air
+exclude minecraft:bedrock
+exclude minecraft:barrier
+exclude minecraft:light
+exclude minecraft:command_block
+exclude minecraft:chain_command_block
+exclude minecraft:repeating_command_block
+exclude minecraft:command_block_minecart
+exclude minecraft:structure_block
+exclude minecraft:structure_void
+exclude minecraft:jigsaw
+exclude minecraft:debug_stick
+exclude minecraft:knowledge_book
+exclude minecraft:spawner
+exclude minecraft:budding_amethyst
+exclude minecraft:end_portal_frame
+exclude minecraft:reinforced_deepslate
+exclude minecraft:petrified_oak_slab
+exclude minecraft:farmland
+exclude minecraft:dirt_path
+exclude minecraft:frogspawn
+exclude minecraft:suspicious_sand
+exclude minecraft:suspicious_gravel
+exclude minecraft:infested_stone
+exclude minecraft:infested_cobblestone
+exclude minecraft:infested_stone_bricks
+exclude minecraft:infested_mossy_stone_bricks
+exclude minecraft:infested_cracked_stone_bricks
+exclude minecraft:infested_chiseled_stone_bricks
+exclude minecraft:infested_deepslate
+exclude minecraft:player_head
+exclude minecraft:bundle
