@@ -528,7 +528,11 @@ public final class DamageEngine implements ShipLifecycleListener {
             // target's own space with its impact, so a resolve deferred to a later tick finds the same cells of hers.
             Optional<ModelPoint> localCentre = request.blastShell().isPresent()
                     ? request.blastCentre().map(bound.frame()::toModel) : Optional.empty();
-            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, localCentre, tick);
+            // ADR-0108 Amendment 2: the hull cell a round's path met behind the face is hers, taken through the same
+            // bound frame as its impact, so a resolve on a later tick finds that cell of hers wherever she has gone.
+            Optional<ModelPoint> localCarry = request.carryCentre().map(bound.frame()::toModel);
+            localCarry.ifPresent(ModelPoint::containingCell);
+            queued = state.enqueue(request, localImpact, localOrigin, localIncoming, localCentre, localCarry, tick);
         } catch (IllegalArgumentException invalidGeometry) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INVALID_HIT, request.ship()));
@@ -925,7 +929,8 @@ public final class DamageEngine implements ShipLifecycleListener {
                 // The shooter's answer, after the commit observers: it is told only what committed.
                 notifyOutcome(new DamageOutcomeObserver.DamageOutcome(
                         value.queued(), Optional.of(settled.plan()),
-                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick, nextSequence));
+                        value.shieldImpact().map(PlannedShieldImpact::outcome), Optional.empty(), tick, nextSequence,
+                        value.carried()));
                 notifyCommitObservers(settled.plan(), null);
             } finally {
                 probe.leave();
@@ -1136,6 +1141,19 @@ public final class DamageEngine implements ShipLifecycleListener {
             absorbCap = shieldImpact.orElseThrow().outcome().absorbedEnergy();
             bypassPermille = shieldImpact.orElseThrow().outcome().bypassPermille();
         }
+        // ADR-0108 Amendment 2 (the owner's rule, 2026-12-31): a torpedo or missile that collapses the face it struck
+        // sends what is left to the hull cell its own path meets behind the skin, once, as a blast of only that
+        // energy. The point is hers (kept in her cells at submit), so a hull that moved since is struck in the same
+        // cell. A face that holds, a face this round did not collapse, and a round with no hull behind the skin
+        // leave the blast at the skin, as before.
+        boolean collapsedHere = shieldImpact.isPresent() && shieldImpact.orElseThrow().outcome().collapsedThisImpact();
+        Optional<ModelPoint> carried = collapsedHere
+                && EnergyAccount.afterShield(queued.request().energy(), absorbCap, bypassPermille).residual() > 0
+                ? queued.localCarryCentre() : Optional.empty();
+        if (carried.isPresent()) {
+            blastCentre = Optional.of(bound.frame().toWorld(carried.orElseThrow()));
+        }
+        ModelPoint localStrike = carried.orElse(queued.localImpact());
         // ADR-0148: what got past the shield may meet a polarized hull section or a breach field.
         Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact = Optional.empty();
         int fieldCap = 0;
@@ -1147,7 +1165,7 @@ public final class DamageEngine implements ShipLifecycleListener {
                     || queued.request().ingress() != DamageIngress.PRIMARY
                     ? Optional.empty() : Optional.of(queued.localOrigin());
             fieldImpact = hullFields.orElseThrow().planImpact(
-                    bound.ship(), queued.localImpact(), localOrigin, residual, tick);
+                    bound.ship(), localStrike, localOrigin, residual, tick);
             fieldCap = fieldImpact.map(dev.voidcraft.domain.hullfield.PlannedFieldImpact::absorbed).orElse(0);
         }
         long attemptSequence = state.nextAttemptSequence(key);
@@ -1181,7 +1199,7 @@ public final class DamageEngine implements ShipLifecycleListener {
         List<BodyInterception.Share> personnel = pipeline.lastPersonnelShares();
         return DamageResult.of(new Resolved(
                 queued, bound, planned.orElseThrow(), shieldHit, shieldImpact, fieldImpact, personnel,
-                pipeline.lastTail()));
+                pipeline.lastTail(), carried));
     }
 
     /**
@@ -1713,10 +1731,12 @@ public final class DamageEngine implements ShipLifecycleListener {
             Optional<PlannedShieldImpact> shieldImpact,
             Optional<dev.voidcraft.domain.hullfield.PlannedFieldImpact> fieldImpact,
             List<BodyInterception.Share> personnel,
-            Optional<DamagePipeline.RayTail> tail) {
+            Optional<DamagePipeline.RayTail> tail,
+            Optional<ModelPoint> carried) {
 
         private Resolved {
             personnel = List.copyOf(personnel);
+            Objects.requireNonNull(carried, "carried");
             Objects.requireNonNull(queued, "queued");
             Objects.requireNonNull(bound, "bound");
             Objects.requireNonNull(plan, "plan");

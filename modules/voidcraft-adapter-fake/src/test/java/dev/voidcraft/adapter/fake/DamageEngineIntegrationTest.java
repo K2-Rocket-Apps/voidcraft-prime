@@ -11,6 +11,7 @@ import dev.voidcraft.domain.component.CausalJournalLimits;
 import dev.voidcraft.domain.component.ComponentRegistry;
 import dev.voidcraft.domain.component.ComponentTypeCatalog;
 import dev.voidcraft.domain.damage.DamageEngine;
+import dev.voidcraft.domain.damage.DamageOutcomeObserver;
 import dev.voidcraft.domain.damage.DamageState;
 import dev.voidcraft.domain.damage.ProductionMaterialCatalog;
 import dev.voidcraft.domain.power.PowerAllocationSystem;
@@ -76,6 +77,7 @@ import dev.voidcraft.model.telemetry.CausalSeverity;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.TopologyInvalidation;
+import java.util.ArrayList;
 import dev.voidcraft.model.damage.BodyInterception;
 import dev.voidcraft.model.damage.PersonnelEffect;
 import dev.voidcraft.model.weapon.EntityImpactPort;
@@ -466,6 +468,301 @@ class DamageEngineIntegrationTest {
                 trace.terminalFault().orElse(null) == DamageFaultCode.PROTECTED
                 && trace.stages().stream().anyMatch(stage ->
                         stage.detail().contains("reason=CLAIM_CHANGED"))));
+    }
+
+    /**
+     * ADR-0108 Amendment 2 (the owner's rule, 2026-12-31): a torpedo that collapses the face it struck sends what is
+     * left to the hull where its path meets it, as one blast with only that energy. The round comes straight down onto
+     * {@link #MIDDLE} and meets the dorsal bubble well above the plate, out of reach of its radius-1 blast there.
+     */
+    @Test
+    void aTorpedoThatCollapsesTheFaceSendsWhatIsLeftToTheHullWhereItsPathMeetsIt() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(500);
+        WorldPoint[] path = dorsalPathOnto(fixture);
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, path, 2_000, 1L)
+                .withCarryCentre(middlePoint(fixture))).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertTrue(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed(),
+                "the torpedo broke the face");
+        assertFalse(sampleMiddle(fixture), "and what was left went off at the hull, where its path met it");
+        dev.voidcraft.model.damage.EnergyAccount energy = fixture.engine().pipeline(fixture.ship()).orElseThrow()
+                .lastCommit().orElseThrow().plan().energy();
+        assertEquals(2_000, energy.incoming());
+        assertEquals(500, energy.shieldAbsorbed(), "the face took what it held");
+        assertEquals(1_500, energy.residual(), "and only the rest reached the hull: " + energy);
+        assertEquals(energy.incoming(), energy.shieldAbsorbed() + energy.fieldAbsorbed() + energy.residual());
+        assertEquals(1, fixture.engine().traces(fixture.ship()).size(), "one round, one hit");
+    }
+
+    /**
+     * The engine itself says which outcome carried and where to (torpedowire): the presentation that shows a round
+     * going through the face reads this, and decides nothing of its own.
+     */
+    @Test
+    void theOutcomeNamesTheHullCellOnlyWhenTheRoundWasCarried() {
+        Fixture collapsing = fixture(ProtectionPolicy.ALLOW_ALL);
+        collapsing.raiseDorsalShield(500);
+        List<DamageOutcomeObserver.DamageOutcome> carried = new ArrayList<>();
+        collapsing.engine().addOutcomeObserver(carried::add);
+        collapsing.engine().submit(DamageOrigin.SERVER, torpedo(collapsing, dorsalPathOnto(collapsing), 2_000, 1L)
+                .withCarryCentre(middlePoint(collapsing))).orElseThrow();
+        collapsing.resolveAndCommit();
+
+        Fixture holding = fixture(ProtectionPolicy.ALLOW_ALL);
+        holding.raiseDorsalShield(10_000);
+        List<DamageOutcomeObserver.DamageOutcome> held = new ArrayList<>();
+        holding.engine().addOutcomeObserver(held::add);
+        holding.engine().submit(DamageOrigin.SERVER, torpedo(holding, dorsalPathOnto(holding), 2_000, 1L)
+                .withCarryCentre(middlePoint(holding))).orElseThrow();
+        holding.resolveAndCommit();
+
+        Fixture bare = fixture(ProtectionPolicy.ALLOW_ALL);
+        bare.raiseDorsalShield(500);
+        List<DamageOutcomeObserver.DamageOutcome> skin = new ArrayList<>();
+        bare.engine().addOutcomeObserver(skin::add);
+        bare.engine().submit(DamageOrigin.SERVER, torpedo(bare, dorsalPathOnto(bare), 2_000, 1L)).orElseThrow();
+        bare.resolveAndCommit();
+
+        assertEquals(1, carried.size());
+        assertTrue(carried.get(0).committed());
+        assertEquals(Optional.of(centre(MIDDLE)), carried.get(0).carriedTo(), "the collapse carried to MIDDLE");
+        assertEquals(1, held.size());
+        assertEquals(Optional.empty(), held.get(0).carriedTo(), "a face that holds carries nothing");
+        assertEquals(1, skin.size());
+        assertEquals(Optional.empty(), skin.get(0).carriedTo(), "no hull point behind the skin carries nothing");
+    }
+
+    /**
+     * A torpedo that collapses the face carries what is left to the hull (ADR-0108 Amendment 2), and a PS-01 field
+     * worn on that deck is a radial contact of that blast like any other (ADR-0195): sampled round the blast's own
+     * centre, the hull cell, and paid only out of what got past the ship's face, never out of the round's full energy.
+     * The wearer's field takes its whole-EU capacity once, debited and published once, after the hull commit. A face
+     * that holds, or a collapse with no hull point behind the skin, leaves the blast at the skin, off her hull, and
+     * the same wearer is not reached.
+     */
+    @Test
+    void aCarriedTorpedoMeetsAPersonalFieldOnTheDeckOnlyWithWhatGotPastTheFace() {
+        Fixture carried = fixture(ProtectionPolicy.ALLOW_ALL);
+        carried.raiseDorsalShield(500);
+        FieldPort wearer = new FieldPort();
+        carried.engine().useEntities(wearer);
+        List<DamageOutcomeObserver.DamageOutcome> outcomes = new ArrayList<>();
+        carried.engine().addOutcomeObserver(outcomes::add);
+        carried.engine().submit(DamageOrigin.SERVER, torpedo(carried, dorsalPathOnto(carried), 2_000, 1L)
+                .withCarryCentre(middlePoint(carried))).orElseThrow();
+        carried.resolveAndCommit();
+
+        assertEquals(List.of(middlePoint(carried)), wearer.splashCentres, "the field is sought round the hull cell");
+        assertEquals(16, wearer.spent, "the field took its capacity, once");
+        assertEquals(1, wearer.published);
+        assertEquals(0, wearer.rolledBack);
+        dev.voidcraft.model.damage.EnergyAccount energy = carried.engine().pipeline(carried.ship()).orElseThrow()
+                .lastCommit().orElseThrow().plan().energy();
+        assertEquals(2_000, energy.incoming());
+        assertEquals(500, energy.shieldAbsorbed(), "the ship's face took what it held");
+        assertEquals(1_500, energy.residual(), "and the field was paid out of the rest: " + energy);
+        assertEquals(16, energy.personnelAbsorbed(), "inside the residual, not beside it");
+        assertFalse(sampleMiddle(carried), "what was left after the field still broke the plate");
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.of(centre(MIDDLE)), outcomes.get(0).carriedTo());
+        assertEquals(0L, outcomes.get(0).nextSequence(), "a blast hands nothing on to a continued ray");
+
+        Fixture holding = fixture(ProtectionPolicy.ALLOW_ALL);
+        holding.raiseDorsalShield(10_000);
+        FieldPort held = new FieldPort();
+        holding.engine().useEntities(held);
+        holding.engine().submit(DamageOrigin.SERVER, torpedo(holding, dorsalPathOnto(holding), 2_000, 1L)
+                .withCarryCentre(middlePoint(holding))).orElseThrow();
+        holding.resolveAndCommit();
+        assertEquals(0, held.spent, "a face that holds keeps the round off the wearer");
+        assertEquals(0, held.published);
+
+        Fixture bare = fixture(ProtectionPolicy.ALLOW_ALL);
+        bare.raiseDorsalShield(500);
+        FieldPort skin = new FieldPort();
+        bare.engine().useEntities(skin);
+        bare.engine().submit(DamageOrigin.SERVER, torpedo(bare, dorsalPathOnto(bare), 2_000, 1L)).orElseThrow();
+        bare.resolveAndCommit();
+        assertEquals(0, skin.spent, "a blast at the skin, off her hull, does not reach the wearer on her deck");
+        assertEquals(0, skin.published);
+    }
+
+    /** The same round without a hull point behind the face: what is left is spent at the skin, out of reach. */
+    @Test
+    void aCollapsingTorpedoWithNoHullOnItsPathSpendsWhatIsLeftAtTheSkin() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(500);
+        WorldPoint[] path = dorsalPathOnto(fixture);
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, path, 2_000, 1L)).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertTrue(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed());
+        assertTrue(sampleMiddle(fixture), "a blast at the skin does not reach the plate");
+    }
+
+    /** A face that holds stops the round as before, whatever hull lies behind it. */
+    @Test
+    void aFaceThatHoldsStillStopsATorpedoThatCarriesAHullPoint() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(10_000);
+        WorldPoint[] path = dorsalPathOnto(fixture);
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, path, 2_000, 1L)
+                .withCarryCentre(middlePoint(fixture))).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertFalse(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed());
+        assertEquals(8_000.0, fixture.regionCharge(ShieldRegion.DORSAL), 1.0e-9, "the face took the whole round");
+        assertTrue(sampleMiddle(fixture), "and nothing reached the hull");
+    }
+
+    /**
+     * The owner's rule is for a round that breaks the face. A frequency-matched round that slips part of its energy
+     * past a face that stays up is not carried: what slipped past still goes off at the skin, as before the rule
+     * (left for the owner to choose; ADR-0108 Amendment 2).
+     */
+    @Test
+    void aFrequencyMatchedTorpedoThatLeavesTheFaceUpIsNotCarried() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(10_000);
+        double radiated = fixture.shields().snapshot(fixture.ship()).orElseThrow()
+                .region(ShieldRegion.DORSAL).frequency();
+        int matched = (int) Math.max(ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                Math.min(ShieldFrequencyTuning.MAX_FREQUENCY_DECI_GHZ, Math.round(radiated * 10.0)));
+        WorldPoint[] path = dorsalPathOnto(fixture);
+        DamageRequest round = torpedo(fixture, path, 2_000, 1L);
+        round = new DamageRequest(round.ship(), round.frameVersion(), round.impact(), round.origin(),
+                round.incoming(), round.energy(), matched, round.kind(), round.ingress(),
+                round.blastRadiusCells(), round.maxTravelCells(), round.causeRef(), round.sequence(),
+                round.provenance()).withCarryCentre(middlePoint(fixture));
+        fixture.engine().submit(DamageOrigin.SERVER, round).orElseThrow();
+        fixture.resolveAndCommit();
+
+        dev.voidcraft.model.damage.EnergyAccount energy = fixture.engine().pipeline(fixture.ship()).orElseThrow()
+                .lastCommit().orElseThrow().plan().energy();
+        assertTrue(energy.bypassed() > 0, "the matched round slipped part of itself past the face: " + energy);
+        assertTrue(energy.residual() > 0, "so something was left over: " + energy);
+        assertFalse(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed(),
+                "and the face stayed up");
+        assertTrue(sampleMiddle(fixture), "so what was left went off at the skin, out of reach of the plate");
+    }
+
+    /**
+     * The hull point is hers: a ship that moves between the round's detonation and a resolve on a later tick is
+     * struck in the same cell of hers, not where the cell stood in the world.
+     */
+    @Test
+    void aShipThatMovesBeforeTheResolveIsStruckInTheSameCellOfHers() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(500);
+        WorldPoint[] path = dorsalPathOnto(fixture);
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, path, 2_000, 1L)
+                .withCarryCentre(middlePoint(fixture))).orElseThrow();
+        WorldPoint anchor = fixture.world().frameOf(fixture.ship()).worldAnchor();
+        fixture.world().reposition(fixture.ship(), new WorldPoint(anchor.x() + 3.0, anchor.y(), anchor.z()),
+                dev.voidcraft.model.space.Rotation.IDENTITY);
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+
+        assertFalse(sampleMiddle(fixture), "the cell the round's path met is the one destroyed");
+        BlockCell underTheOldPoint = new BlockCell(MIDDLE.x() - 3, MIDDLE.y(), MIDDLE.z());
+        assertTrue(fixture.world().blocks().sample(fixture.handle(), underTheOldPoint).orElseThrow().solid(),
+                "not the cell that stood under the old world point after she moved");
+    }
+
+    /**
+     * TODAY'S BEHAVIOUR, PINNED FOR THE OWNER TO TURN ROUND (torpedoleft2 review item 2): in a salvo resolved in one
+     * tick only the round that collapses the face carries. The next round finds the face already down, its
+     * {@code collapsedThisImpact} is false, and what it has left goes off at the skin, out of reach of the plate,
+     * even though it carries a hull point.
+     *
+     * <p>To turn it round, carry also when the face was already down at the resolve: in {@code
+     * DamageEngine.resolveOne} make {@code collapsedHere} also true when {@code outcome().next().collapsed()} (about
+     * two lines), then flip the last assertion here to {@code assertFalse} and rename this test.
+     */
+    @Test
+    void aSecondRoundThroughAFaceTheFirstBrokeInTheSameTickIsNotCarriedYet() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.raiseDorsalShield(500);
+        WorldPoint[] first = dorsalPathOnto(fixture, MIDDLE);
+        WorldPoint[] second = dorsalPathOnto(fixture, SECOND);
+        assertTrue(sampleCell(fixture, MIDDLE) && sampleCell(fixture, SECOND), "both cells are her plate to begin");
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, first, 2_000, 1L)
+                .withCarryCentre(cellPoint(fixture, MIDDLE))).orElseThrow();
+        fixture.engine().submit(DamageOrigin.SERVER, torpedo(fixture, second, 2_000, 2L)
+                .withCarryCentre(cellPoint(fixture, SECOND))).orElseThrow();
+        fixture.resolveAndCommit();
+
+        assertEquals(2, fixture.engine().traces(fixture.ship()).size(), "both rounds resolved in the one tick");
+        assertTrue(fixture.shields().snapshot(fixture.ship()).orElseThrow().region(ShieldRegion.DORSAL).collapsed(),
+                "the first round broke the face");
+        assertFalse(sampleMiddle(fixture), "the first round, which broke it, carried to the hull");
+        assertTrue(sampleCell(fixture, SECOND),
+                "the second found the face already down and was spent at the skin (today's rule; see above)");
+    }
+
+    /** A second plate cell well inside her edges, three cells from {@link #MIDDLE}, out of reach of its blast. */
+    private static final BlockCell SECOND = new BlockCell(10, 8, 7);
+
+    private static WorldPoint cellPoint(Fixture fixture, BlockCell cell) {
+        return fixture.world().frameOf(fixture.ship()).toWorld(centre(cell));
+    }
+
+    private static boolean sampleCell(Fixture fixture, BlockCell cell) {
+        return fixture.world().blocks().sample(fixture.handle(), cell).orElseThrow().solid();
+    }
+
+    /** A plate cell well inside her edges, where the dorsal bubble stands metres off the plate. */
+    private static final BlockCell MIDDLE = new BlockCell(7, 8, 7);
+
+    private static WorldPoint middlePoint(Fixture fixture) {
+        return fixture.world().frameOf(fixture.ship()).toWorld(centre(MIDDLE));
+    }
+
+    private static boolean sampleMiddle(Fixture fixture) {
+        return fixture.world().blocks().sample(fixture.handle(), MIDDLE).orElseThrow().solid();
+    }
+
+    /** A round coming straight down onto MIDDLE: its origin above the bubble and its strike half a metre inside. */
+    private static WorldPoint[] dorsalPathOnto(Fixture fixture) {
+        return dorsalPathOnto(fixture, MIDDLE);
+    }
+
+    /** A round coming straight down onto a plate cell, as {@link #dorsalPathOnto(Fixture)} does onto MIDDLE. */
+    private static WorldPoint[] dorsalPathOnto(Fixture fixture, BlockCell target) {
+        var geometry = fixture.shields().snapshot(fixture.ship()).orElseThrow().geometry();
+        ShieldBubbleShape bubble = ShieldBubbleShape.around(geometry);
+        ModelPoint hull = centre(target);
+        double[] span = bubble.segmentSpan(hull, new ModelPoint(hull.x(), hull.y() + 1_000.0, hull.z()))
+                .orElseThrow();
+        double skin = hull.y() + 1_000.0 * span[1];
+        int strikeCell = (int) Math.floor(skin - 0.5);
+        assertTrue(strikeCell - target.y() > 1,
+                "the strike is in cell y = " + strikeCell + ", over the plate at y = " + target.y()
+                        + ": a radius-1 blast there must not reach it");
+        var frame = fixture.world().frameOf(fixture.ship());
+        return new WorldPoint[] {
+            frame.toWorld(new ModelPoint(hull.x(), skin + 3.0, hull.z())),
+            frame.toWorld(new ModelPoint(hull.x(), skin - 0.5, hull.z()))};
+    }
+
+    private static DamageRequest torpedo(Fixture fixture, WorldPoint[] path, int energy, long sequence) {
+        return new DamageRequest(
+                fixture.handle(),
+                fixture.engine().boundFrameVersion(fixture.handle()).orElseThrow(),
+                path[1],
+                path[0],
+                Optional.empty(),
+                energy,
+                ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
+                DamageKind.BLAST,
+                DamageIngress.PRIMARY,
+                1,
+                0,
+                "projectile:" + sequence,
+                sequence,
+                Optional.empty());
     }
 
     private static DamageRequest withAttacker(DamageRequest request, DamageProvenance attacker) {
@@ -1255,6 +1552,7 @@ class DamageEngineIntegrationTest {
         }
 
         private boolean bodyRefuses;
+        private final List<WorldPoint> splashCentres = new ArrayList<>();
         private int offered;
         private WorldPoint start;
         private boolean refuse;
@@ -1262,6 +1560,7 @@ class DamageEngineIntegrationTest {
         @Override
         public List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
                 Optional<DamageProvenance> provenance) {
+            splashCentres.add(centre);
             var point = new WorldPoint(centre.x(), centre.y() + radius, centre.z());
             var contact = new BodyInterception.Contact(new UUID(1, 2), point);
             return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), point,

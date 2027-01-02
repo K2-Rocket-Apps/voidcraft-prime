@@ -90,7 +90,19 @@ public final class HullImpactClientNetworking {
                             ? CombatAudio.HullVantage.ABOARD_NEAR : CombatAudio.HullVantage.ABOARD_FAR;
             CombatAudio.HullSound sound = CombatAudio.hull(
                     payload.intensity(), vantage, AccessibilityHolder.get(), SoundSetHolder.get());
-            CombatAudioClient.play(client.level, sound.atImpact(), at);
+            // A torpedo's leftover that goes off here through the face it broke is heard as the round's own
+            // explosion (ADR-0108 Amendment 2): the hull's knock at the same place gives way to it, but only if it
+            // really plays. Held until then, the knock is placed through her transform again when it plays.
+            var level = client.level;
+            dev.voidcraft.adapter.fabric.client.projectile.PunchThroughClientNetworking.knock(payload.shipId(),
+                    cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5, tick, () -> {
+                        if (Minecraft.getInstance().level != level) {
+                            return;
+                        }
+                        ClientShips.engine().renderShipToWorld(level, payload.shipId()).ifPresent(now ->
+                                CombatAudioClient.play(level, sound.atImpact(), now.transformPosition(
+                                        new Vector3d(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5))));
+                    });
             sound.toViewer().forEach(play -> CombatAudioClient.playToViewer(java.util.Optional.of(play)));
         });
         if (payload.hasSystem()) {

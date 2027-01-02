@@ -1,0 +1,40 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "1"
+  },
+  "vertex": "voidcraft:torpedo_punch",
+  "fragment": "voidcraft:torpedo_ember",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "Scene"
+    },
+    {
+      "name": "Depth"
+    },
+    {
+      "name": "Noise"
+    }
+  ],
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]},
+    {"name": "Middle", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "SideX", "type": "float", "count": 3, "values": [1.0, 0.0, 0.0]},
+    {"name": "SideY", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0]},
+    {"name": "SideZ", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
+    {"name": "Screen", "type": "float", "count": 2, "values": [1.0, 1.0]},
+    {"name": "Day", "type": "float", "count": 1, "values": [0.0]},
+    {"name": "Seen", "type": "float", "count": 1, "values": [1.0]},
+    {"name": "Look", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
+    {"name": "Hull", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
+    {"name": "Way", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0]},
+    {"name": "Across", "type": "float", "count": 3, "values": [1.0, 0.0, 0.0]},
+    {"name": "Burst", "type": "float", "count": 4, "values": [0.0, 1.0, 0.0, 0.0]},
+    {"name": "Flight", "type": "float", "count": 4, "values": [0.05, 0.35, 0.0, 0.0]}
+  ]
+}

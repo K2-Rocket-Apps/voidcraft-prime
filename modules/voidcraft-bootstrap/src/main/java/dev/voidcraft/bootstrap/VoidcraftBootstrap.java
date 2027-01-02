@@ -535,6 +535,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
     /** Issue #716: the flak turrets' shots and lay, for the client's turret renderer; presentation only. */
     private volatile dev.voidcraft.bootstrap.weapon.FlakTurretPresentation flakTurrets;
     private volatile dev.voidcraft.bootstrap.weapon.FlakImpactPresentation flakImpacts;
+    /** ADR-0108 Amendment 2's picture: a carried torpedo or missile, told to the clients near it. */
+    private volatile dev.voidcraft.bootstrap.damage.PunchThroughPresentation punchThroughs;
     /** ADR-0107: every player's air and suit tank, and the server's half of zero-g. */
     private volatile dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook crewLifeSupport;
     /** Issue #37, ADR-0025: the celestial registry, sector residency and sky of voidcraft:space. */
@@ -2828,6 +2830,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         damage.addSubmitObserver(fireResultLedger);
         damage.addOutcomeObserver(fireResultLedger);
         damage.addOutcomeObserver(impactLooks);
+        // ADR-0108 Amendment 2: a torpedo or missile the engine carried through the face it broke is told to the
+        // clients near it, so they draw its leftover going through onto the hull; it decides nothing.
+        dev.voidcraft.bootstrap.damage.PunchThroughPresentation punchLooks =
+                dev.voidcraft.bootstrap.damage.PunchThroughPresentation.live(server, ships);
+        damage.addOutcomeObserver(punchLooks);
+        punchThroughs = punchLooks;
         projectiles.addEffectHook(HookFanout.projectiles(projectileBroadcast, fireResultLedger));
         // ADR-0151: a Nullstar mount launches through the shared projectile registry, guided by the
         // firing ship's own guiding lock (any of her seats; lowest observer id wins, never herself),
@@ -6039,6 +6047,14 @@ public final class VoidcraftBootstrap implements ModInitializer {
         timing.next(10, TickWork.EFFECTS_NETWORK);
         active.tractorBeams().publish(active.ships().tick());
         timing.unassigned();
+        // P10, after the damage commit and before the hull impacts: each torpedo or missile carried through the face
+        // it broke (ADR-0108 Amendment 2), so a client hears of it going through before it hears what it did.
+        dev.voidcraft.bootstrap.damage.PunchThroughPresentation punchLooks = punchThroughs;
+        if (punchLooks != null) {
+            timing.next(10, TickWork.EFFECTS_NETWORK);
+            punchLooks.tick();
+            timing.unassigned();
+        }
         // P10, after the damage commit above: a hull hit reaches a client as a located spark, once,
         // the tick it first appears in DamagePipeline#lastCommit().
         timing.next(10, TickWork.EFFECTS_NETWORK);
@@ -6121,6 +6137,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;
+            punchThroughs = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {
@@ -6470,6 +6487,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             collisionEvents = null;
             flakTurrets = null;
             flakImpacts = null;
+            punchThroughs = null;
             dev.voidcraft.bootstrap.lifesupport.CrewLifeSupportHook stoppingLifeSupport = crewLifeSupport;
             crewLifeSupport = null;
             if (stoppingLifeSupport != null) {

@@ -31,6 +31,12 @@ import java.util.Optional;
  * presentation provenance only: the shield impact it causes carries it to clients so a hit can look
  * like what struck, and no damage, shield or protection rule reads it. Every overload without it means
  * {@link ShieldHitSource#OTHER}.
+ *
+ * <p>{@code carryCentre} is where a torpedo's or missile's own path meets the struck ship's hull behind the charged
+ * face it went off on (ADR-0108 Amendment 2, the owner's rule of 2026-12-31). It decides nothing by itself: the damage
+ * engine uses it as the blast centre only when that very impact collapses the face and leaves energy over, so what is
+ * left goes off at the hull instead of at the bubble's skin. Only a primary whole-ball blast that names no centre of
+ * its own may carry one. Every overload without it carries none.
  */
 public record DamageRequest(
         ShipHandle ship,
@@ -52,7 +58,8 @@ public record DamageRequest(
         ShieldHitSource shieldSource,
         Optional<WorldPoint> rayEntry,
         Optional<java.util.Set<java.util.UUID>> blastCrew,
-        int rayContactsLeft) {
+        int rayContactsLeft,
+        Optional<WorldPoint> carryCentre) {
 
     /** Original constructor for callers whose mutation anchor is the entry. */
     public DamageRequest(ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
@@ -63,6 +70,18 @@ public record DamageRequest(
         this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz, kind, ingress,
                 blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre, blastShell,
                 shieldSource, Optional.empty(), Optional.empty(), PersonnelCombatTuning.MAX_BODIES_PER_SHOT);
+    }
+
+    /** A request that carries no hull point behind a face: every request before ADR-0108 Amendment 2. */
+    public DamageRequest(ShipHandle ship, long frameVersion, WorldPoint impact, WorldPoint origin,
+            Optional<WorldVector> incoming, int energy, int attackerFrequencyDeciGhz, DamageKind kind,
+            DamageIngress ingress, int blastRadiusCells, int maxTravelCells, String causeRef, long sequence,
+            Optional<DamageProvenance> provenance, Optional<WorldPoint> blastCentre, Optional<BlastShell> blastShell,
+            ShieldHitSource shieldSource, Optional<WorldPoint> rayEntry,
+            Optional<java.util.Set<java.util.UUID>> blastCrew, int rayContactsLeft) {
+        this(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz, kind, ingress,
+                blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre, blastShell,
+                shieldSource, rayEntry, blastCrew, rayContactsLeft, Optional.empty());
     }
 
     public DamageRequest {
@@ -83,6 +102,7 @@ public record DamageRequest(
             throw new IllegalArgumentException("Only a ray has a separate surface crossing");
         }
         Objects.requireNonNull(shieldSource, "shieldSource");
+        Objects.requireNonNull(carryCentre, "carryCentre");
         if (kind == DamageKind.CONTACT) {
             throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
         }
@@ -157,6 +177,31 @@ public record DamageRequest(
         if (sequence <= 0L) {
             throw new IllegalArgumentException("request sequence must be positive");
         }
+        if (carryCentre.isPresent() && (kind != DamageKind.BLAST || ingress != DamageIngress.PRIMARY
+                || blastCentre.isPresent() || blastShell.isPresent())) {
+            throw new IllegalArgumentException(
+                    "only a round's primary whole-ball blast may carry a hull point behind the face");
+        }
+    }
+
+    /**
+     * This request, carrying where its round's path meets the hull behind the face it struck.
+     *
+     * @param centre that hull cell's centre, world space, through the struck ship's live frame
+     * @return the same request with that carry centre
+     */
+    public DamageRequest withCarryCentre(WorldPoint centre) {
+        Objects.requireNonNull(centre, "centre");
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, rayEntry, blastCrew, rayContactsLeft, Optional.of(centre));
+    }
+
+    /** @return the same request carrying no hull point */
+    public DamageRequest withoutCarryCentre() {
+        return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
+                kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
+                blastShell, shieldSource, rayEntry, blastCrew, rayContactsLeft, Optional.empty());
     }
 
     /** A request with no named shield source: {@link ShieldHitSource#OTHER}. */
@@ -181,21 +226,21 @@ public record DamageRequest(
     public DamageRequest withShieldSource(ShieldHitSource source) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, source, rayEntry, blastCrew, rayContactsLeft);
+                blastShell, source, rayEntry, blastCrew, rayContactsLeft, carryCentre);
     }
 
     /** Restrict a split explosion to the occupants physically screened by this hull at contact. */
     public DamageRequest withBlastCrew(java.util.Set<java.util.UUID> ids) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, shieldSource, rayEntry, Optional.of(ids), rayContactsLeft);
+                blastShell, shieldSource, rayEntry, Optional.of(ids), rayContactsLeft, carryCentre);
     }
 
     /** Keep the physical ray crossing distinct from the robust inset used for voxel mutation. */
     public DamageRequest withRayEntry(WorldPoint point) {
         return new DamageRequest(ship, frameVersion, impact, origin, incoming, energy, attackerFrequencyDeciGhz,
                 kind, ingress, blastRadiusCells, maxTravelCells, causeRef, sequence, provenance, blastCentre,
-                blastShell, shieldSource, Optional.of(point), blastCrew, rayContactsLeft);
+                blastShell, shieldSource, Optional.of(point), blastCrew, rayContactsLeft, carryCentre);
     }
 
     /** A deferred impact moves with its target while the incoming ray keeps its world heading. */

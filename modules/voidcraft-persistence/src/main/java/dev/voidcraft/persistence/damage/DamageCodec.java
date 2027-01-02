@@ -40,10 +40,21 @@ public final class DamageCodec {
      * blast shell. A snapshot whose queue names no source is still written at the lowest schema that holds it, so
      * a build from before the source can still read it; a schema 7 or older request reads as
      * {@link ShieldHitSource#OTHER}.
+     *
+     * <p>Schema 9 adds a ray's physical entry and a split blast's crew; schema 10 adds a continued ray's remaining
+     * contacts (ADR-0149). A queue that needs neither keeps the earlier encoding.
+     *
+     * <p>Schema 11 (ADR-0108 Amendment 2) adds a torpedo's or missile's carry centre: the hull point its path meets
+     * behind the face it struck, in the world on the request (after schema 10's remaining contacts) and in her own
+     * cells on the queue entry (after its blast centre), so a round queued when the server stops still carries through
+     * a face it collapses when the resolve runs after a restart. Only a queue that holds a carry is written at 11, so
+     * every other queue is written byte for byte as schema 10's build writes it; schema 10 and older read as carrying
+     * nothing.
      */
     // Version 9 adds physical ray entry and blast ownership. Version 10 persists
-    // remaining contacts for a continued ray. Simpler queues keep the earlier encoding.
-    static final int CURRENT_VERSION = 10;
+    // remaining contacts for a continued ray. Version 11 adds the carry centre.
+    // Simpler queues keep the earlier encoding.
+    static final int CURRENT_VERSION = 11;
     static final int MAX_INTEGRITY_ENTRIES = DamageStateSnapshot.MAX_INTEGRITY_ENTRIES;
     static final int MAX_QUEUE_ENTRIES = 4_096;
     static final int MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -66,6 +77,9 @@ public final class DamageCodec {
             version = 9;
         }
         if (snapshot.queued().stream().anyMatch(q -> q.request().ingress() == DamageIngress.INTERNAL_RAY_SUFFIX)) {
+            version = 10;
+        }
+        if (snapshot.queued().stream().anyMatch(q -> q.request().carryCentre().isPresent())) {
             version = CURRENT_VERSION;
         }
         ByteArrayOutputStream body = new ByteArrayOutputStream();
@@ -92,6 +106,7 @@ public final class DamageCodec {
                 && decoded.version() != 7
                 && decoded.version() != 8
                 && decoded.version() != 9
+                && decoded.version() != 10
                 && decoded.version() != CURRENT_VERSION) {
             throw new UnsupportedDamageSchemaException(
                     "unsupported damage schema " + decoded.version());
@@ -202,6 +217,12 @@ public final class DamageCodec {
         if (queued.localBlastCentre().isPresent()) {
             writeModelPoint(out, queued.localBlastCentre().orElseThrow());
         }
+        if (version >= 11) {
+            out.writeBoolean(queued.localCarryCentre().isPresent());
+            if (queued.localCarryCentre().isPresent()) {
+                writeModelPoint(out, queued.localCarryCentre().orElseThrow());
+            }
+        }
     }
 
     private static QueuedDamage readQueued(DataInputStream in, int version) throws IOException {
@@ -216,6 +237,8 @@ public final class DamageCodec {
         int attempts = in.readInt();
         Optional<ModelPoint> localBlastCentre = version >= 6 && in.readBoolean()
                 ? Optional.of(readModelPoint(in)) : Optional.empty();
+        Optional<ModelPoint> localCarryCentre = version >= 11 && in.readBoolean()
+                ? Optional.of(readModelPoint(in)) : Optional.empty();
         return new QueuedDamage(
                 id,
                 request,
@@ -225,7 +248,8 @@ public final class DamageCodec {
                 internalCell,
                 eligible,
                 attempts,
-                localBlastCentre);
+                localBlastCentre,
+                localCarryCentre);
     }
 
     private static void writeRequest(DataOutputStream out, DamageRequest request, int version)
@@ -297,6 +321,12 @@ public final class DamageCodec {
             }
         }
         if (version >= 10) out.writeByte(request.rayContactsLeft());
+        if (version >= 11) {
+            out.writeBoolean(request.carryCentre().isPresent());
+            if (request.carryCentre().isPresent()) {
+                writeWorldPoint(out, request.carryCentre().orElseThrow());
+            }
+        }
     }
 
     private static DamageRequest readRequest(DataInputStream in, int version) throws IOException {
@@ -361,6 +391,10 @@ public final class DamageCodec {
             }
             crew = Optional.of(ids);
         }
+        int contactsLeft = version >= 10 ? in.readUnsignedByte()
+                : dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT;
+        Optional<WorldPoint> carryCentre = version >= 11 && in.readBoolean()
+                ? Optional.of(readWorldPoint(in)) : Optional.empty();
         return new DamageRequest(
                 ship,
                 frameVersion,
@@ -381,8 +415,8 @@ public final class DamageCodec {
                 shieldSource,
                 entry,
                 crew,
-                version >= 10 ? in.readUnsignedByte()
-                        : dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT);
+                contactsLeft,
+                carryCentre);
     }
 
     private static void writeContact(DataOutputStream out, ContactSource source) throws IOException {

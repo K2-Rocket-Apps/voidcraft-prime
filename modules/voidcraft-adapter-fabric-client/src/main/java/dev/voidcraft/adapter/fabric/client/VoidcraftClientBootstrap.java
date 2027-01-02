@@ -24,6 +24,7 @@ import dev.voidcraft.adapter.fabric.client.projectile.ImpactRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientNetworking;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileRenderer;
+import dev.voidcraft.adapter.fabric.client.projectile.PunchThroughRenderer;
 import dev.voidcraft.adapter.fabric.client.projectile.TorpedoTrailRenderer;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientNetworking;
 import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
@@ -189,6 +190,8 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // one bounded spark/debris burst per committed hit; a Damage Control seat's region/system
         // readout is formatted by ScienceHud from the same store's last entitled payload.
         HullImpactClientNetworking.registerAll();
+        // ADR-0108 Amendment 2: a torpedo or missile through the shield face it broke, beside the hull impacts.
+        dev.voidcraft.adapter.fabric.client.projectile.PunchThroughClientNetworking.registerAll();
         WeaponFireClientNetworking.registerAll();
         WeaponBeamRenderer.registerAll();
         // ADR-0149: handheld phasers: trigger and keys, beams, impacts, HUD, settings, the armory rack's screen.
@@ -220,6 +223,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // ProjectileClientState's impact-effect store on every IMPACT/MISS causal event, so this is
         // only the draw side, exactly like the trail renderer above it.
         ImpactRenderer.registerAll();
+        PunchThroughRenderer.registerAll();
         // ADR-0151: Nullstar flash, shockwave ring and sampled break particles.
         dev.voidcraft.adapter.fabric.client.projectile.NullstarClientNetworking.registerAll();
         dev.voidcraft.adapter.fabric.client.projectile.NullstarRenderer.registerAll();

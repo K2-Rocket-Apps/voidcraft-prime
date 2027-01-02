@@ -296,6 +296,71 @@ class HullDefenseIntegrationTest {
         assertEquals(SectionState.DEPLETED, rig.report().sections().get(ShieldRegion.PORT).state());
     }
 
+    /**
+     * ADR-0108 Amendment 2 (the owner's rule, 2026-12-31): a torpedo that collapses her port face goes off on its
+     * bubble, and what is left is carried to the hull cell its path meets, where her polarized section takes its
+     * share. Polarization answers only a hit at her plating; at the skin, metres off, it would take nothing.
+     */
+    @Test
+    void aTorpedoThatCollapsesHerFaceIsTakenByHerPolarizationAtTheHull() {
+        Rig rig = new Rig("strake");
+        assertTrue(rig.harness.shieldPower.setEnabled(ShieldCommandOrigin.SERVER, rig.handle(), true).isAvailable());
+        rig.run(400, () -> rig.harness.hullShells.shell(rig.ship).isPresent());
+        assertTrue(rig.fields().setPolarization(rig.handle(), true, rig.harness.tick()).applied());
+        rig.run(1_200, () -> rig.report().sections().values().stream()
+                .allMatch(section -> section.state() == SectionState.ACTIVE
+                        && section.charge() >= section.capacity() - 1));
+        rig.run(400, () -> rig.harness.shields.snapshot(rig.ship).orElseThrow().regionList().stream()
+                .allMatch(region -> region.enabled() && region.charge() >= region.capacity() - 1));
+        BlockCell port = rig.faceCell(ShieldRegion.PORT);
+        BlockTypeId plate = rig.at(port);
+        double face = rig.harness.shields.snapshot(rig.ship).orElseThrow().region(ShieldRegion.PORT).charge();
+        int section = rig.report().sections().get(ShieldRegion.PORT).charge();
+        assertTrue(face > 0 && section > 100, "her port face holds " + face + " and her section " + section);
+
+        // Straight in along the port axis onto the face cell: the round strikes half a metre inside the skin.
+        ShipFrame frame = rig.harness.world.frameOf(rig.ship);
+        ModelVector out = ShieldRegion.PORT.outwardAxis();
+        ModelPoint hull = new ModelPoint(port.x() + 0.5, port.y() + 0.5, port.z() + 0.5);
+        var bubble = dev.voidcraft.model.shield.ShieldBubbleShape.around(
+                rig.harness.shields.snapshot(rig.ship).orElseThrow().geometry());
+        double[] span = bubble.segmentSpan(hull, new ModelPoint(hull.x() + out.x() * 1_000,
+                hull.y() + out.y() * 1_000, hull.z() + out.z() * 1_000)).orElseThrow();
+        double skin = 1_000 * span[1];
+        // Her polarization reaches IMPACT_REACH_BLOCKS from where a blast lands: a strike that close to her plating
+        // would be taken by it at the skin, and the test could not tell the carry from no carry.
+        int reach = HullFieldSystem.IMPACT_REACH_BLOCKS;
+        assertTrue(skin - 0.5 > reach + 1, "her bubble stands " + skin + " m off her plating there, beyond the "
+                + reach + " cells her polarization reaches from a strike at the skin");
+        WorldPoint strike = frame.toWorld(new ModelPoint(hull.x() + out.x() * (skin - 0.5),
+                hull.y() + out.y() * (skin - 0.5), hull.z() + out.z() * (skin - 0.5)));
+        WorldPoint origin = frame.toWorld(new ModelPoint(hull.x() + out.x() * (skin + 3.0),
+                hull.y() + out.y() * (skin + 3.0), hull.z() + out.z() * (skin + 3.0)));
+        int energy = (int) Math.ceil(face) + section / 2;
+        long version = rig.harness.damageDriver.boundFrameVersion(rig.handle()).orElseThrow();
+        DamageRequest torpedo = new DamageRequest(rig.handle(), version, strike, origin, Optional.empty(), energy,
+                dev.voidcraft.model.shield.ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ, DamageKind.BLAST,
+                DamageIngress.PRIMARY, 4, 0, "test:torpedoleft",
+                rig.harness.damageDriver.state().mintRequestSequence(rig.ship),
+                Optional.of(DamageProvenance.automation(ActorKeys.fromUuid(PLAYER), rig.ship)))
+                .withCarryCentre(frame.toWorld(hull));
+        rig.plans.clear();
+        assertTrue(rig.harness.damageDriver.submit(DamageOrigin.SERVER, torpedo).isAvailable(), "submitted");
+        for (int i = 0; i < 6; i++) {
+            rig.harness.step(null);
+        }
+
+        assertEquals(1, rig.plans.size(), "one round, one hit: " + rig.plans);
+        var spent = rig.plans.get(0).energy();
+        assertTrue(rig.harness.shields.snapshot(rig.ship).orElseThrow().region(ShieldRegion.PORT).collapsed(),
+                "the round broke her port face: " + spent);
+        assertTrue(spent.residual() + spent.fieldAbsorbed() > 0, "with energy left over: " + spent);
+        assertTrue(spent.fieldAbsorbed() > 0, "her polarized section took its share at the hull: " + spent);
+        assertEquals(spent.incoming(), spent.shieldAbsorbed() + spent.fieldAbsorbed() + spent.residual(),
+                "and not a unit was lost or made: " + spent);
+        assertEquals(plate, rig.at(port), "it took all that was left, so the plate is still there");
+    }
+
     @Test
     void aHitLargerThanHerShieldAndHerPlatingIsPaidForInThatOrderToTheUnit() {
         Rig rig = new Rig("strake");

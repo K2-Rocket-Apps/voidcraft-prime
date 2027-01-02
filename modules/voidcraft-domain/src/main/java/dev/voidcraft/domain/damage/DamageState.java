@@ -80,11 +80,30 @@ public final class DamageState {
             Optional<ModelVector> localIncoming,
             Optional<ModelPoint> localBlastCentre,
             TickStamp now) {
+        return enqueue(request, localImpact, localOrigin, localIncoming, localBlastCentre, Optional.empty(), now);
+    }
+
+    /**
+     * Enqueues a primary request with the ship-local forms of its banded blast's centre and of the hull point a round
+     * carries behind the face it struck (ADR-0108 Amendment 2).
+     *
+     * @param localBlastCentre the blast centre in the target's own space; present only for a banded blast
+     * @param localCarryCentre the carried hull point in the target's own space; present exactly when the request
+     *     carries one
+     */
+    public DamageResult<QueuedDamage> enqueue(
+            DamageRequest request,
+            ModelPoint localImpact,
+            ModelPoint localOrigin,
+            Optional<ModelVector> localIncoming,
+            Optional<ModelPoint> localBlastCentre,
+            Optional<ModelPoint> localCarryCentre,
+            TickStamp now) {
         if (request.ingress() == DamageIngress.INTERNAL_RAY_SUFFIX) {
             return DamageResult.unavailable(
                     DamageFault.of(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN, request.ship()));
         }
-        return admit(request, localImpact, localOrigin, localIncoming, localBlastCentre, now);
+        return admit(request, localImpact, localOrigin, localIncoming, localBlastCentre, localCarryCentre, now);
     }
 
     /** Replaces a retired queue entry. The suffix enters the ordinary FIFO and all admission budgets. */
@@ -93,12 +112,14 @@ public final class DamageState {
         if (request.ingress() != DamageIngress.INTERNAL_RAY_SUFFIX) {
             throw new IllegalArgumentException("expected a ray continuation");
         }
-        return admit(request, localImpact, localOrigin, Optional.of(heading), Optional.empty(), now);
+        return admit(request, localImpact, localOrigin, Optional.of(heading), Optional.empty(), Optional.empty(), now);
     }
 
     private DamageResult<QueuedDamage> admit(DamageRequest request, ModelPoint localImpact, ModelPoint localOrigin,
-            Optional<ModelVector> localIncoming, Optional<ModelPoint> localBlastCentre, TickStamp now) {
+            Optional<ModelVector> localIncoming, Optional<ModelPoint> localBlastCentre,
+            Optional<ModelPoint> localCarryCentre, TickStamp now) {
         Objects.requireNonNull(localBlastCentre, "localBlastCentre");
+        Objects.requireNonNull(localCarryCentre, "localCarryCentre");
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(localImpact, "localImpact");
         Objects.requireNonNull(localOrigin, "localOrigin");
@@ -128,7 +149,8 @@ public final class DamageState {
                 Optional.empty(),
                 now.tick(),
                 0,
-                localBlastCentre);
+                localBlastCentre,
+                localCarryCentre);
         state.lastAcceptedSequence = request.sequence();
         state.queue.put(queued.id(), queued);
         queuedTotal++;

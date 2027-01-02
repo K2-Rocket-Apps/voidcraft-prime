@@ -698,9 +698,11 @@ final class CascadeHarness {
         lockQuality = new KnowledgeLockQualityProvider(
                 knowledge, targetSolutions, targetDesignations, lockRegistry, LockTuning.DEFAULT);
         guidanceProvider = lockQuality;
+        // The game's own field lookup (VoidcraftBootstrap): a round meets a charged face on the bubble, not on the
+        // hull, and since ADR-0108 Amendment 2 carries what is left through a face it collapses.
         projectileSystem = new ProjectileSystem(
                 projectiles, guidanceProvider, world.state(), world.locator(),
-                world.blocks(), damage, world.directory());
+                world.blocks(), damage, world.directory(), shields.fieldLookup());
         projectileSystem.addEffectHook(projectileEvents);
 
         components = new ComponentTickDriver(discovery, 8_192, 512);
