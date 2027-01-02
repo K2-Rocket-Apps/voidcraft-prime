@@ -32,7 +32,8 @@ class PriceDeriverTest {
 
     private static final List<String> ITEMS = List.of("minecraft:cobblestone", "minecraft:oak_log",
             "minecraft:birch_log", "minecraft:oak_planks", "minecraft:birch_planks", "minecraft:stick",
-            "minecraft:stone", "minecraft:furnace", "minecraft:raw_iron", "minecraft:iron_ingot", "minecraft:iron_block",
+            "minecraft:stone", "minecraft:furnace", "minecraft:raw_iron", "minecraft:iron_ingot",
+            "minecraft:iron_block",
             "minecraft:diamond", "minecraft:diamond_pickaxe", "minecraft:iron_ore", "minecraft:poppy",
             "minecraft:bedrock", "minecraft:bucket", "minecraft:milk_bucket", "minecraft:cake");
 
@@ -67,7 +68,8 @@ class PriceDeriverTest {
         assertEquals(1_000L * PriceTable.SCALE / 12, table.unitPrice("minecraft:diamond"));
         assertEquals(1_000L * PriceTable.SCALE / 20_000, table.unitPrice("minecraft:cobblestone"));
         assertEquals(PriceSource.HAND, table.source("minecraft:diamond"));
-        assertEquals(1_000L * PriceTable.SCALE / 400, table.unitPrice("minecraft:birch_log"), "a tag entry prices each");
+        assertEquals(1_000L * PriceTable.SCALE / 400, table.unitPrice("minecraft:birch_log"),
+                "a tag entry prices each");
     }
 
     @Test

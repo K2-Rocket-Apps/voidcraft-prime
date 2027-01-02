@@ -95,6 +95,9 @@ minecraft:trident               1       0.8
 minecraft:echo_shard            8       0.8
 minecraft:enchanted_book        30      0.6
 minecraft:dragon_egg            0.05
+# Smithing templates copy themselves (one and 7 diamonds make two), so a recipe alone never prices them.
+minecraft:netherite_upgrade_smithing_template 0.5
+#minecraft:trim_templates       1
 
 # --- Anything else: 40,000 of it are one mining hour (a flower, a vine, a block of this mod with no recipe).
 floor 40000

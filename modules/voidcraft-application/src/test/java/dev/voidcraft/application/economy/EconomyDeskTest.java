@@ -184,6 +184,21 @@ class EconomyDeskTest {
     }
 
     @Test
+    @DisplayName("an inventory change that throws aborts at once: nothing paid, the player free to trade again")
+    void aChangeThatThrowsAborts() {
+        players.give(ALICE, DIAMONDS);
+        Outcome failed = desk.sell("menu-x", ALICE, List.of(new Offered("minecraft:diamond", 10, 1000)), () -> {
+            throw new IllegalStateException("the inventory changed during a sale");
+        });
+        assertEquals(EconomyDesk.Refusal.INVENTORY_CHANGED, failed.refusal().orElseThrow());
+        assertEquals(0, desk.balance(ALICE));
+        assertTrue(desk.pendingOf(ALICE).isEmpty(), "no transaction left open");
+        clock.addAndGet(1_000);
+        assertTrue(sellDiamonds("menu-y").done(), "the next trade is not blocked");
+        assertEquals(58_823, restart().balance(ALICE), "and a restart agrees");
+    }
+
+    @Test
     @DisplayName("an unsellable item is refused; a client never names a price")
     void unsellable() {
         Outcome refused = desk.sell("m", ALICE, List.of(new Offered("minecraft:bedrock", 1, 1000)), () -> {

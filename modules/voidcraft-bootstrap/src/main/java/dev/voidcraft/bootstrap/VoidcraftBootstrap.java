@@ -770,6 +770,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot.register();
         dev.voidcraft.adapter.fabric.farhull.FarHullNetworking.register(() -> farHulls);
         dev.voidcraft.adapter.fabric.terrain.RemoteTerrainService.registerNetworking();
+        dev.voidcraft.bootstrap.economy.EconomyHost.register();
         ServerLifecycleEvents.SERVER_STARTED.register(this::startRuntime);
         ServerLifecycleEvents.SERVER_STOPPING.register(this::stopRuntime);
         ServerTickEvents.START_SERVER_TICK.register(this::startTick);

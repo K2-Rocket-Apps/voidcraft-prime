@@ -6,10 +6,16 @@ import dev.voidcraft.domain.economy.EconomyRecord;
 import dev.voidcraft.domain.economy.EconomyRecord.Begin;
 import dev.voidcraft.domain.economy.EconomyRecord.SaleLine;
 import dev.voidcraft.domain.economy.PriceAnchor;
+import dev.voidcraft.domain.economy.PriceDeriver;
+import dev.voidcraft.domain.economy.RawPrices;
 import dev.voidcraft.domain.economy.SellQuote;
 import dev.voidcraft.domain.economy.SellRules;
+import dev.voidcraft.domain.economy.ShipPrices;
+import dev.voidcraft.model.component.ComponentGrade;
+import dev.voidcraft.model.economy.Credits;
 import dev.voidcraft.model.economy.ItemBlob;
 import dev.voidcraft.model.economy.PriceTable;
+import dev.voidcraft.model.economy.RecipeBook;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -41,7 +48,8 @@ public final class EconomyDesk {
     /** Why a trade was refused. */
     public enum Refusal {
         CLOSED, TOO_FAST, DUPLICATE, BUSY, NOTHING_SELLABLE, UNSELLABLE_INCLUDED, INSUFFICIENT_FUNDS,
-        NO_SUCH_LISTING, UNAVAILABLE, OWN_LISTING, NOT_YOURS, LISTING_LIMIT, PRICE_OUT_OF_RANGE, JOURNAL_FAILED
+        NO_SUCH_LISTING, UNAVAILABLE, OWN_LISTING, NOT_YOURS, LISTING_LIMIT, PRICE_OUT_OF_RANGE, JOURNAL_FAILED,
+        INVENTORY_CHANGED
     }
 
     /** The player data the desk must stamp and save; implemented over Minecraft's player list. */
@@ -83,9 +91,54 @@ public final class EconomyDesk {
             return new Settings(1_000, 1.0, 200, 20, 48, 1, 1_000_000_000_00L, 250);
         }
 
+        public Settings {
+            new PriceAnchor(miningHourCredits);
+            if (!(allowanceHours >= 0) || allowanceHours > 1_000 || overPermille < 0 || overPermille > 1000
+                    || maxListings < 0 || maxListings > 1_000 || listingHours < 1 || listingHours > 24 * 90
+                    || minPriceCents < 1 || maxPriceCents < minPriceCents || minIntervalMillis < 0) {
+                throw new IllegalArgumentException("economy settings out of range: " + this);
+            }
+        }
+
         /** @return the anchor */
-        public PriceAnchor anchor() {
+        PriceAnchor anchor() {
             return new PriceAnchor(miningHourCredits);
+        }
+
+        /**
+         * @param values the properties file's keys and values
+         * @return the settings, the defaults for keys left out
+         * @throws IllegalArgumentException naming an unknown key or a bad value
+         */
+        public static Settings parse(Map<String, String> values) {
+            Settings d = defaults();
+            Map<String, String> left = new HashMap<>(values);
+            try {
+                Settings parsed = new Settings(
+                        longOf(left.remove("mining_hour_credits"), d.miningHourCredits()),
+                        left.containsKey("daily_allowance_hours")
+                                ? Double.parseDouble(left.remove("daily_allowance_hours").trim()) : d.allowanceHours(),
+                        (int) longOf(left.remove("over_allowance_permille"), d.overPermille()),
+                        (int) longOf(left.remove("max_listings"), d.maxListings()),
+                        (int) longOf(left.remove("listing_hours"), d.listingHours()),
+                        centsOf(left.remove("min_listing_price"), d.minPriceCents()),
+                        centsOf(left.remove("max_listing_price"), d.maxPriceCents()),
+                        longOf(left.remove("min_trade_interval_ms"), d.minIntervalMillis()));
+                if (!left.isEmpty()) {
+                    throw new IllegalArgumentException("unknown key " + new java.util.TreeSet<>(left.keySet()));
+                }
+                return parsed;
+            } catch (NumberFormatException bad) {
+                throw new IllegalArgumentException("not a number: " + bad.getMessage(), bad);
+            }
+        }
+
+        private static long longOf(String text, long otherwise) {
+            return text == null ? otherwise : Long.parseLong(text.trim());
+        }
+
+        private static long centsOf(String text, long otherwise) {
+            return text == null ? otherwise : Credits.parse(text);
         }
     }
 
@@ -166,6 +219,46 @@ public final class EconomyDesk {
             desk.closedReason = String.valueOf(failure.getMessage());
         }
         return desk;
+    }
+
+    /**
+     * Prices every item from the standard hand table and the game's recipes.
+     *
+     * @param book the game's items, tags and recipes
+     * @param settings whose mining hour anchors the table
+     * @param serverExcluded items the server never buys beyond the table's own (spawn eggs)
+     * @return the price table
+     */
+    public static PriceTable derivePrices(RecipeBook book, Settings settings, Set<String> serverExcluded) {
+        return PriceDeriver.derive(book, StandardTable.RAW, settings.anchor(), serverExcluded);
+    }
+
+    /** @return the items the standard hand table never sells */
+    public static Set<String> standardExclusions() {
+        return StandardTable.RAW.excluded();
+    }
+
+    /** The standard hand table, read once on first use. */
+    private static final class StandardTable {
+        static final RawPrices RAW = RawPrices.standard();
+    }
+
+    /**
+     * A ship class's shipyard price under these settings (the order flow is SY2 #816).
+     *
+     * @param grade hours of mining, the state she is sold in, and her price in cents (zero when never sold)
+     */
+    public record ShipPrice(ComponentGrade grade, double hours, String state, long cents) {
+    }
+
+    /** @return every ship class's price against this desk's mining hour */
+    public List<ShipPrice> shipPrices() {
+        List<ShipPrice> out = new ArrayList<>();
+        for (ComponentGrade grade : ComponentGrade.values()) {
+            ShipPrices.Offer offer = ShipPrices.offer(grade);
+            out.add(new ShipPrice(grade, offer.hours(), offer.state().name(), offer.priceCents(settings.anchor())));
+        }
+        return out;
     }
 
     /** @param table the prices for this data-pack load */
@@ -423,7 +516,14 @@ public final class EconomyDesk {
         if (!write(begin)) {
             return Outcome.refused(Refusal.JOURNAL_FAILED, closedReason);
         }
-        change.run();
+        try {
+            change.run();
+        } catch (RuntimeException changed) {
+            // Nothing is stamped, so no save can commit it: abort now rather than block the player until one.
+            write(new EconomyRecord.Abort(begin.tx(), "inventory changed: " + changed.getMessage(),
+                    clock.getAsLong()));
+            return Outcome.refused(Refusal.INVENTORY_CHANGED, String.valueOf(changed.getMessage()));
+        }
         players.stamp(player, begin.seq());
         players.save(player);
         if (book.pendingOf(player).map(open -> open.tx().equals(begin.tx())).orElse(false)) {

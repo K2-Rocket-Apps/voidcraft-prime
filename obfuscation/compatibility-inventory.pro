@@ -8,7 +8,7 @@
 -keep class dev.voidcraft.bootstrap.VoidcraftBootstrap { *; }
 -keep class dev.voidcraft.bootstrap.planet.PlanetPreLaunch { *; }
 
-# 2. 14 mixin configs, 122 classes: Mixin loads each by name and Loom's refmap is keyed by it.
+# 2. 15 mixin configs, 124 classes: Mixin loads each by name and Loom's refmap is keyed by it.
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.LevelChunkAppearanceMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.appearance.mixin.ServerPlayerTrackChunkMixin { *; }  # voidcraft.appearance.mixins.json
 -keep class dev.voidcraft.adapter.fabric.client.mixin.AbstractContainerMenuBugRecorderAccessor { *; }  # voidcraft.client.mixins.json
@@ -82,6 +82,8 @@
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin { *; }  # voidcraft.damage.mixins.json
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.ProjectorEquipmentMixin { *; }  # voidcraft.damage.mixins.json
 -keep class dev.voidcraft.adapter.fabric.damage.mixin.TridentShieldMixin { *; }  # voidcraft.damage.mixins.json
+-keep class dev.voidcraft.adapter.fabric.economy.mixin.PlayerDataStorageEconomyMixin { *; }  # voidcraft.economy.mixins.json
+-keep class dev.voidcraft.adapter.fabric.economy.mixin.PlayerListEconomySaveMixin { *; }  # voidcraft.economy.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin { *; }  # voidcraft.gravity.mixins.json
 -keep class dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin { *; }  # voidcraft.gravity.mixins.json
@@ -134,6 +136,7 @@
 
 # 3. Voidcraft interfaces a mixin copies onto a Minecraft or Valkyrien Skies class.
 -keep class dev.voidcraft.adapter.fabric.client.appearance.AppearanceRegion { *; }
+-keep class dev.voidcraft.adapter.fabric.economy.EconomySaves$PlayerSaver { *; }
 -keep class dev.voidcraft.adapter.vs.player.VsPlayerContinuity$Link { *; }
 
 # 4. RecordCodec's crew graph from CrewShipSnapshot and CrewIdentities: sealed variants are
@@ -483,6 +486,8 @@
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.DevSettingsMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioCastMenu
 -keepnames class dev.voidcraft.adapter.fabric.devcommand.ScenarioPickerMenu
+-keepnames class dev.voidcraft.adapter.fabric.economy.EconomyMenus$DisplayMenu
+-keepnames class dev.voidcraft.adapter.fabric.economy.EconomyMenus$SellMenu
 -keepnames class dev.voidcraft.adapter.fabric.hangar.HangarMenu
 -keepnames class dev.voidcraft.adapter.fabric.orientation.OrientationMenu
 -keepnames class dev.voidcraft.adapter.fabric.personal.ArmoryRackMenu

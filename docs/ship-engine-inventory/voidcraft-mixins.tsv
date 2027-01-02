@@ -72,6 +72,8 @@ dev.voidcraft.adapter.fabric.damage.mixin.PlayerShieldMixin	both	Player	no	keep	
 dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin	both	PrimedTnt	no	keep	-	Gives a blast and a moving TNT their shield contact
 dev.voidcraft.adapter.fabric.damage.mixin.ProjectorEquipmentMixin	both	LivingEntity	no	keep	-	Avoids rebroadcasting private meter changes to every observer of the same handheld projector
 dev.voidcraft.adapter.fabric.damage.mixin.TridentShieldMixin	both	ThrownTrident	no	keep	-	Uses the same field sweep as arrows and preserves loyalty and pickup.
+dev.voidcraft.adapter.fabric.economy.mixin.PlayerDataStorageEconomyMixin	both	PlayerDataStorage	no	keep	-	Settles a Survival trade against the stamp the written player file carries (ADR-0196)
+dev.voidcraft.adapter.fabric.economy.mixin.PlayerListEconomySaveMixin	both	PlayerList	no	keep	-	Saves one player right after a Survival trade (ADR-0196)
 dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin	both	LivingEntity	no	keep	-	Gravity on Luna and Mars for living things
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin	both	ServerGamePacketListenerImpl	partly	keep	3	Tells held crew when the server moves them; loses its Valkyrien Skies teleport case
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin	both	ServerGamePacketListenerImpl	partly	keep	3	A player just put aboard a moved ship is not swept through her hull; reads the new engine's ship frame then

@@ -131,6 +131,7 @@ public final class VoidcraftClientBootstrap implements ClientModInitializer {
         // setup, before any world, and the client's accessibility switches and controls.
         dev.voidcraft.adapter.fabric.client.menu.VoidcraftMenuRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.client.ownership.CrewClientNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.client.economy.EconomyPriceTooltips.register();
         dev.voidcraft.adapter.fabric.client.ownership.CrewNoticeHud.registerAll();
         // Issue #37: the sky the server projects for this player in the space dimension.
         dev.voidcraft.adapter.fabric.client.space.SkyProjectionClientNetworking.registerAll();

@@ -39,6 +39,7 @@
     "voidcraft.persist.mixins.json",
     "voidcraft.spawn-check.mixins.json",
     "voidcraft.save-phases.mixins.json",
+    "voidcraft.economy.mixins.json",
     {
       "config": "voidcraft.client.mixins.json",
       "environment": "client"
