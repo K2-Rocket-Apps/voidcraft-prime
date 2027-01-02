@@ -9,6 +9,7 @@ import dev.voidcraft.application.economy.EconomyDesk;
 import dev.voidcraft.domain.economy.EconomyJournal;
 import dev.voidcraft.domain.economy.EconomyRecord;
 import dev.voidcraft.model.economy.PriceTable;
+import dev.voidcraft.model.economy.RecipeBook;
 import dev.voidcraft.persistence.economy.FileEconomyJournal;
 import java.io.IOException;
 import java.io.Reader;
@@ -94,6 +95,7 @@ public final class EconomyHost {
                 host.desk.expireListings();
             }
         });
+        EconomyPricePacket.listen(EconomyHost::desk);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             EconomyHost host = running;
             if (host != null) {
@@ -169,12 +171,12 @@ public final class EconomyHost {
     private void reprice() {
         long started = System.nanoTime();
         Set<String> excluded = new HashSet<>(RecipeReader.serverExcluded());
-        PriceTable table = EconomyDesk.derivePrices(RecipeReader.read(server.getRecipeManager().getRecipes(),
-                server.registryAccess()), desk.settings(), excluded);
+        RecipeBook book = RecipeReader.read(server.getRecipeManager().getRecipes(), server.registryAccess());
+        PriceTable table = EconomyDesk.derivePrices(book, desk.settings(), excluded);
         desk.usePrices(table);
         long priced = table.prices().values().stream().filter(units -> units > 0).count();
-        LOGGER.info("Economy prices derived: {} of {} items sell, in {} ms", priced, table.size(),
-                (System.nanoTime() - started) / 1_000_000);
+        LOGGER.info("Economy prices derived: {} of {} items sell, from {} recipes, in {} ms", priced,
+                book.items().size(), book.recipes().size(), (System.nanoTime() - started) / 1_000_000);
     }
 
     private void sendPricesToAll() {

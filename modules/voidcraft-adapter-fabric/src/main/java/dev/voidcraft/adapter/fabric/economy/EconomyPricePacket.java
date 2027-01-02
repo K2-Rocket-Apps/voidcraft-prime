@@ -3,7 +3,15 @@ package dev.voidcraft.adapter.fabric.economy;
 import dev.voidcraft.application.economy.EconomyDesk;
 import io.netty.buffer.Unpooled;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
+import java.util.function.Supplier;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.S2CPlayChannelEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -35,6 +43,34 @@ public final class EconomyPricePacket {
     }
 
     private EconomyPricePacket() {
+    }
+
+    /**
+     * Sends the prices to each client once it says it listens on the channel, which can be after it joined. Fabric
+     * reports the channels while it is still building the connection, before anything can be sent, so the send is
+     * queued for the end of the tick.
+     *
+     * @param desks the world's desk, empty while none is open
+     */
+    public static void listen(Supplier<Optional<EconomyDesk>> desks) {
+        Set<UUID> waiting = ConcurrentHashMap.newKeySet();
+        S2CPlayChannelEvents.REGISTER.register((handler, sender, server, channels) -> {
+            if (channels.contains(CHANNEL)) {
+                waiting.add(handler.player.getUUID());
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (waiting.isEmpty()) {
+                return;
+            }
+            for (UUID id : List.copyOf(waiting)) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                waiting.remove(id);
+                if (player != null) {
+                    desks.get().ifPresent(desk -> send(player, desk));
+                }
+            }
+        });
     }
 
     /** Sends a desk's prices to one player, when their client listens on the channel. */

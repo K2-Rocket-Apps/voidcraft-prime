@@ -17,8 +17,12 @@ import dev.voidcraft.model.economy.ItemBlob;
 import dev.voidcraft.model.economy.PriceTable;
 import dev.voidcraft.model.economy.RecipeBook;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -334,9 +338,17 @@ public final class EconomyDesk {
         return book.records();
     }
 
-    /** @return the book's fingerprint, for restart checks */
+    /**
+     * @return a 16-hex-digit digest of the whole book (balances, sequences, listings, allowances), for restart checks
+     */
     public String fingerprint() {
-        return book.fingerprint();
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(book.fingerprint().getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest, 0, 8);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("every Java runtime has SHA-256", impossible);
+        }
     }
 
     /**

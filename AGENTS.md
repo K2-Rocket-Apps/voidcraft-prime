@@ -929,6 +929,14 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   console's Crew tab (key 0) and the Voidcraft menu's Crew invitations page call the same service. Notices arrive on
   `voidcraft:crew_notice` and wait while a screen is open. `scripts/survival-crew-gui-smoke.sh` is that two-client
   check, judged by `scripts/survival-crew-gui-judge.py`. A run counts only when that judge exits 0.
+- **Survival economy** ([ADR-0196](docs/decisions/0196-survival-economy-sell-prices-and-auction-house.md),
+  [`docs/economy.md`](docs/economy.md)): `/sell`, `/worth`, `/bal`, `/ah` and the operator's `/vceconomy` (level 3).
+  Hand prices are `raw-prices.txt` in `voidcraft-domain`, anchored to `mining_hour_credits`; everything else is derived
+  from the server's recipes (`PriceDeriver`, `RecipeReader`), again after each data-pack reload. Every trade goes
+  through `EconomyDesk`: journal (`<world>/voidcraft/economy/journal.log`), inventory, the `voidcraft:economy_stamp`
+  attachment, that player's save, and a commit only once the file read back carries the stamp. A new way to move
+  items or credits must use the desk, never a balance of its own. `scripts/survival-economy-smoke.sh` is the
+  two-client live check (a `kill -KILL` mid-run), judged by `scripts/survival-economy-judge.py`; same Gradle rule.
 - `scripts/space-hold-smoke.sh` is the live check that a ship in `voidcraft:space` stops where the pilot lets
   go: a dedicated server and one real client under Xvfb, the Endeavour and the Strake (and the Tempest with
   `SPACE_HOLD_TEMPEST=1`) built in space and flown Up, All Stop, Down, All Stop through the Helm, judged by

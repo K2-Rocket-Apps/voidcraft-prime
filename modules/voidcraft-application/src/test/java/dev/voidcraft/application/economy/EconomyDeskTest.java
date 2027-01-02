@@ -199,6 +199,18 @@ class EconomyDeskTest {
     }
 
     @Test
+    @DisplayName("the operator's fingerprint is a short digest of the whole book, the same after a restart")
+    void fingerprintIsADigest() {
+        String empty = desk.fingerprint();
+        assertTrue(empty.matches("[0-9a-f]{16}"), empty);
+        players.give(ALICE, DIAMONDS);
+        assertTrue(sellDiamonds("menu-f").done());
+        String sold = desk.fingerprint();
+        assertTrue(sold.matches("[0-9a-f]{16}") && !sold.equals(empty), sold);
+        assertEquals(sold, restart().fingerprint());
+    }
+
+    @Test
     @DisplayName("an unsellable item is refused; a client never names a price")
     void unsellable() {
         Outcome refused = desk.sell("m", ALICE, List.of(new Offered("minecraft:bedrock", 1, 1000)), () -> {

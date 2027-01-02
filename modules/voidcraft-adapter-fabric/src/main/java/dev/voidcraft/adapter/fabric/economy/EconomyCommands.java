@@ -27,6 +27,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The Survival economy's commands (ADR-0196): {@code /sell}, {@code /worth}, {@code /bal}, {@code /ah} and the
@@ -39,6 +41,7 @@ public final class EconomyCommands {
     public static final int OPERATOR_LEVEL = 3;
 
     private static final int PAGE = 45;
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/economy");
 
     private final Supplier<Optional<EconomyDesk>> desks;
     private final Runnable rederive;
@@ -509,6 +512,8 @@ public final class EconomyCommands {
             return Optional.empty();
         }
         String why = "Trading is for Survival players.";
+        LOGGER.info("trade player={} refused=NOT_SURVIVAL mode={}", player.getGameProfile().getName(),
+                player.gameMode.getGameModeForPlayer().getName());
         player.sendSystemMessage(Component.literal(why).withStyle(ChatFormatting.RED));
         return Optional.of(why);
     }
@@ -519,6 +524,9 @@ public final class EconomyCommands {
     }
 
     private static void tell(ServerPlayer player, EconomyDesk.Outcome outcome, String done) {
+        LOGGER.info("trade player={} what=\"{}\" done={} cents={} refusal={} detail={}",
+                player.getGameProfile().getName(), done.trim(), outcome.done(), outcome.cents(),
+                outcome.refusal().map(Enum::name).orElse("-"), outcome.detail());
         if (outcome.done()) {
             String amount = done.endsWith(" ") ? Credits.format(outcome.cents()) : "";
             player.sendSystemMessage(Component.literal(done + amount).withStyle(ChatFormatting.GREEN));
