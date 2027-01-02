@@ -47,6 +47,10 @@ public final class ProfileHud {
     static final ResourceLocation OPEN = new ResourceLocation("voidcraft", "tps_open_v2");
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-tps.txt");
     private static final String CATEGORY = "key.categories.voidcraft.performance";
+    /** The server's lease lasts 12 s; renew well inside it. */
+    private static final long RENEW = 4000;
+    /** A new request not yet answered with a frame (the server publishes once a second) is sent again after this. */
+    private static final long FIRST_RENEW = 1500;
     private final TickBoard board = new TickBoard();
     private final SubscriptionPlan plan = new SubscriptionPlan();
     private OverlaySettings settings = OverlaySettings.DEFAULT;
@@ -163,12 +167,16 @@ public final class ProfileHud {
                 }
                 long now = Util.getMillis();
                 if (frame.denied() && request.detailed()) {
-                    // Refused the operator view: fall back to the public one by itself, and say so.
+                    // Refused the operator view: fall back to the public one by itself, and say so. Waiting the
+                    // send gap from now keeps the server's 100 ms request limit from dropping the fallback.
                     plan.refused(now);
                     board.limited(true);
-                    lastSend = renewal = 0;
+                    lastSend = now;
+                    renewal = 0;
                     return;
                 }
+                // The server took this request: renew it at the normal pace from now on.
+                renewal = Math.max(renewal, lastSend + RENEW);
                 if (request.detailed() && !frame.denied()) {
                     plan.granted();
                     board.limited(false);
@@ -303,6 +311,7 @@ public final class ProfileHud {
         board.clear();
     }
 
+    /** Subscribes anew: a new request id, so frames for the old one are dropped. */
     private void send(ProfileRequest next, boolean continuing) {
         request = next.forRequest(++requestId);
         if (continuing) {
@@ -310,12 +319,19 @@ public final class ProfileHud {
         } else {
             board.expect(requestId);
         }
+        transmit();
+        // Until a frame for it arrives, a request the server dropped under its rate limit is sent again soon.
+        renewal = lastSend + FIRST_RENEW;
+    }
+
+    /** Renews the current subscription under the same request id, so frames already on the way still count. */
+    private void transmit() {
         if (Minecraft.getInstance().getConnection() != null && ClientPlayNetworking.canSend(DATA)) {
             var packet = PacketByteBufs.create();
             packet.writeBytes(ProfileWire.encode(request));
             ClientPlayNetworking.send(DATA, packet);
             lastSend = Util.getMillis();
-            renewal = lastSend + 4000;
+            renewal = lastSend + RENEW;
         }
     }
 
@@ -358,7 +374,7 @@ public final class ProfileHud {
             // Switching between the public and operator views, or changing the focus, keeps what is shown.
             send(next, request.view() != ProfileView.OFF);
         } else if (now >= renewal) {
-            send(next, true);
+            transmit();
         }
     }
 
