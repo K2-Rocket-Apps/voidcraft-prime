@@ -155,8 +155,8 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             double systems = board.allSystems().stream().mapToDouble(TickBoard.Line::ms).sum();
             check(Math.abs(systems - budget.voidcraftMs()) < 0.05 + budget.voidcraftMs() * 0.02,
                     "every system together is Voidcraft's time: " + systems + " of " + budget.voidcraftMs());
-            check(Math.abs(budget.minecraftMs() + budget.voidcraftMs() + budget.otherMs() - budget.totalMs()) < 0.05,
-                    "Minecraft, Voidcraft and the rest are the whole tick");
+            check(Math.abs(budget.minecraftMs() + budget.skiesMs() + budget.voidcraftMs() + budget.otherMs()
+                    - budget.totalMs()) < 0.05, "Minecraft, VS2, Voidcraft and the rest are the whole tick");
             check(board.ships(4).stream().noneMatch(ship -> ship.name().isBlank()), "every ship has a name: "
                     + board.ships(4).stream().map(TickBoard.ShipLine::name).toList());
         });
@@ -176,6 +176,7 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                 }
             }
             check(sorted, "the costliest systems are at the top");
+            check(budget.skiesMs() > 0.01, "VS2's own time is measured: " + budget.skiesMs() + " ms");
             check(budget.otherMs() < 0.25 * (budget.voidcraftMs() + budget.otherMs()),
                     "nearly all of Voidcraft's time has a system's name on it");
         });
@@ -240,8 +241,11 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         });
         step("dashboard open", 60, 400, client -> client.screen instanceof ProfileDashboard, client -> { });
         shot("09-dashboard-systems", 60);
-        then("pick a system", 2, client -> client.screen.mouseClicked(client.screen.width / 2.0 + 20,
-                client.screen.height * 0.62, 0));
+        then("pick the costliest group", 2, client -> client.screen.keyPressed(GLFW.GLFW_KEY_RIGHT, 0, 0));
+        then("pick its second system", 10, client -> {
+            var page = (ProfileDashboard) client.screen;
+            page.mouseClicked(page.first.x + 60, page.first.y + page.first.row * 1.5, 0);
+        });
         shot("10-dashboard-one-system", 60);
         then("ships", 2, client -> client.player.connection.sendCommand("vcprofile ships"));
         shot("11-dashboard-ships", 90);

@@ -142,6 +142,15 @@ public final class ProfileHud {
         plan.focus(kind, id);
     }
 
+    /** @return what {@link #focus} last selected */
+    public FocusKind focusKind() {
+        return plan.focusKind();
+    }
+
+    public int focusId() {
+        return plan.focusId();
+    }
+
     /** Keeps the subscription while a screen that needs data is open, even though the overlay is off. */
     public void hold(boolean needed) {
         held = needed;

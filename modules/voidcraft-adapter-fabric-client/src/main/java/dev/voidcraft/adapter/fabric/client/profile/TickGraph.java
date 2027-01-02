@@ -6,7 +6,8 @@ import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 
 /**
- * Recent ticks, one bar each and the newest at the right: Minecraft's part below, Voidcraft's on top of it. When there
+ * Recent ticks, one bar each and the newest at the right: Minecraft's part below, then Valkyrien
+ * Skies', then Voidcraft's. When there
  * are more ticks than room, each bar is the worst tick of its group, so that a spike is never averaged away.
  */
 final class TickGraph {
@@ -89,13 +90,17 @@ final class TickGraph {
 
     private static void bar(GuiGraphics g, TickOverview.Tick tick, int left, int right, int tall, int topUs) {
         int whole = reach(tick.wallUs(), tall, topUs);
-        boolean named = tick.minecraftUs() + tick.voidcraftUs() > 0;
+        boolean named = tick.minecraftUs() + tick.skiesUs() + tick.voidcraftUs() > 0;
         int minecraft = named ? Math.min(whole, reach(tick.minecraftUs(), tall, topUs)) : 0;
+        int skies = named ? Math.min(whole, reach(tick.minecraftUs() + tick.skiesUs(), tall, topUs)) : 0;
         if (minecraft > 0) {
             g.fill(left, tall - minecraft, right, tall, TickInk.argb(0xE0, TickInk.MINECRAFT));
         }
-        if (whole > minecraft) {
-            g.fill(left, tall - whole, right, tall - minecraft,
+        if (skies > minecraft) {
+            g.fill(left, tall - skies, right, tall - minecraft, TickInk.argb(0xE0, TickInk.SKIES));
+        }
+        if (whole > skies) {
+            g.fill(left, tall - whole, right, tall - skies,
                     TickInk.argb(0xE0, named ? TickInk.VOIDCRAFT : TickInk.UNNAMED));
         }
         if (tick.wallUs() > TickInk.TICK_MS * 1000) {

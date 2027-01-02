@@ -169,7 +169,7 @@ final class OverlayEditor extends Screen {
     }
 
     private void card(GuiGraphics g) {
-        TickInk.glass(g, cardX, cardY, CARD, CARD_HEIGHT, 0xF2, 0x50);
+        TickShapes.glass(g, cardX, cardY, CARD, CARD_HEIGHT, 7.0, 0xF2, 0x70);
         int left = cardX + 10;
         int right = cardX + CARD - 10;
         TickInk.text(g, getTitle(), left, cardY + 8, CARD - 20, TickInk.TEXT, false);
@@ -193,7 +193,7 @@ final class OverlayEditor extends Screen {
             var lines = font.split(hint, CARD - 20);
             int line = failed ? cardY + 8 : below + 5;
             if (!failed) {
-                TickInk.glass(g, cardX, below, CARD, 8 + 10 * lines.size(), 0xD8, 0x30);
+                TickShapes.glass(g, cardX, below, CARD, 8 + 10 * lines.size(), 5.0, 0xD8, 0x48);
             }
             for (var wrapped : lines) {
                 g.drawString(font, wrapped, left, line, failed ? TickInk.CRITICAL : TickInk.SOFT, false);
