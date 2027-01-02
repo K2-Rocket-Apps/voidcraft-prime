@@ -6,7 +6,6 @@ import dev.voidcraft.contract.profile.TickSummary;
 import dev.voidcraft.model.profile.TickWork;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -278,12 +277,17 @@ public final class TickBoard {
         return micros / 1000.0;
     }
 
-    /** Whether {@code a} is far enough above {@code b} to take its place in a list. */
+    /** Whether {@code a} is far enough above {@code b} to take its place in a list: 10% and 10 microseconds. */
     static boolean clearlyAbove(double a, double b) {
-        return a > b * 1.2 + .02;
+        return a > b * 1.1 + .01;
     }
 
-    /** Keeps each key's place unless a neighbour below is clearly above it; new keys arrive from the bottom, sorted. */
+    /**
+     * Orders the keys so that no key is clearly below any key under it, moving as few as that needs: each place takes
+     * the first key, in the previous order, that none of those still to place is clearly above. Keys a little apart
+     * keep their places, so near-equal rows do not flicker, and an unchanged order is kept as it is. New keys arrive
+     * from the bottom, sorted. At most a few dozen keys, once a frame.
+     */
     private static <K> void order(List<K> order, java.util.Set<K> present, ToDoubleFunction<K> value) {
         order.retainAll(present);
         var arriving = new ArrayList<K>();
@@ -294,17 +298,18 @@ public final class TickBoard {
         }
         arriving.sort((a, b) -> Double.compare(value.applyAsDouble(b), value.applyAsDouble(a)));
         order.addAll(arriving);
-        for (int pass = 0; pass < order.size(); pass++) {
-            boolean moved = false;
-            for (int i = 0; i + 1 < order.size(); i++) {
-                if (clearlyAbove(value.applyAsDouble(order.get(i + 1)), value.applyAsDouble(order.get(i)))) {
-                    Collections.swap(order, i, i + 1);
-                    moved = true;
-                }
+        var left = new ArrayList<>(order);
+        order.clear();
+        while (!left.isEmpty()) {
+            double top = Double.NEGATIVE_INFINITY;
+            for (K key : left) {
+                top = Math.max(top, value.applyAsDouble(key));
             }
-            if (!moved) {
-                break;
+            int pick = 0;
+            while (pick + 1 < left.size() && clearlyAbove(top, value.applyAsDouble(left.get(pick)))) {
+                pick++;
             }
+            order.add(left.remove(pick));
         }
     }
 

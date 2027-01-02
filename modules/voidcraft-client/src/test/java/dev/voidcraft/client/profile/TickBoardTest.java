@@ -18,7 +18,8 @@ import org.junit.jupiter.api.Test;
 class TickBoardTest {
     private static final TickSummary RATE = new TickSummary(20, 20, 20, 60, 9000, 8000, 9000, 9500, 9500, 0);
     private final TickBoard board = new TickBoard();
-    private final OverlaySettings settings = OverlaySettings.DEFAULT.on(true);
+    /** One row a system: the default lists families. */
+    private final OverlaySettings settings = OverlaySettings.DEFAULT.on(true).families(false);
 
     /** A frame whose systems take the given microseconds; Voidcraft is their sum plus {@code slack}. */
     private static ProfileFrame frame(int sequence, Map<TickWork, Integer> costs, int slack, List<int[]> ships) {
@@ -154,6 +155,69 @@ class TickBoardTest {
             board.accept(frame(i, costs(TickWork.POWER, 4000, TickWork.HELM, 2000), 0, List.of()), i * 1000L);
         }
         assertEquals(TickWork.POWER, board.systems(settings).get(0).work());
+    }
+
+    /** No row is clearly below any row under it, whether listed next to it or not. */
+    private static void assertNoRowClearlyBelowAnyUnderIt(List<Double> values, String what) {
+        for (int i = 0; i < values.size(); i++) {
+            for (int j = i + 1; j < values.size(); j++) {
+                assertFalse(TickBoard.clearlyAbove(values.get(j), values.get(i)),
+                        what + ": row " + j + " is clearly above row " + i + " in " + values);
+            }
+        }
+    }
+
+    @Test
+    void noRowStaysClearlyBelowARowFurtherDownAndNearlyEqualRowsKeepTheirPlaces() {
+        // One system in each of six families, and six ships with the same times. WEAPONS spikes, then decays; the
+        // rest arrive in descending order and then drift into an ascending chain whose every step is too small to
+        // swap two neighbours, though its foot ends clearly above its head and above the decayed spike.
+        var works = List.of(TickWork.WEAPONS, TickWork.WARP, TickWork.POWER, TickWork.SENSORS, TickWork.SHIELDS,
+                TickWork.DAMAGE);
+        int[] first = {3000, 1500, 1400, 1300, 1200, 1100};
+        int[] later = {1050, 1000, 1080, 1160, 1250, 1350};
+        for (int i = 1; i < 40; i++) {
+            int[] us = i == 1 ? first : later;
+            var costs = new LinkedHashMap<TickWork, Integer>();
+            var ships = new ArrayList<int[]>();
+            for (int k = 0; k < works.size(); k++) {
+                costs.put(works.get(k), us[k]);
+                ships.add(new int[] {k + 1, us[k]});
+            }
+            ships.sort((x, y) -> y[1] - x[1]); // the wire lists ships costliest first
+            board.accept(frame(i, costs, 0, ships), i * 1000L);
+            if (i == 1) {
+                assertEquals(works, board.allSystems().subList(0, 6).stream().map(TickBoard.Line::work).toList());
+            }
+        }
+        var systems = board.allSystems().subList(0, 6);
+        assertNoRowClearlyBelowAnyUnderIt(systems.stream().map(TickBoard.Line::ms).toList(), "systems");
+        var families = board.allFamilies().subList(0, 6);
+        assertNoRowClearlyBelowAnyUnderIt(families.stream().map(TickBoard.Line::ms).toList(), "families");
+        var ships = board.ships(6);
+        assertNoRowClearlyBelowAnyUnderIt(ships.stream().map(TickBoard.ShipLine::ms).toList(), "ships");
+        assertNotEquals(TickWork.WEAPONS, systems.get(0).work(), "the decayed spike does not keep the top");
+        // Steady: the same frames move nobody again.
+        var order = board.allSystems().stream().map(TickBoard.Line::work).toList();
+        for (int i = 40; i < 45; i++) {
+            var costs = new LinkedHashMap<TickWork, Integer>();
+            var rows = new ArrayList<int[]>();
+            for (int k = 0; k < works.size(); k++) {
+                costs.put(works.get(k), later[k]);
+                rows.add(new int[] {k + 1, later[k]});
+            }
+            rows.sort((x, y) -> y[1] - x[1]);
+            board.accept(frame(i, costs, 0, rows), i * 1000L);
+            assertEquals(order, board.allSystems().stream().map(TickBoard.Line::work).toList(), "frame " + i);
+        }
+    }
+
+    @Test
+    void aRowNeedsAClearLeadToMoveUpAndTheLeadIsSmallerThanBefore() {
+        assertFalse(TickBoard.clearlyAbove(1.05, 1.0), "5% is near-equal");
+        assertTrue(TickBoard.clearlyAbove(1.15, 1.0), "15% is clear");
+        assertFalse(TickBoard.clearlyAbove(.012, .005), "a few microseconds never move a row");
+        assertTrue(TickBoard.clearlyAbove(.2, .1));
     }
 
     @Test
