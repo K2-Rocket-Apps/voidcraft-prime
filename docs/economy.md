@@ -77,7 +77,9 @@ the `playerdata` folder up together.
 Each trade is written to the journal and forced to disk before the inventory changes, and committed only once
 that player's save file, read back from disk, includes it. On the next start a trade whose player file never
 included it is aborted, and one whose file did is committed, so every item and every credit exists once. Items
-sitting in an open `/sell` chest when the server dies are lost, as items in a crafting grid are.
+sitting in an open `/sell` chest when the server dies are lost, as items in a crafting grid are. A player who
+leaves or is kicked with the chest open is not a crash: the chest sells and hands back as it closes, and the player
+is saved again afterwards, because vanilla saves a leaving player before it closes their screen.
 
 ## Verification
 

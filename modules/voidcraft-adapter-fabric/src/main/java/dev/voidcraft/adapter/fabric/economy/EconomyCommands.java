@@ -133,11 +133,16 @@ public final class EconomyCommands {
                     () -> slots.forEach(slot -> container.setItem(slot, ItemStack.EMPTY)));
             tell(player, outcome, "Sold " + count(offered) + " items for ");
         }
+        boolean handedBack = false;
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             ItemStack left = container.removeItemNoUpdate(slot);
             if (!left.isEmpty()) {
                 player.getInventory().placeItemBackInInventory(left);
+                handedBack = true;
             }
+        }
+        if (handedBack) {
+            EconomySaves.saveIfLeaving(player);
         }
     }
 

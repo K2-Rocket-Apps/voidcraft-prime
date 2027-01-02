@@ -245,6 +245,20 @@ drive() {
     echo "vceconomy status"
     sleep 1
 
+    # Vanilla saves a leaving player before it closes their screen: B leaves with the sell chest open, holding
+    # sugar cane (sold) and bedrock (handed back), and after the restart must still have the bedrock.
+    mark "MARKER-disconnect"
+    echo "give ${name_b} minecraft:sugar_cane 3"
+    echo "give ${name_b} minecraft:bedrock 1"
+    sleep 1
+    ask b command sell
+    ask b screen Sell_to
+    # Only the cane and the bedrock (hotbar 2 and 3, menu slots 82 and 83): hotbar 1 holds the diamonds B bought.
+    ask b quick 82 83
+    sleep 1
+    echo "kick ${name_b} leaving with the sell chest open"
+    sleep 3
+
     mark "MARKER-kill"
     echo "give ${name_a} minecraft:wheat 64"
     sleep 1
@@ -292,6 +306,8 @@ drive_restart() {
     echo "clear ${name_a} minecraft:emerald 0"
     echo "clear ${name_a} minecraft:sugar_cane 0"
     echo "clear ${name_b} minecraft:diamond 0"
+    echo "clear ${name_b} minecraft:bedrock 0"
+    echo "clear ${name_b} minecraft:sugar_cane 0"
     echo "vceconomy status"
     sleep 2
     echo "stop"

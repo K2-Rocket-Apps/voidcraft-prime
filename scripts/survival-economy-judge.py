@@ -56,7 +56,8 @@ def main() -> int:
     sell_chest = between(boot1, "MARKER-sell-chest", "MARKER-refusals")
     refusals = between(boot1, "MARKER-refusals", "MARKER-auction")
     auction = between(boot1, "MARKER-auction", "MARKER-reclaim")
-    reclaim = between(boot1, "MARKER-reclaim", "MARKER-kill")
+    reclaim = between(boot1, "MARKER-reclaim", "MARKER-disconnect")
+    disconnect = between(boot1, "MARKER-disconnect", "MARKER-kill")
     killed = between(boot1, "MARKER-kill")
     restart = between(boot2, "MARKER-after-restart")
     derived = re.findall(r"Economy prices derived: (\d+) of (\d+) items sell", boot1)
@@ -101,9 +102,14 @@ def main() -> int:
         ("17. after the restart the economy opened from the journal",
             "Survival economy open" in boot2 and "Survival economy CLOSED" not in boot2),
         ("18. after the restart both balances are exactly what they were",
-            balances(restart, a)[-1:] == ["784.13"] and balances(restart, b)[-1:] == ["500.00"]),
+            balances(restart, a)[-1:] == ["784.13"] and balances(restart, b)[-1:] == ["500.60"]),
         ("19. nothing sold came back and nothing bought was lost",
             restart.count(f"No items were found on player {a}") >= 3 and found(restart, b, 10)),
+        ("20a. B left with the sell chest open and the 3 sugar cane sold as the screen closed",
+            f"{b} lost connection" in disconnect
+            and f'trade player={b} what="Sold 3 items for" done=true cents=60 ' in disconnect),
+        ("20b. after the restart B still has the bedrock the chest handed back, and no sugar cane",
+            found(restart, b, 1) and f"No items were found on player {b}" in restart),
         ("20. no trade was left open", re.search(r"pending 0\b", restart) is not None),
         ("21. the book after the restart is the book just before the kill (same fingerprint)",
             bool(fingerprints(killed)) and fingerprints(killed)[-1:] == fingerprints(restart)[-1:]),

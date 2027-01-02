@@ -19,10 +19,14 @@ What it does, in order:
 3. A lists 10 diamonds with `/ah sell 500`; the operator gives B 1,000 cr; B opens `/ah`, clicks the listing and
    the green pane. A has 512.80 cr, B 500.00 cr, and the 10 diamonds are in B's inventory and not A's.
 4. A lists 5 emeralds and takes them back from `/ah mine`.
-5. A sells 64 wheat and the 5 emeralds with `/sell all` (271.33 cr, 784.13 cr in all), and two seconds later the
+5. TradeB opens `/sell`, shift-clicks 3 sugar cane and a bedrock in, and is kicked with the chest open: the cane
+   sells as the screen closes (0.60 cr) and the bedrock is handed back. Vanilla saved B before it closed the
+   screen, so this checks the economy saves B again.
+6. A sells 64 wheat and the 5 emeralds with `/sell all` (271.33 cr, 784.13 cr in all), and two seconds later the
    server is killed with `kill -KILL`: no save, no shutdown.
-6. The server boots again: the economy opens from the journal, both balances are exactly what they were, nothing
-   A sold came back, B still has the diamonds, and no trade is left open.
+7. The server boots again: the economy opens from the journal with the same fingerprint as before the kill, both
+   balances are exactly what they were (A 784.13 cr, B 500.60 cr), nothing A or B sold came back, B still has the
+   diamonds and the bedrock, and no trade is left open.
 
 Run nothing else under Gradle meanwhile: the witness is compiled into the shared build outputs. Reports land in
 `build/reports/runtime/survival-economy/` (both server logs, both client logs, the journal after the kill and after
@@ -30,4 +34,6 @@ the restart, `judge.txt`).
 
 ## Runs
 
-See the pull request for the latest run and its result.
+2027-01-02, this container (Linux, Xvfb software rendering): 22/22 before the disconnect phase was added. The
+disconnect phase failed (20b: the bedrock was lost) before the fix and passed after it; the pull request has each
+run's output.

@@ -78,4 +78,16 @@ public final class EconomySaves implements EconomyDesk.PlayerData {
             ((PlayerSaver) server.getPlayerList()).voidcraft$saveOne(online);
         }
     }
+
+    /**
+     * Saves a player who is leaving again. Vanilla saves a leaving player before it closes their screen, so whatever
+     * that close hands back to their inventory (the sell chest's unsold items) would otherwise be lost.
+     *
+     * @param player the player whose screen just closed
+     */
+    public static void saveIfLeaving(ServerPlayer player) {
+        if (player.hasDisconnected()) {
+            ((PlayerSaver) player.server.getPlayerList()).voidcraft$saveOne(player);
+        }
+    }
 }
