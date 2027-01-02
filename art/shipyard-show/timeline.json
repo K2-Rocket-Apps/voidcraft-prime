@@ -1,0 +1,151 @@
+{
+ "film_fps": 24,
+ "game_fps": 30,
+ "total_seconds": 162.0,
+ "steps": [
+  {
+   "step": "outside",
+   "part": "SY1",
+   "start": 0,
+   "seconds": 14.0,
+   "film_frames": 336,
+   "game_frames": 421,
+   "what": "Cliff hangar at night: roof strip, split doors, holo-sign with queue, lit wall slits"
+  },
+  {
+   "step": "gallery",
+   "part": "SY8",
+   "start": 14.0,
+   "seconds": 8.0,
+   "film_frames": 192,
+   "game_frames": 241,
+   "what": "Side door opens; up to the glass gallery looking down into the bay"
+  },
+  {
+   "step": "dim",
+   "part": "SY7",
+   "start": 22.0,
+   "seconds": 4.0,
+   "film_frames": 96,
+   "game_frames": 121,
+   "what": "Bay lights dim"
+  },
+  {
+   "step": "hologram",
+   "part": "SY7",
+   "start": 26.0,
+   "seconds": 7.0,
+   "film_frames": 168,
+   "game_frames": 211,
+   "what": "Blue wireframe of the ship flickers up over the pad"
+  },
+  {
+   "step": "arms_in",
+   "part": "SY7",
+   "start": 33.0,
+   "seconds": 7.0,
+   "film_frames": 168,
+   "game_frames": 211,
+   "what": "Gantries slide out and six big arms swing in, tips glowing"
+  },
+  {
+   "step": "frame",
+   "part": "SY7",
+   "start": 40.0,
+   "seconds": 18.0,
+   "film_frames": 432,
+   "game_frames": 541,
+   "what": "Frame laid beam by beam with welding sparks"
+  },
+  {
+   "step": "plates",
+   "part": "SY7",
+   "start": 58.0,
+   "seconds": 36.0,
+   "film_frames": 864,
+   "game_frames": 1081,
+   "what": "Conveyors feed hull plates; arms grab, spin and fit them"
+  },
+  {
+   "step": "systems",
+   "part": "SY7",
+   "start": 94.0,
+   "seconds": 14.0,
+   "film_frames": 336,
+   "game_frames": 421,
+   "what": "Small arms fit systems; panel lights blink on"
+  },
+  {
+   "step": "cough",
+   "part": "SY7",
+   "start": 108.0,
+   "seconds": 6.0,
+   "film_frames": 144,
+   "game_frames": 181,
+   "what": "Engines give one test cough of blue flame"
+  },
+  {
+   "step": "finished",
+   "part": "SY7",
+   "start": 114.0,
+   "seconds": 6.0,
+   "film_frames": 144,
+   "game_frames": 181,
+   "what": "Hologram fades out, arms park, bay lights come back"
+  },
+  {
+   "step": "clamp",
+   "part": "SY9",
+   "start": 120.0,
+   "seconds": 4.0,
+   "film_frames": 96,
+   "game_frames": 121,
+   "what": "Carrier rises and clamps under the ship"
+  },
+  {
+   "step": "roll",
+   "part": "SY9",
+   "start": 124.0,
+   "seconds": 10.0,
+   "film_frames": 240,
+   "game_frames": 301,
+   "what": "Carrier rolls the ship along the rail into her bay"
+  },
+  {
+   "step": "ready",
+   "part": "SY4",
+   "start": 134.0,
+   "seconds": 4.0,
+   "film_frames": 96,
+   "game_frames": 121,
+   "what": "Sign flashes Ready, Bay 06"
+  },
+  {
+   "step": "doors",
+   "part": "SY6",
+   "start": 138.0,
+   "seconds": 8.0,
+   "film_frames": 192,
+   "game_frames": 241,
+   "what": "Pilot aboard; the bay doors grind open for that pilot only"
+  },
+  {
+   "step": "fly_out",
+   "part": "SY6",
+   "start": 146.0,
+   "seconds": 10.0,
+   "film_frames": 240,
+   "game_frames": 301,
+   "what": "Ship lifts and flies out into daylight"
+  },
+  {
+   "step": "shield",
+   "part": "SY6",
+   "start": 156.0,
+   "seconds": 6.0,
+   "film_frames": 144,
+   "game_frames": 181,
+   "what": "Shield shimmer shows the 120 seconds of protection ticking down"
+  }
+ ]
+}
