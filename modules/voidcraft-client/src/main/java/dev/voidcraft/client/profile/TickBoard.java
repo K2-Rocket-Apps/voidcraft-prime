@@ -8,6 +8,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -414,6 +415,35 @@ public final class TickBoard {
     /** @return how many ships did Voidcraft work in the latest interval */
     public int shipCount() {
         return shown().shipCount;
+    }
+
+    /**
+     * How many of the latest interval's ships {@link #ships(int)} leaves out, for the same {@code limit} and view.
+     *
+     * <p>A row the overview names is one of them. A row it does not name is either a ship that has left and is still
+     * fading, or one of the {@code moreShips} the server counts without naming (she fell out of its costliest
+     * {@link TickOverview#SHIPS} and is still there), and the client cannot tell which: both fade alike. So up to
+     * {@code moreShips} such rows count as listed. When an unnamed row is a ship that left while a counted ship has no
+     * row, the count is short by one for each such row; it is never more than the ships truly left out.
+     */
+    public int shipsUnlisted(int limit) {
+        var view = shown();
+        if (view.overview.isEmpty()) {
+            return 0;
+        }
+        var overview = view.overview.get();
+        var named = new HashSet<Integer>();
+        overview.ships().forEach(ship -> named.add(ship.id()));
+        int listedNamed = 0;
+        int unnamed = 0;
+        for (var line : ships(limit)) {
+            if (named.contains(line.id())) {
+                listedNamed++;
+            } else {
+                unnamed++;
+            }
+        }
+        return Math.max(0, view.shipCount - listedNamed - Math.min(overview.moreShips(), unnamed));
     }
 
     /** The ships' time that {@link #ships(int)} does not list. */

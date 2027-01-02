@@ -305,7 +305,7 @@ final class OverlayPainter {
                     top(line.top());
                 }
             }
-            int more = TickInk.unlisted(board, lines);
+            int more = board.shipsUnlisted(settings.shipRows());
             if (more > 0) {
                 row(TickInk.moreShips(more), null, null, board.shipsRestMs(settings.shipRows()), 0.0, soft,
                         false);

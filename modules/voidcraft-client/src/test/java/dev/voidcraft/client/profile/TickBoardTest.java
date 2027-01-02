@@ -23,12 +23,18 @@ class TickBoardTest {
 
     /** A frame whose systems take the given microseconds; Voidcraft is their sum plus {@code slack}. */
     private static ProfileFrame frame(int sequence, Map<TickWork, Integer> costs, int slack, List<int[]> ships) {
+        return frame(sequence, costs, slack, ships, 0, 0);
+    }
+
+    /** As above, with {@code moreShips} ships the server only counts, taking {@code moreShipsUs} between them. */
+    private static ProfileFrame frame(int sequence, Map<TickWork, Integer> costs, int slack, List<int[]> ships,
+            int moreShips, int moreShipsUs) {
         var systems = new ArrayList<TickOverview.Work>();
         costs.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).forEach(e ->
                 systems.add(new TickOverview.Work(e.getKey().ordinal(), e.getValue(), e.getValue() * 2, 20, 20)));
         int voidcraft = costs.values().stream().mapToInt(Integer::intValue).sum() + slack;
         var rows = new ArrayList<TickOverview.Ship>();
-        int shipTime = 0;
+        int shipTime = moreShipsUs;
         for (int[] ship : ships) {
             rows.add(new TickOverview.Ship(ship[0], "Ship" + ship[0], ship[1], ship[1] * 3,
                     List.of(new TickOverview.Share(TickWork.HELM.ordinal(), ship[1] / 2))));
@@ -37,7 +43,7 @@ class TickBoardTest {
         int shared = voidcraft - shipTime;
         var recent = List.of(new TickOverview.Tick(20_000 + sequence, 7_000, 3_000, voidcraft));
         var o = new TickOverview(20, 20, 20_000, -1, 0, 7_000, 3_000, voidcraft, 10_000 - voidcraft, shipTime, shared,
-                systems, rows, 0, 0, List.of(), recent, Optional.empty());
+                systems, rows, moreShips, moreShipsUs, List.of(), recent, Optional.empty());
         return new ProfileFrame(sequence, sequence * 1000L, RATE, Optional.of(o), false, 1, 1000, 0,
                 new ProfileFrame.Interval(20, 20_000, 30_000, sequence * 20L, 0));
     }
@@ -359,5 +365,63 @@ class TickBoardTest {
         assertEquals(3, board.overview().orElseThrow().focus().orElseThrow().id());
         assertEquals(2, board.ticks(60).size(), "the graph continues");
         assertEquals(Set.of(), Set.copyOf(board.ships(0)));
+    }
+
+    /** Ships {@code first} to {@code last}, costliest first: the first takes {@code top}, the rest {@code us}. */
+    private static List<int[]> fleet(int first, int last, int top, int us) {
+        var out = new ArrayList<int[]>();
+        for (int id = first; id <= last; id++) {
+            out.add(new int[] {id, id == first ? top : us});
+        }
+        return out;
+    }
+
+    @Test
+    void aShipThatLeftAndIsFadingTakesNobodysPlace() {
+        board.accept(frame(1, costs(TickWork.HELM, 5000), 0, List.of(new int[] {1, 3000}, new int[] {2, 100})), 0);
+        board.accept(frame(2, costs(TickWork.HELM, 5000), 0, List.of(new int[] {2, 100})), 1000);
+        assertEquals(1, board.shipCount());
+        assertEquals(1, board.ships(1).get(0).id(), "the ship that left is still fading at the top");
+        assertEquals(1, board.shipsUnlisted(1), "the ship still here is the one left out");
+        assertEquals(0, board.shipsUnlisted(4), "both rows shown, nobody left out");
+    }
+
+    @Test
+    void aShipPushedOutOfTheNamedShipsWhileLoadedIsCountedOnce() {
+        // 33 ships: the server names 32 and counts one. Ship 1 is the costliest, then drops to 33rd.
+        board.accept(frame(1, costs(TickWork.HELM, 7000), 0, fleet(1, 32, 3000, 100), 1, 50), 0);
+        board.accept(frame(2, costs(TickWork.HELM, 7000), 0, fleet(2, 33, 100, 100), 1, 50), 1000);
+        assertEquals(33, board.shipCount());
+        var rows = board.ships(TickOverview.SHIPS);
+        assertEquals(TickOverview.SHIPS, rows.size());
+        assertTrue(rows.stream().anyMatch(line -> line.id() == 1), "ship 1 is still listed, fading");
+        assertEquals(1, board.shipsUnlisted(TickOverview.SHIPS), "33 ships, 32 rows: one more");
+        assertEquals(0, board.shipsUnlisted(40), "every ship listed");
+    }
+
+    @Test
+    void moreShipsThanTheLimitAreCountedAndNoOverviewCountsNone() {
+        assertEquals(0, board.shipsUnlisted(4), "no overview yet");
+        board.accept(frame(1, costs(TickWork.HELM, 5000), 0, fleet(1, 5, 500, 100)), 0);
+        assertEquals(3, board.shipsUnlisted(2));
+        assertEquals(5, board.shipsUnlisted(0));
+        assertEquals(0, board.shipsUnlisted(5));
+        board.accept(frame(2, costs(TickWork.HELM, 5000), 0, fleet(1, 32, 500, 100), 7, 70), 1000);
+        assertEquals(39 - 4, board.shipsUnlisted(4), "the named and the counted");
+        board.limited(true);
+        assertEquals(0, board.shipsUnlisted(4), "only the public summary: no overview");
+    }
+
+    @Test
+    void aFrozenPageCountsWhatItShows() {
+        board.accept(frame(1, costs(TickWork.HELM, 7000), 0, fleet(1, 32, 3000, 100), 1, 50), 0);
+        board.accept(frame(2, costs(TickWork.HELM, 7000), 0, fleet(2, 33, 100, 100), 1, 50), 1000);
+        board.freeze(true);
+        board.accept(frame(3, costs(TickWork.HELM, 5000), 0, List.of(new int[] {2, 100})), 2000);
+        assertEquals(33, board.shipCount(), "the frozen count");
+        assertEquals(1, board.shipsUnlisted(TickOverview.SHIPS), "from the frozen rows and overview");
+        board.freeze(false);
+        assertEquals(1, board.shipCount());
+        assertEquals(0, board.shipsUnlisted(TickOverview.SHIPS), "live again: one ship, and she is listed");
     }
 }
