@@ -1,104 +1,197 @@
 package dev.voidcraft.adapter.fabric.client.gamepad;
 
-import static dev.voidcraft.adapter.fabric.client.gamepad.Gamepad.hint;
-import static dev.voidcraft.client.gamepad.Pad.Action.*;
-
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.TransporterHologramView;
 import dev.voidcraft.adapter.fabric.client.shield.ShieldImpactClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.client.gamepad.Focus;
+import dev.voidcraft.client.gamepad.Pad.Action;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.model.transporter.TransporterHoloMode;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
-/** Local wrist display. Only the hull already visible to this client can be inspected. */
-final class FieldGuide extends Screen implements FocusSurface {
+/** Local wrist display: what every button does here, and the hull underfoot. Shows only what this client can see. */
+final class FieldGuide extends Screen implements FocusSurface, PadPages {
+    private static final String[] TABS = {"foot", "seat", "menus", "lab", "settings", "close"};
+    private static final int LAB = 3;
+    /** Which part of the pad's bindings each of the first tabs explains. */
+    private static final int[] SCOPES = {1, 2, 0};
+    private static final int[] LEFT = {15, 4, 6, 9, 11, 14, 12, 13};
+    private static final int[] RIGHT = {16, 5, 7, 3, 2, 1, 0, 10};
+    private static final int TOP = 44;
+    private static final int WIDE = 400;
+
     private final TransporterHologramView view = new TransporterHologramView();
     private final long opened = System.nanoTime();
-    private boolean lab;
+    private int tab;
     private int mode;
 
     FieldGuide() {
-        super(Component.literal("Voidcraft  /  Wrist display"));
+        super(Component.translatable("voidcraft.pad.guide"));
     }
 
     @Override
     protected void init() {
-        String[] names = {"Guide", "Ship Lab", "View", "Controls", "Close"};
-        for (int i = 0; i < names.length; i++) {
-            int tab = i;
-            addRenderableWidget(Button.builder(Component.literal(names[i]), key -> {
-                switch (tab) {
-                    case 0 -> lab = false;
-                    case 1 -> lab = true;
-                    case 2 -> {
-                        lab = true;
-                        mode = (mode + 1) % TransporterHoloMode.values().length;
-                    }
-                    case 3 -> minecraft.setScreen(new Settings(this));
-                    default -> onClose();
-                }
-            }).bounds(width / 2 - 150 + i * 60, 25, 58, 20).build());
+        int across = Math.min(width - 16, 520);
+        int each = across / TABS.length;
+        for (int i = 0; i < TABS.length; i++) {
+            int to = i;
+            addRenderableWidget(new PadKey(width / 2 - across / 2 + i * each, 23, each - 3, 17,
+                    Component.translatable("voidcraft.pad.guide." + TABS[i]), () -> CommonComponents.EMPTY, -1,
+                    i == tab, () -> open(to)));
+        }
+    }
+
+    private void open(int to) {
+        if (to == LAB + 1) {
+            minecraft.setScreen(new Settings(this));
+        } else if (to == LAB + 2) {
+            onClose();
+        } else {
+            tab = to;
+            rebuildWidgets();
+        }
+    }
+
+    @Override
+    public void tab(int by) {
+        open(Math.floorMod(tab + by, LAB + 1));
+    }
+
+    /** In the lab the triggers zoom; on the pages there is nothing to turn. */
+    @Override
+    public void leaf(int by) {
+        if (tab == LAB) {
+            view.wheel(by);
         }
     }
 
     @Override
     public void render(GuiGraphics g, int x, int y, float dt) {
-        g.fill(5, 4, width - 5, height - 13, 0xef021523);
-        g.drawCenteredString(font, "VOIDCRAFT    /    WRIST DISPLAY", width / 2, 10, 0xff9feaff);
+        PadArt.panel(g, 4, 3, width - 8, height - 23, .93, .9);
+        PadArt.words(g, font, getTitle(), width / 2.0, 13, width - 20, 1, PadArt.ACCENT);
         super.render(g, x, y, dt);
-        if (!lab) {
-            List<String> lines = List.of("01   LEFT STICK   Move    /    RIGHT STICK   Look",
-                    hint(USE, "Use") + "  Use a station or sit     " + hint(ATTACK, "Attack") + "  Fire",
-                    hint(INVENTORY, "E") + "  Inventory     " + hint(WRIST, "") + "  Wrist display",
-                    "02   BRIDGE   Move focus with the D-pad",
-                    hint(ACCEPT, "Click") + "  Open, then select     " + hint(BACK, "Esc") + "  Back",
-                    hint(TYPE, "") + "  Type    " + hint(AIM, "") + "  Aim    Right stick  Orbit",
-                    "03   HELM   Left stick steers, right strafes and rolls",
-                    hint(LIFT, "") + " / " + hint(DESCEND, "") + "  Lift     Triggers  Thrust",
-                    hint(WHEEL, "") + "  Hold for wheel    " + hint(COMMANDS, "") + "  Orders and stand");
-            int line = 0;
-            for (String text : lines) {
-                g.drawString(font, text, width / 2 - 144, 55 + line * 15,
-                        line++ % 3 == 0 ? 0xff68edff : 0xffcfdeed);
-            }
-            return;
+        if (tab == LAB) {
+            lab(g);
+        } else {
+            guide(g);
         }
+    }
+
+    private void guide(GuiGraphics g) {
+        int across = Math.min(width - 40, 740);
+        double left = width / 2.0 - across / 2.0;
+        double tall = height - 24 - TOP - 16;
+        boolean wide = width >= WIDE;
+        double column = wide ? across * .27 : across * .5 - 4;
+        double size = Math.min(across * .46, (tall - 6) / .72);
+        double px = width / 2.0;
+        double py = TOP + tall / 2;
+        if (wide) {
+            PadArt.body(g, px - size / 2, py - size * .36, size, Gamepad.shownLayout(), Gamepad.live(), -1);
+        }
+        for (int side = 0; side < 2; side++) {
+            int[] buttons = side == 0 ? LEFT : RIGHT;
+            double pitch = Math.min(32, tall / buttons.length);
+            double from = TOP + (tall - pitch * buttons.length) / 2 + pitch / 2;
+            for (int i = 0; i < buttons.length; i++) {
+                Action action = doing(SCOPES[tab], buttons[i]);
+                if (action == null) {
+                    continue;
+                }
+                double y = from + i * pitch;
+                double x = side == 0 ? left : left + across - column;
+                if (wide) {
+                    float[] at = PadArt.place(Gamepad.shownLayout(), buttons[i]);
+                    callout(g, side == 0 ? x + column + 3 : x - 3, y, px + at[0] * size / 100,
+                            py + at[1] * size / 100);
+                }
+                double icon = Math.min(20, pitch - 2);
+                double ix = side == 0 ? x + column - icon / 2 : x + icon / 2;
+                PadArt.button(g, Gamepad.shownLayout(), buttons[i], ix, y, icon);
+                PadArt.fitted(g, font, Settings.action(action), side == 0 ? ix - icon / 2 - 4 : ix + icon / 2 + 4,
+                        y - 4, column - icon - 6, side == 0 ? 1 : -1, PadArt.WHITE);
+            }
+        }
+        PadArt.words(g, font, Component.translatable("voidcraft.pad.guide." + TABS[tab] + ".sticks"), px,
+                height - 32, across, .85, PadArt.GOLD);
+    }
+
+    /** What this cap does there, by the player's own bindings. */
+    private static Action doing(int scope, int button) {
+        for (Action action : Action.values()) {
+            if (action.scope == scope && Gamepad.profile().physical(action) == button) {
+                return action;
+            }
+        }
+        return null;
+    }
+
+    /** Level out from the words, then straight to the button, where it ends in a point. */
+    private static void callout(GuiGraphics g, double x, double y, double toX, double toY) {
+        double bend = x + (toX - x) * .28;
+        line(g, x, y, bend, y);
+        line(g, bend, y, toX, toY);
+        g.fill((int) Math.round(toX) - 1, (int) Math.round(toY) - 1, (int) Math.round(toX) + 1,
+                (int) Math.round(toY) + 1, PadArt.WHITE);
+    }
+
+    private static void line(GuiGraphics g, double x0, double y0, double x1, double y1) {
+        g.pose().pushPose();
+        g.pose().translate(x0, y0, 0);
+        g.pose().mulPose(com.mojang.math.Axis.ZP.rotation((float) Math.atan2(y1 - y0, x1 - x0)));
+        g.pose().scale(1, .5f, 1);
+        g.fill(0, 0, (int) Math.hypot(x1 - x0, y1 - y0), 1, 0x804FE0FF);
+        g.pose().popPose();
+    }
+
+    private void lab(GuiGraphics g) {
         var ship = ShieldImpactClientState.aboard(minecraft.player);
         if (ship.isEmpty()) {
-            g.drawCenteredString(font, "Board a ship to inspect its hull", width / 2, height / 2, 0xffffc467);
+            PadArt.words(g, font, Component.translatable("voidcraft.pad.lab.none"), width / 2.0, height / 2.0,
+                    width - 40, 1, PadArt.GOLD);
             return;
         }
         Focus box = hologram();
         TransporterHoloMode style = TransporterHoloMode.values()[mode];
         view.draw(g, minecraft, ship.get(), new Rect(box.x(), box.y(), box.width(), box.height()),
                 (System.nanoTime() - opened) / 1e9, AccessibilityHolder.get(), style, 0);
-        var data = ShipSystemsClientState.projection(ship.get());
-        String status = data.map(s -> "    " + s.components().size() + " systems    " + s.damagedBlocks()
-                + " damaged blocks").orElse("    Awaiting systems report");
-        g.drawCenteredString(font, style.name() + status, width / 2, height - 28, 0xffa6faff);
+        Component kind = Component.translatable("voidcraft.pad.lab." + style.name().toLowerCase(Locale.ROOT));
+        Component status = ShipSystemsClientState.projection(ship.get())
+                .map(s -> Component.translatable("voidcraft.pad.lab.status", kind, s.components().size(),
+                        s.damagedBlocks()))
+                .orElse(Component.translatable("voidcraft.pad.lab.waiting", kind));
+        PadArt.words(g, font, status, width / 2.0, height - 32, width - 40, 1, PadArt.WHITE);
     }
 
     @Override
     public Focus hologram() {
-        return lab ? new Focus(12, 50, width - 24, height - 83) : null;
+        return tab == LAB ? new Focus(12, TOP, width - 24, height - TOP - 40) : null;
     }
 
     @Override
     public void controls(List<Focus> targets) {
-        if (lab) {
+        if (tab == LAB) {
             targets.add(hologram());
         }
     }
 
+    /** A click on the hull looks closer at that block, one of any other button shows it another way. */
     @Override
     public boolean mouseClicked(double x, double y, int key) {
-        return lab && y > 50 && view.focusAt(x, y) || super.mouseClicked(x, y, key);
+        if (tab == LAB && y > TOP) {
+            if (key != 0) {
+                mode = (mode + 1) % TransporterHoloMode.values().length;
+                return true;
+            }
+            return view.focusAt(x, y);
+        }
+        return super.mouseClicked(x, y, key);
     }
 
     @Override

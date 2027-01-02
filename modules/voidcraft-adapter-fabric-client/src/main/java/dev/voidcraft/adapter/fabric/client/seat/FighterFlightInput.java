@@ -470,7 +470,7 @@ public final class FighterFlightInput {
      * bindings, so the view must be asked here as well.
      */
     private static boolean takesKeys(Minecraft client) {
-        return client.screen == null && client.isWindowActive() && !WarpInputGate.holds();
+        return client.screen == null && Gamepad.listening(client) && !WarpInputGate.holds();
     }
 
     private static Quaterniond orientation(Minecraft client) {

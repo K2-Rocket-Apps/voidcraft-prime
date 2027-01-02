@@ -2,8 +2,8 @@ package dev.voidcraft.adapter.fabric.client.bridge;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.Locale;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
@@ -17,7 +17,7 @@ enum BridgePrograms {
     private ShaderInstance shader;
 
     static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             for (BridgePrograms pass : values()) {
                 pass.shader = null;
                 String name = "bridge_" + pass.name().toLowerCase(Locale.ROOT);

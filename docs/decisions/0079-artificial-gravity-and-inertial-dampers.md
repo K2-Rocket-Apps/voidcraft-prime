@@ -215,14 +215,20 @@ true. But Valkyrien Skies' own ship-relative position packet, which would have h
 Voidcraft's own.
 
 **Decision.**
-- **D6. The client reports its feet in her frame.** After each movement packet, a held client sends
-  `voidcraft:crew_gravity_pose`: the ship's engine id and its feet in her frame. The server believes a report only
+- **D6. The client reports its feet in her frame.** After its movement packet, a held client sends
+  `voidcraft:crew_gravity_pose`: the ship's engine id and its feet in her frame. It sends it every tick while the feet
+  move in her frame or she carries them, and every third tick while both stand still (2026-12-30). It also sends it at
+  once just ahead of anything the server judges by where the player stands: a block or item used, an entity, a block
+  broken, a menu click or console key, a console's own order, a ship computer's call (2027-01-01,
+  `HeldPoseReports`). A slow client runs its ticks in one burst a frame, so without that a click on a 350 ms frame
+  found the last kept report stale and was dropped or refused `NOT_AT_CONSOLE`. It sends at most one report a client
+  tick, except on another ship or after a server move. The server believes a report only
   for the ship it last told that client holds them. The report must also lie within
   `CrewGravityService.POSE_SLACK_METRES` (16 m) plus her speed at those feet over `POSE_LAG_SECONDS` (2 s) of the
   world position the client sent. Her speed at the feet counts both her linear velocity and her turn about her
   centre of mass. This adds no trust: the server already takes the client's world position as sent, because
   Valkyrien Skies turns movement checks off. A believed report, fresher than `CrewGravityHook.POSE_FRESH_TICKS`
-  (10), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. For an existing
+  (4), decides the hold: D2's own rule (a live field, a deck under the feet) applied at those feet. For an existing
   hold with a trusted local anchor, a missing fresh report uses D9's bounded unavailable-frame grace, while still
   checking floor and power at that anchor. It does not synthesize movement or authorize an interaction. A player
   without such a hold is evaluated from their world position.

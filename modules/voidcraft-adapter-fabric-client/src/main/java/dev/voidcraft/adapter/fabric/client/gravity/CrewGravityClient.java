@@ -16,8 +16,12 @@ import java.util.List;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ServerboundCustomPayloadPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffects;
@@ -94,10 +98,10 @@ public final class CrewGravityClient {
 
     /**
      * Sends a held player's pose when it changed and otherwise every {@value CrewGravityPosePacket.Pace#KEEP_TICKS}
-     * ticks, inside the server's freshness window: every tick at rest was most of the custom packets the 2026-12-29
-     * chase's server received, each one a debug log line taken under the log's lock.
+     * ticks: every tick at rest was most of the custom packets the 2026-12-29 chase's server received, each one a debug
+     * log line taken under the log's lock. And at once ahead of a click the server judges by where they stand.
      */
-    private static final CrewGravityPosePacket.Pace POSE_PACE = new CrewGravityPosePacket.Pace();
+    private static final HeldPoseReports POSE_REPORTS = new HeldPoseReports();
 
     private static long serverShip;
     private static boolean serverHeld;
@@ -172,7 +176,7 @@ public final class CrewGravityClient {
     private static void dropHold() {
         active = false;
         cameraPlaced = false;
-        POSE_PACE.reset();
+        POSE_REPORTS.reset();
     }
 
     /**
@@ -215,7 +219,7 @@ public final class CrewGravityClient {
         active = false;
         cameraPlaced = false;
         PLACEMENT.forget();
-        POSE_PACE.reset();
+        POSE_REPORTS.reset();
         positionPackets = 0L;
     }
 
@@ -279,17 +283,59 @@ public final class CrewGravityClient {
      * @param player the local player
      */
     public static void reportPose(LocalPlayer player) {
-        if (!active || !serverHeld || ship != serverShip || player == null
-                || !ClientPlayNetworking.canSend(CrewGravityPosePacket.CHANNEL)) {
+        if (player == null) {
             return;
         }
-        CrewGravityPosePacket.Pose pose = new CrewGravityPosePacket.Pose(ship, new ModelPoint(feet.x(), feet.y(),
-                feet.z()), positionPackets);
-        if (!POSE_PACE.due(pose, player.getX(), player.getY(), player.getZ(), player.tickCount)) {
+        send(POSE_REPORTS.afterMovement(heldPose(), player.getX(), player.getY(), player.getZ()));
+    }
+
+    /**
+     * 2027-01-01: ahead of a packet leaving, a held player reports their feet at once when the server judges that
+     * packet by where they stand ({@link HeldPoseReports#judged}), so the report reaches its thread just ahead of it.
+     *
+     * @param packet the packet about to leave
+     */
+    public static void beforeSend(Packet<?> packet) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (!active || player == null || !minecraft.isSameThread()) {
+            return;
+        }
+        Optional<ResourceLocation> channel = packet instanceof ServerboundCustomPayloadPacket custom
+                ? Optional.of(custom.getIdentifier()) : Optional.empty();
+        send(POSE_REPORTS.beforeSend(packet.getClass(), channel, heldPose(), player.getX(), player.getY(),
+                player.getZ()));
+    }
+
+    /**
+     * Ahead of an order the server judges by where the player stands that leaves on a channel it cannot tell apart (a
+     * ship computer's call, which picks the console they attend by their reach).
+     */
+    public static void beforeAction() {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (!active || player == null || !minecraft.isSameThread()) {
+            return;
+        }
+        send(POSE_REPORTS.beforeAction(heldPose(), player.getX(), player.getY(), player.getZ()));
+    }
+
+    /** A client tick ended: reports are counted a tick at a time. */
+    public static void tickEnded() {
+        POSE_REPORTS.tickEnded();
+    }
+
+    private static Optional<CrewGravityPosePacket.Pose> heldPose() {
+        return HeldPoseReports.held(active, serverHeld, ship, serverShip, new ModelPoint(feet.x(), feet.y(), feet.z()),
+                positionPackets);
+    }
+
+    private static void send(Optional<CrewGravityPosePacket.Pose> pose) {
+        if (pose.isEmpty() || !ClientPlayNetworking.canSend(CrewGravityPosePacket.CHANNEL)) {
             return;
         }
         net.minecraft.network.FriendlyByteBuf buf = PacketByteBufs.create();
-        CrewGravityPosePacket.write(buf, pose);
+        CrewGravityPosePacket.write(buf, pose.get());
         ClientPlayNetworking.send(CrewGravityPosePacket.CHANNEL, buf);
         posesSent++;
     }
@@ -599,7 +645,7 @@ public final class CrewGravityClient {
     private static void release(LocalPlayer player, String cause) {
         active = false;
         cameraPlaced = false;
-        POSE_PACE.reset();
+        POSE_REPORTS.reset();
         releases++;
         lastRelease = String.format(java.util.Locale.ROOT, "%s from ship %d at feet (%.2f, %.2f, %.2f)", cause, ship,
                 feet.x(), feet.y(), feet.z());

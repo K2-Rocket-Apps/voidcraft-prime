@@ -323,16 +323,16 @@ public record CombatCueProfile(
             // ADR-0189's engine one-shots (scripts/render-engine-sounds.py), played at pitch 1.0, each file's length
             // rounded up a tick. A bank is one sound and a ship's sort repeats none within 0.4 s, so a fleet needs few
             // voices; a puff is short and a ship fires many thrusters, so it admits the most.
-            // Main ignite 1.90 s -> 38 ticks; maneuvering 0.90 s -> 18; lift 1.50 s -> 30.
-            case ENGINE_MAIN_IGNITE -> new CombatCueProfile(1.0, 1.0, 39, 2, 3);
-            case ENGINE_MANEUVER_IGNITE -> new CombatCueProfile(0.8, 1.0, 19, 2, 4);
-            case ENGINE_LIFT_IGNITE -> new CombatCueProfile(0.95, 1.0, 31, 2, 3);
-            // Surge 1.00 s -> 20 ticks.
-            case ENGINE_MAIN_SURGE -> new CombatCueProfile(0.9, 1.0, 21, 2, 3);
-            // Main cut 2.20 s -> 44 ticks; maneuvering 1.00 s -> 20; lift 1.80 s -> 36.
-            case ENGINE_MAIN_CUT -> new CombatCueProfile(0.9, 1.0, 45, 2, 3);
-            case ENGINE_MANEUVER_CUT -> new CombatCueProfile(0.7, 1.0, 21, 2, 4);
-            case ENGINE_LIFT_CUT -> new CombatCueProfile(0.85, 1.0, 37, 2, 3);
+            // Main ignite 2.20 s -> 44 ticks; maneuvering 1.00 s -> 20; lift 2.00 s -> 40.
+            case ENGINE_MAIN_IGNITE -> new CombatCueProfile(1.0, 1.0, 45, 2, 3);
+            case ENGINE_MANEUVER_IGNITE -> new CombatCueProfile(0.8, 1.0, 21, 2, 4);
+            case ENGINE_LIFT_IGNITE -> new CombatCueProfile(0.95, 1.0, 41, 2, 3);
+            // Surge 1.20 s -> 24 ticks.
+            case ENGINE_MAIN_SURGE -> new CombatCueProfile(0.9, 1.0, 25, 2, 3);
+            // Main cut 2.40 s -> 48 ticks; maneuvering 0.90 s -> 18; lift 2.20 s -> 44.
+            case ENGINE_MAIN_CUT -> new CombatCueProfile(0.9, 1.0, 49, 2, 3);
+            case ENGINE_MANEUVER_CUT -> new CombatCueProfile(0.7, 1.0, 19, 2, 4);
+            case ENGINE_LIFT_CUT -> new CombatCueProfile(0.85, 1.0, 45, 2, 3);
             // Puff 0.34 s -> 7 ticks.
             case ENGINE_THRUSTER_PUFF_1, ENGINE_THRUSTER_PUFF_2, ENGINE_THRUSTER_PUFF_3 ->
                     new CombatCueProfile(0.5, 1.0, 8, 3, 6);

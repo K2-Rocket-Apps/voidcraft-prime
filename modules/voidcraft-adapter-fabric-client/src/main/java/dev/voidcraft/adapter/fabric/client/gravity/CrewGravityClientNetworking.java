@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.gravity;
 
 import dev.voidcraft.adapter.fabric.gravity.CrewGravityPacket;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
@@ -17,6 +18,7 @@ public final class CrewGravityClientNetworking {
                     CrewGravityPacket.Payload payload = CrewGravityPacket.read(buf);
                     client.execute(() -> CrewGravityClient.onServerState(payload));
                 });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> CrewGravityClient.tickEnded());
         ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> client.execute(CrewGravityClient::reset));
     }

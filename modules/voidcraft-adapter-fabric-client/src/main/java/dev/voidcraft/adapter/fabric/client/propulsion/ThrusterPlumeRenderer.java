@@ -15,12 +15,12 @@ import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.client.propulsion.ThrusterPlumeEffects;
 import dev.voidcraft.client.propulsion.ThrusterPlumeGeometry;
 import dev.voidcraft.client.propulsion.ThrusterTrailHistory;
+import dev.voidcraft.client.propulsion.ThrusterWakeGeometry;
 import dev.voidcraft.model.propulsion.ActuatorPlumeSample;
 import dev.voidcraft.model.propulsion.ThrusterPlumeDetail;
 import dev.voidcraft.model.propulsion.ThrusterPlumeStyle;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +38,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
+import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 
 /**
@@ -70,6 +72,11 @@ public final class ThrusterPlumeRenderer {
     /** The exact combined ceiling of attached jets and deposited wake segments. */
     public static final int MAX_QUADS_PER_FRAME = ThrusterPlumeStyle.MAX_QUADS_PER_FRAME
             + ThrusterTrailHistory.MAX_TRAIL_QUADS;
+
+    /** How far before its nozzle an engine's light is taken to come from, metres. */
+    private static final double LIGHT_BEFORE_NOZZLE = 0.5;
+    /** What is blown off water. */
+    private static final int SPRAY = 0xDCE8F0;
 
     private ThrusterPlumeRenderer() {
     }
@@ -119,8 +126,6 @@ public final class ThrusterPlumeRenderer {
                 }
             }
         }
-        newTrailPoints.sort(Comparator.comparingDouble(
-                (ThrusterTrailHistory.Source source) -> source.sample().magnitude()).reversed());
         if (reducedMotion && !secondary) {
             ThrusterPlumeClientState.trails().clear();
         } else if (!secondary) {
@@ -209,11 +214,12 @@ public final class ThrusterPlumeRenderer {
             Set<Long> burning = new HashSet<>();
             for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
                 burning.add(ship.shipId());
-                fires.observe(ship.shipId(), ship.modelAnchor(), ship.plumes(), now);
+                fires.observe(ship.shipId(), ship.modelAnchor(), ship.plumes(),
+                        sample -> look(ship.modelAnchor(), sample, context.world()).act(), now);
             }
             fires.ships().forEach((ship, anchor) -> {
                 if (!burning.contains(ship)) {
-                    fires.observe(ship, anchor, List.of(), now);
+                    fires.observe(ship, anchor, List.of(), sample -> EngineLook.Act.PUFF, now);
                 }
             });
         }
@@ -228,14 +234,15 @@ public final class ThrusterPlumeRenderer {
             }
             Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(place.get(), ship.getValue());
             for (EngineFires.Fire fire : fires.of(ship.getKey())) {
-                jet(context.world(), ship.getValue(), anchored, fire, camera).ifPresent(jets::add);
+                jet(context.world(), ship.getKey(), ship.getValue(), anchored, fire, camera).ifPresent(jets::add);
             }
         }
-        List<ThrusterPlumeGeometry.Quad> wakes = new ArrayList<>();
+        List<EngineFireRenderer.Streak> wakes = new ArrayList<>();
         for (ThrusterTrailHistory.Trail trail : ThrusterPlumeClientState.trails().snapshot(tick)) {
             if (ClientShips.engine().renderShipToWorld(context.world(), trail.shipId()).isPresent()
                     && !ClientShips.engine().hides(trail.shipId())) {
-                wakes.addAll(ThrusterPlumeGeometry.buildTrail(trail, tick, camera));
+                wakes.add(new EngineFireRenderer.Streak(trail,
+                        ThrusterWakeGeometry.ribs(trail, tick + partialTick, camera)));
             }
         }
         if (jets.isEmpty() && wakes.isEmpty()) {
@@ -254,8 +261,8 @@ public final class ThrusterPlumeRenderer {
         }
     }
 
-    private static Optional<EngineFireRenderer.Jet> jet(ClientLevel level, ModelPoint anchor, Matrix4dc anchored,
-            EngineFires.Fire fire, Vector3d camera) {
+    private static Optional<EngineFireRenderer.Jet> jet(ClientLevel level, long ship, ModelPoint anchor,
+            Matrix4dc anchored, EngineFires.Fire fire, Vector3d camera) {
         ActuatorPlumeSample sample = fire.sample();
         ResourceLocation block = blockOf(anchor, sample, level);
         ThrusterTrailHistory.WorldPoint nozzle;
@@ -270,21 +277,37 @@ public final class ThrusterPlumeRenderer {
         }
         Vector3d along = anchored.transformDirection(new Vector3d(sample.exhaustDirection().x(),
                 sample.exhaustDirection().y(), sample.exhaustDirection().z())).normalize();
-        EngineLook look = EngineLook.of(block == null ? "" : block.getNamespace(), block == null ? null
-                : block.getPath(), sample.actuatorClass());
-        ThrusterPlumeStyle.Palette palette = block == null
-                ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
-                : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
+        EngineLook look = look(block, sample);
+        ThrusterPlumeStyle.Palette palette = palette(block, sample);
         Vector3d wall = new Vector3d();
-        double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust()), wall);
-        return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear));
+        int[] ground = {0};
+        double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust())
+                * (look.act() == EngineLook.Act.COLUMN ? EngineLook.DUST_REACH : 1.0), wall, ground);
+        EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, lightSource(anchor, sample, block),
+                new Vector3d(along).mul(LIGHT_BEFORE_NOZZLE).add(mouth).sub(camera),
+                new Quaternionf(anchored.getNormalizedRotation(new Quaterniond()).invert()));
+        return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear,
+                ground[0], hull));
+    }
+
+    /**
+     * Where a jet's light stands among the ship's own blocks: a fixed place before the nozzle, whatever stands in the
+     * jet's way, so that one picture of those blocks lasts.
+     */
+    static Vector3d lightSource(ModelPoint anchor, ActuatorPlumeSample sample, ResourceLocation block) {
+        return new Vector3d(sample.exhaustDirection().x(), sample.exhaustDirection().y(),
+                sample.exhaustDirection().z()).normalize().mul(nozzleOffsetMetres(block) + LIGHT_BEFORE_NOZZLE)
+                .add(anchor.x() + sample.position().x(), anchor.y() + sample.position().y(),
+                        anchor.z() + sample.position().z());
     }
 
     /**
      * How far along a jet the first block or water of the world stands in its way, and which way that faces. A ship's
-     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here.
+     * own blocks are not in the world but in the shipyard, so a jet is never stopped by its own hull here. Its colour,
+     * for the dust it gives, goes into {@code ground}.
      */
-    private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall) {
+    private static double blockedAt(ClientLevel level, Vector3d from, Vector3d along, double length, Vector3d wall,
+            int[] ground) {
         Vec3 start = new Vec3(from.x, from.y, from.z);
         Vec3 end = start.add(along.x * length, along.y * length, along.z * length);
         if (Math.max(from.y, end.y) < level.getMinBuildHeight()
@@ -303,6 +326,8 @@ public final class ThrusterPlumeRenderer {
             return Double.POSITIVE_INFINITY;
         }
         wall.set(hit.getDirection().getStepX(), hit.getDirection().getStepY(), hit.getDirection().getStepZ());
+        var on = level.getBlockState(hit.getBlockPos());
+        ground[0] = on.getFluidState().isEmpty() ? on.getMapColor(level, hit.getBlockPos()).col : SPRAY;
         return hit.getLocation().distanceTo(start);
     }
 
@@ -324,20 +349,37 @@ public final class ThrusterPlumeRenderer {
     static ThrusterPlumeGeometry.Emission emission(ThrusterPlumeEffects.Plume plume, ResourceLocation block) {
         ActuatorPlumeSample sample = plume.sample();
         return new ThrusterPlumeGeometry.Emission(sample, plume.intensity(),
-                block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
-                        : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass()),
-                nozzleOffsetMetres(block));
+                palette(block, sample), nozzleOffsetMetres(block));
     }
 
     /**
-     * Where one jet leaves its wake: at the mouth of its nozzle, as {@link #emission} starts it.
+     * Where one jet leaves its wake, and what sort: a little way into its flame, which starts at the mouth of its
+     * nozzle, in the colours of that flame.
      *
      * @throws IllegalArgumentException when the ship's transform has collapsed
      */
     static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
             ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block) {
+        EngineLook look = look(block, plume.sample());
+        double thrust = plume.sample().magnitude();
         return new ThrusterTrailHistory.Source(ship.shipId(), ship.modelAnchor(), plume.sample(),
-                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(), nozzleOffsetMetres(block)));
+                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(),
+                        nozzleOffsetMetres(block) + EngineLook.STREAK_FROM * look.lengthAt(thrust)),
+                look.streak(palette(block, plume.sample()), thrust));
+    }
+
+    private static ThrusterPlumeStyle.Palette palette(ResourceLocation block, ActuatorPlumeSample sample) {
+        return block == null ? ThrusterPlumeStyle.defaultPalette(sample.actuatorClass())
+                : ThrusterFlameMaterial.palette(block.getNamespace(), block.getPath(), sample.actuatorClass());
+    }
+
+    private static EngineLook look(ModelPoint anchor, ActuatorPlumeSample sample, ClientLevel level) {
+        return look(blockOf(anchor, sample, level), sample);
+    }
+
+    private static EngineLook look(ResourceLocation block, ActuatorPlumeSample sample) {
+        return EngineLook.of(block == null ? "" : block.getNamespace(), block == null ? null : block.getPath(),
+                sample.actuatorClass());
     }
 
     /** The block an actuator is, or null while the client does not have its chunk. */

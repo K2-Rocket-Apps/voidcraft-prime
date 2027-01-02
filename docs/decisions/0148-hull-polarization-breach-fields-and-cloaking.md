@@ -255,8 +255,8 @@ sweep at 75% of the phase and returns at 50% of the disengaging phase.
 `HullFieldRenderer` draws on her **exterior skin** (`HullSkin`: a flood fill of the outside air over a block snapshot
 copied a slice a frame on the render thread and built on a worker thread, with each face's surface distance from every
 emitter), through Valkyrien Skies' frame-interpolated render transform, so every effect stays on a moving, turning hull:
-the polarization spreading outward from each emitter at the server's rate with a bright front, an idle shimmer by
-section band, low sections flickering, impact flares and expanding ripples; the breach projection (a pulse from the
+the polarization spreading outward from each emitter at the server's rate with a bright front, each section by its band,
+impacts where they struck (what these look like is below); the breach projection (a pulse from the
 emitter to the rim with a launch flare), the spread across the hole cell by cell at the server's delays, hit flashes and
 collapse flares; the camouflage ghost (each face's block colour washed toward the sky, translucent, with moving bands
 and brighter grazing edges); the cloak's sweeps and its hit ripple; and the outline. The polarization is drawn within 96 m, the moments within 192 m. A camouflaged ship's **ghost is drawn
@@ -265,6 +265,18 @@ her real hull is kept out of the frame only while her whole ghost stands in for 
 camouflage never reads as a cloak: far off, while her skin is still building or her chunks still arriving, or past the
 budget, she is drawn as she is. A skin is snapshotted only once her chunks have all arrived, within one snapshot budget a
 frame shared by every ship, and every skin is dropped on leaving a world.
+
+**Charged armour** (the polarization's look, `HullArmour`, `hull_armour.fsh`; look only, no rule changed). Where it lies
+is still what the server counts reached, face by face, the same arithmetic as `HullSkinLook` (`HullArmourShaderTest`
+holds the two together). Each ship is drawn twice from her one mesh. First the metal: what is there is turned to broad
+six-sided plates of tempered steel, lit as it was, with a worked edge and brushed grain. Then the light, into the shared
+`LightLayer`: blue square on, through violet to gold along the hull, with bars of light that move with the eye, and
+current in the seams. Behind the white front the metal is a mosaic that snaps into line. A section's band is how many
+of its plates hold; filling up is cold, worn down by hits is hot (a client knows only that the band fell), failing is
+ember. A hit cracks the plating, white to gold to dull red, sends a shock out through the seams and throws sparks, its
+size by the energy it brought and what the section had left. Switched off, plate after plate lets go. Less flashing and
+less motion are kept. Without the programs, without a copy of the depth, or under a shader pack the CPU path draws the
+plain skin. The power level is not shown: only the crew's console is told it (D9).
 
 ### D12. Hiding a ship on the supported renderers
 
