@@ -98,13 +98,15 @@ class TractorGroupOrderTest {
     }
 
     @Test
-    @DisplayName("with no designation the order is refused by name; a client's is never honoured")
+    @DisplayName("with no designation an engage is refused by name, a Release is not; a client's is never honoured")
     void noDesignationIsRefused() {
         TractorWorld rig = new TractorWorld();
         assertEquals(Optional.of(TractorFaultCode.NO_DESIGNATION), group(rig, TractorMode.HOLD).refusal());
-        assertEquals(Optional.of(TractorFaultCode.NO_DESIGNATION), group(rig, TractorMode.RELEASE).refusal());
-        assertEquals(Optional.of(TractorFaultCode.UNAUTHORIZED_ORIGIN), rig.tractors.requestGroup(
-                TractorCommandOrigin.CLIENT, rig.handle(rig.source), TractorMode.HOLD, Optional.of(SEAT),
-                Optional.empty(), rig.world.tick()).refusal());
+        assertEquals(Optional.empty(), group(rig, TractorMode.RELEASE).refusal(), "there is nothing to let go");
+        for (TractorMode mode : new TractorMode[] {TractorMode.HOLD, TractorMode.RELEASE}) {
+            assertEquals(Optional.of(TractorFaultCode.UNAUTHORIZED_ORIGIN), rig.tractors.requestGroup(
+                    TractorCommandOrigin.CLIENT, rig.handle(rig.source), mode, Optional.of(SEAT),
+                    Optional.empty(), rig.world.tick()).refusal(), mode.name());
+        }
     }
 }
