@@ -216,4 +216,14 @@ final class VsClientShipEngine implements ClientShipEngine {
             double[] offsets, Matrix4d dest) {
         return WarpRenderMatrix.toWorld(position, pivot, rotation, scale, offsets, dest);
     }
+
+    @Override
+    public boolean holdPose(Level level, long shipId, DrawnPose pose) {
+        return dev.voidcraft.adapter.vs.client.fighter.VsFighterPose.hold(level, shipId, pose::at);
+    }
+
+    @Override
+    public void releasePose() {
+        dev.voidcraft.adapter.vs.client.fighter.VsFighterPose.release();
+    }
 }

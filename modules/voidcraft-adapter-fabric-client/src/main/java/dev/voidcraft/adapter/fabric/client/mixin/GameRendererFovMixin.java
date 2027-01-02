@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterView;
 import dev.voidcraft.adapter.fabric.client.personal.PersonalOptics;
 import dev.voidcraft.adapter.fabric.client.render.PlayerViewFov;
 import net.minecraft.client.Camera;
@@ -33,6 +34,7 @@ public abstract class GameRendererFovMixin {
                 dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera.fov(
                         dev.voidcraft.adapter.fabric.client.warp.WarpCamera.fov(
                                 PersonalOptics.applyFov(decided, partialTick))));
+        rendered = FighterView.fov(rendered);
         if (rendered != decided) {
             answer.setReturnValue(rendered);
         }

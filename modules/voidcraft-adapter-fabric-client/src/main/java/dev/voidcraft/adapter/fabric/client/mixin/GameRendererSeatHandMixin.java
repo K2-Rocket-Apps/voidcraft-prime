@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
@@ -20,7 +21,7 @@ public abstract class GameRendererSeatHandMixin {
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
     private void voidcraft$noHandInTheCockpit(PoseStack poseStack, Camera camera, float partialTick,
             CallbackInfo callback) {
-        if (SeatHoloRenderer.cockpitHud()) {
+        if (SeatHoloRenderer.cockpitHud() || FighterPilot.active()) {
             callback.cancel();
         }
     }

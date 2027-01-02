@@ -282,4 +282,22 @@ public interface ClientShipEngine {
     /** Apply the same transform to the far hull that the engine gives the near hull. */
     Matrix4d warpToWorld(Vector3dc position, Vector3dc pivot, Quaterniondc rotation, Vector3dc scale,
             double[] offsets, Matrix4d dest);
+
+    /** Where a ship is drawn this frame, when something other than the engine decides it. */
+    @FunctionalInterface
+    interface DrawnPose {
+        /**
+         * @param centreOfMass her centre of mass in her model space
+         * @param position filled with where it is in the world
+         * @param rotation filled with model to world
+         * @return false to draw her where the engine has her
+         */
+        boolean at(Vector3dc centreOfMass, Vector3d position, org.joml.Quaterniond rotation);
+    }
+
+    /** ADR-0196: draws the fighter's hull at its pilot's own pose until {@link #releasePose}; false when not loaded. */
+    boolean holdPose(Level level, long shipId, DrawnPose pose);
+
+    /** Draws the fighter's hull where the engine has it again. */
+    void releasePose();
 }

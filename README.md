@@ -39,17 +39,17 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-The file counts cover the PS-01 branch at `e20f5f524`, including `develop` through
-`38a2b1847`. The commit count covers that revision of `develop` alone.
+The file counts cover the Halcyon fighter branch, including `develop` through `0a3107f4a`. The commit count covers
+`develop` alone at the revision named.
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | **3,042** through `38a2b1847` |
-| ADR Markdown files in `docs/decisions/` | **200** |
-| Java files under `modules/` | **4,192 production** (`src/main`) and **2,249 test-source** (`src/test`) |
+| ADR Markdown files in `docs/decisions/` | **201** |
+| Java files under `modules/` | **4,254 production** (`src/main`) and **2,274 test-source** (`src/test`) |
 | Blockstate JSON definitions | **258** |
-| Top-level directories under `verification/` | **184** |
-| Tracked files under `scripts/` | **222** |
+| Top-level directories under `verification/` | **185** |
+| Tracked files under `scripts/` | **224** |
 
 | System | State | Evidence |
 |---|---|---|
@@ -64,7 +64,7 @@ The file counts cover the PS-01 branch at `e20f5f524`, including `develop` throu
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; a placed emitter helps the face of the hull it is on, and a face's capacity is the sum of its emitters' classes. The full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 (and its Amendment 1); `scripts/shield-emitter-stacking-smoke.py` |
 | Bridge stations: Helm, Engineering, Tactical, Science, Captain, Damage Control | Implemented on a shared session/lease/permission protocol. The Captain's console is the Master Systems Display, an oversight view of the whole ship, with a few controls of its own: the main viewer, the crew page, the warp panel, the drones' emergency recall and the authorization for involuntary transport. Damage Control lists tasks, and repairs stay physical. Tactical opens a holographic console (Battlespace holotank, Target with a live track camera, a Weapons fire control board, Defense, and a View through the ship's own exterior cameras); the classic panel is kept for one release | ADR-0018/0019/0050, ADR-0135 Amendment 3; `scripts/station-binding-smoke.sh`, `verification/tactical-holo/capture.sh` |
-| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; PR #541 adds six more in `scenario halcyon-flight-2` and fixes computer handoff. Qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
+| Command seats: command chairs, the single-seat Halcyon, seated input, the seat hologram rig | Implemented. Halcyon's fighter profile uses mouse steering, independent assists and real thrusters through Helm/allocator. PR #530 revises turn response, adds F4 exterior FPV and F12 camera angles, and provides six control styles in `scenario halcyon-flight`; PR #541 adds six more in `scenario halcyon-flight-2` and fixes computer handoff. `scenario halcyon-fighter` flies one Halcyon by a separate fighter model, with boost, three styles and drones to fight (ADR-0196). Qualification is tracked in the flight verification record. Capital controls remain separate | ADR-0129 to ADR-0132, ADR-0140; [`docs/halcyon.md`](docs/halcyon.md), [`docs/command-experience.md`](docs/command-experience.md), [`flight verification`](docs/halcyon-flight-verification.md) |
 | Holographic consoles, Tactical target page, hull silhouettes | Implemented client surfaces | ADR-0131/0134/0135; [`docs/holographic-consoles.md`](docs/holographic-consoles.md) |
 | Beam, spinal, phaser-array weapons and the authoritative fire pipeline | Implemented and composed | ADR-0028/0029/0071; `scripts/block-built-weapons-smoke.sh` |
 | Flak cannons (LIGHT to STRATEGIC, five classes) | Implemented through the authoritative Tactical fire pipeline with physical shells, proximity/contact/timed fuses, bounded blast, grade-specific turret presentation and a Barrage from CAPITAL up. FIRE ALL, ENGAGE ALL and mount-list firing were fixed after initial integration; a later client renderer fix prevents capital barrage buffer-format crashes. These merges do not certify the full alpha combat gate | #716, PRs #718, #722 and #729; [flak design and verification](docs/superpowers/specs/2026-11-16-flak-cannon-design.md) |

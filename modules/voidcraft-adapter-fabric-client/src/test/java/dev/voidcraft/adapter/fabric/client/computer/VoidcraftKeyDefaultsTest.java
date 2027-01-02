@@ -36,10 +36,12 @@ class VoidcraftKeyDefaultsTest {
 
     /**
      * Control sets read only in a context of their own, which take the walking keys over by design: the Halcyon's
-     * fighter flight is read only while its pilot is seated (ADR-0140), where no other Voidcraft binding is. They are
+     * fighter flight is read only while its pilot is seated (ADR-0140), where no other Voidcraft binding is,
+     * and the fighter scenario's keys only while it flies her (ADR-0196), when presses are kept from the others. Both
+     * are named so that {@code KeyMappingFighterMixin} leaves a shared key with its ordinary binding. They are
      * checked against push-to-talk, which works everywhere, and not against each other's keys.
      */
-    private static final Set<String> OWN_CONTEXT = Set.of("FighterFlightInput.java");
+    private static final Set<String> OWN_CONTEXT = Set.of("FighterFlightInput.java", "FighterKeys.java");
 
     /** Vanilla 1.20.1's keyboard defaults, as {@code net.minecraft.client.Options} sets them (read with javap). */
     private static final Set<Integer> VANILLA = Set.of(GLFW.GLFW_KEY_W, GLFW.GLFW_KEY_A, GLFW.GLFW_KEY_S,

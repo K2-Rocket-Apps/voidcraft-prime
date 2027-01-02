@@ -180,7 +180,7 @@ public final class CelestialSighting {
     private static void render(GuiGraphics graphics, float partialTick) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.screen != null || client.options.hideGui
-                || TractorCamera.on()) {
+                || TractorCamera.on() || dev.voidcraft.adapter.fabric.client.fighter.FighterPilot.active()) {
             return;
         }
         Camera camera = client.gameRenderer.getMainCamera();

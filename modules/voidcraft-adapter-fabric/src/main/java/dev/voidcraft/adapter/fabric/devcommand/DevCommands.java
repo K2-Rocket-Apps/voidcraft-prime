@@ -1551,9 +1551,26 @@ public final class DevCommands {
                     .then(Commands.literal("watch").executes(ctx -> runLines(ctx, () -> watchScenario(ctx, film,
                             OptionalInt.empty())))));
         }
+        // ADR-0196: "scenario halcyon-fighter dogfight" picks the flight style she starts in; 1 to 3 does as well.
+        String fighter = "halcyon-fighter";
+        LiteralArgumentBuilder<CommandSourceStack> fighterStyles = Commands.literal(fighter)
+                .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx, fighter, OptionalInt.empty(),
+                        Optional.empty())))
+                .then(Commands.literal("stop").executes(ctx -> runLines(ctx,
+                        () -> requireGateway().scenarioStop(fighter))))
+                .then(Commands.argument("style", IntegerArgumentType.integer(1, 3)).executes(ctx -> runLines(ctx,
+                        () -> startScenarioHere(ctx, fighter,
+                                OptionalInt.of(IntegerArgumentType.getInteger(ctx, "style")), Optional.empty()))));
+        List<String> styles = List.of("arcade", "simlite", "dogfight");
+        for (int i = 0; i < styles.size(); i++) {
+            OptionalInt number = OptionalInt.of(i + 1);
+            fighterStyles.then(Commands.literal(styles.get(i)).executes(ctx -> runLines(ctx,
+                    () -> startScenarioHere(ctx, fighter, number, Optional.empty()))));
+        }
         return Commands.literal("scenario")
                 .then(Commands.literal("list").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioList())))
                 .then(tractorFilms)
+                .then(fighterStyles)
                 .then(Commands.literal("status").executes(ctx -> runLines(ctx,
                         () -> requireGateway().scenarioStatus())))
                 .then(Commands.literal("stop").executes(ctx -> runLines(ctx, () -> requireGateway().scenarioStop())))

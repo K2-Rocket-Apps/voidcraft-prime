@@ -1,0 +1,314 @@
+package dev.voidcraft.adapter.fabric.client.fighter;
+
+import dev.voidcraft.contract.fighter.FighterScene;
+import dev.voidcraft.model.fighter.FighterActivity;
+import dev.voidcraft.model.fighter.FighterMath;
+import dev.voidcraft.model.fighter.FighterStyle;
+import dev.voidcraft.model.space.ModelVector;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.space.WorldVector;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0196. {@code run.py} copies it into the client for one run and takes it out again.
+ *
+ * <p>It starts the scenario with its real command and then decides what a pilot would do; {@code run.py} does it with
+ * real X key, button and mouse events (or, for the pad, the filming controller), so what is filmed went through the
+ * keyboard, the mouse and the game's own input path.
+ */
+public final class FighterTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/fighter-tour");
+    private static final boolean PAD = Boolean.getBoolean("voidcraft.warp.film");
+
+    /** One part of the flight: which style, camera presses first, what to fight, seconds. */
+    private record Part(String name, int style, int cameras, FighterActivity activity, int seconds) {
+    }
+
+    private static final Deque<Part> PARTS = new ArrayDeque<>();
+    private static final Set<String> HELD = new HashSet<>();
+    private static DatagramSocket socket;
+    private static boolean made;
+    private static boolean asked;
+    private static int wait = 60;
+    private static Part part;
+    private static int left;
+    private static int age;
+    private static int cameras;
+    private static int ticks;
+    private static int buttons;
+    private static final double[] AXES = new double[6];
+    private static WorldVector lastWay;
+    private static double leadYaw;
+    private static double leadPitch;
+    private static double worstHull;
+    private static double sumHull;
+    private static int hullCount;
+
+    private FighterTour() {
+    }
+
+    public static void register() {
+        for (String text : System.getenv("FIGHTER_PARTS").trim().split("\\s+")) {
+            String[] w = text.split(":");
+            PARTS.add(new Part(w[0], Integer.parseInt(w[1]), Integer.parseInt(w[2]), FighterActivity.valueOf(w[3]),
+                    Integer.parseInt(w[4])));
+        }
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            try {
+                tick(client);
+            } catch (IOException | ReflectiveOperationException | RuntimeException broken) {
+                LOGGER.error("FIGHTERTOUR FAILED {}", broken.toString(), broken);
+                part = null;
+                PARTS.clear();
+                wait = Integer.MAX_VALUE;
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) throws IOException, ReflectiveOperationException {
+        if (wait-- > 0) {
+            return;
+        }
+        wait = 0;
+        if (!made) {
+            if (client.screen instanceof AccessibilityOnboardingScreen) {
+                client.setScreen(new TitleScreen());
+            } else if (client.screen instanceof TitleScreen) {
+                made = true;
+                client.createWorldOpenFlows().createFreshLevel("fighter-tour",
+                        new LevelSettings("fighter-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT), new WorldOptions(152L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                wait = 60;
+            }
+            return;
+        }
+        if (client.player == null || client.screen != null) {
+            return;
+        }
+        if (!asked) {
+            asked = true;
+            LOGGER.info("FIGHTERTOUR ask");
+            client.player.connection.sendCommand("voidcraftdev scenario halcyon-fighter");
+            return;
+        }
+        if (!FighterPilot.active()) {
+            return;
+        }
+        if (part == null) {
+            part = PARTS.poll();
+            if (part == null) {
+                LOGGER.info("FIGHTERTOUR DONE");
+                wait = Integer.MAX_VALUE;
+                return;
+            }
+            release();
+            left = part.seconds * 20;
+            age = 0;
+            cameras = part.cameras;
+            LOGGER.info("FIGHTERTOUR part {} {}", part.name, System.currentTimeMillis());
+        }
+        fly(client);
+        if (--left <= 0) {
+            FighterScene s = FighterPilot.newest();
+            LOGGER.info("FIGHTERTOUR end {} {} kills={} deaths={} fired={} hits={} lap={} best={} hullOff mean={} "
+                    + "worst={}", part.name, System.currentTimeMillis(), s.score().kills(), s.score().deaths(),
+                    s.score().fired(), s.score().hits(), s.score().lapTicks(), s.score().bestLap(),
+                    two(sumHull / Math.max(1, hullCount)), two(worstHull));
+            sumHull = 0;
+            hullCount = 0;
+            worstHull = 0;
+            part = null;
+        }
+    }
+
+    private static String two(double v) {
+        return String.format(Locale.ROOT, "%.2f", v);
+    }
+
+    private static void fly(Minecraft client) throws IOException, ReflectiveOperationException {
+        age++;
+        ticks++;
+        FighterScene s = FighterPilot.newest();
+        // Set up with the pilot's own keys, one press every few ticks.
+        if (age % 6 == 0 && age < 80) {
+            if (FighterPilot.style().id() != part.style) {
+                tap(PAD ? "b12" : String.valueOf(part.style));
+                return;
+            } else if (s.activity() != part.activity) {
+                tap(PAD ? "b13" : "n");
+                age -= 4;
+                return;
+            } else if (cameras > 0) {
+                cameras--;
+                tap(PAD ? "b3" : "v");
+                return;
+            }
+        }
+        boolean rings = s.activity() == FighterActivity.RINGS;
+        WorldPoint eye = FighterView.eye();
+        WorldPoint me = FighterPilot.at();
+        WorldPoint mark = null;
+        double far = 1e9;
+        double off = 180;
+        FighterSky.Shown chosen = null;
+        if (rings) {
+            var ring = FighterSky.rings().get(s.score().nextRing());
+            WorldVector from = me.minus(ring.centre());
+            double along = from.dot(ring.facing());
+            double aside = from.minus(ring.facing().scaled(along)).length();
+            far = from.length();
+            // Through it, not at its edge: from the side or from behind, line up in front of it first.
+            mark = along > -8 && aside > 12 ? ring.centre().plus(ring.facing().scaled(-70))
+                    : aside > -along * 0.5 ? ring.centre().plus(ring.facing().scaled(along * 0.5)) : ring.centre();
+        } else {
+            for (FighterSky.Shown drone : FighterSky.drones()) {
+                double d = drone.at().distanceTo(me);
+                if (d < far) {
+                    far = d;
+                    chosen = drone;
+                    mark = FighterSky.leadPoint(drone);
+                }
+            }
+        }
+        double yaw = 0;
+        double pitch = 0;
+        if (mark != null) {
+            ModelVector v = FighterPilot.aim().unrotate(mark.minus(rings ? me : eye));
+            double flat = Math.hypot(v.x(), v.z());
+            yaw = -Math.toDegrees(Math.atan2(v.x(), v.z()));
+            pitch = -Math.toDegrees(Math.atan2(v.y(), flat));
+            off = Math.hypot(yaw, pitch);
+            // A pilot who tracks a target moves the mouse with it, not after it.
+            WorldVector way = FighterMath.unit(mark.minus(rings ? me : eye));
+            if (lastWay != null && way.minus(lastWay).length() < 0.2) {
+                ModelVector drift = FighterPilot.aim().unrotate(way.minus(lastWay));
+                leadYaw = -Math.toDegrees(drift.x());
+                leadPitch = -Math.toDegrees(drift.y());
+            } else {
+                leadYaw = 0;
+                leadPitch = 0;
+            }
+            lastWay = way;
+        }
+        double max = FighterPilot.craft().tuning().max();
+        double corner = FighterPilot.craft().tuning().corner();
+        double speed = FighterPilot.craft().speed();
+        boolean boost = off < 20 && far > (rings ? 110 : 150) && !FighterPilot.craft().locked() && FighterPilot.craft().energy() > 25;
+        double want = rings ? off < 20 ? max : corner : far > 200 ? max : far > 90 ? corner + 5 : corner - 18;
+        boolean fire = chosen != null && off < Math.toDegrees(6 / Math.max(40, far)) && far < 420 && !FighterPilot.guns().jammed();
+        boolean drift = part.style == 3 && off > 55 && speed > 60;
+        boolean flip = part.style == 3 && off > 100 && far < 250 && FighterPilot.craft().canFlip() && age % 20 == 0;
+        int jink = rings ? 0 : ticks / 22 % 3 - 1;
+        if (part.style == 2 && !rings) {
+            // Shows what flight assist off is for: coast past and keep the nose on the drone.
+            boolean coast = off > 40 && far < 180;
+            if (coast == FighterPilot.assist() && ticks % 12 == 0) {
+                tap(PAD ? "b2" : "x");
+            }
+        }
+        if (PAD) {
+            AXES[0] = -jink;
+            AXES[1] = FighterMath.clamp((speed - want) / 15, -1, 1);
+            AXES[2] = Math.copySign(Math.min(1, Math.sqrt(Math.abs(yaw) / 10)), yaw);
+            AXES[3] = Math.copySign(Math.min(1, Math.sqrt(Math.abs(pitch) / 10)), pitch);
+            AXES[4] = drift ? 1 : 0;
+            AXES[5] = fire ? 1 : 0;
+            buttons = (boost ? 1 : 0) | (flip ? 2 : 0) | buttons & ~3;
+            pad();
+            buttons &= 3;
+        } else {
+            hold("w", speed < want - 4);
+            hold("s", speed > want + 8);
+            hold("a", jink > 0);
+            hold("d", jink < 0);
+            hold("Shift_L", boost);
+            hold("f", drift);
+            hold("Button1", fire);
+            if (flip) {
+                tap("r");
+            }
+            send("m " + Math.round(FighterMath.clamp((yaw * 0.34 + leadYaw) / 0.15, -90, 90)) + " "
+                    + Math.round(FighterMath.clamp((pitch * 0.34 + leadPitch) / 0.15, -90, 90)));
+        }
+        ModelVector e = FighterMath.error(s.attitude(), FighterPilot.craft().attitude());
+        double hull = Math.toDegrees(e.length());
+        sumHull += hull;
+        hullCount++;
+        worstHull = Math.max(worstHull, hull);
+        if (ticks % 20 == 0) {
+            LOGGER.info("FIGHTERTOUR at {} fps={} style={} cam={} speed={} told={} energy={} behind={} hullOff={} off={} "
+                    + "far={} kills={} deaths={} shield={} hull={}", part.name, client.getFps(), FighterPilot.style(),
+                    FighterView.mode(), two(speed), two(s.velocity().length()), two(s.energy()),
+                    two(s.tick() - FighterPilot.clock()), two(hull), two(off), two(far), s.score().kills(),
+                    s.score().deaths(), two(s.shield()), two(s.hull()));
+        }
+    }
+
+    private static void hold(String key, boolean down) throws IOException {
+        if (down ? HELD.add(key) : HELD.remove(key)) {
+            send("k " + key + " " + (down ? 1 : 0));
+        }
+    }
+
+    private static void release() throws IOException {
+        for (String key : List.copyOf(HELD)) {
+            hold(key, false);
+        }
+    }
+
+    private static void tap(String key) throws IOException, ReflectiveOperationException {
+        if (PAD) {
+            buttons |= 1 << Integer.parseInt(key.substring(1));
+            pad();
+            buttons &= 3;
+        } else {
+            send("t " + key);
+        }
+    }
+
+    /** Gives the filming controller its next state. */
+    private static void pad() throws ReflectiveOperationException {
+        Class<?> film = Class.forName("dev.voidcraft.adapter.fabric.client.gamepad.PadFilm");
+        Class<?> held = Class.forName("dev.voidcraft.adapter.fabric.client.gamepad.PadFilm$Held");
+        var make = held.getDeclaredConstructors()[0];
+        make.setAccessible(true);
+        var lines = film.getDeclaredField("lines");
+        lines.setAccessible(true);
+        lines.set(null, List.of(make.newInstance(Long.MAX_VALUE, buttons, AXES.clone())));
+    }
+
+    private static void send(String line) throws IOException {
+        if (socket == null) {
+            socket = new DatagramSocket();
+        }
+        byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
+        socket.send(new DatagramPacket(bytes, bytes.length, InetAddress.getLoopbackAddress(), 47196));
+    }
+}

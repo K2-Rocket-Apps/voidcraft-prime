@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import net.minecraft.client.player.Input;
@@ -15,7 +16,10 @@ public abstract class KeyboardInputFighterMixin extends Input {
     @Inject(method = "tick", at = @At("TAIL"))
     private void voidcraft$dedicatedFighterExit(boolean slowDown, float multiplier, CallbackInfo callback) {
         Gamepad.move(this, slowDown, multiplier);
-        if (FighterFlightInput.active()) {
+        if (FighterPilot.active()) {
+            // SHIFT is her boost: it must not stand the pilot up.
+            shiftKeyDown = false;
+        } else if (FighterFlightInput.active()) {
             shiftKeyDown = FighterFlightInput.exitHeld();
         }
     }

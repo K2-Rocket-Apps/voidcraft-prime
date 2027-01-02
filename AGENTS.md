@@ -1225,6 +1225,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).
+- **Halcyon fighter** ([ADR-0196](docs/decisions/0196-a-fighter-flight-model-for-the-halcyon.md),
+  [`docs/halcyon-fighter.md`](docs/halcyon-fighter.md)): `/voidcraftdev scenario halcyon-fighter` flies one enrolled
+  Halcyon by `model.fighter.FighterCraft`, never the shared thrust model; `FighterWing` answers the impulse seam for her
+  alone. The owner asked for boost here (2027-01-02); everywhere else it stays documentation-only.
+  `verification/halcyon-fighter-arena/run.py` flies and films it in a real client. Same Gradle rule.
 - `python3 scripts/ship-flight-baseline.py fly|write|table` records how ships fly on a headless dedicated server, and
   `python3 scripts/ship-flight-compare.py <baseline> <recording>` says `MATCH` or lists what differs beyond the measured
   scatter; it refuses a recording flown on other code than this checkout's commit. Fly a change into a folder of its own

@@ -167,6 +167,11 @@ Automatic gimbal allocation remains in #439–#441 with their existing prerequis
 - **Not repairable from the seat.** The pilot stands up and uses the Conduit Splicer, as any crew does.
 - **Not a fixed model.** Her machinery uses today's interim models. #445's future-ship kit may re-skin her.
 
+## As a fighter
+
+`/voidcraftdev scenario halcyon-fighter` flies her by a separate fighter model, with boost, three styles and drones to
+fight: [the Halcyon as a fighter](halcyon-fighter.md). Every other Halcyon is unchanged.
+
 ## Second flight comparison
 
 The original `halcyon-flight` remains available. `/voidcraftdev scenario halcyon-flight-2` adds six
