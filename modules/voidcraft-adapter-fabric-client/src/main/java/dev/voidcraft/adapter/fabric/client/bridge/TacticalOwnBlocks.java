@@ -49,7 +49,7 @@ final class TacticalOwnBlocks {
         if (shield(namespace, path)) {
             return 2;
         }
-        if (path.startsWith("main_engine") || path.startsWith("warp_coil")) {
+        if (path.startsWith("main_engine") || path.startsWith("swivel_engine") || path.startsWith("warp_coil")) {
             return 3;
         }
         if (path.startsWith("power_generator") || path.startsWith("reactor_core")

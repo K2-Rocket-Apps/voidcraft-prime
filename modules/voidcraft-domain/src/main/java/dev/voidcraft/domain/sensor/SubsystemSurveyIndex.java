@@ -204,7 +204,8 @@ final class SubsystemSurveyIndex implements ComponentLiveIndex {
     private Entry entry(ComponentRecord record) {
         int rank = priority(catalog.classify(registry, record));
         int panel = record.typeId().equals(PowerTypes.BREAKER) ? 2
-                : record.typeId().equals(ThrusterTypes.MAIN_ENGINE) ? 3
+                : record.typeId().equals(ThrusterTypes.MAIN_ENGINE)
+                        || record.typeId().equals(ThrusterTypes.SWIVEL_ENGINE) ? 3
                 : rank == 3 ? 8 : rank;
         return new Entry(rank, panel, record.key(), record.placement().cell());
     }

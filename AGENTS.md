@@ -1222,6 +1222,11 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `WarpDestinationSurvey`, `WarpSurveyPass`, `WarpSurveyRuntime`; finds and the survey saved in the same file, schema 2;
   log `WARP-SURVEY found`; `inspect survey`'s "survey ahead in warp" lines; client `WarpSurveyView` on
   `voidcraft:warp_survey`).
+- **The prototype swivel engine** ([ADR-0197](docs/decisions/0197-a-prototype-swivel-engine.md)): `voidcraft:swivel_engine`
+  turns its nozzle to where the push is needed. Only `/voidcraftdev scenario swivel` uses it, and only the ship that
+  scenario names flies by `SwivelFlight` (`HelmSystem.flyOnSwivels`); no shipped hull or shared flight setting changes.
+  `python3 scripts/render-swivel-engine.py` draws the block (`checkSwivelEngine`). `python3
+  verification/swivel-engine/run.py` films it in a real client; run nothing else under Gradle meanwhile.
 - `scripts/halcyon-fighter-flight-smoke.sh` drives the Halcyon's fighter profile with XTest on a dedicated
   server and two real clients, retaining physical-motion, input, camera, lease and exit evidence. Reserve the
   Gradle build directory for the run; see [`docs/halcyon-flight-verification.md`](docs/halcyon-flight-verification.md).

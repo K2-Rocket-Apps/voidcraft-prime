@@ -1541,6 +1541,14 @@ public final class DevCommands {
                     return requireGateway().scenarioBoard(StringArgumentType.getString(ctx, "name"),
                             player.getUUID(), IntegerArgumentType.getInteger(ctx, "number"));
                 }))));
+        // ADR-0197: from the seat of one of the swivel scenario's two Endeavours to the other's. Number 0 is swap.
+        name.then(Commands.literal("swap").executes(ctx -> runLines(ctx, () -> {
+            ServerPlayer player = ctx.getSource().getPlayer();
+            if (player == null) {
+                throw new DevCommandGatewayException("run swap as a player");
+            }
+            return requireGateway().scenarioBoard(StringArgumentType.getString(ctx, "name"), player.getUUID(), 0);
+        })));
         // Tractor v2: "scenario tractor towline|pushoff|bringin [watch]", words of the tree all the way, so that the
         // client's film picker (the = key with no beam to watch) can tell from the tree it was sent who may start one.
         LiteralArgumentBuilder<CommandSourceStack> tractorFilms = Commands.literal("tractor");

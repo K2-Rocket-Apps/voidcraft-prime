@@ -39,17 +39,17 @@ Local artificial-gravity rear/front F5 cameras and the local avatar now share th
 collision-shortened camera booms and gravity loss/reactivation. Remote avatars retain their existing orientation.
 [Client captures, tests and qualification limits](verification/gravity-f5/README.md) record the evidence.
 
-The file counts cover the PS-01 branch at `e20f5f524`, including `develop` through
-`38a2b1847`. The commit count covers that revision of `develop` alone.
+The file counts cover the swivel engine prototype (ADR-0197) on `develop` at `0a3107f4`. The commit count covers
+`develop` through `38a2b1847`.
 
 | Measure | Count |
 |---|---|
 | Commits on `develop` | **3,042** through `38a2b1847` |
-| ADR Markdown files in `docs/decisions/` | **200** |
-| Java files under `modules/` | **4,192 production** (`src/main`) and **2,249 test-source** (`src/test`) |
-| Blockstate JSON definitions | **258** |
-| Top-level directories under `verification/` | **184** |
-| Tracked files under `scripts/` | **222** |
+| ADR Markdown files in `docs/decisions/` | **201** |
+| Java files under `modules/` | **4,229 production** (`src/main`) and **2,273 test-source** (`src/test`) |
+| Blockstate JSON definitions | **259** |
+| Top-level directories under `verification/` | **185** |
+| Tracked files under `scripts/` | **225** |
 
 | System | State | Evidence |
 |---|---|---|
@@ -59,7 +59,7 @@ The file counts cover the PS-01 branch at `e20f5f524`, including `develop` throu
 | Ship identity, Ship API, VS adapter, block placement | Implemented and composed. Valkyrien Skies types are used only in the two VS adapter modules. Phase 1 of the [ship engine](#ship-engine) plan moves the last code that used those adapters' own classes behind the Ship API. A respawned player keeps one Valkyrien Skies identity, so their client's ships stay in step with the server, and every player tracking a ship is sent the same ship-data changes, so a newly built hull is drawn whole for every player. A thrust command the game thread stops replacing (a stalled server) switches to weight support and bounded spin braking after 15 physics steps, and the Helm flies on the body's latest pose and velocity even while her actuator set changes every tick (#599) | ADR-0006/0007/0008, ADR-0145, ADR-0146, ADR-0167; `scripts/dev-ship-spawn-smoke.sh`, `scripts/ship-launch-repro.sh`, `scripts/multiplayer-ship-sync-smoke.sh`, `scripts/multiplayer-ship-columns-smoke.sh` |
 | Far hulls and served distant ground | Ships in plain sight beyond Valkyrien Skies' load distance drawn from a coarse outside shape and a streamed pose, in space and on surfaces (never a cloaked hull, no chunk ticket); distant-ground pages served by the server for dedicated servers, other dimensions and flat worlds | ADR-0182, #999, #1002; [`docs/far-hulls.md`](docs/far-hulls.md); `/voidcraftdev farhull gallery` |
 | Component registry, incremental discovery, spatial index | Implemented and composed | ADR-0009/0010; 25,000-placement convergence fixture |
-| Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored. The three Endeavours climb and sink on their full lift while holding themselves level, braking with gravity and their dorsal mains; every Helm has FINE HOVER, the steady 10 m/s hover every other hull keeps by default. Crew walk, sit, place blocks and work every console at 110 m/s vertical | ADR-0011/0014/0046, ADR-0064 Amendment 1; `scripts/block-built-flight-smoke.sh`, `scripts/moving-endeavour-smoke.py --vertical` |
+| Thrusters, main engines, force/torque, control allocation | Implemented, block-placed and fixture-authored. The three Endeavours climb and sink on their full lift while holding themselves level, braking with gravity and their dorsal mains; every Helm has FINE HOVER, the steady 10 m/s hover every other hull keeps by default. Crew walk, sit, place blocks and work every console at 110 m/s vertical. A **prototype** swivel engine, whose nozzle turns to where the push is needed, flies one test Endeavour in `scenario swivel` and no other ship | ADR-0011/0014/0046, ADR-0064 Amendment 1, ADR-0197; `scripts/block-built-flight-smoke.sh`, `scripts/moving-endeavour-smoke.py --vertical` |
 | Power conduits, generation, storage, allocation, breakers | Implemented, block-placed | ADR-0012/0016/0047; `scripts/power-block-flight-smoke.sh` |
 | Reactors, heat, coolant, overload, recoverable cascades | Implemented | ADR-0017 |
 | Six-quadrant shields, frequency warfare, overcharge, collapse | Implemented; a placed emitter helps the face of the hull it is on, and a face's capacity is the sum of its emitters' classes. The full sparks/fire spectacle chain is partial | ADR-0013/0021/0022/0048 (and its Amendment 1); `scripts/shield-emitter-stacking-smoke.py` |

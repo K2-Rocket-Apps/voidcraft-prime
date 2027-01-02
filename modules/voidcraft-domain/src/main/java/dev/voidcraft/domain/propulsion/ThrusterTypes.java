@@ -43,6 +43,13 @@ public final class ThrusterTypes {
     public static final ComponentTypeId LIFT_ENGINE =
             new ComponentTypeId("voidcraft", "thruster/lift_engine");
 
+    /**
+     * A swivel engine (ADR-0197): two main engines' thrust and draw, through a nozzle that turns to wherever the
+     * push is needed, anywhere but back into its mount. Only the prototype Endeavour carries any.
+     */
+    public static final ComponentTypeId SWIVEL_ENGINE =
+            new ComponentTypeId("voidcraft", "thruster/swivel_engine");
+
     /** Declared by every propulsion actuator; the allocator's capability query. */
     public static final CapabilityId PROPULSION_ACTUATOR =
             new CapabilityId("voidcraft", "propulsion/actuator");
@@ -65,6 +72,13 @@ public final class ThrusterTypes {
     /** The block a placed lift engine is; its nozzle faces where the exhaust goes, usually down. */
     public static final BlockTypeId LIFT_ENGINE_BLOCK =
             new BlockTypeId("voidcraft", "lift_engine");
+
+    /** The block a placed swivel engine is; its facing is the way it stands off the hull. */
+    public static final BlockTypeId SWIVEL_ENGINE_BLOCK =
+            new BlockTypeId("voidcraft", "swivel_engine");
+
+    /** A swivel engine is a prototype, built in one class. */
+    public static final Set<ComponentGrade> SWIVEL_GRADES = Set.of(ComponentGrade.STANDARD);
 
     /**
      * The classes every actuator family is built in (Issue #271): all three. Each family's light
@@ -112,9 +126,21 @@ public final class ThrusterTypes {
     }
 
     /**
+     * The swivel-engine descriptor: required extension, locatable by the same capability query.
+     *
+     * @return the descriptor
+     */
+    public static ComponentTypeDescriptor swivelEngineDescriptor() {
+        return ComponentTypeDescriptor.withRequiredExtension(
+                SWIVEL_ENGINE,
+                Set.of(PROPULSION_ACTUATOR),
+                new ThrusterExtensionCodec(SWIVEL_ENGINE)).withSupportedGrades(SWIVEL_GRADES);
+    }
+
+    /**
      * Which rating family an actuator type is.
      *
-     * @param type one of the three actuator types
+     * @param type one of the actuator types
      * @return its family
      * @throws IllegalArgumentException for any other type
      */
@@ -128,6 +154,9 @@ public final class ThrusterTypes {
         }
         if (LIFT_ENGINE.equals(type)) {
             return ThrusterRatings.Family.LIFT_ENGINE;
+        }
+        if (SWIVEL_ENGINE.equals(type)) {
+            return ThrusterRatings.Family.SWIVEL_ENGINE;
         }
         throw new IllegalArgumentException(type + " is not a propulsion actuator");
     }
@@ -143,7 +172,8 @@ public final class ThrusterTypes {
      */
     public static int demandWatts(ComponentRecord record) {
         Objects.requireNonNull(record, "record");
-        if (record.grade() == ComponentGrade.STANDARD || !isActuatorType(record.typeId())) {
+        boolean swivel = SWIVEL_ENGINE.equals(record.typeId());
+        if (record.grade() == ComponentGrade.STANDARD && !swivel || !isActuatorType(record.typeId())) {
             return ThrusterRatings.demandWatts(ThrusterRatings.Family.MANEUVERING_THRUSTER, ComponentGrade.STANDARD);
         }
         return ThrusterRatings.demandWatts(familyOf(record.typeId()), record.grade());
@@ -174,10 +204,11 @@ public final class ThrusterTypes {
      * Whether a component type is one of the propulsion actuators this package authors.
      *
      * @param type the type
-     * @return true for a maneuvering thruster, a main engine or a lift engine
+     * @return true for a maneuvering thruster, a main engine, a lift engine or a swivel engine
      */
     public static boolean isActuatorType(ComponentTypeId type) {
-        return MANEUVERING_THRUSTER.equals(type) || MAIN_ENGINE.equals(type) || LIFT_ENGINE.equals(type);
+        return MANEUVERING_THRUSTER.equals(type) || MAIN_ENGINE.equals(type) || LIFT_ENGINE.equals(type)
+                || SWIVEL_ENGINE.equals(type);
     }
 
     /**
@@ -200,5 +231,6 @@ public final class ThrusterTypes {
         catalog.register(maneuveringDescriptor());
         catalog.register(mainEngineDescriptor());
         catalog.register(liftEngineDescriptor());
+        catalog.register(swivelEngineDescriptor());
     }
 }

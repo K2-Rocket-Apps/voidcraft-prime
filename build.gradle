@@ -516,6 +516,12 @@ tasks.register("checkTransporterBlocks", Exec) {
     commandLine "python3", "scripts/render-transporter-blocks.py", "--check"
 }
 
+tasks.register("checkSwivelEngine", Exec) {
+    group = "verification"
+    description = "Fails when the swivel engine's textures, models or blockstate differ from their script."
+    commandLine "python3", "scripts/render-swivel-engine.py", "--check"
+}
+
 tasks.register("checkWarpBlocks", Exec) {
     group = "verification"
     description = "Fails when the warp coils' textures, models or blockstates differ from their script."
@@ -610,7 +616,7 @@ tasks.register("checkAssetPipeline", Exec) {
     group = "verification"
     description = "Fails when committed client assets differ from their Blockbench sources."
     dependsOn tasks.named("testAssetPipeline"), tasks.named("testMeshGeometry"), tasks.named("checkCommandChairs"),
-            tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"),
+            tasks.named("checkComputerBlocks"), tasks.named("checkTransporterBlocks"), tasks.named("checkSwivelEngine"),
             tasks.named("checkTransporterConsole"), tasks.named("checkTransporterEffects"),
             tasks.named("checkFiveClassFlak"), tasks.named("testFiveClassFlak"),
             tasks.named("checkWarpBlocks"), tasks.named("checkSensorBlocks"), tasks.named("checkFiveClassWeapons"),

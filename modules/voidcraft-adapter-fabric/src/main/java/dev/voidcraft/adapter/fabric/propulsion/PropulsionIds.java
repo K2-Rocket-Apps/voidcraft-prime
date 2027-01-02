@@ -35,6 +35,9 @@ public final class PropulsionIds {
     public static final ResourceLocation LIFT_ENGINE_SUPERCAPITAL = id("lift_engine_supercapital");
     public static final ResourceLocation LIFT_ENGINE_STRATEGIC = id("lift_engine_strategic");
 
+    /** ADR-0197's prototype: an engine whose nozzle turns. */
+    public static final ResourceLocation SWIVEL_ENGINE = id("swivel_engine");
+
     private PropulsionIds() {
     }
 

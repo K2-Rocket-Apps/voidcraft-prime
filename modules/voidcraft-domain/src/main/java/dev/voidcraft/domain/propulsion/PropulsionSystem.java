@@ -118,6 +118,8 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, AccelerationRequest> requests = new LinkedHashMap<>();
     private final Map<ShipKey, CachedSamples> sampleCache = new LinkedHashMap<>();
+    /** Where each ship's swivel nozzles point (ADR-0197); only ships that have any are in it. */
+    private final Map<ShipKey, SwivelNozzles> nozzles = new LinkedHashMap<>();
     private final Set<ShipKey> dirtySets = new LinkedHashSet<>();
     private final Map<ShipKey, ActuatorGeneration> generations = new LinkedHashMap<>();
     private final Map<ShipKey, PropulsionSolution> solutions = new LinkedHashMap<>();
@@ -296,6 +298,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         AccelerationRequest request = requests.getOrDefault(key, AccelerationRequest.ZERO);
         List<ActuatorSample> samples = samplesOf(key);
         ActuatorGeneration generation = generations.getOrDefault(key, ActuatorGeneration.INITIAL);
+        samples = aimed(key, samples, request, kinematics);
         // Alignment judges the maneuver, not the weight support under it (AccelerationRequest).
         ActuatorFeasibility feasibility = admittedForTheHold(
                 ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass())), samples,
@@ -308,6 +311,9 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         Wrench demand = request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia());
         AllocationSettings settings = AllocationSettings.scaledTo(
                 feasibility.feasible(), kinematics.mass().centreOfMassInModel());
+        if (nozzles.containsKey(key)) {
+            settings = SwivelNozzles.settings(settings);
+        }
         AllocationResult allocation = ControlAllocator.allocateAttitudeFirst(
                 demand, request.supportMetresPerSecondSquared().scaled(kinematics.mass().massKg()), feasibility,
                 kinematics.mass().centreOfMassInModel(), settings);
@@ -316,6 +322,60 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         solutions.put(key, solution);
         journalTransition(solution);
         return PropulsionResult.of(solution);
+    }
+
+    /**
+     * The ship's engines with every swivel nozzle turned for this tick (ADR-0197). A ship with none is answered
+     * exactly as she came in.
+     */
+    private List<ActuatorSample> aimed(ShipKey key, List<ActuatorSample> samples, AccelerationRequest request,
+            ShipKinematics kinematics) {
+        Set<ComponentKey> swivels = sampleCache.get(key).swivels();
+        if (swivels.isEmpty()) {
+            nozzles.remove(key);
+            return samples;
+        }
+        return nozzles.computeIfAbsent(key, k -> new SwivelNozzles()).turned(samples, swivels,
+                ActuatorFeasibility.reduce(samples, request.maneuverForce(kinematics.mass())),
+                request.demandedWrench(kinematics.mass(), kinematics.momentOfInertia()),
+                kinematics.mass().centreOfMassInModel());
+    }
+
+    /**
+     * How hard a ship's working swivel engines can push her one way between them (ADR-0197). An engine whose mount is
+     * in the way gives what it can give square to its mount.
+     *
+     * @param ship the ship
+     * @param way the unit direction, on her own axes
+     * @return newtons, zero for a ship that has none or none that works
+     */
+    public double swivelThrustNewtons(ShipKey ship, ModelVector way) {
+        Objects.requireNonNull(way, "way");
+        double newtons = 0.0;
+        for (FeasibleActuator engine : workingSwivels(ship)) {
+            double into = Math.min(0.0, way.dot(sampleCache.get(ship).mountOf(engine.descriptor().key())));
+            newtons += engine.effectiveMaxThrustNewtons() * Math.sqrt(Math.max(0.0, 1.0 - into * into));
+        }
+        return newtons;
+    }
+
+    /**
+     * @param ship the ship
+     * @return whether any swivel engine of hers could push at her last solve
+     */
+    public boolean swivelsWork(ShipKey ship) {
+        return !workingSwivels(ship).isEmpty();
+    }
+
+    private List<FeasibleActuator> workingSwivels(ShipKey ship) {
+        Objects.requireNonNull(ship, "ship");
+        PropulsionSolution solution = solutions.get(ship);
+        CachedSamples cached = sampleCache.get(ship);
+        if (solution == null || cached == null || cached.swivels().isEmpty()) {
+            return List.of();
+        }
+        return solution.feasibility().feasible().stream()
+                .filter(engine -> cached.swivels().contains(engine.descriptor().key())).toList();
     }
 
     /**
@@ -635,6 +695,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             views.remove(key);
             requests.remove(key);
             sampleCache.remove(key);
+            nozzles.remove(key);
             dirtySets.remove(key);
             generations.remove(key);
             solutions.remove(key);
@@ -694,9 +755,19 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
             return cached.samples();
         }
         List<ActuatorSample> samples = readOnlySamplesOf(key);
-        sampleCache.put(key, new CachedSamples(samples, boost));
+        sampleCache.put(key, new CachedSamples(samples, boost, swivelsOf(key)));
         dirtySets.remove(key);
         return samples;
+    }
+
+    private Set<ComponentKey> swivelsOf(ShipKey key) {
+        Set<ComponentKey> swivels = new LinkedHashSet<>();
+        for (ComponentRecord record : components.byCapability(key, ThrusterTypes.PROPULSION_ACTUATOR)) {
+            if (record.typeId().equals(ThrusterTypes.SWIVEL_ENGINE)) {
+                swivels.add(record.key());
+            }
+        }
+        return Set.copyOf(swivels);
     }
 
     /** A fresh committed actuator snapshot without touching solve caches or generations. */
@@ -770,6 +841,7 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         // A lift engine is a main engine's family (thrust, plume) without the alignment cone.
         return extension.typeId().equals(ThrusterTypes.MAIN_ENGINE)
                         || extension.typeId().equals(ThrusterTypes.LIFT_ENGINE)
+                        || extension.typeId().equals(ThrusterTypes.SWIVEL_ENGINE)
                 ? ActuatorClass.MAIN_ENGINE
                 : ActuatorClass.MANEUVERING_THRUSTER;
     }
@@ -817,7 +889,16 @@ public final class PropulsionSystem implements ShipLifecycleListener, ComponentL
         };
     }
 
-    private record CachedSamples(List<ActuatorSample> samples, double boost) {
+    private record CachedSamples(List<ActuatorSample> samples, double boost, Set<ComponentKey> swivels) {
+
+        private ModelVector mountOf(ComponentKey engine) {
+            for (ActuatorSample sample : samples) {
+                if (sample.descriptor().key().equals(engine)) {
+                    return sample.descriptor().thrustDirection();
+                }
+            }
+            return ModelVector.ZERO;
+        }
     }
 
     private record BoundView(ShipHandle handle, ShipKinematics kinematics) {

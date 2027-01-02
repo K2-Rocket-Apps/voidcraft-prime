@@ -21,14 +21,16 @@ public final class ThrusterRatings {
     private ThrusterRatings() {
     }
 
-    /** The three placeable actuator families. */
+    /** The placeable actuator families. */
     public enum Family {
         /** A maneuvering thruster: answers any demand off its own axis. */
         MANEUVERING_THRUSTER,
         /** A main engine: large thrust inside a 15-degree alignment cone. */
         MAIN_ENGINE,
         /** A lift engine: a main engine's thrust with no cone, for weight support. */
-        LIFT_ENGINE
+        LIFT_ENGINE,
+        /** A swivel engine: two main engines' thrust and draw, through a nozzle that turns (ADR-0197). */
+        SWIVEL_ENGINE
     }
 
     /**
@@ -42,6 +44,7 @@ public final class ThrusterRatings {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(grade, "grade");
         return switch (family) {
+            case SWIVEL_ENGINE -> 2.0 * maxThrustNewtons(Family.MAIN_ENGINE, grade);
             case MANEUVERING_THRUSTER -> switch (grade) {
                 case LIGHT -> 100_000.0;
                 case STANDARD -> 250_000.0;
@@ -71,6 +74,9 @@ public final class ThrusterRatings {
     public static int demandWatts(Family family, ComponentGrade grade) {
         Objects.requireNonNull(family, "family");
         Objects.requireNonNull(grade, "grade");
+        if (family == Family.SWIVEL_ENGINE) {
+            return 2 * demandWatts(Family.MAIN_ENGINE, grade);
+        }
         return switch (grade) {
             case LIGHT -> 4;
             case STANDARD -> 8;
