@@ -75,6 +75,7 @@ record EngineLook(float spread, float cells, float torn, float speed, float radi
     static final EngineLook MANEUVERING = new EngineLook(0.45f, 0.7f, 0.9f, 20.0f, 0.34f, 6.5f,
             Act.BLAST);
     static final EngineLook MAIN = new EngineLook(0.16f, 1.0f, 0.7f, 24.0f, 0.46f, 12.0f, Act.BEAM);
+    static final EngineLook SWIVEL = new EngineLook(0.18f, 1.0f, 0.55f, 26.0f, 0.5f, 14.0f, Act.BEAM);
     static final EngineLook LIFT = new EngineLook(0.55f, 0.5f, 1.0f, 18.0f, 0.42f, 7.0f, Act.COLUMN);
 
     /** The look of the engine in a block, or of its class while the block is not known. */
@@ -90,6 +91,8 @@ record EngineLook(float spread, float cells, float torn, float speed, float radi
                     return MANEUVERING.scaled(scale);
                 case "main_engine":
                     return MAIN.scaled(scale);
+                case "swivel_engine":
+                    return SWIVEL;
                 case "lift_engine":
                     return LIFT.scaled(scale);
                 default:

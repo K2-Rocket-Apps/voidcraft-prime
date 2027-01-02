@@ -4,6 +4,7 @@ import dev.voidcraft.adapter.fabric.audio.ShipAmbience;
 import dev.voidcraft.adapter.fabric.audio.ShipCuePacket;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.projectile.ProjectileClientState;
+import dev.voidcraft.adapter.fabric.client.propulsion.ThrusterPlumeClientState;
 import dev.voidcraft.adapter.fabric.client.weapon.FlakTurretClientState;
 import dev.voidcraft.client.audio.AmbientSources;
 import dev.voidcraft.client.audio.CombatAudio;
@@ -45,6 +46,10 @@ public final class ShipSoundscapeClient {
 
     /** The most machine loops at once. */
     static final int MAX_AMBIENT_LOOPS = 6;
+
+    /** Degrees a second: a nozzle trimming its aim is not worth a motor's whir, one swinging round is. */
+    private static final double QUIETEST_SWIVEL = 12.0;
+    private static final double FASTEST_SWIVEL = 200.0;
 
     /** The most turret motors at once. */
     static final int MAX_TURRET_LOOPS = 4;
@@ -196,6 +201,16 @@ public final class ShipSoundscapeClient {
                 offer(candidates, turret.pos(), at.get(), listener, TurretSounds.motorOf(turret.grade()),
                         TurretSounds.motorLevel(motor, turret.fastestDegreesPerTick()) * (quiet ? .15 : 1),
                         TurretSounds.motorPitch(motor, turret.fastestDegreesPerTick()));
+            }
+        });
+        // A swivel engine's nozzle turns on the same sort of motor (ADR-0197).
+        ThrusterPlumeClientState.forEachTurningNozzle((cell, degreesPerSecond) -> {
+            BlockPos pos = BlockPos.of(cell);
+            if (recorded && degreesPerSecond > QUIETEST_SWIVEL) {
+                ShipPoints.ofBlock(level, pos).ifPresent(at -> offer(candidates, cell, at, listener,
+                        CombatCue.TURRET_TRAVERSE_STANDARD,
+                        0.7 * TurretSounds.motorLevel(degreesPerSecond, FASTEST_SWIVEL),
+                        1.15f * TurretSounds.motorPitch(degreesPerSecond, FASTEST_SWIVEL)));
             }
         });
         TURRETS.forgetBefore(tick - FlakTurretClientState.FORGET_TICKS);

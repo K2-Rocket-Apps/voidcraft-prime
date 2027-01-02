@@ -188,7 +188,7 @@ final class TacticalPigment {
                 case "capital_hull_plate" -> 119;
                 case "hull_marking_light" -> 125;
                 case "main_engine", "main_engine_capital", "main_engine_strategic",
-                        "main_engine_supercapital" -> 130;
+                        "main_engine_supercapital", "swivel_engine" -> 130;
                 case "thruster", "thruster_capital", "thruster_strategic", "thruster_supercapital" -> 131;
                 case "viewport", "viewport_panel" -> 132;
                 case "light_strip" -> 133;

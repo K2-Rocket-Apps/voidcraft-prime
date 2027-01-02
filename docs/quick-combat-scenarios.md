@@ -652,6 +652,19 @@ far enough to see every ship in a 70 degree view, as they leave and as they arri
 Valkyrien Skies sends a client only the ships within its `shipLoadDistance` (128 m by default): without raising it,
 from her bridge you see the first rank only, and the watcher's eye, which stands several hundred metres off, sees none.
 
+## Swivel — an Endeavour whose engines turn
+
+`/voidcraftdev scenario swivel` builds two Endeavours side by side in open space and seats you in the first. Hers are
+prototype swivel engines ([ADR-0197](decisions/0197-a-prototype-swivel-engine.md)): each nozzle turns to where the push
+is needed, so she goes where she points and stops when told. The other is the ordinary Endeavour, with a chair.
+`/voidcraftdev scenario swivel swap` moves you to the other ship and back, from the seat. `scenario swivel stop` takes
+both away and puts you back.
+
+The mouse points her nose; W and S ahead and astern, A and D sideways, Space and C up and down, Q and E roll, Left Ctrl
+held stops her. V looks at her from behind, and Left Alt held looks round her, which is how to see the nozzles turn. Each
+swivel engine is twice a main engine's thrust for twice its power, so some of her speed is plain thrust. Shoot engines
+off and she flies worse.
+
 ## What you see
 
 You are switched to Creative where you stand — never moved, never spectator — so you can fly freely

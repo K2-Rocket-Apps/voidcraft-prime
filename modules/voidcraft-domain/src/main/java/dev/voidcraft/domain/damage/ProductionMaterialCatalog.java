@@ -165,6 +165,7 @@ public final class ProductionMaterialCatalog {
                 "thruster",
                 "main_engine",
                 "lift_engine",
+                "swivel_engine",
                 "reaction_wheel",
                 "bridge_station",
                 "helm_console",

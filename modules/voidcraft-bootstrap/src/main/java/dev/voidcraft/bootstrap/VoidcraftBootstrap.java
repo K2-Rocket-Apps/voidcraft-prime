@@ -4692,6 +4692,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
                     };
             ScenarioManager scenarios = new ScenarioManager(ScenarioCatalog.builtIn(hangars)
+                    // ADR-0197: the one thing that puts a ship on the swivel flight law.
+                    .register(new dev.voidcraft.bootstrap.scenario.SwivelScenario(helm::flyOnSwivels,
+                            (player, chair) -> Optional.ofNullable(server.getPlayerList().getPlayer(player))
+                                    .filter(online -> dev.voidcraft.adapter.fabric.seat.SeatService.sit(online,
+                                            online.serverLevel(), new net.minecraft.core.BlockPos(chair.x(),
+                                                    chair.y(), chair.z()))).isPresent()))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
                             dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,

@@ -55,7 +55,7 @@ public enum EngineSort {
                     return THRUSTER;
                 case "maneuvering_engine":
                     return MANEUVERING;
-                case "main_engine":
+                case "main_engine", "swivel_engine":
                     return MAIN;
                 case "lift_engine":
                     return LIFT;

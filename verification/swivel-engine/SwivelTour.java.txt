@@ -1,0 +1,159 @@
+package dev.voidcraft.adapter.fabric.client.propulsion;
+
+import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.client.helm.ChaseCamera;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence harness for ADR-0197. {@code run.py} copies it into the client for one run and takes it out again.
+ * It makes a world, starts the scenario with its real command, runs the commands {@code run.py} leaves in a file and
+ * logs how the ship the player rides moves. Every key and mouse move is {@code run.py}'s, through the X server.
+ */
+public final class SwivelTour {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/swivel-tour");
+    private static final Path ORDERS = Path.of("swivel-tour.txt");
+    private static double[] eye;
+    private static boolean made;
+    private static boolean asked;
+    private static boolean seated;
+    private static int wait = 60;
+    private static int ticks;
+    private static Vec3 last;
+    private static long lastShip;
+
+    private SwivelTour() {
+    }
+
+    public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            try {
+                tick(client);
+            } catch (IOException | RuntimeException broken) {
+                LOGGER.error("SWIVELTOUR FAILED {}", broken.toString(), broken);
+                wait = Integer.MAX_VALUE;
+            }
+        });
+    }
+
+    private static void tick(Minecraft client) throws IOException {
+        if (wait-- > 0) {
+            return;
+        }
+        wait = 0;
+        if (!made) {
+            if (client.screen instanceof AccessibilityOnboardingScreen) {
+                client.setScreen(new TitleScreen());
+            } else if (client.screen instanceof TitleScreen) {
+                made = true;
+                client.createWorldOpenFlows().createFreshLevel("swivel-tour",
+                        new LevelSettings("swivel-tour", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                                new GameRules(), WorldDataConfiguration.DEFAULT), new WorldOptions(152L, false, false),
+                        registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                                .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+                wait = 60;
+            }
+            return;
+        }
+        if (client.player == null || client.screen != null) {
+            return;
+        }
+        if (!asked) {
+            asked = true;
+            LOGGER.info("SWIVELTOUR ask");
+            client.player.connection.sendCommand("voidcraftdev scenario swivel");
+            return;
+        }
+        if (Files.exists(ORDERS)) {
+            List<String> orders = Files.readAllLines(ORDERS);
+            Files.delete(ORDERS);
+            for (String order : orders) {
+                if (order.startsWith("cam")) {
+                    String[] w = order.split(" ");
+                    eye = w.length < 7 ? null : new double[] {Double.parseDouble(w[1]), Double.parseDouble(w[2]),
+                        Double.parseDouble(w[3]), Double.parseDouble(w[4]), Double.parseDouble(w[5]),
+                        Double.parseDouble(w[6])};
+                    client.options.hideGui = eye != null;
+                } else {
+                    client.player.connection.sendCommand(order);
+                }
+            }
+        }
+        boolean rides = client.player.isPassenger();
+        if (rides != seated) {
+            seated = rides;
+            last = null;
+            LOGGER.info("SWIVELTOUR {}", rides ? "seated" : "stood");
+        }
+        if (rides && ++ticks % 10 == 0) {
+            report(client);
+        }
+    }
+
+    /**
+     * A camera held beside one part of the ship, for the close films: where it is and what it looks at, in her own
+     * metres from the pilot's chair.
+     */
+    public static Optional<ChaseCamera.Pose> pose() {
+        Minecraft client = Minecraft.getInstance();
+        if (eye == null || client.player == null || !client.player.isPassenger()) {
+            return Optional.empty();
+        }
+        Vec3 chair = client.player.getVehicle().position();
+        return ClientShips.engine().shipCarrying(client.player)
+                .flatMap(ship -> ClientShips.engine().renderShipToWorld(client.level, ship)).map(drawn -> {
+                    Vector3d from = drawn.transformPosition(new Vector3d(chair.x + eye[0], chair.y + eye[1],
+                            chair.z + eye[2]));
+                    Vector3d way = drawn.transformPosition(new Vector3d(chair.x + eye[3], chair.y + eye[4],
+                            chair.z + eye[5])).sub(from);
+                    return new ChaseCamera.Pose(from.x, from.y, from.z, (float) Math.toDegrees(Math.atan2(-way.x, way.z)),
+                            (float) -Math.toDegrees(Math.atan2(way.y, Math.hypot(way.x, way.z))), way.length());
+                });
+    }
+
+    private static void report(Minecraft client) {
+        var ship = ClientShips.engine().shipCarrying(client.player);
+        if (ship.isEmpty()) {
+            return;
+        }
+        var drawn = ClientShips.engine().renderShipToWorld(client.level, ship.get());
+        if (drawn.isEmpty()) {
+            return;
+        }
+        Vector3d at = drawn.get().transformPosition(new Vector3d(client.player.getVehicle().getX(),
+                client.player.getVehicle().getY(), client.player.getVehicle().getZ()));
+        Vector3d bow = drawn.get().transformDirection(new Vector3d(0, 0, 1)).normalize();
+        Vec3 now = new Vec3(at.x, at.y, at.z);
+        if (last != null && lastShip == ship.get()) {
+            Vec3 speed = now.subtract(last).scale(2);
+            double along = speed.x * bow.x + speed.y * bow.y + speed.z * bow.z;
+            LOGGER.info(String.format(Locale.ROOT,
+                    "SWIVELTOUR at ship=%d fps=%d speed=%.1f along=%.1f slide=%.1f bow=%.2f,%.2f,%.2f", ship.get(),
+                    client.getFps(), speed.length(), along, Math.sqrt(Math.max(0, speed.lengthSqr() - along * along)),
+                    bow.x, bow.y, bow.z));
+        }
+        last = now;
+        lastShip = ship.get();
+    }
+}

@@ -83,7 +83,7 @@ final class ThrusterFlameMaterial {
             if (path.equals("main_engine") || path.startsWith("main_engine_")) {
                 return ThrusterPlumeStyle.Palette.PURPLE;
             }
-            if (path.equals("thruster") || path.startsWith("thruster_")) {
+            if (path.equals("swivel_engine") || path.equals("thruster") || path.startsWith("thruster_")) {
                 return ThrusterPlumeStyle.Palette.CYAN;
             }
         }
@@ -94,6 +94,9 @@ final class ThrusterFlameMaterial {
     static double nozzleOffsetMetres(String namespace, String path) {
         if (!"voidcraft".equals(namespace) || path == null) {
             return ThrusterPlumeStyle.NOZZLE_OFFSET_METRES;
+        }
+        if (path.equals("swivel_engine")) {
+            return SwivelEngineRenderer.MOUTH;
         }
         int reach = switch (path) {
             case "thruster_supercapital" -> THRUSTER_SUPERCAPITAL_REACH_PIXELS;

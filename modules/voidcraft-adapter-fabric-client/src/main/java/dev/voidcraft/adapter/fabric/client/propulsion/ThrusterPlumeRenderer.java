@@ -84,6 +84,7 @@ public final class ThrusterPlumeRenderer {
     /** Registers the world-render hook. Called once at client start. */
     public static void registerAll() {
         EngineShaders.register();
+        SwivelEngineRenderer.registerAll();
         LightLayer.drawsLast(ThrusterPlumeRenderer::render);
     }
 
@@ -118,9 +119,13 @@ public final class ThrusterPlumeRenderer {
             Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(
                     shipToWorld.get(), ship.modelAnchor());
             for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
+                ResourceLocation block = blockOf(ship.modelAnchor(), plume.sample(), context.world());
+                if (block != null && !secondary) {
+                    SwivelEngineRenderer.aim(ship.modelAnchor(), plume.sample(), context.world(), now(partialTick));
+                }
                 try {
-                    newTrailPoints.add(trailSource(ship, plume, anchored,
-                            blockOf(ship.modelAnchor(), plume.sample(), context.world())));
+                    newTrailPoints.add(trailSource(ship, plume, anchored, block,
+                            drawn(ship.modelAnchor(), plume.sample(), block, context.world(), partialTick)));
                 } catch (IllegalArgumentException collapsed) {
                     // A transient invalid transform creates no history point.
                 }
@@ -149,7 +154,7 @@ public final class ThrusterPlumeRenderer {
                 continue;
             }
             Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(shipToWorld.get(), ship.modelAnchor());
-            List<ThrusterPlumeGeometry.Emission> emissions = emissionsOf(ship, context.world());
+            List<ThrusterPlumeGeometry.Emission> emissions = emissionsOf(ship, context.world(), partialTick);
             if (emissions.isEmpty()) {
                 continue;
             }
@@ -210,7 +215,7 @@ public final class ThrusterPlumeRenderer {
             double partialTick, boolean secondary, boolean still, boolean calm) {
         EngineFires fires = ThrusterPlumeClientState.fires();
         if (!secondary) {
-            double now = (tick + partialTick) / 20.0;
+            double now = now(partialTick);
             Set<Long> burning = new HashSet<>();
             for (ThrusterPlumeEffects.ShipExhaust ship : exhaust) {
                 burning.add(ship.shipId());
@@ -234,7 +239,8 @@ public final class ThrusterPlumeRenderer {
             }
             Matrix4dc anchored = ThrusterPlumeGeometry.anchoredTransform(place.get(), ship.getValue());
             for (EngineFires.Fire fire : fires.of(ship.getKey())) {
-                jet(context.world(), ship.getKey(), ship.getValue(), anchored, fire, camera).ifPresent(jets::add);
+                jet(context.world(), ship.getKey(), ship.getValue(), anchored, fire, camera, partialTick)
+                        .ifPresent(jets::add);
             }
         }
         List<EngineFireRenderer.Streak> wakes = new ArrayList<>();
@@ -262,9 +268,9 @@ public final class ThrusterPlumeRenderer {
     }
 
     private static Optional<EngineFireRenderer.Jet> jet(ClientLevel level, long ship, ModelPoint anchor,
-            Matrix4dc anchored, EngineFires.Fire fire, Vector3d camera) {
-        ActuatorPlumeSample sample = fire.sample();
-        ResourceLocation block = blockOf(anchor, sample, level);
+            Matrix4dc anchored, EngineFires.Fire fire, Vector3d camera, double partialTick) {
+        ResourceLocation block = blockOf(anchor, fire.sample(), level);
+        ActuatorPlumeSample sample = drawn(anchor, fire.sample(), block, level, partialTick);
         ThrusterTrailHistory.WorldPoint nozzle;
         try {
             nozzle = ThrusterPlumeGeometry.nozzleWorld(anchored, sample, nozzleOffsetMetres(block));
@@ -283,7 +289,8 @@ public final class ThrusterPlumeRenderer {
         int[] ground = {0};
         double clear = blockedAt(level, mouth, along, look.lengthAt(fire.thrust())
                 * (look.act() == EngineLook.Act.COLUMN ? EngineLook.DUST_REACH : 1.0), wall, ground);
-        EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, lightSource(anchor, sample, block),
+        EngineFireRenderer.Hull hull = new EngineFireRenderer.Hull(ship, level, lightSource(anchor,
+                block == null ? sample : SwivelEngineRenderer.still(anchor, fire.sample(), level), block),
                 new Vector3d(along).mul(LIGHT_BEFORE_NOZZLE).add(mouth).sub(camera),
                 new Quaternionf(anchored.getNormalizedRotation(new Quaterniond()).invert()));
         return Optional.of(new EngineFireRenderer.Jet(fire, look, palette, mouth.sub(camera), along, wall, clear,
@@ -331,11 +338,24 @@ public final class ThrusterPlumeRenderer {
         return hit.getLocation().distanceTo(start);
     }
 
+    /** Seconds on the clock every engine is drawn by. */
+    private static double now(double partialTick) {
+        return (ThrusterPlumeClientState.tick() + partialTick) / 20.0;
+    }
+
+    /** One engine as it is drawn: a swivel engine's fire leaves its nozzle where that is now (ADR-0197). */
+    private static ActuatorPlumeSample drawn(ModelPoint anchor, ActuatorPlumeSample sample, ResourceLocation block,
+            ClientLevel level, double partialTick) {
+        return block == null ? sample : SwivelEngineRenderer.drawn(anchor, sample, level, now(partialTick));
+    }
+
     private static List<ThrusterPlumeGeometry.Emission> emissionsOf(
-            ThrusterPlumeEffects.ShipExhaust ship, ClientLevel level) {
+            ThrusterPlumeEffects.ShipExhaust ship, ClientLevel level, double partialTick) {
         List<ThrusterPlumeGeometry.Emission> emissions = new ArrayList<>(ship.plumes().size());
         for (ThrusterPlumeEffects.Plume plume : ship.plumes()) {
-            emissions.add(emission(plume, blockOf(ship.modelAnchor(), plume.sample(), level)));
+            ResourceLocation block = blockOf(ship.modelAnchor(), plume.sample(), level);
+            emissions.add(emission(new ThrusterPlumeEffects.Plume(drawn(ship.modelAnchor(), plume.sample(), block,
+                    level, partialTick), plume.intensity()), block));
         }
         return emissions;
     }
@@ -360,10 +380,16 @@ public final class ThrusterPlumeRenderer {
      */
     static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
             ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block) {
+        return trailSource(ship, plume, anchored, block, plume.sample());
+    }
+
+    /** @param drawn the same engine where its nozzle is drawn */
+    private static ThrusterTrailHistory.Source trailSource(ThrusterPlumeEffects.ShipExhaust ship,
+            ThrusterPlumeEffects.Plume plume, Matrix4dc anchored, ResourceLocation block, ActuatorPlumeSample drawn) {
         EngineLook look = look(block, plume.sample());
         double thrust = plume.sample().magnitude();
         return new ThrusterTrailHistory.Source(ship.shipId(), ship.modelAnchor(), plume.sample(),
-                ThrusterPlumeGeometry.nozzleWorld(anchored, plume.sample(),
+                ThrusterPlumeGeometry.nozzleWorld(anchored, drawn,
                         nozzleOffsetMetres(block) + EngineLook.STREAK_FROM * look.lengthAt(thrust)),
                 look.streak(palette(block, plume.sample()), thrust));
     }

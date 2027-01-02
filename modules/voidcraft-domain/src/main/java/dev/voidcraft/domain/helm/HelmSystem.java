@@ -33,6 +33,7 @@ import dev.voidcraft.model.helm.HelmStatus;
 import dev.voidcraft.model.helm.AutopilotGuidance;
 import dev.voidcraft.model.helm.HelmThrottle;
 import dev.voidcraft.model.helm.HoverVertical;
+import dev.voidcraft.model.helm.SwivelFlight;
 import dev.voidcraft.model.helm.KinematicsSample;
 import dev.voidcraft.model.physics.Wrench;
 import dev.voidcraft.model.power.PowerDistribution;
@@ -65,6 +66,7 @@ import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.topology.InvalidationTopic;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -113,6 +115,8 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
     private final Map<ShipKey, ShipLifecycleState> lifecycle = new LinkedHashMap<>();
     private final Map<ShipKey, BoundView> views = new LinkedHashMap<>();
     private final Map<ShipKey, Session> sessions = new LinkedHashMap<>();
+    /** The ships {@link #flyOnSwivels} was asked to fly that way. */
+    private final Set<ShipKey> swivelFlown = new HashSet<>();
     /** Where each dimension's clear air begins (ADR-0170 Amendment 1); nowhere until the world says. */
     private java.util.function.ToDoubleFunction<DimensionKey> clearAirFloor = dimension -> ClearAirCorridor.NONE;
 
@@ -889,9 +893,13 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
         }
         // A helm nobody holds asks for nothing — unless the ship was carrying her own weight when
         // the pilot let go, in which case she holds station (clearControl) rather than falling.
-        AccelerationRequest demand = session.token.isEmpty() && !session.intent.assists().hover()
-                && !session.intent.assists().weightSupport()
+        boolean unflown = session.token.isEmpty() && !session.intent.assists().hover()
+                && !session.intent.assists().weightSupport();
+        AccelerationRequest demand = unflown
                 ? AccelerationRequest.ZERO
+                : onSwivels(ship.ship(), session, bound.kinematics())
+                ? SwivelFlight.demand(session.intent, bound.kinematics(), stickOf(session).fraction(),
+                        way -> propulsion.swivelThrustNewtons(ship.ship(), way) / bound.kinematics().mass().massKg())
                 : FlightController.demand(session.intent, bound.kinematics(), session.gains,
                         session.lockedHeading, stickOf(session).fraction(),
                         // The autopilot plans its vertical on FINE's climb rate (AutopilotGuidance), so it is
@@ -910,6 +918,30 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
             return HelmResult.unavailable(HelmFault.of(HelmFaultCode.ALLOCATOR_FAILED, ship));
         }
         return HelmResult.of(demand);
+    }
+
+    /**
+     * Flies a ship by {@link SwivelFlight} in space, for as long as a swivel engine of hers works, or stops doing so
+     * (ADR-0197). No ship is flown that way unless a scenario asks for it here.
+     *
+     * @param ship the ship
+     * @param on whether she is
+     */
+    public void flyOnSwivels(ShipKey ship, boolean on) {
+        Objects.requireNonNull(ship, "ship");
+        if (on) {
+            swivelFlown.add(ship);
+        } else {
+            swivelFlown.remove(ship);
+        }
+    }
+
+    private boolean onSwivels(ShipKey ship, Session session, ShipKinematics kinematics) {
+        return swivelFlown.contains(ship)
+                && session.autopilot.isEmpty()
+                && SwivelFlight.flies(session.intent)
+                && FlightEnvironment.of(kinematics.frame().dimension()) == FlightEnvironment.SPACE
+                && propulsion.swivelsWork(ship);
     }
 
     /**
@@ -1131,6 +1163,7 @@ public final class HelmSystem implements ShipLifecycleListener, PowerDistributio
             lifecycle.remove(key);
             views.remove(key);
             sessions.remove(key);
+            swivelFlown.remove(key);
         }
     }
 

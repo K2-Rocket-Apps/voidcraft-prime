@@ -45,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
  * contraption, or any other consumer of Minecraft's own transform hooks moves the nozzle with the
  * hull instead of leaving it pointing at the old heading.
  */
-public final class ThrusterBlock extends Block {
+public class ThrusterBlock extends Block {
 
     /** Which way the nozzle points, and therefore where the exhaust goes. */
     public static final DirectionProperty FACING = BlockStateProperties.FACING;

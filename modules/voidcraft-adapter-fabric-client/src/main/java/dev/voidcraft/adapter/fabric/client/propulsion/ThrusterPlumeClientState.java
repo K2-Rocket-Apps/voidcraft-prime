@@ -54,6 +54,11 @@ public final class ThrusterPlumeClientState {
         return FIRES;
     }
 
+    /** Every swivel engine whose nozzle is turning, by its cell, and how fast, degrees a second. */
+    public static void forEachTurningNozzle(java.util.function.BiConsumer<Long, Double> each) {
+        SwivelEngineRenderer.motion().forEachTurning(each);
+    }
+
     /** Dimension changes do not fire connection callbacks; compare the actual level instance. */
     public static void observeLevel(Object level) {
         if (level != observedLevel) {
@@ -88,6 +93,9 @@ public final class ThrusterPlumeClientState {
     /** Advances the clock. Called once per client tick. */
     public static void advanceTick() {
         clientTick++;
+        if (clientTick % 200 == 0) {
+            SwivelEngineRenderer.motion().forget(clientTick / 20.0);
+        }
     }
 
     /**
@@ -102,6 +110,7 @@ public final class ThrusterPlumeClientState {
         TRAILS.clear();
         FIRES.clear();
         EngineFireRenderer.reset();
+        SwivelEngineRenderer.reset();
         observedLevel = null;
     }
 }

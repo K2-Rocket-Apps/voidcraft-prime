@@ -658,6 +658,20 @@ public final class ScenarioBuild {
             components = Map.copyOf(components);
             stations = List.copyOf(stations);
         }
+
+        /** @return the same with this many of one component type in place of what it had */
+        Fitted with(ComponentTypeId type, int count) {
+            Map<ComponentTypeId, Integer> more = new LinkedHashMap<>(components);
+            more.put(type, count);
+            return new Fitted(more, stations);
+        }
+
+        /** @return the same with one more console role */
+        Fitted with(StationRole role) {
+            List<StationRole> more = new ArrayList<>(stations);
+            more.add(role);
+            return new Fitted(components, more);
+        }
     }
 
     /**

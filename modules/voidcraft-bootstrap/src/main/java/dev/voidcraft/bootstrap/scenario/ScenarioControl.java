@@ -13,6 +13,9 @@ import java.util.UUID;
 /** The scenario manager as the developer command gateway reaches it. */
 public final class ScenarioControl implements DevScenarioControl {
 
+    /** What {@code board} is given for {@code scenario swivel swap}: the ship the player is not in. */
+    public static final int SWAP = 0;
+
     private final ScenarioManager manager;
     private final java.util.Map<ScenarioRun, java.util.Set<UUID>> boarded = new java.util.IdentityHashMap<>();
 
@@ -23,6 +26,16 @@ public final class ScenarioControl implements DevScenarioControl {
     @Override
     public List<String> board(String id, UUID player, int number) {
         ScenarioRun run = manager.active().orElseThrow(() -> new DevCommandException("no active scenario"));
+        if (number == SWAP) {
+            if (!(run.definition() instanceof SwivelScenario pair) || !run.definition().id().equals(id)) {
+                throw new DevCommandException("swap is for the running swivel scenario");
+            }
+            try {
+                return pair.swap(run, player);
+            } catch (ScenarioException refused) {
+                throw new DevCommandException("refused: " + refused.getMessage());
+            }
+        }
         if (!(run.definition() instanceof HalcyonFlightScenario comparison) || !run.definition().id().equals(id)
                 || run.lifecycle() != ScenarioLifecycle.RUNNING || number < 1 || number > 6) {
             throw new DevCommandException("board 1..6 requires the named running Halcyon flight comparison");

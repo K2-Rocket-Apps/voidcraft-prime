@@ -143,6 +143,13 @@ public final class ThrusterDiscoveryRules {
                 ThrusterTypes.LIFT_ENGINE,
                 TOPICS,
                 (sample, grade) -> discover(sample, ThrusterTypes.LIFT_ENGINE, grade));
+        GradedBlocks.register(
+                catalog,
+                ThrusterTypes.SWIVEL_ENGINE_BLOCK,
+                ThrusterTypes.SWIVEL_GRADES,
+                ThrusterTypes.SWIVEL_ENGINE,
+                TOPICS,
+                (sample, grade) -> discover(sample, ThrusterTypes.SWIVEL_ENGINE, grade));
     }
 
     /**
@@ -232,6 +239,7 @@ public final class ThrusterDiscoveryRules {
     public static boolean isActuatorBlock(BlockTypeId block) {
         return GradedBlocks.isVariantOf(block, ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, ThrusterTypes.GRADES)
                 || GradedBlocks.isVariantOf(block, ThrusterTypes.MAIN_ENGINE_BLOCK, ThrusterTypes.GRADES)
-                || GradedBlocks.isVariantOf(block, ThrusterTypes.LIFT_ENGINE_BLOCK, ThrusterTypes.GRADES);
+                || GradedBlocks.isVariantOf(block, ThrusterTypes.LIFT_ENGINE_BLOCK, ThrusterTypes.GRADES)
+                || block.equals(ThrusterTypes.SWIVEL_ENGINE_BLOCK);
     }
 }
