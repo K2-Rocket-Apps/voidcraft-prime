@@ -16,10 +16,10 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4d;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -36,7 +36,7 @@ final class AegisField {
 
 
     static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(ctx -> ctx.register(Aegis.id("field"),
+        CoreShaders.register(ctx -> ctx.register(Aegis.id("field"),
                 DefaultVertexFormat.POSITION, instance -> shader = instance));
         WorldRenderEvents.AFTER_TRANSLUCENT.register(AegisField::draw);
         ClientPlayConnectionEvents.DISCONNECT.register((handler,mc) -> mc.execute(() -> {
