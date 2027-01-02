@@ -1543,7 +1543,10 @@ public final class DevCommands {
                 }))));
         // Tractor v2: "scenario tractor towline|pushoff|bringin [watch]", words of the tree all the way, so that the
         // client's film picker (the = key with no beam to watch) can tell from the tree it was sent who may start one.
-        LiteralArgumentBuilder<CommandSourceStack> tractorFilms = Commands.literal("tractor");
+        // "scenario tractor" alone answers with the lines to type (the owner, 2027-01-02, typed it and was told it
+        // was incomplete).
+        LiteralArgumentBuilder<CommandSourceStack> tractorFilms = Commands.literal("tractor")
+                .executes(ctx -> runLines(ctx, () -> requireGateway().scenarioTractorFilms()));
         for (String film : List.of("towline", "pushoff", "bringin")) {
             tractorFilms.then(Commands.literal(film)
                     .executes(ctx -> runLines(ctx, () -> startScenarioHere(ctx, film, OptionalInt.empty(),

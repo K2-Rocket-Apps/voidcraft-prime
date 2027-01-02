@@ -668,6 +668,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public List<String> scenarioTractorFilms() {
+        return translating(scenarios::tractorFilms);
+    }
+
+    @Override
     public List<String> scenarioStart(String id, DimensionKey dimension, WorldPoint origin, float yawDegrees,
             Optional<UUID> player, java.util.OptionalInt size, Optional<String> ship) {
         return translating(() -> scenarios.start(id, dimension, origin, yawDegrees, player, size, ship));

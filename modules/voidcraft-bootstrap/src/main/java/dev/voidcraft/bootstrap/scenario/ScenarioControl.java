@@ -68,6 +68,11 @@ public final class ScenarioControl implements DevScenarioControl {
     }
 
     @Override
+    public List<String> tractorFilms() {
+        return manager.tractorFilms();
+    }
+
+    @Override
     public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw, Optional<UUID> player,
             OptionalInt size) {
         try {

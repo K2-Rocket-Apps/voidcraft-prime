@@ -78,7 +78,46 @@ public final class ScenarioManager {
         for (ScenarioDefinition definition : registry.all()) {
             lines.add("  " + definition.id() + " - " + definition.summary());
         }
+        lines.addAll(tractorFilms());
         return lines;
+    }
+
+    /**
+     * The tractor films' lines to type, for {@code scenario tractor} alone (the owner, 2027-01-02, typed it and was
+     * told the command was incomplete) and the end of {@link #list()}.
+     *
+     * @return the lines, empty when this server offers no tractor film
+     */
+    public List<String> tractorFilms() {
+        List<String> lines = new ArrayList<>();
+        for (TractorFilmScenario.Film film : TractorFilmScenario.Film.values()) {
+            registry.find(film.id()).ifPresent(definition -> lines.add("  " + ScenarioNames.line(film.id()) + " - "
+                    + definition.summary()));
+        }
+        if (lines.isEmpty()) {
+            return List.of();
+        }
+        lines.add(0, "tractor films (type one of these lines):");
+        String last = TractorFilmScenario.Film.values()[TractorFilmScenario.Film.values().length - 1].id();
+        if (registry.find(last + "-watch").isPresent()) {
+            lines.add("  " + ScenarioNames.line(last + "-watch")
+                    + " - any film with watch after it: you watch from above the Tug, her emitters cold");
+        }
+        registry.find("tow").ifPresent(tow -> lines.add("  " + ScenarioNames.line("tow") + " - " + tow.summary()));
+        return lines;
+    }
+
+    /**
+     * The refusal of a name that is no scenario: the closest real names and the exact line for the closest, or the
+     * list command when nothing is near.
+     */
+    private String unknown(String id) {
+        List<String> closest = ScenarioNames.closest(id, names());
+        if (closest.isEmpty()) {
+            return "no scenario called " + id + "; /voidcraftdev scenario list";
+        }
+        return "no scenario called " + id + "; did you mean: " + String.join(", ", closest) + "; type "
+                + ScenarioNames.line(closest.get(0));
     }
 
     /** @return every scenario's command-line name */
@@ -95,7 +134,7 @@ public final class ScenarioManager {
      */
     public List<ShipOption> ships(String id) {
         return registry.find(Objects.requireNonNull(id, "id")).map(ScenarioDefinition::ships)
-                .orElseThrow(() -> new ScenarioException("no scenario called " + id + "; /voidcraftdev scenario list"));
+                .orElseThrow(() -> new ScenarioException(unknown(id)));
     }
 
     /**
@@ -107,7 +146,7 @@ public final class ScenarioManager {
      */
     public List<ScenarioRole> roles(String id) {
         return registry.find(Objects.requireNonNull(id, "id")).map(ScenarioDefinition::roles)
-                .orElseThrow(() -> new ScenarioException("no scenario called " + id + "; /voidcraftdev scenario list"));
+                .orElseThrow(() -> new ScenarioException(unknown(id)));
     }
 
     /**
@@ -192,7 +231,7 @@ public final class ScenarioManager {
     public Optional<String> startRefusal(String id) {
         Objects.requireNonNull(id, "id");
         if (registry.find(id).isEmpty()) {
-            return Optional.of("no scenario called " + id + "; /voidcraftdev scenario list");
+            return Optional.of(unknown(id));
         }
         ScenarioRun run = active;
         if (run != null && !run.lifecycle().ended()) {
@@ -213,8 +252,7 @@ public final class ScenarioManager {
     public List<String> start(String id, ScenarioStartRequest asked) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(asked, "request");
-        ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(
-                "no scenario called " + id + "; /voidcraftdev scenario list"));
+        ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(unknown(id)));
         ScenarioStartRequest request = definition.settle(asked);
         Optional<String> refused = startRefusal(id);
         if (refused.isPresent()) {
@@ -380,8 +418,7 @@ public final class ScenarioManager {
      */
     public List<String> startStaged(String id) {
         Objects.requireNonNull(id, "id");
-        ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(
-                "no scenario called " + id + "; /voidcraftdev scenario list"));
+        ScenarioDefinition definition = registry.find(id).orElseThrow(() -> new ScenarioException(unknown(id)));
         if (!definition.staged()) {
             throw new ScenarioException(id + " starts as soon as it is built; there is nothing to start by hand");
         }
