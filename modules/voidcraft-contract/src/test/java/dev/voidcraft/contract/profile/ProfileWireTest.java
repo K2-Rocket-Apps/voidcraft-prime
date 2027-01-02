@@ -23,8 +23,9 @@ class ProfileWireTest {
                                 new TickOverview.Share(TickWork.POWER.ordinal(), 200))),
                 new TickOverview.Ship(7, "", 300, 300, List.of()));
         var phases = List.of(new TickOverview.Work(3, 1200, 3000, 60, 20), new TickOverview.Work(6, 200, 250, 20, 20));
-        var recent = List.of(new TickOverview.Tick(9000, 6000, 1500), new TickOverview.Tick(10000, 7000, 1400));
-        return new TickOverview(20, 19, 9500, -1, 0, 6500, 1400, 1600, 1100, 300, systems, ships, 0, 0, phases,
+        var recent = List.of(new TickOverview.Tick(9000, 5000, 1000, 1500),
+                new TickOverview.Tick(10000, 6000, 1000, 1400));
+        return new TickOverview(20, 19, 9500, -1, 0, 5500, 1000, 1400, 1600, 1100, 300, systems, ships, 0, 0, phases,
                 recent, Optional.empty());
     }
 
@@ -104,25 +105,29 @@ class ProfileWireTest {
     @Test
     void theOverviewsTotalsAddUpAndItsListsCannotExceedThem() {
         var t = typical();
-        assertEquals(t.wallUs(), t.minecraftUs() + t.voidcraftUs() + t.otherUs());
+        assertEquals(t.wallUs(), t.minecraftUs() + t.skiesUs() + t.voidcraftUs() + t.otherUs());
         assertEquals(t.voidcraftUs(), t.shipsUs() + t.sharedUs());
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 11, 40, 0,
-                List.of(), List.of(), 0, 0, List.of(), List.of(), Optional.empty()), "three terms must make wall");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 10, 40, 0,
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 11, 40, 0,
+                List.of(), List.of(), 0, 0, List.of(), List.of(), Optional.empty()), "four terms must make wall");
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, -1, 40, 11, 40, 0,
+                List.of(), List.of(), 0, 0, List.of(), List.of(), Optional.empty()), "no negative Valkyrien Skies");
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 10, 40, 0,
                 List.of(new TickOverview.Work(0, 41, 41, 1, 1)), List.of(), 0, 0, List.of(), List.of(),
                 Optional.empty()), "systems over Voidcraft");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 10, 40, 0,
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 10, 40, 0,
                 List.of(new TickOverview.Work(0, 1, 1, 1, 2)), List.of(), 0, 0, List.of(), List.of(),
                 Optional.empty()), "active on more ticks than ran");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 10, 40, 0,
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 10, 40, 0,
                 List.of(new TickOverview.Work(0, 1, 1, 1, 1), new TickOverview.Work(1, 2, 2, 1, 1)), List.of(), 0, 0,
                 List.of(), List.of(), Optional.empty()), "costliest first");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 10, 40, 0,
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 10, 40, 0,
                 List.of(), List.of(), 3, 10, List.of(), List.of(), Optional.empty()), "more ships after a full list");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 50, 40, 10, 40, 0,
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview(1, 1, 100, -1, 0, 45, 5, 40, 10, 40, 0,
                 List.of(), List.of(), 0, 0, List.of(new TickOverview.Work(11, 1, 1, 1, 1)), List.of(),
                 Optional.empty()), "phase 11");
-        assertThrows(IllegalArgumentException.class, () -> new TickOverview.Tick(10, 6, 5));
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview.Tick(10, 6, 0, 5));
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview.Tick(10, 4, 2, 5), "three parts over wall");
+        assertThrows(IllegalArgumentException.class, () -> new TickOverview.Tick(10, 4, -1, 5));
         assertThrows(IllegalArgumentException.class, () -> new TickOverview.Ship(1, "a\u00a7b", 1, 1, List.of()));
         assertThrows(IllegalArgumentException.class, () -> new TickOverview.Ship(1, "x", 1, 1,
                 List.of(new TickOverview.Share(0, 2))), "a share over the ship");
@@ -153,7 +158,7 @@ class ProfileWireTest {
     @Test
     void malformedUtf8InANameRejectsTheFrame() {
         var ships = List.of(new TickOverview.Ship(1, "ab", 1, 1, List.of()));
-        var o = new TickOverview(1, 1, 10, 0, 0, 5, 1, 4, 1, 0, List.of(), ships, 0, 0, List.of(), List.of(),
+        var o = new TickOverview(1, 1, 10, 0, 0, 4, 1, 1, 4, 1, 0, List.of(), ships, 0, 0, List.of(), List.of(),
                 Optional.empty());
         var packet = ProfileWire.encode(new ProfileFrame(1, 1, rate, Optional.of(o), false));
         int at = indexOf(packet, new byte[] {2, 'a', 'b'});
@@ -201,12 +206,12 @@ class ProfileWireTest {
         }
         var recent = new ArrayList<TickOverview.Tick>();
         for (int i = 0; i < TickOverview.RECENT; i++) {
-            recent.add(new TickOverview.Tick(big, big / 2, big / 2));
+            recent.add(new TickOverview.Tick(big, big / 4, big / 4, big / 2));
         }
         var focus = kind == FocusKind.SHIP
                 ? new TickOverview.Focus(kind, big, name, big, big, 0, systems, List.of())
                 : new TickOverview.Focus(kind, WORKS - 1, "", big, big, 0, List.of(), bare);
-        var o = new TickOverview(big, big, big, big - 1, big, big / 2, big / 2, 1, 0, big / 2, systems, ships,
+        var o = new TickOverview(big, big, big, big - 1, big, big / 4, big / 4, big / 2, 2, 0, big / 2, systems, ships,
                 TickOverview.MAX_MORE_SHIPS, 0, phases, recent, Optional.of(focus));
         var summary = new TickSummary(Double.MAX_VALUE, Double.MAX_VALUE, Double.MAX_VALUE, 1200, big, big, big, big,
                 big, 1200);
@@ -226,8 +231,8 @@ class ProfileWireTest {
         // Each list's count, then every field at five bytes (a long at nine): the bound by arithmetic.
         int header = 2 + 4 * 9 + 5 + 5 + 5 + 5 + 9 + 5 + 3 * 8 + 7 * 5;
         int work = 5 * 5, ship = 5 + 1 + 32 + 5 + 5 + 1, share = 5 + 5;
-        int body = 10 * 5 + 1 + WORKS * work + 1 + TickOverview.SHIPS * (ship + TickOverview.TOP * share) + 5 + 5
-                + 1 + TickOverview.PHASES * work + 1 + TickOverview.RECENT * 15;
+        int body = 11 * 5 + 1 + WORKS * work + 1 + TickOverview.SHIPS * (ship + TickOverview.TOP * share) + 5 + 5
+                + 1 + TickOverview.PHASES * work + 1 + TickOverview.RECENT * 20;
         int focus = 1 + Math.max(5 + 33 + 15 + 1 + WORKS * work + 1, 5 + 1 + 15 + 1 + 1 + TickOverview.SHIPS * ship);
         int bound = header + body + focus;
         assertTrue(widest <= bound, widest + " > " + bound);
@@ -270,7 +275,7 @@ class ProfileWireTest {
         }
         var recent = new ArrayList<TickOverview.Tick>();
         for (int i = 0; i < tickCount; i++) {
-            recent.add(new TickOverview.Tick(20_000 + voidcraft + 700 + i * 37, 20_000 + i * 11, voidcraft));
+            recent.add(new TickOverview.Tick(20_000 + voidcraft + 700 + i * 37, 16_000 + i * 11, 4_000, voidcraft));
         }
         var focusSystems = new ArrayList<>(systems.subList(0, Math.min(focused, systems.size())));
         focusSystems.replaceAll(w -> new TickOverview.Work(w.id(), w.meanUs() / 40, w.peakUs() / 40, 20, 20));
@@ -278,8 +283,8 @@ class ProfileWireTest {
                 : Optional.of(new TickOverview.Focus(FocusKind.SHIP, 100, "USS Endeavour 0", voidcraft, voidcraft, 0,
                         focusSystems, List.of()));
         int wall = 20_000 + voidcraft + 700;
-        var o = new TickOverview(Math.max(tickCount, 20), Math.max(tickCount, 20), wall, 48_000, 300, 20_000,
-                voidcraft, 700, shipTime, voidcraft - shipTime, systems, ships, 0, 0, phases, recent, focus);
+        var o = new TickOverview(Math.max(tickCount, 20), Math.max(tickCount, 20), wall, 48_000, 300, 16_000,
+                4_000, voidcraft, 700, shipTime, voidcraft - shipTime, systems, ships, 0, 0, phases, recent, focus);
         return new ProfileFrame(3600, 3_600_000, new TickSummary(20, 19.9, 19.97, 1200, 45_100, 40_000, 47_000,
                 52_000, 80_000, 4), Optional.of(o), false, 1, 1001, 17, new ProfileFrame.Interval(20, 45_000, 52_000,
                 72_000, 1));

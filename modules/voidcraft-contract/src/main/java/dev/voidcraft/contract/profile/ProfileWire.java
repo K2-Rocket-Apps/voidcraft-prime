@@ -18,7 +18,7 @@ import java.util.Optional;
  */
 public final class ProfileWire {
     /** The largest frame either side accepts; {@code ProfileWireTest} proves the widest legal frame fits. */
-    public static final int MAX = 8448;
+    public static final int MAX = 8773;
     /** The largest request. */
     public static final int REQUEST_MAX = 13;
     private static final byte VERSION = 2;
@@ -87,14 +87,14 @@ public final class ProfileWire {
 
     private static void overview(Out out, TickOverview o) {
         out.v(o.ticks()).v(o.solves()).v(o.wallUs()).v(o.cpuUs() + 1).v(o.gcUs()).v(o.minecraftUs())
-                .v(o.voidcraftUs()).v(o.otherUs()).v(o.shipsUs()).v(o.sharedUs());
+                .v(o.skiesUs()).v(o.voidcraftUs()).v(o.otherUs()).v(o.shipsUs()).v(o.sharedUs());
         works(out, o.systems());
         ships(out, o.ships());
         out.v(o.moreShips()).v(o.moreShipsUs());
         works(out, o.phases());
         out.v(o.recent().size());
         for (var tick : o.recent()) {
-            out.v(tick.wallUs()).v(tick.minecraftUs()).v(tick.voidcraftUs());
+            out.v(tick.wallUs()).v(tick.minecraftUs()).v(tick.skiesUs()).v(tick.voidcraftUs());
         }
         var focus = o.focus();
         out.b(focus.map(f -> f.kind().ordinal()).orElse(0));
@@ -148,7 +148,7 @@ public final class ProfileWire {
 
     private static TickOverview overview(ByteBuffer in) {
         int ticks = v(in), solves = v(in), wall = v(in), cpu = v(in) - 1, gc = v(in), minecraft = v(in);
-        int voidcraft = v(in), other = v(in), ships = v(in), shared = v(in);
+        int skies = v(in), voidcraft = v(in), other = v(in), ships = v(in), shared = v(in);
         var systems = works(in, TickWork.values().length);
         var rows = ships(in, TickOverview.SHIPS);
         int more = v(in), moreUs = v(in);
@@ -156,7 +156,7 @@ public final class ProfileWire {
         int n = size(in, TickOverview.RECENT);
         var recent = new ArrayList<TickOverview.Tick>(n);
         for (int i = 0; i < n; i++) {
-            recent.add(new TickOverview.Tick(v(in), v(in), v(in)));
+            recent.add(new TickOverview.Tick(v(in), v(in), v(in), v(in)));
         }
         var kind = pick(FocusKind.values(), in.get());
         Optional<TickOverview.Focus> focus = Optional.empty();
@@ -167,7 +167,7 @@ public final class ProfileWire {
             focus = Optional.of(new TickOverview.Focus(kind, id, name, mean, peak, alone,
                     works(in, TickWork.values().length), ships(in, TickOverview.SHIPS)));
         }
-        return new TickOverview(ticks, solves, wall, cpu, gc, minecraft, voidcraft, other, ships, shared, systems,
+        return new TickOverview(ticks, solves, wall, cpu, gc, minecraft, skies, voidcraft, other, ships, shared, systems,
                 rows, more, moreUs, phases, recent, focus);
     }
 

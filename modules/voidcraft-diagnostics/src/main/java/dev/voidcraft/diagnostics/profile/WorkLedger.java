@@ -312,9 +312,9 @@ public final class WorkLedger implements ShipProbe {
         var recent = new ArrayList<TickOverview.Tick>(Math.min(ticks, TickOverview.RECENT));
         for (int i = Math.max(0, ticks - TickOverview.RECENT); i < ticks; i++) {
             int slot = i % TickOverview.RECENT;
-            recent.add(new TickOverview.Tick(recentWall[slot], recentOutside[slot], recentMeasured[slot]));
+            recent.add(new TickOverview.Tick(recentWall[slot], recentOutside[slot], 0, recentMeasured[slot]));
         }
-        return new TickOverview(ticks, ticks - skipped, wallUs, cpu < 0 ? -1 : mean(cpu), mean(gc), minecraft,
+        return new TickOverview(ticks, ticks - skipped, wallUs, cpu < 0 ? -1 : mean(cpu), mean(gc), minecraft, 0,
                 voidcraft, wallUs - minecraft - voidcraft, voidcraft - sharedUs, sharedUs, sorted(systemRows),
                 shipRows, more, more == 0 ? 0 : mean(rest), sorted(phaseRows), recent, selected);
     }

@@ -81,12 +81,12 @@ one system. Measured, excluding transport framing:
 
 | Overview | Bytes |
 | --- | --- |
-| Small (one system, one ship) | 156 |
-| 30 systems, 8 ships, 20 ticks | 817 |
-| The same with a ship focused (30 systems) | 996 |
-| 85 systems, 32 ships, 64 ticks, a 40-system focus | 2,588 |
-| Widest legal frame | 5,888 |
-| Arithmetic bound / channel limit | 8,264 / 8,448 |
+| Small (one system, one ship) | 162 |
+| 30 systems, 8 ships, 20 ticks | 838 |
+| The same with a ship focused (30 systems) | 1,017 |
+| 85 systems, 32 ships, 64 ticks, a 40-system focus | 2,682 |
+| Widest legal frame | 6,213 |
+| Arithmetic bound / channel limit | 8,589 / 8,773 |
 
 `ProfileWireTest` proves the widest frame and the bound fit the limit. At one frame a second a
 typical overview is about 1 KB/s, well inside ADR-0003's 8 KiB/s per-observer stream mean; the

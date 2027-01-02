@@ -34,8 +34,8 @@ class TickBoardTest {
             shipTime += ship[1];
         }
         int shared = voidcraft - shipTime;
-        var recent = List.of(new TickOverview.Tick(20_000 + sequence, 10_000, voidcraft));
-        var o = new TickOverview(20, 20, 20_000, -1, 0, 10_000, voidcraft, 10_000 - voidcraft, shipTime, shared,
+        var recent = List.of(new TickOverview.Tick(20_000 + sequence, 7_000, 3_000, voidcraft));
+        var o = new TickOverview(20, 20, 20_000, -1, 0, 7_000, 3_000, voidcraft, 10_000 - voidcraft, shipTime, shared,
                 systems, rows, 0, 0, List.of(), recent, Optional.empty());
         return new ProfileFrame(sequence, sequence * 1000L, RATE, Optional.of(o), false, 1, 1000, 0,
                 new ProfileFrame.Interval(20, 20_000, 30_000, sequence * 20L, 0));
@@ -51,7 +51,8 @@ class TickBoardTest {
 
     private void assertAddsUp() {
         var budget = board.budget().orElseThrow();
-        assertEquals(budget.totalMs(), budget.minecraftMs() + budget.voidcraftMs() + budget.otherMs(), 1e-9);
+        assertEquals(budget.totalMs(), budget.minecraftMs() + budget.skiesMs() + budget.voidcraftMs() + budget.otherMs(),
+                1e-9);
         for (var s : List.of(settings, settings.systemRows(1), settings.families(true).systemRows(2))) {
             double listed = board.systems(s).stream().mapToDouble(TickBoard.Line::ms).sum();
             assertEquals(budget.voidcraftMs(), listed + board.systemsRestMs(s), 1e-9);
@@ -78,7 +79,8 @@ class TickBoardTest {
         assertEquals(SystemFamily.FLIGHT, lines.get(0).family());
         assertEquals(.007, board.systemsRestMs(settings), 1e-9, "rounding the server left out");
         var budget = board.budget().orElseThrow();
-        assertEquals(10.0, budget.minecraftMs(), 1e-9);
+        assertEquals(7.0, budget.minecraftMs(), 1e-9);
+        assertEquals(3.0, budget.skiesMs(), 1e-9);
         assertEquals(4.007, budget.voidcraftMs(), 1e-9);
         assertEquals(20.0, budget.totalMs(), 1e-9);
         assertEquals(30.0, budget.freeMs(), 1e-9);
@@ -90,6 +92,40 @@ class TickBoardTest {
         assertAddsUp();
         assertEquals(1, board.ticks(10).size());
         assertEquals(TickWork.values().length, board.allSystems().size(), "every system, idle ones too");
+    }
+
+    @Test
+    void valkyrienSkiesIsItsOwnTermAndEveryPartOfTheTpsAddsUpToTwenty() {
+        assertEquals(TickBoard.NOMINAL_TPS, board.tpsWithout(5), "nothing known: nothing to take away");
+        board.accept(frame(1, costs(TickWork.HELM, 3000, TickWork.POWER, 1000), 0, List.of()), 1000);
+        var budget = board.budget().orElseThrow();
+        assertEquals(7.0, budget.minecraftMs(), 1e-9);
+        assertEquals(3.0, budget.skiesMs(), 1e-9);
+        assertEquals(4.0, budget.voidcraftMs(), 1e-9);
+        assertEquals(20.0, budget.totalMs(), 1e-9);
+        assertEquals(30.0, budget.freeMs(), 1e-9);
+        double parts = TickBoard.tpsPart(budget.minecraftMs()) + TickBoard.tpsPart(budget.skiesMs())
+                + TickBoard.tpsPart(budget.voidcraftMs()) + TickBoard.tpsPart(budget.otherMs())
+                + TickBoard.tpsPart(budget.freeMs());
+        assertEquals(20.0, parts, 1e-9, "while the tick fits in 50 ms the parts make 20");
+        assertEquals(1.2, TickBoard.tpsPart(3), 1e-9, "3 ms is 1.2 of 20 TPS");
+        assertEquals(0, TickBoard.tpsPart(-1));
+        assertEquals(0, TickBoard.tpsPart(Double.NaN));
+        assertEquals(20.0, board.tpsWithout(0), 1e-9, "a 20 ms tick already runs at 20");
+
+        var slow = new TickBoard();
+        var o = new TickOverview(20, 20, 80_000, -1, 0, 20_000, 10_000, 50_000, 0, 0, 50_000, List.of(), List.of(),
+                0, 0, List.of(), List.of(), Optional.empty());
+        slow.accept(new ProfileFrame(1, 1000, RATE, Optional.of(o), false, 1, 1000, 0, ProfileFrame.Interval.EMPTY),
+                1000);
+        assertEquals(80.0, slow.budget().orElseThrow().totalMs(), 1e-9, "an overloaded tick");
+        assertEquals(12.5, slow.tpsWithout(0), 1e-9);
+        assertEquals(1000.0 / 60, slow.tpsWithout(20), 1e-9, "without Minecraft's 20 ms");
+        assertEquals(20.0, slow.tpsWithout(40), 1e-9, "never above 20");
+        assertEquals(20.0, slow.tpsWithout(80), 1e-9, "nothing left of the tick");
+        assertEquals(20.0, slow.tpsWithout(85), 1e-9);
+        assertEquals(12.5, slow.tpsWithout(-3), 1e-9, "a negative time takes nothing away");
+        assertEquals(20.0, slow.tpsWithout(Double.NaN), 1e-9);
     }
 
     @Test
@@ -180,8 +216,8 @@ class TickBoardTest {
                     new ProfileFrame.Interval(20, 12_000 + i, 40_000, 5, 0)), i * 1000L);
         }
         assertTrue(board.limited());
-        assertEquals(List.of(new TickOverview.Tick(12_001, 0, 0), new TickOverview.Tick(12_002, 0, 0),
-                new TickOverview.Tick(12_003, 0, 0)), board.ticks(10));
+        assertEquals(List.of(new TickOverview.Tick(12_001, 0, 0, 0), new TickOverview.Tick(12_002, 0, 0, 0),
+                new TickOverview.Tick(12_003, 0, 0, 0)), board.ticks(10));
         assertTrue(board.systems(settings).isEmpty());
         assertTrue(board.ships(4).isEmpty());
         assertTrue(board.budget().isEmpty());
@@ -249,7 +285,7 @@ class TickBoardTest {
         assertEquals(2.0, board.systems(settings).get(0).ms(), 1e-9);
         var o = frame(2, costs(TickWork.HELM, 2000), 0, List.of(new int[] {3, 1000})).overview().orElseThrow();
         var focused = new TickOverview(o.ticks(), o.solves(), o.wallUs(), o.cpuUs(), o.gcUs(), o.minecraftUs(),
-                o.voidcraftUs(), o.otherUs(), o.shipsUs(), o.sharedUs(), o.systems(), o.ships(), 0, 0, o.phases(),
+                o.skiesUs(), o.voidcraftUs(), o.otherUs(), o.shipsUs(), o.sharedUs(), o.systems(), o.ships(), 0, 0, o.phases(),
                 o.recent(), Optional.of(new TickOverview.Focus(FocusKind.SHIP, 3, "Ship3", 1000, 3000, 0,
                         List.of(new TickOverview.Work(TickWork.HELM.ordinal(), 500, 500, 1, 1)), List.of())));
         board.accept(new ProfileFrame(2, 2000, RATE, Optional.of(focused), false, 1, 1000, 2,
