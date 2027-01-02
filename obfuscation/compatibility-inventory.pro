@@ -466,7 +466,8 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.AxSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.personal.PersonalWeaponScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.power.PowerPanelScreen
--keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.profile.OverlayEditor
+-keepnames class dev.voidcraft.adapter.fabric.client.profile.ProfileDashboard
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.DevSettingsScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioCastScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.scenario.ScenarioPickerScreen

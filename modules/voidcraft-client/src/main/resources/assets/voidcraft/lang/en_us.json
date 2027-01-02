@@ -5034,6 +5034,7 @@
   "voidcraft.tps.work.lifecycle": "Ship lifecycle",
   "voidcraft.tps.work.scheduler": "Scheduler",
   "voidcraft.tps.work.physics_ingest": "Physics input",
+  "voidcraft.tps.work.ship_engine": "Work inside VS2",
   "voidcraft.tps.work.collision_ingest": "Collision input",
   "voidcraft.tps.work.structure": "Ship structure",
   "voidcraft.tps.work.saved_state": "Saved state",
