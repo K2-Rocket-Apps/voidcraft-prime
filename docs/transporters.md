@@ -114,6 +114,23 @@ sensor-scan loops and the equipment-failure cue play. The client's Transporter s
 their intensity (Full, Reduced or Minimal), reduced flashes and motion, particle density, the first-person effect and
 colour-safe colours.
 
+Since Amendment 29 (#1114) the beam is drawn as a volume of light that lights the room, takes the body apart and builds
+it again; where that cannot be drawn (under a shader pack, or once one of its shaders failed) the plain column, ribbons,
+rings and motes above are drawn instead. Either way:
+
+- **It stands on the deck.** A pad on a ship is placed where her hull is drawn this frame, and the beam rises along her
+  own up, so it stays on a tilted or turning deck and does not step along a moving one. A pad in the open world stands
+  upright where the server said. A ship you cannot see (a cloaked one) shows no beam.
+- **It reaches what is over it.** Each beam knows its headroom: the lens of an emitter hanging facing down over the pad,
+  otherwise the first block with collision overhead, otherwise 7 m of open air.
+- **It never runs ahead of the server.** If the server is slow to report the move, or the game is paused, the beam holds
+  at the moment before it, with the passenger between the two places and drawn in neither, and goes on when the server
+  reports it. A player who arrives after the move sees the arrival, not a passenger held at the pad.
+- **An abort only fades.** A cancelled transport's column, ring, ribbons and the passenger's body go back from where
+  they were to nothing (the body to solid) over 12 ticks, never brighter than they were at the cut. A new ENERGIZE on
+  the same pad starts its own beam beside the fading one.
+- **You are told only your end.** A player near one pad is never sent where the other end is, nor which ship it is on.
+
 ## The hologram and landing markers (T6 to T8)
 
 The console's middle panel is a hologram of the ship it is aimed at: your own, or the friendly ship you chose with TO
