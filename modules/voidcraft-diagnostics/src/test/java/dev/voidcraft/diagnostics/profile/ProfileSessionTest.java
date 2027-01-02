@@ -140,6 +140,56 @@ class ProfileSessionTest {
         assertEquals(3_000, fallback.voidcraftUs());
     }
 
+    /**
+     * A real clock moves between any two reads, by however long the code between them took: here every read is later
+     * than the one before by up to 100 microseconds, so the gap after the tick's last mark is as often longer as shorter
+     * than the gap after its first. The ledger must still end where the wall ends, keep every tick, and keep each ship's
+     * alias.
+     */
+    @Test
+    void aClockThatMovesOnEveryReadKeepsEveryOpenedTickAndEveryShipsAlias() {
+        var steps = new java.util.Random(7);
+        var moving = new ProfileSession(() -> time.addAndGet(steps.nextInt(100_001)));
+        moving.watch(op, ProfileRequest.of(ProfileView.OVERVIEW), true, true);
+        var ships = java.util.List.of(
+                new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(3),
+                        dev.voidcraft.model.ship.ShipEpoch.INITIAL),
+                new dev.voidcraft.model.ship.ShipHandle(new dev.voidcraft.model.ship.ShipKey(4),
+                        dev.voidcraft.model.ship.ShipEpoch.INITIAL));
+        int published = 0;
+        var aliases = new java.util.TreeSet<Integer>();
+        while (frames.size() < 4) {
+            moving.open();
+            moving.work().engineEnter();
+            time.addAndGet(2_000_000);
+            moving.work().engineLeave();
+            moving.start();
+            for (var ship : ships) {
+                moving.work().next(6, TickWork.PROPULSION, ship);
+                time.addAndGet(1_000_000);
+            }
+            moving.work().outside();
+            moving.work().engineEnter();
+            time.addAndGet(3_000_000);
+            moving.work().engineLeave();
+            long wall = moving.close();
+            moving.end(wall, -1, 0, id -> true, true, (id, frame) -> frames.add(frame));
+            published++;
+            time.addAndGet(40_000_000);
+        }
+        int counted = 0;
+        for (var frame : frames) {
+            var o = frame.overview().orElseThrow();
+            assertEquals(frame.interval().count(), o.ticks(), "no tick of the interval is dropped");
+            counted += o.ticks();
+            assertEquals(2, o.ships().size());
+            o.ships().forEach(ship -> aliases.add(ship.id()));
+            assertTrue(o.wallUs() >= o.minecraftUs() + o.skiesUs() + o.voidcraftUs());
+        }
+        assertEquals(published, counted);
+        assertEquals(2, aliases.size(), "the same two ships keep their aliases: " + aliases);
+    }
+
     @Test
     void sleepingIntegratedServerLetsAUserRenewWithoutAFalseDenial() {
         var ask = ProfileRequest.of(ProfileView.SUMMARY);

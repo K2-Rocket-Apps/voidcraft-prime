@@ -61,10 +61,6 @@ public final class ProfileSession {
             work.unassigned();
             return;
         }
-        begin();
-    }
-
-    private void begin() {
         if (!started) {
             started = true;
             last = origin = clock.getAsLong();
@@ -79,8 +75,12 @@ public final class ProfileSession {
     public void open() {
         opened = clock.getAsLong();
         edged = true;
-        begin();
-        work.outside();
+        if (!started) {
+            started = true;
+            last = origin = opened;
+        }
+        // The ledger's tick starts at the wall's own reading, so neither end can hold time the wall does not.
+        work.open(watch.detailed(), opened);
     }
 
     /** @return whether the tick under way was opened by {@link #open}, so {@link #close} is what ends it */
@@ -98,7 +98,9 @@ public final class ProfileSession {
             return -1;
         }
         edged = false;
-        return Math.max(0, clock.getAsLong() - opened);
+        long closed = clock.getAsLong();
+        work.close(closed);
+        return Math.max(0, closed - opened);
     }
 
     public void end(long nanos, long cpuNanos, long gcMillis, Predicate<UUID> operator, boolean aggregate,

@@ -57,17 +57,57 @@ public final class WorkLedger implements ShipProbe {
         return enabled;
     }
 
+    /** A tick begins now, at Voidcraft's start-of-tick callback; until the next mark its time is nobody's. */
     public void begin(boolean detailed) {
-        enabled = detailed;
+        if (detailed) {
+            start(clock.getAsLong(), UNKNOWN, 0);
+        } else {
+            abandon();
+        }
+    }
+
+    /**
+     * The server's whole tick began at {@code at}, the very reading of this ledger's clock its wall is measured from;
+     * until the next mark its time is Minecraft's.
+     */
+    public void open(boolean detailed, long at) {
+        if (detailed) {
+            start(at, OUTSIDE, 9);
+        } else {
+            abandon();
+        }
+    }
+
+    /**
+     * The server's whole tick ended at {@code at}, the very reading its wall is measured to. Nothing after it is
+     * counted, so this tick's four parts end where its wall ends; {@link #finish} then only accepts or drops it.
+     */
+    public void close(long at) {
         if (enabled) {
-            accountedAtStart = measured + outside + engine;
-            outsideAtStart = outside;
-            measuredAtStart = measured;
-            engineAtStart = engine;
-            last = clock.getAsLong();
-            depth = phase = engineDepth = 0;
+            settle(at);
             work = UNKNOWN;
-            owner = engineOwner = null;
+            owner = null;
+        }
+    }
+
+    private void start(long at, int state, int startPhase) {
+        // A tick begun before the last one finished left its time in the interval without its tick: drop it.
+        abandon();
+        enabled = true;
+        accountedAtStart = measured + outside + engine;
+        outsideAtStart = outside;
+        measuredAtStart = measured;
+        engineAtStart = engine;
+        last = at;
+        depth = engineDepth = 0;
+        phase = startPhase;
+        work = state;
+        owner = engineOwner = null;
+    }
+
+    private void abandon() {
+        if (enabled) {
+            discard();
         }
     }
 
@@ -200,7 +240,10 @@ public final class WorkLedger implements ShipProbe {
     }
 
     private void settle() {
-        long now = clock.getAsLong();
+        settle(clock.getAsLong());
+    }
+
+    private void settle(long now) {
         long elapsed = Math.max(0, now - last);
         last = now;
         if (work == OUTSIDE) {
@@ -228,7 +271,7 @@ public final class WorkLedger implements ShipProbe {
         enabled = false;
         if (wallNanos < measured + outside + engine - accountedAtStart || depth != 0 || engineDepth != 0) {
             // Drop the inconsistent interval. The client ages its previous detail sample.
-            reset();
+            discard();
             return;
         }
         int slot = ticks % TickOverview.RECENT;
@@ -254,23 +297,42 @@ public final class WorkLedger implements ShipProbe {
 
     /** Keep the aliases of active incarnations across consecutive intervals. */
     public void roll() {
+        previous.clear();
+        clearSamples();
+    }
+
+    /**
+     * Drops the interval's samples, which cannot be trusted, but not the ships: they are the same incarnations, so each
+     * keeps her alias, whether she was seen in this interval or only in the one before.
+     */
+    private void discard() {
+        enabled = false;
+        depth = engineDepth = 0;
+        Arrays.fill(parents, null);
+        owner = engineOwner = null;
+        clearSamples();
+    }
+
+    private void clearSamples() {
         ticks = skipped = 0;
         wall = shared = outside = cpu = gc = measured = engine = 0;
         systems.clear();
         phases.clear();
         overflow.clear();
-        previous.clear();
         ships.values().forEach(Counter::clear);
         previous.putAll(ships);
         ships.clear();
     }
 
+    /** Forgets everything, the ships' aliases too: a new world, or nobody watching in detail. */
     public void reset() {
         enabled = false;
+        depth = engineDepth = 0;
         ships.clear();
+        previous.clear();
         Arrays.fill(parents, null);
-        engineOwner = null;
-        roll();
+        owner = engineOwner = null;
+        clearSamples();
     }
 
     private int mean(long nanos) {

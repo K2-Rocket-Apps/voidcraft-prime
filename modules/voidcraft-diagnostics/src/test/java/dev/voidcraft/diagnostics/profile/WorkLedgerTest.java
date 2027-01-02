@@ -24,6 +24,14 @@ class WorkLedgerTest {
         return ship.equals(first) ? "voidcraft-spawn-1-endeavour" : "voidcraft-spawn-2-strake";
     };
 
+    private java.util.Map<ShipHandle, Integer> aliases() {
+        var found = new java.util.HashMap<ShipHandle, Integer>();
+        for (var ship : overview().ships()) {
+            found.put(ship.name().startsWith("Endeavour") ? first : second, ship.id());
+        }
+        return found;
+    }
+
     private TickOverview overview() {
         return ledger.overview(FocusKind.NONE, 0, labels);
     }
@@ -265,6 +273,39 @@ class WorkLedgerTest {
         ledger.roll();
         nestedTick();
         assertEquals(alias, overview().ships().get(0).id());
+    }
+
+    @Test
+    void aDroppedIntervalLosesItsSamplesButNotTheShipsAliases() {
+        nestedTick();
+        var before = aliases();
+        ledger.roll();
+        // A callback that threw left a call open: the interval cannot be trusted, but the ships are the same ships,
+        // the one seen in it and the one seen only in the interval before.
+        ledger.begin(true);
+        ledger.enter(first);
+        time.addAndGet(1000);
+        ledger.finish(1000, -1, 0);
+        assertEquals(0, ledger.ticks());
+        assertEquals(0, overview().ships().size(), "the dropped interval's samples are gone");
+        nestedTick();
+        assertEquals(1, ledger.ticks());
+        assertEquals(before, aliases(), "and both ships are listed under their aliases");
+        // A tick begun again before the last one finished drops its time too, and keeps the aliases.
+        ledger.roll();
+        ledger.begin(true);
+        ledger.next(6, TickWork.SHIELDS, first);
+        time.addAndGet(5000);
+        nestedTick();
+        assertEquals(1, ledger.ticks());
+        assertEquals(17, overview().wallUs(), "the unfinished tick's 5 us are not in the interval");
+        assertEquals(2, overview().ships().stream().filter(s -> s.id() == before.get(first)).findFirst()
+                .orElseThrow().meanUs());
+        assertEquals(before, aliases());
+        // A reset (a new world, or nobody watching in detail) is what forgets them.
+        ledger.reset();
+        nestedTick();
+        assertNotEquals(before, aliases());
     }
 
     @Test
