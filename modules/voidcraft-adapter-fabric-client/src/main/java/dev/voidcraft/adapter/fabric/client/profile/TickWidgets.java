@@ -97,12 +97,11 @@ final class TickWidgets {
             int y = getY();
             int right = x + getWidth();
             int bottom = y + getHeight();
-            int fill = set ? 0xFF1F78AE : HoloChrome.argb(lit ? 0x38 : 0x1C, 0xA9CBE4);
-            g.fill(x + 1, y, right - 1, y + 1, fill);
-            g.fill(x, y + 1, right, bottom - 1, fill);
-            g.fill(x + 1, bottom - 1, right - 1, bottom, fill);
+            TickShapes.down(g, x, y, right, bottom, set ? 0xFF2783BE : HoloChrome.argb(lit ? 0xFF : 0xC8, 0x1B3448),
+                    set ? 0xFF175F92 : HoloChrome.argb(lit ? 0xFF : 0xC8, 0x12222F));
+            TickShapes.box(g, x, y, right, y + 0.5, HoloChrome.argb(set || lit ? 0xFF : 0x60, TickInk.LIGHT));
             if (lit) {
-                HoloChrome.outline(g, x, y, getWidth(), getHeight(), 1, edge(true));
+                HoloChrome.outline(g, x, y, getWidth(), getHeight(), 0, edge(true));
             }
             Component fitted = TickInk.fit(getMessage(), getWidth() - 4);
             int ink = !active ? HoloChrome.argb(0x80, TickInk.DIM) : set || lit ? TickInk.TEXT : TickInk.SOFT;

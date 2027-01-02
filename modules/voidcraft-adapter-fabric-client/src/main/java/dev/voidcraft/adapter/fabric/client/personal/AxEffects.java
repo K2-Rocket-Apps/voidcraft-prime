@@ -150,9 +150,14 @@ public final class AxEffects {
                 var motion = new Motion(e.mode(), previous, e.kind(), tick, e.profile());
                 MOTION.put(e.shooter(), motion);
                 if (e.kind() == AxEvent.Kind.RELOAD) {
+                    WeaponHandling.reloading(e.shooter());
                     return;
                 }
+                if (e.kind() == AxEvent.Kind.SWITCH) {
+                    WeaponHandling.selected(e.shooter());
+                }
                 if (e.kind() == AxEvent.Kind.FIRE) {
+                    WeaponHandling.fired(e.shooter(), kick(e.mode()), false);
                     add(e, 5, e.mode() == AxMode.SCATTER ? 7 : 5, 0);
                     if (torpedo) {
                         add(e, 11, 7, 0);
@@ -222,6 +227,16 @@ public final class AxEffects {
         }
     }
 
+    /** How hard each mode strikes the shoulder. */
+    private static double kick(AxMode mode) {
+        return switch (mode) {
+            case PENETRATOR -> .74;
+            case SCATTER -> .94;
+            case HEAVY_BEAM -> .52;
+            case SUPER_TORPEDO -> 1.28;
+        };
+    }
+
     /** Applies the local impulse to the camera only. */
     public static void shake(PoseStack poses, float delta) {
         var mc = Minecraft.getInstance();
@@ -235,29 +250,16 @@ public final class AxEffects {
                     * (AccessibilityHolder.get().shakeReduced() ? .25 : 1);
             poses.mulPose(Axis.XP.rotationDegrees((float) (strength * Math.sin(2 * wave) * Math.exp(-.32 * wave))));
         }
-        if (m == null || m.kind != AxEvent.Kind.FIRE) {
+        if (m == null || !AnnihilatorRenderer.matches(mc.player.getMainHandItem())) {
             return;
         }
-        float t = m.age(delta);
-        boolean beam = m.mode == AxMode.HEAVY_BEAM && t < m.duration();
-        if (t > 9 && !beam) {
-            return;
-        }
-        double kick = (1 - Math.exp(-5 * t)) * Math.exp(-.43 * t) * switch (m.mode) {
-            case PENETRATOR -> .85;
-            case SCATTER -> 1.45;
-            case HEAVY_BEAM -> .65;
-            case SUPER_TORPEDO -> 1.95;
-        };
-        if (beam) {
-            kick += .078 * Math.sin(2.4 * t) * Math.min(1, (m.duration() - t) / 3);
-        }
-        float k = (float) (kick * mc.options.damageTiltStrength().get());
-        k *= m.profile.shake() / 100f;
-        if (AccessibilityHolder.get().shakeReduced()) {
-            k *= .25f;
-        }
-        poses.mulPose(Axis.XP.rotationDegrees(k));
-        poses.mulPose(Axis.ZP.rotationDegrees(k * .62f * (float) Math.sin(t * 3.4)));
+        // The head goes with the weapon: the same blow, the same recovery.
+        var pose = WeaponHandling.first(mc.player, delta);
+        double beam = pose.rumble() * (.5 + .1 * Math.sin(1.9 * pose.time()));
+        float k = (float) ((1.35 * pose.climb() + beam) * mc.options.damageTiltStrength().get());
+        float roll = (float) (.7 * pose.twist() * mc.options.damageTiltStrength().get());
+        float strength = m.profile.shake() / 100f * (AccessibilityHolder.get().shakeReduced() ? .25f : 1);
+        poses.mulPose(Axis.XP.rotationDegrees(k * strength));
+        poses.mulPose(Axis.ZP.rotationDegrees(roll * strength));
     }
 }

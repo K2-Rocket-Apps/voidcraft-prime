@@ -1,8 +1,11 @@
 # The performance overlay
 
-See what the server spends each tick on while you play: how much is Minecraft, how much is each Voidcraft system
-(power, ship collisions, sensors and every other one), and how much each ship costs, in milliseconds. A tick has
-50 ms. When the server needs longer than that, the game slows down.
+See what the server spends each tick on while you play: how much is Minecraft, how much is Valkyrien Skies 2 (VS2) and
+how much is Voidcraft, then how much each Voidcraft system (power, ship collisions, sensors and every other one) and
+each ship costs. A tick has 50 ms, which makes 20 ticks a second (TPS). When the server needs longer than that, the
+game slows down.
+
+Every cost can be read three ways. They are the same time: 5 ms is 10% of a tick, and 2 of the 20 TPS.
 
 Turn it on with `/vctps on`. It stays on for the next session until you turn it off.
 
@@ -23,11 +26,11 @@ HUD, and it makes way for the F3 screen.
 
 | Part | What it is |
 | --- | --- |
-| TPS and tick time | Ticks in the last second, and how long one takes. White is healthy. Amber is under 19 TPS or over 40 ms, red under 15 TPS or over 50 ms. |
-| Tick budget | The 50 ms as one bar: green is Minecraft, blue is Voidcraft, the rest is free. Under it, each in ms and as a percent of the tick. Minecraft includes Valkyrien Skies and other mods. |
-| Tick graph | One bar per tick, newest at the right, in the same two colours. A tick over 50 ms has a red cap. When there are more ticks than room, each bar is the worst of its group, so a spike always shows. A spike taller than the graph is cut off at the top, so that it does not flatten the rest. |
-| Systems | The costliest groups of systems, such as power and heat, ship collisions or sensors. Ungrouped, the costliest single systems. Pinned ones come first. "Everything else" is the Voidcraft time not listed, so the list adds up to the blue line. |
-| Ships | The costliest ships by name, and, when asked for, what each spends most on. |
+| TPS and tick time | The dial. Once round is one tick, 50 ms, and the needle stands where the tick ends. The server's ticks a second are in the middle: white is healthy, amber is under 19 TPS or over 40 ms, red under 15 TPS or over 50 ms. |
+| Tick budget | Whose time it was, as the colours of the dial and in figures beside it: green is Minecraft, pink is VS2, blue is Voidcraft, the dark rest of the ring is free. Minecraft includes every other mod. Without the dial, the same as one bar. |
+| Tick graph | One bar per tick, newest at the right, in the same three colours. The figures at its right are its height and its length. A tick over 50 ms has a red cap. When there are more ticks than room, each bar is the worst of its group, so a spike always shows. A spike taller than the graph is cut off at the top, so that it does not flatten the rest. |
+| Systems | The costliest groups of systems, such as power and heat, ship collisions or sensors. Ungrouped, the costliest single systems. Pinned ones come first. The line under each compares it with the costliest. "Everything else" is the Voidcraft time not listed, so the list adds up to the blue figure. |
+| Ships | The costliest ships by name and, when asked for, what each spends most on. |
 | Details | Typical tick, the slowest 5%, the worst, how many took over 50 ms, CPU time and Java cleanup, over the last minute. |
 
 Figures are averaged over about three seconds so they can be read. The graph is never averaged.
@@ -45,13 +48,22 @@ size and background. A file that cannot be read is ignored, and the first layout
 
 ## The dashboard
 
-`/vctps` opens the whole tick on one page. The game keeps running behind it.
+`/vctps` opens the whole tick on one page. The game keeps running behind it. Read it from the top down:
 
-- **Systems** lists groups at the left and systems at the right, idle ones too. Click a system to see which ships it
-  ran for. Hover for how often it runs. Click the pin beside a system to keep it on the overlay at all times.
-- **Ships** lists the ships. Click one to see every system that ran for her.
-- **Phases** lists the steps of one tick in the order they run.
-- Point at the graph to read one tick. **Freeze** holds the page while you look.
+1. **The dial** is one tick, as on the overlay. Beside it Minecraft, VS2, Voidcraft and what is free are each given in
+   ms, as a percent of the tick and as a part of the 20 TPS. At the right is the last minute, tick by tick.
+2. **The strip** is Voidcraft's part of the tick, opened up. The wider and brighter a block, the more time it takes.
+   Choose how it is cut: **Systems** in groups, **Ships**, or **Steps** of one tick in the order they run.
+3. **The list** under it is what is in the block you click, or everything when none is picked. Click the block again to
+   let it go. Each row has its average, its worst tick of the last ten seconds, its percent of the tick and its part of
+   the 20 TPS. Idle systems are listed too.
+4. **At the right** is what you click in the list, taken apart: a system into the ships it ran for, a ship into the
+   systems that ran for her.
+
+Point at a system to turn its picture into a pin, and click that to keep the system on the overlay at all times. Point
+at the graph to read one tick. Point at anything for the same figures in words and, while the server is behind, for how
+fast it could run without it. **Freeze** holds the page while you look. The arrow keys move along the strip and through
+the list, and Backspace goes back. In a small window the list and what is taken apart take turns.
 
 A system's own time can be more than its ships' together: work that serves every ship at once is listed as "Not for one
 ship".

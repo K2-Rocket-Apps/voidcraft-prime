@@ -5,6 +5,7 @@ import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.client.profile.OverlayPart;
 import dev.voidcraft.client.profile.OverlaySettings;
 import dev.voidcraft.client.profile.OverlayUnits;
+import dev.voidcraft.client.profile.SystemFamily;
 import dev.voidcraft.client.profile.TickBoard;
 import dev.voidcraft.contract.profile.TickSummary;
 import java.util.List;
@@ -13,18 +14,25 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * The performance overlay: one quiet panel of the parts its viewer picked, in the order they read, from the tick as a
- * whole down to one ship. Nothing on it moves, blinks or glows; a figure changes colour only when the tick runs out.
+ * The performance overlay: one quiet panel of the parts its viewer picked, from the tick as a whole down to one ship.
+ * The dial is one tick (see {@link TickDial}); under it every row has the picture of what it is about and a line of
+ * light as long as its time. Nothing on it blinks or asks for attention; a figure changes colour only when the tick
+ * runs out.
  *
  * <p>Like the rest of the HUD (ADR-0094) it is never drawn larger than it is at GUI scale 2, times the viewer's own
  * size. Places and sizes here are in that HUD's pixels, which {@link View#factor} turns into the screen's.
  */
 final class OverlayPainter {
 
-    private static final int PAD = 6;
-    private static final int ROW = 11;
-    private static final int GAP = 5;
-    private static final int GRAPH = 20;
+    private static final int PAD = 7;
+    private static final int ROW = 12;
+    private static final int GAP = 6;
+    private static final int GRAPH = 18;
+    private static final double DIAL = 23.0;
+    /** Where the text beside the dial begins, from the panel's edge. */
+    private static final int BESIDE = PAD + 62;
+    /** The room for a row's picture. */
+    private static final int INDENT = 17;
 
     private OverlayPainter() {
     }
@@ -43,7 +51,12 @@ final class OverlayPainter {
 
     /** Just wide enough for the longest system name beside the figures that were asked for. */
     private static int width(OverlaySettings settings) {
-        return settings.units() == OverlayUnits.BOTH ? 190 : 160;
+        for (OverlayPart part : OverlayPart.values()) {
+            if (part != OverlayPart.RATE && settings.shows(part)) {
+                return settings.units() == OverlayUnits.BOTH ? 188 : 160;
+            }
+        }
+        return BESIDE + 62;
     }
 
     static View view(ProfileHud owner) {
@@ -65,7 +78,7 @@ final class OverlayPainter {
         g.pose().scale((float) view.box().scale(), (float) view.box().scale(), 1.0f);
         HoloChrome.batch(g, () -> {
             int alpha = settings.opacity() * 255 / 100;
-            TickInk.glass(g, 0, 0, view.panelWidth(), view.panelHeight(), alpha, alpha / 6);
+            TickShapes.glass(g, 0.0, 0.0, view.panelWidth(), view.panelHeight(), 6.0, alpha, alpha * 2 / 5);
             new Sheet(g, owner).lay();
         });
         g.pose().popPose();
@@ -106,11 +119,12 @@ final class OverlayPainter {
             }
             if (known) {
                 TickSummary summary = board.summary().orElseThrow();
+                TickBoard.Budget spent = TickDial.spent(board, summary);
+                List<TickDial.Part> parts = settings.shows(OverlayPart.BUDGET) ? TickDial.parts(spent) : List.of();
                 if (settings.shows(OverlayPart.RATE)) {
-                    rate(summary);
-                }
-                if (settings.shows(OverlayPart.BUDGET)) {
-                    budget();
+                    dial(summary, spent, parts);
+                } else if (!parts.isEmpty()) {
+                    shares(spent, parts);
                 }
                 if (settings.shows(OverlayPart.GRAPH)) {
                     graph();
@@ -154,15 +168,6 @@ final class OverlayPainter {
             y += ROW;
         }
 
-        private void heading(Component text, String note) {
-            if (g != null) {
-                int room = note.isEmpty() ? 0 : TickInk.font().width(note) + 6;
-                TickInk.text(g, text, PAD, y, inner - room, dim, shadow);
-                TickInk.right(g, note, PAD + inner, y, dim, shadow);
-            }
-            y += ROW;
-        }
-
         /** A list's heading, with the unit of each column over it. */
         private void columns(Component text) {
             if (g != null) {
@@ -176,74 +181,92 @@ final class OverlayPainter {
                             + TickInk.valueWidth(OverlayUnits.MS), y, dim, shadow);
                 }
             }
-            y += ROW + 1;
-        }
-
-        private void rate(TickSummary summary) {
-            part();
-            if (g != null) {
-                // The budget's own smoothed total where there is one, so the two readings agree.
-                double spent = board.budget().map(TickBoard.Budget::totalMs).orElse(summary.latest() / 1000.0);
-                String ticks = TickInk.rate(summary.one());
-                TickInk.sized(g, ticks, PAD, y, 1.5f, TickInk.rateInk(summary.one()), shadow);
-                TickInk.text(g, TickInk.tr("tps"), PAD + 4 + TickInk.font().width(ticks) * 3 / 2, y + 4, 40,
-                        dim, shadow);
-                String time = TickInk.whole(spent);
-                int right = PAD + inner - 14;
-                TickInk.right(g, "ms", PAD + inner, y + 4, dim, shadow);
-                TickInk.sized(g, time, right - TickInk.font().width(time) * 1.5, y, 1.5f, TickInk.timeInk(spent),
-                        shadow);
-            }
-            y += 14;
-        }
-
-        private void budget() {
-            var budget = board.budget();
-            if (budget.isEmpty()) {
-                return;
-            }
-            part();
-            TickBoard.Budget spent = budget.get();
-            double voidcraft = spent.voidcraftMs() + spent.otherMs();
-            boolean named = spent.minecraftMs() + voidcraft > 0.0;
-            if (g != null) {
-                BudgetBar.draw(g, spent, PAD, y, inner, 5);
-            }
-            y += 10;
-            if (named) {
-                share(TickInk.tr("minecraft"), TickInk.MINECRAFT, spent.minecraftMs(), TickInk.TEXT);
-                share(TickInk.tr("voidcraft"), TickInk.VOIDCRAFT, voidcraft, TickInk.TEXT);
-            }
-            boolean over = spent.totalMs() > TickInk.TICK_MS;
-            share(TickInk.tr(over ? "over" : "free"), -1,
-                    over ? spent.totalMs() - TickInk.TICK_MS : spent.freeMs(), over ? TickInk.CRITICAL : soft);
-        }
-
-        private void share(Component name, int rgb, double milliseconds, int ink) {
-            if (g != null) {
-                if (rgb >= 0) {
-                    TickInk.swatch(g, PAD, y + 1, rgb);
-                }
-                int right = PAD + inner;
-                int unit = right - 30;
-                TickInk.text(g, name, PAD + 9, y, inner - 9 - 72, soft, shadow);
-                TickInk.right(g, Math.round(milliseconds * 100.0 / TickInk.TICK_MS) + "%", right, y, dim,
-                        shadow);
-                TickInk.right(g, "ms", unit, y, dim, shadow);
-                TickInk.right(g, TickInk.whole(milliseconds), unit - 14, y, ink, shadow);
-            }
             y += ROW;
         }
 
+        /** The tick as a dial with the server's speed in it, and beside it whose time it was. */
+        private void dial(TickSummary summary, TickBoard.Budget spent, List<TickDial.Part> parts) {
+            part();
+            if (g != null) {
+                double x = PAD + DIAL + 4.0;
+                double middle = y + DIAL + 4.0;
+                TickDial.draw(g, spent, x, middle, DIAL, 17.5, shadow);
+                TickDial.speed(g, summary.one(), x, middle, 2.0f, dim, shadow);
+                String time = TickInk.whole(spent.totalMs());
+                int ink = TickInk.timeInk(spent.totalMs());
+                if (parts.isEmpty()) {
+                    TickInk.sized(g, time, BESIDE, y + 13, 2.0f, ink, shadow);
+                    TickInk.text(g, "ms", BESIDE + TickInk.font().width(time) * 2 + 1, y + 20, dim, shadow);
+                    TickInk.text(g, TickInk.tr("of_tick"), BESIDE, y + 33, PAD + inner - BESIDE, dim, shadow);
+                } else {
+                    TickInk.text(g, time, BESIDE, y + 3, ink, shadow);
+                    int after = BESIDE + TickInk.font().width(time) + 4;
+                    TickInk.text(g, TickInk.tr("of_tick"), after, y + 3, PAD + inner - after, dim, shadow);
+                    for (int i = 0; i < 3; i++) {
+                        share(parts.get(i), BESIDE, y + 18 + i * ROW);
+                    }
+                }
+            }
+            y += 54;
+        }
+
+        /** The same without the dial: one bar of the tick, and a row for each part of it. */
+        private void shares(TickBoard.Budget spent, List<TickDial.Part> parts) {
+            part();
+            if (g != null) {
+                double whole = Math.max(TickInk.TICK_MS, spent.totalMs());
+                TickShapes.box(g, PAD, y, PAD + inner, y + 4.0, shadow ? 0x90081420 : 0x20FFFFFF);
+                double at = PAD;
+                for (TickDial.Part part : parts) {
+                    double wide = part.hue() < 0 ? 0.0 : inner * part.ms() / whole;
+                    if (wide >= 0.5) {
+                        TickShapes.box(g, at, y, at + Math.max(0.5, wide - 0.5), y + 4.0,
+                                TickInk.argb(0xFF, part.hue()));
+                    }
+                    at += wide;
+                }
+            }
+            y += 9;
+            for (TickDial.Part part : parts) {
+                if (g != null) {
+                    share(part, PAD, y);
+                }
+                y += ROW;
+            }
+        }
+
+        private void share(TickDial.Part part, int x, int at) {
+            int right = PAD + inner;
+            if (part.hue() >= 0) {
+                TickInk.swatch(g, x, at, part.hue());
+            }
+            TickInk.text(g, part.name(), x + 6, at, right - TickInk.valueWidth(settings.units()) - x - 4, soft, shadow);
+            int ink = shadow ? TickInk.TEXT : part.ink();
+            if (settings.units() != OverlayUnits.MS) {
+                TickInk.right(g, Math.round(part.ms() * 100.0 / TickInk.TICK_MS) + "%", right, at,
+                        settings.units() == OverlayUnits.BOTH ? dim : ink, shadow);
+            }
+            if (settings.units() != OverlayUnits.SHARE) {
+                TickInk.right(g, TickInk.whole(part.ms()), right - TickInk.valueWidth(settings.units())
+                        + TickInk.valueWidth(OverlayUnits.MS), at, ink, shadow);
+            }
+        }
+
+        /** The last seconds tick by tick, with what its height and its width stand for at its right. */
         private void graph() {
             part();
-            var ticks = board.ticks(settings.graphSeconds());
-            heading(TickInk.tr("last", settings.graphSeconds()), TickGraph.top(ticks) + " ms");
             if (g != null) {
-                TickGraph.draw(g, ticks, TickGraph.slots(board, settings.graphSeconds()), PAD, y, inner, GRAPH,
+                var ticks = board.ticks(settings.graphSeconds());
+                if (shadow) {
+                    TickShapes.box(g, PAD, y, PAD + inner - 32, y + GRAPH, 0x90081420);
+                }
+                TickGraph.draw(g, ticks, TickGraph.slots(board, settings.graphSeconds()), PAD, y, inner - 32, GRAPH,
                         Double.NaN);
+                TickInk.right(g, TickGraph.top(ticks) + " ms", PAD + inner, y, dim, shadow);
+                TickInk.right(g, TickInk.tr("editor.seconds", settings.graphSeconds()).getString(), PAD + inner,
+                        y + GRAPH - 8, dim, shadow);
             }
-            y += GRAPH + 2;
+            y += GRAPH + 1;
         }
 
         private void systems() {
@@ -255,12 +278,12 @@ final class OverlayPainter {
                 most = Math.max(most, line.ms());
             }
             for (TickBoard.Line line : lines) {
-                row(TickInk.name(line), line.ms(), most, TickInk.TEXT, line.pinned());
+                row(TickInk.name(line), line.family(), null, line.ms(), most, TickInk.TEXT, line.pinned());
             }
             // What is not listed, so that the list adds up to the Voidcraft line above it.
             double rest = board.systemsRestMs(settings) + board.budget().map(TickBoard.Budget::otherMs).orElse(0.0);
             if (rest >= 0.005) {
-                row(TickInk.tr("rest"), rest, 0.0, soft, false);
+                row(TickInk.tr("rest"), null, null, rest, 0.0, soft, false);
             }
         }
 
@@ -277,21 +300,22 @@ final class OverlayPainter {
                 most = Math.max(most, line.ms());
             }
             for (TickBoard.ShipLine line : lines) {
-                row(TickInk.ship(line.id(), line.name()), line.ms(), most, TickInk.TEXT, false);
+                row(TickInk.ship(line.id(), line.name()), null, line.name(), line.ms(), most, TickInk.TEXT, false);
                 if (settings.shipDetail() && !line.top().isEmpty()) {
                     top(line.top());
                 }
             }
             int more = board.shipCount() - lines.size();
             if (more > 0) {
-                row(TickInk.tr("more_ships", more), board.shipsRestMs(settings.shipRows()), 0.0, soft, false);
+                row(TickInk.tr("more_ships", more), null, null, board.shipsRestMs(settings.shipRows()), 0.0, soft,
+                        false);
             }
         }
 
         /** What a ship spends her time on, as many of her costliest systems as fit whole on one line. */
         private void top(List<TickBoard.Line> systems) {
             if (g != null) {
-                int x = PAD + 5;
+                int x = PAD + INDENT;
                 for (TickBoard.Line system : systems) {
                     String name = TickInk.name(system).getString() + " ";
                     String time = TickInk.ms(system.ms());
@@ -307,17 +331,30 @@ final class OverlayPainter {
             y += ROW;
         }
 
-        private void row(Component name, double milliseconds, double most, int ink, boolean pinned) {
+        /** A picture, a name, its figures, and a line under them as long as its time. */
+        private void row(Component name, SystemFamily family, String ship, double milliseconds, double most, int ink,
+                boolean pinned) {
             if (g != null) {
                 if (most > 0.0) {
-                    TickInk.measure(g, PAD - 3, y - 1.5, inner + 6, ROW - 1, milliseconds / most);
+                    if (shadow) {
+                        TickShapes.box(g, PAD, y + 8.5, PAD + inner, y + 10.5, 0x90081420);
+                    }
+                    TickShapes.meter(g, PAD, y + 9.0, inner, milliseconds / most, TickInk.VOIDCRAFT);
                 }
-                int indent = pinned ? 8 : 0;
                 if (pinned) {
-                    TickInk.pin(g, PAD, y + 0.5, soft);
+                    TickInk.pin(g, PAD + 1.5, y + 0.5, TickInk.TEXT);
+                } else if (family != null) {
+                    if (shadow) {
+                        SystemIcon.draw(g, family, PAD + 1.0, y, 1.0, 0xC0101820);
+                    }
+                    SystemIcon.draw(g, family, PAD, y - 1.0, 1.0, shadow ? TickInk.TEXT
+                            : TickInk.argb(0xFF, TickInk.LIGHT));
+                } else if (ship != null) {
+                    ShipPicture.draw(g, ship, PAD - 1, y - 1, 16);
                 }
-                int room = inner - indent - TickInk.valueWidth(settings.units()) - 4;
-                TickInk.text(g, name, PAD + indent, y, room, ink, shadow);
+                // A figure seldom fills its column; a long name may have what it leaves.
+                int room = inner - INDENT - TickInk.valueWidth(settings.units()) + 4;
+                TickInk.text(g, name, PAD + INDENT, y, room, ink, shadow);
                 TickInk.value(g, milliseconds, settings.units(), PAD + inner, y, ink, shadow);
             }
             y += ROW;
@@ -325,7 +362,7 @@ final class OverlayPainter {
 
         private void stats(TickSummary summary) {
             part();
-            heading(TickInk.tr("part.stats"), "");
+            line(TickInk.tr("part.stats"), dim);
             figure(TickInk.tr("stat.typical"), TickInk.whole(summary.p50() / 1000.0) + " ms", summary.p50());
             figure(TickInk.tr("stat.slow"), TickInk.whole(summary.p95() / 1000.0) + " ms", summary.p95());
             figure(TickInk.tr("stat.worst"), TickInk.whole(summary.max() / 1000.0) + " ms", summary.max());
