@@ -39,6 +39,7 @@ public final class AegisServer {
     public static final ResourceLocation ACTION = PersonalCombatIds.id("aegis_action");
     public static final ResourceLocation STATE = PersonalCombatIds.id("aegis_state");
     static Projector.Rules rules = Projector.DEFAULT;
+    private static Projector.FieldLimits limits = new Projector.FieldLimits(360, 1);
     private static GameRules.Key<GameRules.BooleanValue> enabled;
     private static final java.util.Set<UUID> queued = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static java.util.function.Function<ServerPlayer, Optional<ProjectorFrame>> deck = p -> Optional.empty();
@@ -70,6 +71,7 @@ public final class AegisServer {
         net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT)
                 .register(entries -> entries.accept(item));
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            limits = new Projector.FieldLimits(setting("protectionDegrees", 360), setting("maxConcurrent", 1));
             rules = new Projector.Rules(setting("capacity", 60), setting("cell", 300), setting("regen", 5),
                     setting("maintenance", 1), setting("delayTicks", 60), setting("lockTicks", 120),
                     setting("activation", 5), setting("trip", 100), setting("reset", 40),
@@ -131,7 +133,8 @@ public final class AegisServer {
         var main = p.getMainHandItem();
         var off = p.getOffhandItem();
         boolean a = main.getItem() instanceof ProjectorItem;
-        if (!ProjectorItem.compatible(main, off) || p.isRemoved() || !p.isAlive() || p.isSpectator()
+        if (limits.maxConcurrent() == 0 || !ProjectorItem.compatible(main, off)
+                || p.isRemoved() || !p.isAlive() || p.isSpectator()
                 || !p.level().getGameRules().getBoolean(enabled)
                 || !allowed.test(p)) return ItemStack.EMPTY;
         return a ? main : off;

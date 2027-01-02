@@ -6,6 +6,18 @@ public final class Projector {
         OFF, ACTIVATING, ACTIVE, DAMAGED, RECHARGING, CRITICAL, COLLAPSED, OVERHEATED, RECOVERING, DEPLETED
     }
 
+    /** Only the full shell has matching interception and rendering. Zero disables leases server-wide. */
+    public record FieldLimits(int protectionDegrees, int maxConcurrent) {
+        public FieldLimits {
+            if (protectionDegrees != 360) {
+                throw new IllegalArgumentException("PS-01 protectionDegrees must be 360");
+            }
+            if (maxConcurrent < 0 || maxConcurrent > 1) {
+                throw new IllegalArgumentException("PS-01 maxConcurrent must be 0 or 1 per wearer");
+            }
+        }
+    }
+
     public record Rules(int capacity, int cell, int regeneration, int upkeep, int delay, int lock,
             int activation, int trip, int reset, int cooling, int heatPerEu) {
         public Rules {

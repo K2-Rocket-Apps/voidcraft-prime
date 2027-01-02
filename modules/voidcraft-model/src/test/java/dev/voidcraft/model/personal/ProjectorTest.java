@@ -16,6 +16,15 @@ class ProjectorTest {
                 .activate(rules).advance(36, rules);
     }
 
+    @Test void serverLimitsRejectStackingAndMismatchedCoverage() {
+        assertEquals(1, new Projector.FieldLimits(360, 1).maxConcurrent());
+        assertEquals(0, new Projector.FieldLimits(360, 0).maxConcurrent());
+        assertThrows(IllegalArgumentException.class, () -> new Projector.FieldLimits(180, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Projector.FieldLimits(361, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Projector.FieldLimits(360, 2));
+        assertThrows(IllegalArgumentException.class, () -> new Projector.FieldLimits(360, -1));
+    }
+
     @Test void physicalPrecedenceAndInside() {
         var shell = new ShieldBubbleShape(new ModelPoint(0,0,0),new ModelVector(.84,1.145,.93));
         var start = new ModelPoint(.7,0,3);

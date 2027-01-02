@@ -56,6 +56,8 @@ server at startup. Prefix each with `-Dvoidcraft.aegis.`. Invalid combinations f
 | reset | 40 | Restart threshold after cooling |
 | cooling | 1 | Heat removed per tick |
 | heatPerEU | 2 | Heat added for each EU stopped |
+| protectionDegrees | 360 | Full shell only. Partial angles fail startup to keep the visible and physical surfaces identical. |
+| maxConcurrent | 1 | One field per wearer. Set to 0 to disable the projector even if the game rule is on. Higher limits fail startup. |
 
 Coverage is fixed at 360 degrees with one lease per wearer. The two hands have no
 priority when both hold projectors. The HUD and available absorption floor milli-EU
