@@ -82,6 +82,7 @@ public final class CaptainPlaytest implements ClientModInitializer {
     private int originZ;
     private volatile boolean staged;
     private volatile long shipKey = -1;
+    private int keyWaits;
     private volatile long reactorKey = -1;
 
     private enum Phase { TITLE, JOIN, START, FIND, STAGE, RUN, NEXT, DONE }
@@ -269,7 +270,15 @@ public final class CaptainPlaytest implements ClientModInitializer {
             }
             case "leave" -> client.player.closeContainer();
             case "walk" -> stand(client, new double[] {0.5, 2.0, 11.2}, new double[] {0.5, 2.5, 12.5});
-            case "claims" -> authorise(client);
+            case "claims" -> {
+                // A busy computer can take seconds to answer the ship command that reports the key.
+                if (shipKey < 0 && ++keyWaits <= 60) {
+                    steps.addFirst(line);
+                    waitTicks = 20;
+                } else {
+                    authorise(client);
+                }
+            }
             case "sit" -> sit(client);
             case "stop" -> client.stop();
             default -> throw new IllegalArgumentException(TAG + " does not know " + line);
