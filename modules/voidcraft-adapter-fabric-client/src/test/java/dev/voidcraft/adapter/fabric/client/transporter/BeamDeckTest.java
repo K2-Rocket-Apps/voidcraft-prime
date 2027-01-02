@@ -41,7 +41,7 @@ class BeamDeckTest {
     @Test
     @DisplayName("open sky is 7 m; nothing beyond 7 cells is looked at")
     void open() {
-        assertEquals(new BeamDeck.Overhead(BeamDeck.OPEN_METRES, false), search(65.0));
+        assertEquals(new BeamDeck.Overhead(BeamDeck.OPEN_METRES, false, BeamDeck.NO_CELL), search(65.0));
         cells.put(7, BeamDeck.Cell.solid(0.0));
         assertEquals(BeamDeck.OPEN_METRES, search(65.0).headroom(), 1e-9);
         cells.put(6, BeamDeck.Cell.solid(0.0));
@@ -59,5 +59,17 @@ class BeamDeckTest {
         cells.clear();
         cells.put(6, BeamDeck.Cell.solid(0.9));
         assertEquals(6.4, search(65.5).headroom(), 1e-9, "feet part way up a cell look seven cells from theirs");
+    }
+
+    @Test
+    @DisplayName("finding 9: the search names the cell it found, so the emitter it found can be told")
+    void theCellFound() {
+        cells.put(4, BeamDeck.Cell.EMITTER);
+        assertEquals(69, search(65.0).cell(), "four cells over the feet's cell at 65");
+        cells.clear();
+        cells.put(2, BeamDeck.Cell.solid(0.0));
+        assertEquals(67, search(65.0).cell());
+        cells.clear();
+        assertEquals(BeamDeck.NO_CELL, search(65.0).cell(), "open sky names none");
     }
 }

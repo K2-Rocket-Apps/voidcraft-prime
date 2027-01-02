@@ -1041,6 +1041,8 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   `VOIDCRAFT_LIVE_GATE_EXPERIMENTS=1` against the ship-to-ship smoke).
   `verification/transporter-hologram/capture.sh` is plan 6.11's real-client hologram captures (Physical from four
   angles, Technical with a collapsed face, a shield-path line, Cutaway deck by deck, 1920x1080). Same Gradle rule.
+  `python verification/transporter-beam/rig.py` is the beam look's real-client rig (#1114, ADR-0152 Amendment 29): it
+  holds any moment of a transport still and reloads the `transporter_*` shaders in place. Same Gradle rule.
 - **Handheld phasers and personal combat** ([ADR-0149](docs/decisions/0149-handheld-phasers-and-unified-energy-weapon-damage.md),
   [`docs/handheld-phasers.md`](docs/handheld-phasers.md)): `voidcraft:phaser_pistol`, `phaser_rifle`, their cells and
   the `voidcraft:phaser_armory` rack (a ship component charged from ship power). Every energy weapon, ship-mounted or

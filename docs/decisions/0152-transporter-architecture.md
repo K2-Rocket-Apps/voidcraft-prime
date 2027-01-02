@@ -1352,7 +1352,10 @@ sends, and what the client hands whoever draws the beam. The server's sequence i
   Until the server reports the move it holds at the commit tick, fraction included, so a lagging server never has the
   passenger drawn arriving, or back at the source, before they moved. A client that first hears of a transport after
   its commit reads `committed` from that event; before version 4 it took such a transport for one still charging. A
-  transport the server says nothing of for 100 ticks is dropped.
+  transport the server says nothing of for 100 ticks is dropped. An event's `committed` is taken before the clock is
+  held, so a client first hearing of a transport at tick 33 to 35 is not pulled back to 32. A transport first heard of
+  through anything but its START plays only the cues still to come (`lastCueTick` starts at the tick heard), never a
+  burst of the ones already past.
 - **Timeline by fractions; an abort only fades.** `TransportEffectTimeline`'s curves take the tick with its fraction
   and keep their whole-tick values. After an abort the source column, its ring, its ribbons, the dissolve, the anchor
   and the destination column keep the value they had at the cut and fall with `cutShare` (1 at the cut, a smoothstep to
@@ -1360,21 +1363,30 @@ sends, and what the client hands whoever draws the beam. The server's sequence i
   the column back at 0.80 and the ring at full. The plan names the source column, ring, ribbons and dissolve; the anchor
   and the destination column, which an abort used to drop to 0 at once, follow the same rule.
 - **Scenes.** `TransportEffects.scenes(camera, partialTick)` answers one `TransportScene` a transport: the 16 nearest
-  and of their stands the 24 nearest. An end with a deck is placed through `ClientShips.engine().renderShipToWorld`
+  and of their stands the 24 nearest. `TransportRun.scene` builds every stand it can place (32 at most, sixteen legs)
+  and only `nearest` cuts them, so a sixteen-passenger transport seen from its last pad keeps the stands beside the
+  camera, not the first 24 built. An end with a deck is placed through `ClientShips.engine().renderShipToWorld`
   this frame and its up turned with her; on a ship `hides` keeps out of the frame it has no stand; whose ship this
   client does not hold it stands at `at`, moved smoothly between updates (`TransportEndTrack`, snapping past 16 m), with
   the world's up, and is left out once the server has been quiet for 10 ticks, so an unloaded ship leaves nothing in the
   air. `BeamDeck` reads, once a tick, up to 7 cells of the level's stored blocks over each end: an emitter facing down
-  gives its lens (the cell's top less its plate), otherwise the first block with collision, otherwise 7 m. Asking for
-  scenes changes nothing, so a viewscreen's pass may ask.
-- **The body.** `Dissolve` is `(progress, leaving, seed, edge, up, scene)`, and `dissolveOf` answers for the whole time
-  a transport carries the passenger, also while `progress` is 0, so light can gather on them before the dissolve. When
-  two carry one passenger (an abort's fade and a new ENERGIZE on the same pad) it is the one that has dissolved them
-  further, so neither jumps. `hides` is unchanged.
+  gives its lens (the cell's top less its plate), otherwise the first block with collision, otherwise 7 m. An end on a
+  deck whose ship's blocks are here is searched in her own coordinates; every other end at the `at` the server last
+  gave, never the smoothed place, so a frame finds the tick's search by the same key. `BeamDeck.Overhead` names the
+  cell found, and `TransportEffects.beamAt(emitter)` says whether this tick's searches found that emitter: its cell as
+  the level stores it, as a block entity's position is (a ship's own coordinates are hers alone). Asking for scenes
+  changes nothing, so a viewscreen's pass may ask.
+- **The body.** `Dissolve` is `(progress, leaving, seed, edge, scene, others)`, and `dissolveOf` answers for the whole
+  time a transport carries the passenger, also while `progress` is 0, so light can gather on them before the dissolve.
+  When two carry one passenger (an abort's fade and a new ENERGIZE on the same pad) `scene` is the one that has
+  dissolved them further, so neither jumps, and `others` the rest, whose light falls on the body too; nearly always
+  there are none, and then it is the shared empty list. The stand's up is in each scene, so `Dissolve` no longer
+  repeats it. `hides` is unchanged.
 - **The plain beam.** What was drawn before moves to `PlainTransportBeam`, drawn only while `TransporterLook.loaded()`
   is false, along each stand's own up. Its particles ride their stand, 64 alive for each passenger and 512 in all; the
   budget used to be 64 for each transport, shared by its passengers.
 - **Proof.** `TransportCycleEventTest`, `TransportCycleBroadcasterTest`, `TransportEffectTimelineTest`
   (`anAbortOnlyFades`, `wholeTicksUnchanged`), `TransportEndTrackTest`, `TransportRunTest` (a commit, an abort, a late
-  join, the held clock, quiet ends, the limits, an abort and a new transport on one passenger), `BeamDeckTest` and
-  `PlainTransportBeamTest`. What the beam looks like is judged in a real client by `verification/transporter-beam/`.
+  join, the held clock, quiet ends, the limits, an abort and a new transport on one passenger, a late joiner's cues,
+  sixteen passengers seen from the last pad, first heard at 33 to 35, the other transports carrying one body),
+  `BeamDeckTest` (with the cell found) and `PlainTransportBeamTest`. What the beam looks like is judged in a real client by `verification/transporter-beam/`.

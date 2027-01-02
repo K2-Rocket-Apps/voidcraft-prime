@@ -121,6 +121,8 @@ class TransportRunTest {
         assertTrue(held.raw() <= 32.0);
         assertTrue(run.hidden(45), "the passenger stays between the two places, drawn in neither");
         assertEquals(1.0, run.dissolve(45, 0.9f), 1e-9);
+        // The game holds each tick's clock before it hands over an event heard on that tick.
+        run.hold(46);
         run.accept(event(TransportCycleEvent.Kind.COMMIT, 32), 46);
         run.hold(47);
         assertEquals(33.0, run.scene(47, 0.0f, OPEN).tick(), 1e-9, "and runs on from the commit once it comes");
@@ -177,5 +179,70 @@ class TransportRunTest {
         assertEquals(again, TransportRun.carrying(List.of(aborted, again), CREW, 170, 0.0f).orElseThrow(),
                 "and once it is solid the new one has it");
         assertEquals(Optional.empty(), TransportRun.carrying(List.of(aborted, again), new UUID(9, 9), 131, 0.0f));
+    }
+
+    @Test
+    @DisplayName("finding 2: a run first heard of after its start plays no cue already past")
+    void aLateJoinerHearsNoCueAlreadyPast() {
+        TransportRun late = new TransportRun(event(TransportCycleEvent.Kind.UPDATE, 40, true, PAD, AWAY), 500);
+        assertEquals(40, late.lastCueTick(), "the cues up to tick 40 are already over");
+        assertTrue(TransportEffectTimeline.cues(late.lastCueTick(), late.standard(501), late.committed()).isEmpty(),
+                "neither the dematerialize nor the materialize is played again");
+        TransportRun committing = new TransportRun(event(TransportCycleEvent.Kind.COMMIT, 32), 500);
+        assertEquals(32, committing.lastCueTick());
+        assertEquals(List.of(dev.voidcraft.model.audio.CombatCue.TRANSPORTER_MATERIALIZE),
+                TransportEffectTimeline.cues(committing.lastCueTick(), 33, true), "what is still to come is played");
+        TransportRun started = new TransportRun(event(TransportCycleEvent.Kind.START, 0), 500);
+        assertEquals(-1, started.lastCueTick(), "a start hears the energize");
+    }
+
+    @Test
+    @DisplayName("finding 3: of a 16-passenger transport seen from the last pad, the 24 nearest stands are drawn")
+    void theNearestStandsOfABigTransport() {
+        List<TransportCycleEvent.Leg> legs = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            legs.add(new TransportCycleEvent.Leg(new UUID(8, i), new WorldPoint(i * 3.0, 65, 0),
+                    new WorldPoint(i * 3.0, 65, 6)));
+        }
+        TransportRun run = new TransportRun(new TransportCycleEvent(TransportCycleEvent.Kind.START, OPERATION, 0,
+                legs), 0);
+        List<TransportScene> drawn = TransportRun.nearest(List.of(run.scene(0, 0.0f, OPEN)),
+                new Vector3d(45.0, 66.6, 0.5));
+        List<TransportScene.Stand> stands = drawn.get(0).stands();
+        assertEquals(24, stands.size());
+        for (int i = 4; i < 16; i++) {
+            UUID passenger = new UUID(8, i);
+            assertEquals(2, stands.stream().filter(stand -> stand.passenger().equals(passenger)).count(),
+                    "passenger " + (i + 1) + " keeps both beams");
+        }
+        assertTrue(stands.stream().noneMatch(stand -> stand.passenger().equals(new UUID(8, 0))),
+                "the farthest go");
+    }
+
+    @Test
+    @DisplayName("finding 4: first heard at 33, 34 or 35, the clock is where the server is")
+    void firstHeardJustAfterTheCommit() {
+        for (int tick = 33; tick <= 35; tick++) {
+            TransportRun run = new TransportRun(event(TransportCycleEvent.Kind.UPDATE, tick, true, null, AWAY), 900);
+            assertEquals(tick, run.tick(900), "first heard at " + tick);
+            assertEquals(tick, run.scene(900, 0.0f, OPEN).tick(), 1e-9, "first heard at " + tick);
+        }
+    }
+
+    @Test
+    @DisplayName("finding 5: every other transport carrying the passenger is named, and none allocates nothing")
+    void theOtherTransportsCarryingThem() {
+        TransportRun aborted = new TransportRun(event(TransportCycleEvent.Kind.START, 0), 100);
+        aborted.accept(event(TransportCycleEvent.Kind.ABORT, 28), 128);
+        TransportRun again = new TransportRun(new TransportCycleEvent(TransportCycleEvent.Kind.START, new UUID(2, 2),
+                0, List.of(new TransportCycleEvent.Leg(CREW, PAD, AWAY))), 130);
+        TransportRun stranger = new TransportRun(new TransportCycleEvent(TransportCycleEvent.Kind.START,
+                new UUID(3, 3), 0, List.of(new TransportCycleEvent.Leg(new UUID(9, 9), PAD, AWAY))), 130);
+        List<TransportRun> runs = List.of(aborted, stranger, again);
+        TransportRun chosen = TransportRun.carrying(runs, CREW, 131, 0.0f).orElseThrow();
+        assertEquals(List.of(again), TransportRun.others(runs, chosen, CREW));
+        assertEquals(List.of(aborted), TransportRun.others(runs, again, CREW));
+        assertTrue(TransportRun.others(List.of(again, stranger), again, CREW) == List.<TransportRun>of(),
+                "one transport alone allocates no list");
     }
 }

@@ -12,6 +12,7 @@ import dev.voidcraft.client.transporter.TransporterVisualSettings;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.transporter.TransportCycleEvent;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,6 +29,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4dc;
@@ -65,6 +68,8 @@ public final class TransportEffects {
     private static final Map<UUID, TransportRun> EFFECTS = new HashMap<>();
     /** What is over each end this tick, read once a tick; a frame reads it and never writes it. */
     private static Map<OverheadKey, BeamDeck.Overhead> overheads = Map.of();
+    /** The emitter cells those searches found, as {@link BlockPos#asLong}. */
+    private static LongOpenHashSet emitters = new LongOpenHashSet();
     private static ClientLevel lastLevel;
     private static long clientTick;
 
@@ -163,7 +168,8 @@ public final class TransportEffects {
     /**
      * A passenger's body this frame (plan section 14.4): for the whole time a transport carries them, from ENERGIZE
      * until its fade, also while it is solid, so light can gather on the body before the dissolve starts. When two
-     * carry them, an abort's fade and a new transport on the same pad, the one that has dissolved them further.
+     * carry them, an abort's fade and a new transport on the same pad, the one that has dissolved them further, and
+     * the others beside it, whose light falls on the body too.
      *
      * @param entity the entity's UUID
      * @param partialTick the frame's fraction of a tick
@@ -179,18 +185,20 @@ public final class TransportEffects {
             return Optional.empty();
         }
         TransportRun run = carrying.get();
-        TransportScene scene = run.scene(clientTick, partialTick, maker(level));
-        boolean leaving = TransportEffectTimeline.fromFeet(run.committed());
-        Vector3f up = new Vector3f(WORLD_UP);
-        for (TransportScene.Stand stand : scene.stands()) {
-            if (stand.passenger().equals(entity) && stand.arriving() != leaving) {
-                up.set(stand.up());
-                break;
+        TransportRun.StandMaker maker = maker(level);
+        TransportScene scene = run.scene(clientTick, partialTick, maker);
+        List<TransportRun> others = TransportRun.others(EFFECTS.values(), run, entity);
+        List<TransportScene> otherScenes = List.of();
+        if (!others.isEmpty()) {
+            otherScenes = new ArrayList<>(others.size());
+            for (TransportRun other : others) {
+                otherScenes.add(other.scene(clientTick, partialTick, maker));
             }
         }
+        boolean leaving = TransportEffectTimeline.fromFeet(run.committed());
         return Optional.of(new Dissolve(run.dissolve(clientTick, partialTick), leaving, TransportRun.seed(entity),
                 colour(run.look(), scene.raw(), TransporterSettingsHolder.get().coloursSafe(AccessibilityHolder.get())),
-                up, scene));
+                scene, otherScenes));
     }
 
     /**
@@ -200,11 +208,23 @@ public final class TransportEffects {
      * @param leaving whether it runs from the feet upward (leaving) or from the ends toward the middle (arriving)
      * @param seed the noise offset, the same for the passenger all the way through
      * @param edge the glow band's colour, the beam's
-     * @param up which way is up where the body stands, unit: the deck's own on a ship
      * @param scene the transport that carries them, this frame
+     * @param others the other transports carrying them this frame, nearly always none
      */
-    public record Dissolve(double progress, boolean leaving, float seed, float[] edge, Vector3f up,
-            TransportScene scene) {
+    public record Dissolve(double progress, boolean leaving, float seed, float[] edge, TransportScene scene,
+            List<TransportScene> others) {
+    }
+
+    /**
+     * Whether the overhead search of an end followed this tick found an emitter in this cell: its beam comes from that
+     * lens. Read once a tick, so a block entity's renderer may ask every frame.
+     *
+     * @param emitter the emitter's cell, where the level stores it as a block entity's position is: the world, or a
+     *     ship's own coordinates, which no other ship's and no world block share
+     * @return whether a beam followed this tick starts at it
+     */
+    public static boolean beamAt(BlockPos emitter) {
+        return emitters.contains(emitter.asLong());
     }
 
     /** @return how many transports are being followed */
@@ -248,6 +268,7 @@ public final class TransportEffects {
         EFFECTS.values().forEach(TransportRun::drop);
         EFFECTS.clear();
         overheads = Map.of();
+        emitters = new LongOpenHashSet();
     }
 
     private static void tick(Minecraft client) {
@@ -292,7 +313,7 @@ public final class TransportEffects {
             }
             run.lastCueTick(tick);
         }
-        overheads = readOverheads(level);
+        readOverheads(level);
         TransportRun.StandMaker maker = maker(level);
         for (TransportRun run : EFFECTS.values()) {
             run.placed(run.scene(clientTick, 0.0f, maker).stands());
@@ -308,30 +329,55 @@ public final class TransportEffects {
         }
     }
 
-    /** What is over every end this tick: the one read of the level's blocks a tick. */
-    private static Map<OverheadKey, BeamDeck.Overhead> readOverheads(ClientLevel level) {
+    /**
+     * What is over every end this tick, and the emitters found: the one read of the level's blocks a tick.
+     *
+     * @param level the level
+     */
+    private static void readOverheads(ClientLevel level) {
         if (EFFECTS.isEmpty()) {
-            return Map.of();
+            overheads = Map.of();
+            if (!emitters.isEmpty()) {
+                emitters = new LongOpenHashSet();
+            }
+            return;
         }
         ClientShipEngine engine = ClientShips.engine();
         Map<OverheadKey, BeamDeck.Overhead> read = new HashMap<>();
+        LongOpenHashSet found = new LongOpenHashSet();
         for (TransportRun run : EFFECTS.values()) {
             for (TransportCycleEvent.Leg leg : run.legs()) {
                 for (Optional<TransportCycleEvent.End> end : List.of(leg.from(), leg.to())) {
                     if (end.isEmpty()) {
                         continue;
                     }
-                    Optional<TransportCycleEvent.Deck> deck = end.get().deck()
-                            .filter(on -> engine.isLoaded(level, on.ship()));
-                    OverheadKey key = deck.map(on -> OverheadKey.of(on.ship(), on.x(), on.y(), on.z()))
-                            .orElseGet(() -> OverheadKey.of(WORLD, end.get().at().x(), end.get().at().y(),
-                                    end.get().at().z()));
-                    read.computeIfAbsent(key, missing -> BeamDeck.Reader.over(level, missing.x(), missing.y(),
-                            missing.z()));
+                    OverheadKey key = keyOf(engine, level, end.get());
+                    if (read.containsKey(key)) {
+                        continue;
+                    }
+                    BeamDeck.Overhead overhead = BeamDeck.Reader.over(level, key.x(), key.y(), key.z());
+                    read.put(key, overhead);
+                    if (overhead.emitter()) {
+                        found.add(BlockPos.asLong(Mth.floor(key.x()), overhead.cell(), Mth.floor(key.z())));
+                    }
                 }
             }
         }
-        return read;
+        overheads = read;
+        emitters = found;
+    }
+
+    /**
+     * Where an end's overhead is searched: on her deck, in her own coordinates, while her blocks are here; otherwise
+     * in the world's, at the place the server last gave, never the smoothed one, so a frame finds the tick's search.
+     */
+    private static OverheadKey keyOf(ClientShipEngine engine, ClientLevel level, TransportCycleEvent.End end) {
+        Optional<TransportCycleEvent.Deck> deck = end.deck().filter(on -> engine.isLoaded(level, on.ship()));
+        if (deck.isPresent()) {
+            TransportCycleEvent.Deck on = deck.get();
+            return OverheadKey.of(on.ship(), on.x(), on.y(), on.z());
+        }
+        return OverheadKey.of(WORLD, end.at().x(), end.at().y(), end.at().z());
     }
 
     /** Places each end through the client's ship engine. */
@@ -341,7 +387,6 @@ public final class TransportEffects {
         return (passenger, arriving, end, at, fresh, seed) -> {
             Vector3d feet;
             Vector3f up;
-            OverheadKey key;
             Optional<TransportCycleEvent.Deck> deck = end.deck();
             Optional<Matrix4dc> toWorld = Optional.empty();
             if (deck.isPresent()) {
@@ -362,14 +407,14 @@ public final class TransportEffects {
                 }
                 turned.normalize();
                 up = new Vector3f((float) turned.x, (float) turned.y, (float) turned.z);
-                key = OverheadKey.of(on.ship(), on.x(), on.y(), on.z());
             } else {
                 feet = new Vector3d(at.x(), at.y(), at.z());
                 up = new Vector3f(WORLD_UP);
-                key = OverheadKey.of(WORLD, at.x(), at.y(), at.z());
             }
+            OverheadKey key = keyOf(engine, level, end);
             BeamDeck.Overhead overhead = known.get(key);
             if (overhead == null) {
+                // Heard of since this tick's search: read here until the next tick's.
                 overhead = BeamDeck.Reader.over(level, key.x(), key.y(), key.z());
             }
             Player body = level.getPlayerByUUID(passenger);

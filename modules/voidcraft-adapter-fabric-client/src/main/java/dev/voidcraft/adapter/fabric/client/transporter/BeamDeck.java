@@ -31,9 +31,13 @@ final class BeamDeck {
      *
      * @param headroom metres from the feet to the lens or the ceiling, at most {@value #OPEN_METRES}
      * @param emitter whether it is an emitter's lens
+     * @param cell the height of the cell found, in the column's own coordinates, or {@link #NO_CELL} when open
      */
-    record Overhead(double headroom, boolean emitter) {
+    record Overhead(double headroom, boolean emitter, int cell) {
     }
+
+    /** The cell of an open beam: none found. */
+    static final int NO_CELL = Integer.MIN_VALUE;
 
     /**
      * One cell of the column.
@@ -76,10 +80,10 @@ final class BeamDeck {
             }
             double underside = floor + up + cell.underside();
             if (underside > feetY + 1e-6) {
-                return new Overhead(Math.min(OPEN_METRES, underside - feetY), cell.emitter());
+                return new Overhead(Math.min(OPEN_METRES, underside - feetY), cell.emitter(), (int) floor + up);
             }
         }
-        return new Overhead(OPEN_METRES, false);
+        return new Overhead(OPEN_METRES, false, NO_CELL);
     }
 
     /** Reads the column over a beam's feet from a client level. */

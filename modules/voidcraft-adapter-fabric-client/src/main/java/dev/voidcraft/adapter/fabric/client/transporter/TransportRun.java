@@ -83,6 +83,10 @@ final class TransportRun {
     TransportRun(TransportCycleEvent first, long clientTick) {
         this.start = clientTick - first.sequenceTick();
         accept(first, clientTick);
+        if (first.kind() != TransportCycleEvent.Kind.START) {
+            // Heard of late: what was due before now is over, so only what is still to come is played.
+            lastCueTick = standard(clientTick);
+        }
     }
 
     /**
@@ -93,6 +97,11 @@ final class TransportRun {
      */
     void accept(TransportCycleEvent event, long clientTick) {
         Objects.requireNonNull(event, "event");
+        // The move is taken from the event before the clock is held, so an event past the commit is not pulled back.
+        if (event.committed() || event.kind() == TransportCycleEvent.Kind.COMMIT
+                || event.kind() == TransportCycleEvent.Kind.COMPLETE) {
+            committed = true;
+        }
         hold(clientTick);
         if (Math.abs(tick(clientTick) - event.sequenceTick()) > RESYNC_TICKS) {
             start = clientTick - event.sequenceTick();
@@ -107,15 +116,8 @@ final class TransportRun {
         }
         look = event.look();
         commitTick = event.commitTick();
-        if (event.committed()) {
-            committed = true;
-        }
         switch (event.kind()) {
-            case COMMIT -> committed = true;
-            case COMPLETE -> {
-                committed = true;
-                end(clientTick);
-            }
+            case COMPLETE -> end(clientTick);
             case ABORT -> {
                 if (!ended && !committed) {
                     cut = standard(clientTick);
@@ -221,8 +223,8 @@ final class TransportRun {
     }
 
     /**
-     * The scene this frame: every end this viewer was told of that the maker can place, at most
-     * {@value #MAX_STANDS}.
+     * The scene this frame: every end this viewer was told of that the maker can place. Which of them are drawn is
+     * {@link #nearest}'s to say, so a big transport seen from its last pad keeps the stands beside the camera.
      *
      * @param clientTick the client tick
      * @param partialTick the frame's fraction
@@ -237,7 +239,7 @@ final class TransportRun {
             for (boolean arriving : new boolean[] {false, true}) {
                 Optional<TransportCycleEvent.End> end = arriving ? leg.to() : leg.from();
                 TransportEndTrack track = tracks.get(new EndKey(leg.passenger(), arriving));
-                if (end.isEmpty() || track == null || stands.size() >= MAX_STANDS) {
+                if (end.isEmpty() || track == null) {
                     continue;
                 }
                 maker.stand(leg.passenger(), arriving, end.get(), track.at(clientTick, partialTick), fresh, seed)
@@ -321,6 +323,27 @@ final class TransportRun {
             }
         }
         return Optional.ofNullable(best);
+    }
+
+    /**
+     * The other transports carrying a passenger: their light falls on the body as well as the one it is drawn by.
+     *
+     * @param runs every transport followed
+     * @param chosen the one the body is drawn by
+     * @param passenger the passenger
+     * @return the others, the shared empty list when there are none, as there nearly always are
+     */
+    static List<TransportRun> others(Collection<TransportRun> runs, TransportRun chosen, UUID passenger) {
+        List<TransportRun> others = null;
+        for (TransportRun run : runs) {
+            if (run != chosen && run.carries(passenger)) {
+                if (others == null) {
+                    others = new ArrayList<>(2);
+                }
+                others.add(run);
+            }
+        }
+        return others == null ? List.of() : others;
     }
 
     /**

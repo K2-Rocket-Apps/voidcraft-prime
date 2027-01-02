@@ -122,13 +122,17 @@ rings and motes above are drawn instead. Either way:
   own up, so it stays on a tilted or turning deck and does not step along a moving one. A pad in the open world stands
   upright where the server said. A ship you cannot see (a cloaked one) shows no beam.
 - **It reaches what is over it.** Each beam knows its headroom: the lens of an emitter hanging facing down over the pad,
-  otherwise the first block with collision overhead, otherwise 7 m of open air.
+  otherwise the first block with collision overhead, otherwise 7 m of open air. An emitter whose lens a beam starts at
+  knows it, so it can light up with it.
 - **It never runs ahead of the server.** If the server is slow to report the move, or the game is paused, the beam holds
   at the moment before it, with the passenger between the two places and drawn in neither, and goes on when the server
-  reports it. A player who arrives after the move sees the arrival, not a passenger held at the pad.
+  reports it. A player who arrives after the move sees the arrival, not a passenger held at the pad, and hears only what
+  is still to come, never a dematerialize or materialize that was already over.
 - **An abort only fades.** A cancelled transport's column, ring, ribbons and the passenger's body go back from where
   they were to nothing (the body to solid) over 12 ticks, never brighter than they were at the cut. A new ENERGIZE on
-  the same pad starts its own beam beside the fading one.
+  the same pad starts its own beam beside the fading one, and both light the body.
+- **The nearest beams are drawn.** At most 24 beams are drawn at once, the 24 nearest you, so on a big transport the
+  pads beside you keep theirs.
 - **You are told only your end.** A player near one pad is never sent where the other end is, nor which ship it is on.
 
 ## The hologram and landing markers (T6 to T8)
