@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import net.fabricmc.fabric.api.client.model.loading.v1.PreparableModelLoadingPlugin;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -51,6 +52,46 @@ final class AnnihilatorRenderer {
 
 
     record Frame(String clip, float seconds, int brightness) { }
+
+    /** What one drawing of a holder's rig last showed, so a clip that starts anywhere takes over from there. */
+    static final class Playing {
+        /** Clips still fading under a fade: further back than this nothing of them shows. */
+        private static final int DEEPEST = 4;
+
+        private String action = "";
+        private Frame shown;
+        private AnnihilatorRig.Leaving under;
+        private AnnihilatorRig.Leaving left;
+        private double since;
+        private float over;
+
+        /** Notes what is about to be drawn; a new action starts from whatever the last one was showing. */
+        AnnihilatorRig.Leaving play(String next, boolean struck, Frame frame, double now) {
+            if (!action.equals(next)) {
+                left = shown == null ? null
+                        : new AnnihilatorRig.Leaving(shown.clip, shown.seconds, 1, cut(under, DEEPEST));
+                since = now;
+                // A shot throws the vents open. Anything else is the mechanism settling.
+                over = struck ? 1.6f : 5;
+                action = next;
+            }
+            shown = frame;
+            under = leaving(now);
+            return under;
+        }
+
+        /** What is still fading at a moment, which may be ahead of the frame being drawn. */
+        AnnihilatorRig.Leaving leaving(double now) {
+            float t = left == null ? 1 : (float) Math.max(0, (now - since) / over);
+            return t >= 1 ? null : new AnnihilatorRig.Leaving(left.clip(), left.seconds(), 1 - t * t * (3 - 2 * t),
+                    left.before());
+        }
+
+        private static AnnihilatorRig.Leaving cut(AnnihilatorRig.Leaving fade, int depth) {
+            return fade == null || depth == 0 ? null : new AnnihilatorRig.Leaving(fade.clip(), fade.seconds(),
+                    fade.weight(), cut(fade.before(), depth - 1));
+        }
+    }
 
     private AnnihilatorRenderer() {
     }
@@ -107,7 +148,13 @@ final class AnnihilatorRenderer {
         Mode mode = MODES[selected.ordinal()];
         Frame pose = motion != null && motion.mode() == selected && motion.kind() == AxEvent.Kind.FIRE
                 ? discharge(mode, motion, motion.age(partial)) : idle(rig, mode, (body.tickCount + partial) / 20);
-        return rig.tip(pose.clip, pose.seconds);
+        var mc = Minecraft.getInstance();
+        Playing playing = WeaponHandling.rig(body, body == mc.player && mc.options.getCameraType().isFirstPerson());
+        return rig.tip(pose.clip, pose.seconds, playing == null ? null : playing.leaving(clock(partial)));
+    }
+
+    private static double clock(float partial) {
+        return PersonalWeaponClientState.now() + (double) partial;
     }
 
     private static Frame discharge(Mode mode, AxEffects.Motion motion, float age) {
@@ -141,10 +188,10 @@ final class AnnihilatorRenderer {
         return new Frame(current.idle, phase, 200 + (int) (48 * Math.sin(2 * Math.PI * phase / duration)));
     }
 
-    static void draw(LivingEntity entity, PoseStack poses, MultiBufferSource buffers, int light, boolean full,
-            float partial) {
+    static void draw(ItemStack stack, LivingEntity entity, PoseStack poses, MultiBufferSource buffers, int light,
+            boolean full, float partial) {
         if (rig != null) {
-            render(AxMode.of(entity.getMainHandItem()), entity, partial, poses, buffers, light, full);
+            render(AxMode.of(stack), entity, partial, poses, buffers, light, full);
         }
     }
 
@@ -157,8 +204,16 @@ final class AnnihilatorRenderer {
         float wave = -10;
         int color = selected.rgb();
         float flare = 0;
+        // A clip that runs on into the next one is one action: it was made to.
+        String action = mode.idle;
+        boolean struck = false;
         if (motion != null && motion.mode() == selected) {
             float age = motion.age(partial);
+            struck = motion.kind() == AxEvent.Kind.FIRE;
+            if (struck || motion.kind() == AxEvent.Kind.SWITCH && age < 8
+                    || motion.kind() == AxEvent.Kind.CHARGE && age < motion.charge() + 4) {
+                action = motion.kind() + " " + motion.start();
+            }
             if (motion.kind() == AxEvent.Kind.SWITCH && age < 8) {
                 boolean reverse = selected.step(1) == motion.previous();
                 String clip = reverse ? MODES[motion.previous().ordinal()].change : mode.change;
@@ -177,28 +232,37 @@ final class AnnihilatorRenderer {
                 flare = t * t * .24f;
             } else if (motion.kind() == AxEvent.Kind.FIRE) {
                 sample = discharge(mode, motion, age);
+                if (sample.clip.equals(mode.idle)) {
+                    // Cooled down: the next round slides in rather than appearing.
+                    action = mode.idle;
+                    struck = false;
+                }
                 flare = .72f * (float) Math.exp(-age * .32);
             }
         } else if (full && selected == AxMode.PENETRATOR && PersonalWeaponClientState.ticksSinceEquip() < 16) {
             sample = new Frame("AN_Deploy", rig.duration("AN_Deploy")
                     * (PersonalWeaponClientState.ticksSinceEquip() + partial) / 16, 210);
+            action = sample.clip;
         }
+        Playing playing = entity == null ? null : WeaponHandling.rig(entity, full);
+        var leaving = playing == null ? null : playing.play(action, struck, sample, clock(partial));
         VertexConsumer buffer = buffers.getBuffer(atlas);
         int rgb = mix(0, color, sample.brightness / 255f);
         float sweep = wave;
         float flash = flare;
         boolean launched = sample.clip.equals("AN_Launch");
-        float heat = AxEffects.heat(entity);
+        float heat = entity == null ? 0
+                : (float) Math.max(0, Math.min(1, WeaponHandling.third(entity, partial).heat()));
         float heating = Math.max(0, (heat - .34f) / .66f);
         float glowLevel = Math.max(flash, heating);
         int reflected = Math.max(light & 255, (int) (134 + 106 * glowLevel)) | light & 0xffff0000;
-        rig.sample(poses, sample.clip, sample.seconds, heating, (name, mesh) -> {
+        rig.sample(poses, sample.clip, sample.seconds, leaving, heating, (name, mesh) -> {
             if (!launched || !name.equals("Super_Torpedo")) {
                 lit(buffer, poses.last(), full ? mesh.full() : mesh.reduced(), reflected);
             }
         });
         VertexConsumer glow = buffers.getBuffer(emission);
-        rig.sample(poses, sample.clip, sample.seconds, heating, (name, mesh) -> {
+        rig.sample(poses, sample.clip, sample.seconds, leaving, heating, (name, mesh) -> {
             if (launched && name.equals("Super_Torpedo")) {
                 return;
             }
@@ -209,7 +273,7 @@ final class AnnihilatorRenderer {
             if (name.startsWith("Vent_") && heating > 0) {
                 float temperature = heating * (.8f + .2f
                         * (float) Math.sin(time * 8 - name.charAt(name.length() - 1)));
-                int hot = mix(0x30120b, heat == 1 ? 0xff5721 : 0xff9136, temperature);
+                int hot = mix(0x30120b, heat > .99f ? 0xff5721 : 0xff9136, temperature);
                 PhaserMeshRenderer.emit(glow, poses.last().pose(), poses.last().normal(), level,
                         0, level.litTriangles(), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY,
                         hot, .3125f, .75f);

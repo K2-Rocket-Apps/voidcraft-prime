@@ -280,8 +280,49 @@ open question 2 (handheld fire breaks ordinary terrain). Ship beams already defe
 unchanged (spawn protection for non-operators on a server, Adventure mode, the world border).
 `ProductionMaterialCatalogTest.ordinaryTerrainFallsToTheHandheldSettingsTheOwnerExpects` pins the table.
 
+## Amendment 4 (how the weapon moves)
+
+The owner reported that the AX-07 was not smooth, that the other guns moved in jerks, and that a holder seen from
+outside looked wild. The poses of Amendment 2 were right and are kept. What moved a weapon between them was not:
+
+- First person read the walk and the turn once a tick, so the weapon was animated at 20 frames a second whatever the
+  frame rate. The AX-07's own springs were joined by straight lines between ticks, and its sway read a turn that is
+  always zero for the local player.
+- A shot restarted the recoil from rest, partway through a tick, so each shot put the weapon somewhere else at once.
+- Aim, sprint and the thermal trip were ramps or switches. Seen from outside, the weapon bobbed about three times as
+  fast as the legs, and other players' weapons were never raised, only there.
+- Vanilla's hand bob and camera lag were added on top of the weapon's own.
+- The AX-07's rig went from one clip to the next without regard to where the parts were: vents by 68 degrees and
+  rotors by half a turn in one frame.
+
+`WeaponMotion` now moves all three weapons, in first person and in everybody's view of them. Each thing a holder can
+do is the goal of a critically damped or lightly underdamped spring, solved exactly, so it can be read at any moment
+of a tick and has no corner at the next. A tick only moves goals. A shot adds speed to a spring from where the last
+drawn frame left it, and never places it. `WeaponHandling` keeps one for each holder within 96 blocks, by entity id, so
+it outlives a respawn. What is in a hand can change between two ticks (the mouse wheel, another player's equipment), so
+`HeldWeapon` is told before every frame: a weapon drawn starts below the view in that frame, and one put away goes
+down from where it was. The pistol, the
+rifle and the AX-07 differ by weight (`WeaponMotion.Feel`) and by pose.
+
+- Steps follow the camera's stride in first person and the legs from outside. They move a braced weapon a little and
+  never turn it off the look.
+- A shot from the hip brings the muzzle onto the look first and holds it there for 16 ticks.
+- A gun is drawn from the hand pass as it was before vanilla's bob and lag, for all three. Anything else in the hands,
+  such as a torch beside a pistol, keeps them. The world is still drawn through vanilla's bob, so a beam's origin is
+  taken back through it to stay on the muzzle.
+- Reduced motion stops the steps, sway and breathing in the holder's own view. The View Bobbing option stops the steps.
+- The hold of a left-handed player is a mirror image. Which way they turn and step is not mirrored with it.
+- A pistol's other hand comes up to it when aiming, in both views.
+- The AX-07 leans the same way from outside as in the holder's own hands; from outside it leaned the other way.
+- The AX-07's clips take over from the frame the last one showed: 1.6 ticks into a shot, 5 otherwise.
+- The AX-07's camera shake follows the weapon's own blow and recovery in place of a 10.8 Hz roll.
+
+Nothing here is sent, stored or read by the server.
+
 ## Verification
 
+- `HeldWeaponTest`: changing weapons between two ticks. `WeaponMotionTest`: ten seconds of everything a holder does, at 240 frames a second, for each weapon in both views:
+  no frame turns or moves it further than a hand could. `verification/gun-motion` measures the same in the real client.
 - `PersonalEnergyMathTest`, `BodyInterceptionTest` (model); `PersonnelInterceptionTest`, `PersonalWeaponSystemTest`,
   `WeaponSystemFireTest` (domain); `PersonalWeaponPoseTest`, `PhaserHoldTest`, `PersonalSightTest` (client);
   `ClientAssetCompletenessTest` (every item,

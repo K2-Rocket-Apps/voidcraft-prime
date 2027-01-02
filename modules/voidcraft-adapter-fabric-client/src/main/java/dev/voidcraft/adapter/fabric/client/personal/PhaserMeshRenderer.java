@@ -160,14 +160,18 @@ public final class PhaserMeshRenderer implements BuiltinItemRendererRegistry.Dyn
             state = PersonalEnergyMath.advance(state, tuning, now);
         }
         var shot = holder == null ? null : PersonalWeaponClientState.lastShot(holder.getId());
-        double age = shot == null ? 100 : PersonalWeaponClientState.now() - shot.tick() + partialTick;
+        double age = shot == null ? 100 : PersonalWeaponClientState.now() - shot.at() + partialTick;
         var maximum = tuning.shot(dev.voidcraft.model.personal.PersonalFireSetting.MAXIMUM).orElseThrow();
         double strength = shot == null ? 0 : .5 + .5 * shot.energy() / maximum.energyEu();
-        double heat = Math.min(1, (double) state.heat() / tuning.tripHeat());
-        var motion = PhaserActuation.sample(age, strength, heat, state.tripped(), rifle);
+        // The stack says so 20 times a second, and a shot heats it all at once. In the hand it glows up and down.
+        var handling = holder == null ? null : WeaponHandling.third(holder, partialTick);
+        double heat = handling == null ? Math.min(1, (double) state.heat() / tuning.tripHeat())
+                : Math.max(0, Math.min(1, handling.heat()));
+        double tripped = handling == null ? state.tripped() ? 1 : 0 : Math.max(0, Math.min(1, handling.trip()));
+        var motion = PhaserActuation.sample(age, strength, heat, tripped, rifle);
         int color = PersonalBeamStyles.of(tuning.family(), state.setting()).glowColorArgb();
         int active = mix(color, 0xffffff, motion.flash());
-        int vent = mix(active, 0xff3614, state.tripped() ? 1 : heat * heat);
+        int vent = mix(active, 0xff3614, Math.max(tripped, heat * heat));
         int bounce = (int) ((fullDetail ? 76 : 42) + motion.flash() * 162);
         int spill = Math.max(light & 65535, bounce) | (light & 0xffff0000);
         drawPart(buffers.getBuffer(spec.renderType()), poses, rig.base(), fullDetail, spill, overlay,

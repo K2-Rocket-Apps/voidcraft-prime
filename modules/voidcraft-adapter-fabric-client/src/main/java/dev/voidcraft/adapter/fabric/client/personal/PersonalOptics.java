@@ -104,7 +104,7 @@ public final class PersonalOptics {
         if (family == null || player == null) {
             return 0.0;
         }
-        return PhaserHold.scoped(family, PersonalWeaponClient.blends(player.getId(), partialTick)[0]);
+        return PhaserHold.scoped(family, WeaponHandling.aim(player, partialTick));
     }
 
     /**
@@ -120,7 +120,7 @@ public final class PersonalOptics {
         PersonalWeaponFamily family = heldInFirstPerson();
         LocalPlayer player = Minecraft.getInstance().player;
         if (family != null && player != null) {
-            double aim = PersonalWeaponClient.blends(player.getId(), partialTick)[0];
+            double aim = WeaponHandling.aim(player, partialTick);
             target = PersonalSight.magnification(family, aim, PhaserHold.scoped(family, aim), rifleZoom());
         }
         long now = System.nanoTime();

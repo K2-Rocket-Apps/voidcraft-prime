@@ -110,9 +110,9 @@ class PhaserMeshTest {
 
     @Test
     void actuatorSettlesAndVentsFollowHeat() {
-        var cold = PhaserActuation.sample(100, 0, 0, false, false);
-        var fired = PhaserActuation.sample(1, 1, 0, false, false);
-        var hot = PhaserActuation.sample(100, 0, .6, true, true);
+        var cold = PhaserActuation.sample(100, 0, 0, 0, false);
+        var fired = PhaserActuation.sample(1, 1, 0, 0, false);
+        var hot = PhaserActuation.sample(100, 0, .6, 1, true);
         assertEquals(0, cold.slide(), 1e-6);
         assertEquals(0, cold.open(), 1e-6);
         assertTrue(fired.slide() > .25 && fired.flash() > .2);
