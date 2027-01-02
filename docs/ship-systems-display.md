@@ -180,7 +180,13 @@ display with the same tabs, keys, camera and data, drawn in the look of the holo
 - the table's light turns to the alert's colour while the ship's condition is WARNING or worse;
 - the Overview lists every station with the one line that matters most about it;
 - the Sensors page names each sensor fitted, what it finds and why one is not working. A ship whose
-  arrays are all destroyed, dark or unpowered reads Blind, never "0 contacts";
+  arrays are all destroyed, dark or unpowered reads Blind, never "0 contacts". An array whose health
+  reads exactly its least working health is "at health limit": the display cannot tell it from one
+  just under, so it is never counted as seeing, and a ship with nothing better reads "No array sure to
+  work" with a dash on the Sensors chip;
+- on a very large hull the feed lists only part of her components. Counts taken from that list say
+  so ("Listed engines 4/4 ok", "listed arms", "Seeing · 2/3 listed"), and no weapon listed reads
+  "arms unlisted", not unarmed;
 - the foot of the screen holds keys: Q and E for the page before and after, O for the Overview, I for
   the cutaway, ] and [ for a deck up and down, F for the ship alone, and H for the first layout. A
   key that can do nothing now is dark.

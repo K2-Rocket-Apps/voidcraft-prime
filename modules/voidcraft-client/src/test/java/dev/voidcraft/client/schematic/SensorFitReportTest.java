@@ -90,7 +90,8 @@ class SensorFitReportTest {
         assertEquals(Optional.of(Fault.UNPOWERED),
                 SensorFitReport.faultOf(Kind.SEARCH_ARRAY, row(0, 1_000, Optional.empty())));
         // The search array sweeps down to a fifth of its health, the survey array down to three tenths.
-        assertEquals(Optional.empty(), SensorFitReport.faultOf(Kind.SEARCH_ARRAY, row(0, 200, fed(1_000))));
+        assertEquals(Optional.empty(), SensorFitReport.faultOf(Kind.SEARCH_ARRAY, row(0, 210, fed(1_000))));
+        assertEquals(Optional.of(Fault.AT_LIMIT), SensorFitReport.faultOf(Kind.SEARCH_ARRAY, row(0, 200, fed(1_000))));
         assertEquals(Optional.of(Fault.DAMAGED), SensorFitReport.faultOf(Kind.SEARCH_ARRAY, row(0, 190, fed(1_000))));
         assertEquals(Optional.of(Fault.DAMAGED), SensorFitReport.faultOf(Kind.SURVEY_ARRAY, row(0, 290, fed(1_000))));
         assertEquals(Optional.of(Fault.OFF_LINE), SensorFitReport.faultOf(Kind.SEARCH_ARRAY,
@@ -105,9 +106,124 @@ class SensorFitReportTest {
     @Test
     @DisplayName("a warp scanner reads at half its health or more, and a wreck of none is destroyed")
     void warpRule() {
-        assertEquals(Optional.empty(), SensorFitReport.faultOf(Kind.WARP_SCANNER, row(0, 500, fed(1_000))));
+        assertEquals(Optional.empty(), SensorFitReport.faultOf(Kind.WARP_SCANNER, row(0, 510, fed(1_000))));
+        assertEquals(Optional.of(Fault.AT_LIMIT), SensorFitReport.faultOf(Kind.WARP_SCANNER, row(0, 500, fed(1_000))));
         assertEquals(Optional.of(Fault.DAMAGED), SensorFitReport.faultOf(Kind.WARP_SCANNER, row(0, 490, fed(1_000))));
         assertEquals(Optional.of(Fault.DESTROYED), SensorFitReport.faultOf(Kind.WARP_SCANNER, row(0, 0, fed(1_000))));
+    }
+
+    @Test
+    @DisplayName("a health fed exactly at the least is at its limit in every kind and class, a step off it is not")
+    void atTheLimit() {
+        for (Kind kind : Kind.values()) {
+            for (ComponentGrade grade : ComponentGrade.values()) {
+                int least = kind.leastHealthPermille(grade);
+                String name = kind + " " + grade;
+                assertEquals(Optional.of(Fault.AT_LIMIT), SensorFitReport.faultOf(kind, graded(least, grade)), name);
+                assertEquals(Optional.empty(), SensorFitReport.faultOf(kind, graded(least + 10, grade)), name);
+                assertEquals(Optional.of(Fault.DAMAGED), SensorFitReport.faultOf(kind, graded(least - 10, grade)),
+                        name);
+                // Unpowered is certain, so it is named before a health that only may be too little.
+                assertEquals(Optional.of(Fault.UNPOWERED), SensorFitReport.faultOf(kind,
+                        new SystemsComponentRow(0, cell(0), least, ComponentOperatingState.OPERATIONAL, fed(0),
+                                grade)), name);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("an array at its limit is said so, is not counted as seeing, and leaves her uncertain, not blind")
+    void atTheLimitIsNeverProof() {
+        SensorFitReport edge = report(List.of(SEARCH), List.of(row(0, 200, fed(1_000))), 0, report());
+        assertEquals(Picture.UNCERTAIN, edge.picture());
+        assertEquals(Optional.empty(), edge.blindBy(), "she may see, so she is not called blind");
+        assertEquals(ConsoleState.WARNING, edge.headline().state());
+        assertEquals("voidcraft.captain.sensors.uncertain", edge.headline().text().key());
+        assertEquals(0, fit(edge, Kind.SEARCH_ARRAY).working());
+        assertEquals(1, fit(edge, Kind.SEARCH_ARRAY).faults().get(Fault.AT_LIMIT));
+        assertTrue(rowKeys(edge.sections()).contains("voidcraft.captain.sensors.fault.at_limit"));
+        assertEquals(ConsoleState.WARNING, Fault.AT_LIMIT.state());
+        assertFalse(saysNoContacts(edge));
+        assertEquals("voidcraft.systems.chip.dash", edge.chip().value().key());
+
+        SensorFitReport oneSure = report(List.of(SEARCH, SURVEY),
+                List.of(row(0, 200, fed(1_000)), row(1, 1_000, fed(1_000))), 0, report());
+        assertEquals(Picture.SEEING, oneSure.picture());
+        assertEquals(List.of(1, 2), oneSure.headline().text().args(), "the one at its limit is not counted working");
+        assertEquals(ConsoleState.WARNING, oneSure.headline().state());
+        assertEquals(0, fit(oneSure, Kind.SEARCH_ARRAY).weakened(), "an array at its limit is not a weakened sweep");
+
+        SensorFitReport limitAndDead = report(List.of(SEARCH), List.of(row(0, 200, fed(1_000)),
+                new SystemsComponentRow(0, cell(0), 0, ComponentOperatingState.DESTROYED, Optional.empty())), 0,
+                report());
+        assertEquals(Picture.UNCERTAIN, limitAndDead.picture(), "one that may work keeps her from reading blind");
+    }
+
+    @Test
+    @DisplayName("an uncertain or unlisted picture with nothing held never reads as an empty sky, in rows or chip")
+    void uncertainIsNotAnEmptySky() {
+        SensorFitReport capped = report(List.of(SEARCH), List.of(row(0, 1_000, fed(0))), 40, report());
+        SensorFitReport edge = report(List.of(SEARCH), List.of(row(0, 200, fed(1_000))), 0, report());
+        SensorFitReport unlisted = report(List.of(REACTOR), List.of(row(0, 1_000, fed(1_000))), 40, report());
+        for (SensorFitReport report : List.of(capped, edge, unlisted)) {
+            String name = report.picture().name();
+            Set<String> rows = keys(report.contactRows());
+            assertFalse(rows.contains("voidcraft.systems.contacts.none"), name + " says the sky is empty: " + rows);
+            assertTrue(rows.contains("voidcraft.captain.sensors.holds_none"), name + ": " + rows);
+            assertTrue(report.contactRows().stream().noneMatch(row -> row.state() == ConsoleState.NORMAL),
+                    name + " draws nothing held as all well");
+            assertEquals("voidcraft.systems.chip.dash", report.chip().value().key(), name + " shows a figure");
+            assertFalse(report.chip().state() == ConsoleState.NORMAL, name);
+        }
+        assertEquals(Picture.UNCERTAIN, capped.picture());
+        assertEquals(Picture.NOT_LISTED, unlisted.picture());
+
+        // What the report holds is still said, as the report's own figure.
+        ScienceProjection one = OverlayFixtures.report().with(OverlayFixtures.contact(1).build()).build();
+        SensorFitReport unlistedHolding = report(List.of(REACTOR), List.of(row(0, 1_000, fed(1_000))), 40,
+                Optional.of(one));
+        assertEquals(List.of(1), unlistedHolding.chip().value().args());
+        assertTrue(keys(unlistedHolding.contactRows()).contains("voidcraft.captain.sensors.held"));
+        SensorFitReport cappedHolding = report(List.of(SEARCH), List.of(row(0, 1_000, fed(0))), 40, Optional.of(one));
+        assertTrue(keys(cappedHolding.contactRows()).contains("voidcraft.captain.sensors.held"));
+        assertEquals("voidcraft.systems.chip.dash", cappedHolding.chip().value().key(),
+                "no listed array works, so the chip makes no count of what she watches");
+    }
+
+    @Test
+    @DisplayName("on a capped list the seeing figure says it is of the listed arrays")
+    void seeingOfTheListed() {
+        SensorFitReport whole = report(List.of(SEARCH), List.of(row(0, 1_000, fed(1_000))), 0, report());
+        assertEquals("voidcraft.captain.sensors.seeing", whole.headline().text().key());
+        SensorFitReport capped = report(List.of(SEARCH), List.of(row(0, 1_000, fed(1_000)), row(0, 1_000, fed(0))),
+                12, report());
+        assertEquals(Picture.SEEING, capped.picture());
+        assertEquals("voidcraft.captain.sensors.seeing_listed", capped.headline().text().key());
+        assertEquals(List.of(1, 2), capped.headline().text().args());
+    }
+
+    @Test
+    @DisplayName("the display's chips keep their order and only the Sensors chip is this report's")
+    void onChips() {
+        ShipSystemsProjection systems = projection(List.of(SEARCH), List.of(row(0, 1_000, fed(0))), 0);
+        List<SystemsDisplayChips.Chip> display = SystemsDisplayChips.of(systems, new int[0], Optional.of(0));
+        SensorFitReport blind = SensorFitReport.of(Optional.of(systems), Optional.empty(), report());
+        List<SystemsDisplayChips.Chip> shown = blind.onChips(display);
+        assertEquals(display.size(), shown.size());
+        int sensors = 0;
+        for (int i = 0; i < display.size(); i++) {
+            assertEquals(display.get(i).mode(), shown.get(i).mode());
+            if (display.get(i).mode() == SystemsDisplayMode.SENSORS) {
+                sensors++;
+                assertEquals("voidcraft.systems.chip.count", display.get(i).value().key(),
+                        "the display's own chip counts contacts, which reads 0 for a blind ship");
+                assertEquals(blind.chip(), shown.get(i));
+                assertEquals("voidcraft.systems.chip.dash", shown.get(i).value().key());
+            } else {
+                assertEquals(display.get(i), shown.get(i));
+            }
+        }
+        assertEquals(1, sensors);
     }
 
     @Test
@@ -279,6 +395,9 @@ class SensorFitReportTest {
         reports.add(report(List.of(SEARCH), List.of(row(0, 1_000, fed(0))), 0, Optional.of(busy)));
         reports.add(report(List.of(SEARCH), List.of(row(0, 1_000, fed(0))), 2, Optional.of(busy)));
         reports.add(report(List.of(SEARCH), List.of(row(0, 1_000, fed(1_000))), 0, report()));
+        reports.add(report(List.of(SEARCH), List.of(row(0, 1_000, fed(1_000))), 5, report()));
+        reports.add(report(List.of(SEARCH), List.of(row(0, 200, fed(1_000))), 0, report()));
+        reports.add(report(List.of(REACTOR), List.of(row(0, 1_000, fed(1_000))), 1, report()));
         for (SensorFitReport report : reports) {
             for (Section section : report.sections()) {
                 SystemsFixtures.collectMissing(section.title(), lang, missing);
@@ -313,6 +432,10 @@ class SensorFitReportTest {
 
     static SystemsComponentRow row(int type, int health, Optional<SystemsPowerFeed> power) {
         return new SystemsComponentRow(type, cell(type), health, ComponentOperatingState.OPERATIONAL, power);
+    }
+
+    private static SystemsComponentRow graded(int health, ComponentGrade grade) {
+        return new SystemsComponentRow(0, cell(0), health, ComponentOperatingState.OPERATIONAL, fed(1_000), grade);
     }
 
     static Optional<SystemsPowerFeed> fed(int servedPermille) {

@@ -6,7 +6,7 @@ works the console from a list of steps, photographing it as it goes. It is evide
 here ships: `playtest.init.gradle` compiles `CaptainPlaytest.java.txt` beside the mod for that one run.
 
 ```powershell
-# The second console (ADR-0084's ship on the light table), every page, hurt and whole.
+# The second console (ADR-0208's ship on the light table), every page, hurt and whole.
 verification\captain-holo\playtest.ps1
 # The first console, the same steps.
 verification\captain-holo\playtest.ps1 -Layout classic

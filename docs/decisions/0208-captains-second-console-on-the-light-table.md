@@ -22,19 +22,29 @@ ADR-0084's first hologram.
 the alert's colour while the ship's condition is WARNING or worse, and back when it clears. A wave
 runs out across it when a condition gets worse, and a hit crosses the shield from the face it struck.
 Reduced motion stands her there at once and stops the turning, the sweep and the breathing. Reduced
-flash holds the light steady.
+flash holds the light steady: the alarm does not breathe, the ground's light stands still, no wave runs
+from a hit, and a collapsed shield face's cells stay lit instead of switching on and off.
 
 ## The Sensors page says what she is fitted with
 
 `SensorFitReport` reads the ship's own component rows and names every sensor fitted, what it finds,
 and why one is not working: destroyed, off line, too damaged or unpowered. The least healths are the
-server's (`SensorFitRulesTest` holds the two tables together). A ship with no working array reads
-Blind, never "0 contacts", because nothing seen and nothing looking are different facts. Where the
-server cut the component list short the page says the list is short and does not call her blind.
+server's (`SensorFitRulesTest` holds the two tables together, and the warp scanner's to the rule the
+server reads it by). A ship with no working array reads Blind, never "0 contacts", because nothing
+seen and nothing looking are different facts.
 
-The Captain's seat is not sent the sensors' modes, their heat, or the other stations' own feeds, and
-this decision does not widen that. The page says the modes are not sent here. The station lines on
-the Overview come from the whole-ship feed the seat already has, or read No report.
+The feed rounds health to the nearest 10 permille and the server compares the true health, so a
+sensor fed exactly at its least health may be just under it. It is said to be at its health limit,
+drawn as a warning, and never counted as working; nothing is added to the wire for it. A ship whose
+only arrays are at their limit, or whose listed arrays are all down on a component list the server
+cut short, reads "No array sure to work": not blind, because one may work, and not an empty sky, so
+its contact lines say the report holds nothing and its chip shows a dash. On a list cut short, every
+count taken from it says it is of the listed parts.
+
+The Captain's seat is not sent the sensors' modes or their heat, and this decision does not widen
+that. The page says the modes are not sent here. Each station line on the Overview is taken from that
+station's own detail when the seat is sent it, which by default it is not (the Captain's role is
+granted command and the main viewer), from the whole-ship feed otherwise, or reads No report.
 
 ## Consequences
 

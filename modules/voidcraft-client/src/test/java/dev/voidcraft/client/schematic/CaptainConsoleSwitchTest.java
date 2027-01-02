@@ -46,6 +46,44 @@ class CaptainConsoleSwitchTest {
     }
 
     @Test
+    @DisplayName("a held swap key swaps once, and again only after it is let go")
+    void heldSwapKeySwapsOnce() {
+        CaptainConsoleSwap swap = new CaptainConsoleSwap();
+        assertTrue(swap.pressed(), "the first press swaps");
+        swap.swapping(false);
+        assertFalse(swap.opened(), "a swap from the ship opens on the ship");
+        for (int repeat = 0; repeat < 5; repeat++) {
+            assertFalse(swap.pressed(), "the key still held in the console just opened does not swap back");
+        }
+        swap.released();
+        assertTrue(swap.pressed(), "a new press swaps again");
+    }
+
+    @Test
+    @DisplayName("a console opened afresh starts with the key up, though it was let go while no console was open")
+    void freshOpenForgetsTheKey() {
+        CaptainConsoleSwap swap = new CaptainConsoleSwap();
+        assertTrue(swap.pressed());
+        // The console closed with H down, and H was let go before another opened.
+        assertFalse(swap.opened());
+        assertTrue(swap.pressed(), "the first press in a fresh console swaps");
+    }
+
+    @Test
+    @DisplayName("the crew page survives a swap, and only the swap's own console opens on it")
+    void crewPageSurvivesASwap() {
+        CaptainConsoleSwap swap = new CaptainConsoleSwap();
+        assertTrue(swap.pressed());
+        swap.swapping(true);
+        assertTrue(swap.opened(), "the console a swap opens shows the crew the other was showing");
+        assertFalse(swap.pressed(), "and H is still known to be down there");
+        assertFalse(swap.opened(), "a console opened afresh after it starts on the ship");
+        swap.swapping(true);
+        swap.swapping(false);
+        assertFalse(swap.opened(), "the last swap's page is the one carried");
+    }
+
+    @Test
     @DisplayName("the pages are the display's modes in their tab order, then the viewer and the crew")
     void pageOrder() {
         List<Optional<SystemsDisplayMode>> modes = new ArrayList<>();
