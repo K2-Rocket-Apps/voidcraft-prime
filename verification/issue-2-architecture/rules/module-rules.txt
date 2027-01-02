@@ -382,6 +382,9 @@ forbid voidcraft-adapter-vs-client     net.minecraft.server SERVER_TYPE_IN_CLIEN
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.PackType
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.ResourceManager
 permit voidcraft-adapter-fabric-client net.minecraft.server.packs.resources.Resource
+# A woven-class test makes the client's own game objects, whose static state needs the shared bootstrap every
+# client runs at start; it lives in net.minecraft.server but loads no server-only type.
+permit-test voidcraft-adapter-fabric-client net.minecraft.server.Bootstrap
 # ... and the mirror image: a server-side module that names client-only types
 # will classload them on a dedicated server.
 forbid voidcraft-adapter-vs            net.minecraft.client CLIENT_TYPE_ON_SERVER

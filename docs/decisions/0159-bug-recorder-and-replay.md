@@ -24,7 +24,12 @@ fire results go to the seat. Nothing joins them to the press that caused them, a
 
 The client records actions inside `ClientPacketListener.send`, immediately before the call to
 `Connection.send` (#1108). A held player can send a pose packet from a method-entry hook before
-a click. Tagging the click after that nested send keeps each tag next to its own packet. A console press is a
+a click. Tagging the click after that nested send keeps each tag next to its own packet. At the method's head the
+order of the two hooks was the mixin configuration's, and the recorder's ran first: the report's tag left between the
+click's tag and the click, and the server, which keeps one pending tag a player, joined the press to the report.
+`ConsolePressTagRegistrationTest` (`registryTest`) sends clicks through the woven `ClientPacketListener.send` and
+checks that the last tag to leave ahead of each click is its own; `ServerBugTraceTest` pins that a press takes the
+last tag. A console press is a
 `ServerboundContainerButtonClickPacket` (container id and button id, the same id the console's own code switches
 on), a console opened is a `ServerboundUseItemOnPacket` (its exact hit, with the player's position and look), and
 every other Voidcraft input is a `voidcraft:` payload or a command. Recording the packet rather than the widget means
