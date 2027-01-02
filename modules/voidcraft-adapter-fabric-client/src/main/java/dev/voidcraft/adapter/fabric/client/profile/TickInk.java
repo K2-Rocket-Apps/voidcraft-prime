@@ -59,6 +59,11 @@ final class TickInk {
         return tr("family." + family.name().toLowerCase(Locale.ROOT));
     }
 
+    /** A family's name where there is little room for it. */
+    static Component brief(SystemFamily family) {
+        return tr("brief." + family.name().toLowerCase(Locale.ROOT));
+    }
+
     static Component name(TickBoard.Line line) {
         return line.work() == null ? name(line.family()) : name(line.work());
     }

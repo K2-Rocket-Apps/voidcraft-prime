@@ -336,16 +336,24 @@ final class OverlayPainter {
                 boolean pinned) {
             if (g != null) {
                 if (most > 0.0) {
+                    if (shadow) {
+                        TickShapes.box(g, PAD, y + 8.5, PAD + inner, y + 10.5, 0x90081420);
+                    }
                     TickShapes.meter(g, PAD, y + 9.0, inner, milliseconds / most, TickInk.VOIDCRAFT);
                 }
                 if (pinned) {
                     TickInk.pin(g, PAD + 1.5, y + 0.5, TickInk.TEXT);
                 } else if (family != null) {
-                    SystemIcon.draw(g, family, PAD, y - 1.0, 1.0, TickInk.argb(0xFF, TickInk.LIGHT));
+                    if (shadow) {
+                        SystemIcon.draw(g, family, PAD + 1.0, y, 1.0, 0xC0101820);
+                    }
+                    SystemIcon.draw(g, family, PAD, y - 1.0, 1.0, shadow ? TickInk.TEXT
+                            : TickInk.argb(0xFF, TickInk.LIGHT));
                 } else if (ship != null) {
                     ShipPicture.draw(g, ship, PAD - 1, y - 1, 16);
                 }
-                int room = inner - INDENT - TickInk.valueWidth(settings.units()) - 2;
+                // A figure seldom fills its column; a long name may have what it leaves.
+                int room = inner - INDENT - TickInk.valueWidth(settings.units()) + 4;
                 TickInk.text(g, name, PAD + INDENT, y, room, ink, shadow);
                 TickInk.value(g, milliseconds, settings.units(), PAD + inner, y, ink, shadow);
             }

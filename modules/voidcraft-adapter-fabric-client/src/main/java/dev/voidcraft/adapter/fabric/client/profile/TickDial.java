@@ -8,9 +8,10 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 
 /**
- * One server tick as one turn of a dial: 50 ms all the way round, from twelve o'clock. Minecraft's arc comes first, then
- * Valkyrien Skies', then Voidcraft's, and the dark rest of the ring is time nobody needed. The needle stands where the
- * tick ends; when it comes round past the top, the server is slowing down.
+ * One server tick as one turn of a dial: 50 ms all the way round, from twelve o'clock. Minecraft's arc comes first,
+ * then Valkyrien Skies', then Voidcraft's, and the dark rest of the ring is time nobody needed. The needle stands where
+ * the tick ends. Once a tick takes longer than 50 ms the whole turn is that tick, and a red mark shows where the 50 ms
+ * were up.
  */
 final class TickDial {
 
@@ -48,7 +49,10 @@ final class TickDial {
             boolean bare) {
         double whole = Math.max(TickInk.TICK_MS, spent.totalMs());
         double pixel = 1.0 / (2.0 * Math.PI * outer);
-        TickShapes.arc(g, x, y, inner, outer, 0.0, 1.0, bare ? 0x90081420 : TickInk.argb(0x16, 0xFFFFFF));
+        if (bare) {
+            TickShapes.arc(g, x, y, 0.0, outer + 5.0, 0.0, 1.0, 0xA0081420);
+        }
+        TickShapes.arc(g, x, y, inner, outer, 0.0, 1.0, TickInk.argb(0x16, 0xFFFFFF));
         if (outer >= 30.0) {
             TickShapes.arc(g, x, y, inner - 2.5, inner - 2.0, 0.0, 1.0, TickInk.argb(0x38, TickInk.LIGHT));
         }

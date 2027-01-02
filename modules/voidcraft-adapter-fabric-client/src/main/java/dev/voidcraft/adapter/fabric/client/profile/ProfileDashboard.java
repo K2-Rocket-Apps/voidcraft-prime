@@ -38,6 +38,12 @@ final class ProfileDashboard extends Screen {
     private static final int SCROLL = 5;
     /** How far into a row the pin reaches. */
     private static final int PIN = 15;
+    private static final int SYSTEM_ROW = 15;
+    private static final int SYSTEM_INDENT = 14;
+    private static final int SHIP_ROW = 18;
+    private static final int SHIP_INDENT = 30;
+    /** From the end of a short list's times to the end of its percents. */
+    private static final int SHARE = 34;
     private static final TickWork[] WORK = TickWork.values();
 
     private final ProfileHud owner;
@@ -79,13 +85,14 @@ final class ProfileDashboard extends Screen {
             boolean roomy = tall >= 320;
             int inner = wide - 2 * PAD;
             int dial = roomy ? 108 : 72;
-            int column = Math.max(50, Math.min(roomy ? 84 : 72, (inner - dial - 120) / 4));
-            int graph = inner - dial - 4 * column;
+            int beside = inner - dial;
+            int column = Math.min(beside / 4, Math.max(56, Math.min(roomy ? 84 : 72, (beside - 120) / 4)));
+            int graph = beside - 4 * column;
             int band = top + (roomy ? 33 : 27);
             int strip = band + (roomy ? 92 : 62);
             int stripTall = roomy ? 34 : 20;
             return new Plan(left, top, wide, tall, roomy, inner < 400, band, left + PAD + dial, column,
-                    graph >= 110 ? graph : 0, strip, stripTall, strip + stripTall + (roomy ? 15 : 9));
+                    graph >= 90 ? graph : 0, strip, stripTall, strip + stripTall + (roomy ? 15 : 9));
         }
 
         int x() {
@@ -104,7 +111,26 @@ final class ProfileDashboard extends Screen {
 
     /** One line of a list. A peak that is not known is NaN. */
     private record Item(Component name, double ms, double peakMs, boolean chosen, TickWork pin, SystemFamily icon,
-            String ship, Component about, Runnable press) { }
+            String ship, String step, Component about, Runnable press) {
+
+        /** Time that no system and no ship owns. */
+        static Item plain(Component name, double ms) {
+            return new Item(name, ms, Double.NaN, false, null, null, null, null, null, null);
+        }
+
+        static Item system(TickWork work, double ms, double peakMs) {
+            return new Item(TickInk.name(work), ms, peakMs, false, null, SystemFamily.of(work), null, null, null,
+                    null);
+        }
+
+        static Item ship(Component name, String named, double ms, double peakMs, boolean chosen, Runnable press) {
+            return new Item(name, ms, peakMs, chosen, null, null, named, null, null, press);
+        }
+
+        static Item step(String number, Component name, double ms, double peakMs) {
+            return new Item(name, ms, peakMs, false, null, null, null, number, null, null);
+        }
+    }
 
     /** A scrolling list and where it is. */
     static final class Pane {
@@ -112,7 +138,9 @@ final class ProfileDashboard extends Screen {
         int y;
         int width;
         int height;
-        int row = 15;
+        int row;
+        /** The room before each name for its picture. */
+        private int indent;
         private double scroll;
         private List<Item> items = List.of();
 
@@ -121,6 +149,12 @@ final class ProfileDashboard extends Screen {
             y = atY;
             width = atWidth;
             height = Math.max(0, atHeight);
+        }
+
+        private void rows(int tall, int before, List<Item> now) {
+            row = tall;
+            indent = before;
+            items = now;
         }
 
         private void hide() {
@@ -329,6 +363,7 @@ final class ProfileDashboard extends Screen {
             TickInk.text(g, TickInk.tr("of_tick"), at.columns(), y + 41, 120, TickInk.DIM, false);
             return;
         }
+        boolean spelled = font.width(TickInk.tr("dash.of_tick", "100%")) <= at.column() - 2;
         for (int i = 0; i < parts.size(); i++) {
             TickDial.Part part = parts.get(i);
             int x = at.columns() + i * at.column();
@@ -345,8 +380,7 @@ final class ProfileDashboard extends Screen {
             TickInk.sized(g, time, x, y + (roomy ? 19 : 14), size, part.ink(), false);
             TickInk.text(g, "ms", x + (int) (font.width(time) * size) + 1, y + (roomy ? 26 : 17), TickInk.DIM, false);
             String share = Math.round(part.ms() * 100.0 / TickInk.TICK_MS) + "%";
-            Component full = TickInk.tr("dash.of_tick", share);
-            TickInk.text(g, font.width(full) <= at.column() - 4 ? full : TickInk.literal(share), x,
+            TickInk.text(g, spelled ? TickInk.tr("dash.of_tick", share) : TickInk.literal(share), x,
                     y + (roomy ? 38 : 28), at.column(), TickInk.SOFT, false);
             if (roomy) {
                 String rate = String.format(Locale.ROOT, "%.1f", TickBoard.tpsPart(part.ms()));
@@ -429,9 +463,8 @@ final class ProfileDashboard extends Screen {
         int part = tab == Tab.PHASES || at.single() ? at.inner() : at.inner() * 11 / 20;
         first.place(at.x(), y, part, height);
         int from = at.single() ? at.x() : at.x() + part + 20;
-        int header = at.roomy() ? 50 : 24;
+        int header = at.roomy() ? 66 : 36;
         second.place(from, at.lists() + header, at.x() + at.inner() - from, height + 12 - header);
-        first.row = 15;
         List<SliceStrip.Slice> slices = new ArrayList<>();
         switch (tab) {
             case SYSTEMS -> systems(board, overview, slices);
@@ -454,7 +487,7 @@ final class ProfileDashboard extends Screen {
     private static void rest(TickBoard board, double listed, String name, List<SliceStrip.Slice> slices) {
         double whole = board.budget().map(spent -> spent.voidcraftMs() + spent.otherMs()).orElse(0.0);
         if (whole - listed >= 0.005) {
-            slices.add(new SliceStrip.Slice(name, TickInk.tr(name), whole - listed, null, null, false, null));
+            slices.add(SliceStrip.Slice.rest(TickInk.tr(name), TickInk.tr("brief.rest"), whole - listed));
         }
     }
 
@@ -463,7 +496,7 @@ final class ProfileDashboard extends Screen {
         for (TickBoard.Line line : board.allFamilies()) {
             SystemFamily each = line.family();
             listed += line.ms();
-            slices.add(new SliceStrip.Slice(each, TickInk.name(each), line.ms(), each, null, family == each,
+            slices.add(SliceStrip.Slice.family(each, line.ms(), family == each,
                     () -> pick(family == each ? null : each)));
         }
         rest(board, listed, "rest", slices);
@@ -476,24 +509,22 @@ final class ProfileDashboard extends Screen {
                     look(id);
                 }
                 rows.add(new Item(TickInk.name(line), line.ms(), line.peakMs(), id == system, line.work(),
-                        line.family(), null, runs(overview, line.work()), () -> look(id)));
+                        line.family(), null, null, runs(overview, line.work()), () -> look(id)));
             }
         }
-        first.items = rows;
+        first.rows(SYSTEM_ROW, SYSTEM_INDENT, rows);
         List<Item> used = new ArrayList<>();
         TickOverview.Focus focus = focused(overview, FocusKind.SYSTEM, system);
         if (focus != null) {
             for (TickOverview.Ship each : focus.ships()) {
-                used.add(new Item(TickInk.ship(each.id(), each.name()), each.meanUs() / 1000.0,
-                        each.peakUs() / 1000.0, false, null, null, each.name(), null, () -> visit(each.id())));
+                used.add(Item.ship(TickInk.ship(each.id(), each.name()), each.name(), each.meanUs() / 1000.0,
+                        each.peakUs() / 1000.0, false, () -> visit(each.id())));
             }
             if (focus.sharedUs() > 0 || used.isEmpty()) {
-                used.add(new Item(TickInk.tr("dash.no_ship"), focus.sharedUs() / 1000.0, Double.NaN, false, null, null,
-                        null, null, null));
+                used.add(Item.plain(TickInk.tr("dash.no_ship"), focus.sharedUs() / 1000.0));
             }
         }
-        second.row = 18;
-        second.items = used;
+        second.rows(SHIP_ROW, SHIP_INDENT, used);
     }
 
     private void look(int id) {
@@ -550,32 +581,27 @@ final class ProfileDashboard extends Screen {
             boolean chosen = line.id() == ship;
             Component name = TickInk.ship(line.id(), line.name());
             listed += line.ms();
-            slices.add(new SliceStrip.Slice(line.id(), name, line.ms(), null, line.name(), chosen, () -> look(line)));
-            rows.add(new Item(name, line.ms(), line.peakMs(), chosen, null, null, line.name(), null,
-                    () -> look(line)));
+            slices.add(SliceStrip.Slice.ship(line.id(), name, line.name(), line.ms(), chosen, () -> look(line)));
+            rows.add(Item.ship(name, line.name(), line.ms(), line.peakMs(), chosen, () -> look(line)));
         }
         int more = board.shipCount() - lines.size();
         if (more > 0) {
             double others = board.shipsRestMs(SHIPS);
             listed += others;
             Component name = TickInk.tr("more_ships", more);
-            slices.add(new SliceStrip.Slice("more", name, others, null, null, false, null));
-            rows.add(new Item(name, others, Double.NaN, false, null, null, null, null, null));
+            slices.add(SliceStrip.Slice.rest(name, name, others));
+            rows.add(Item.plain(name, others));
         }
         rest(board, listed, "dash.no_ship", slices);
-        first.row = 18;
-        first.items = rows;
+        first.rows(SHIP_ROW, SHIP_INDENT, rows);
         List<Item> systems = new ArrayList<>();
         TickOverview.Focus focus = focused(overview, FocusKind.SHIP, ship);
         if (focus != null) {
             for (TickOverview.Work row : focus.systems()) {
-                TickWork work = WORK[row.id()];
-                systems.add(new Item(TickInk.name(work), row.meanUs() / 1000.0, row.peakUs() / 1000.0, false, null,
-                        SystemFamily.of(work), null, null, null));
+                systems.add(Item.system(WORK[row.id()], row.meanUs() / 1000.0, row.peakUs() / 1000.0));
             }
         }
-        second.row = 15;
-        second.items = systems;
+        second.rows(SYSTEM_ROW, SYSTEM_INDENT, systems);
     }
 
     private void steps(TickBoard board, TickOverview overview, List<SliceStrip.Slice> slices) {
@@ -585,12 +611,13 @@ final class ProfileDashboard extends Screen {
                 .sorted(Comparator.comparingInt(TickOverview.Work::id)).toList()) {
             Component name = TickInk.tr("phase." + phase.id());
             listed += phase.meanUs() / 1000.0;
-            slices.add(new SliceStrip.Slice(phase.id(), name, phase.meanUs() / 1000.0, null, null, false, null));
-            rows.add(new Item(name, phase.meanUs() / 1000.0, phase.peakUs() / 1000.0, false, null, null, null, null,
-                    null));
+            // They run one after another, so they are numbered, and the numbers find a block's row.
+            SliceStrip.Slice slice = SliceStrip.Slice.step(phase.id() + 1, name, phase.meanUs() / 1000.0);
+            slices.add(slice);
+            rows.add(Item.step(slice.step(), name, slice.ms(), phase.peakUs() / 1000.0));
         }
         rest(board, listed, "rest", slices);
-        first.items = rows;
+        first.rows(SYSTEM_ROW, SYSTEM_INDENT + 3, rows);
         second.items = List.of();
     }
 
@@ -655,6 +682,11 @@ final class ProfileDashboard extends Screen {
                 fact(g, x + 3 * each, y + 27, each, runs.getString(), TickInk.tr("dash.runs"));
             }
         }
+        int heading = second.y - 12;
+        TickInk.text(g, TickInk.tr(tab == Tab.SYSTEMS ? "dash.ran_for" : "dash.ran"), x, heading, end - x - 66,
+                TickInk.SOFT, false);
+        TickInk.right(g, "ms", end - 2 - SHARE, heading, TickInk.DIM, false);
+        TickInk.right(g, "%", end - 2, heading, TickInk.DIM, false);
         if (second.items.isEmpty()) {
             TickInk.text(g, TickInk.tr("waiting"), x, second.y + 4, second.width, TickInk.DIM, false);
         }
@@ -681,7 +713,7 @@ final class ProfileDashboard extends Screen {
         int partEnd = full ? right : -1;
         int shareEnd = full ? right - 60 : right;
         int worstEnd = full ? shareEnd - 56 : -1;
-        int meanEnd = full ? worstEnd - 58 : shareEnd - 34;
+        int meanEnd = full ? worstEnd - 58 : shareEnd - SHARE;
         if (pane == first) {
             int y = at.lists();
             TickInk.text(g, heading(), pane.x, y, meanEnd - 46 - pane.x, TickInk.TEXT, false);
@@ -753,8 +785,10 @@ final class ProfileDashboard extends Screen {
             SystemIcon.draw(g, item.icon(), x, line - 1.0, 1.0, TickInk.argb(idle ? 0x60 : 0xFF, TickInk.LIGHT));
         } else if (item.ship() != null) {
             ShipPicture.draw(g, item.ship(), x - 1, y, 27);
+        } else if (item.step() != null) {
+            TickInk.right(g, item.step(), x + 12, line, TickInk.DIM, false);
         }
-        x += item.ship() != null ? 30 : item.icon() != null ? 14 : 0;
+        x += pane.indent;
         if (lit && !pin) {
             about(item.name(), item.about(), item.ms());
         }
