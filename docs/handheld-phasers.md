@@ -82,6 +82,11 @@ the reticle. It marks only what you could see yourself: nothing behind a wall or
 off in the settings screen's Optics row; the switch and the scope's zoom are kept in
 `config/voidcraft-phaser-optics.properties` on your own machine.
 
+The weapon has weight. It trails a turn and catches up, dips when you land, leans into a sidestep and steps in time
+with your feet; a pistol is quick, the AX-07 slow. Firing from the hip brings the muzzle up onto the look and keeps it
+there for a moment, and fast shots build on each other. **View Bobbing** off stops the steps, and the mod's reduced
+motion setting stops the steps, the sway and the breathing in your own view.
+
 ## Every shot is physical
 
 A shot, stun included, is stopped by the first thing on its line: a charged shield face, a polarized hull section, a
@@ -139,6 +144,11 @@ hidden from.
 - Unit: `PhaserHoldTest` (barrels along the look, both hands on the grips across +-45 degrees of pitch, the sight on
   the view axis, the beam's origin on the drawn emitter), `PersonalSightTest` (zoom, field of view, the hand-to-world
   mapping of the emitter).
+- Unit: `WeaponMotionTest` (nothing jumps between two frames at 240 frames a second, for each weapon and both views;
+  the frame rate does not change where it goes; shots add up and stay in the hands), `HeldWeaponTest` (drawing, putting
+  away and swapping between two ticks).
+- Real client: `verification/gun-motion/film.py` (ADR-0149 Amendment 4) plays one script with each weapon in each view,
+  measures how far the weapon turns between two frames, and films it.
 - Real client: `verification/phaser-handling/capture.sh` (ADR-0149 Amendment 2): first person at the hip, aimed,
   firing, scoped at 4x and 8x, holographic sight on and off, walking and left-handed, and the holder seen from outside
   by the renderer that draws every other player. Its README records the last run.

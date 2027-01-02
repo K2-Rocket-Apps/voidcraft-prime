@@ -14,6 +14,7 @@ import dev.voidcraft.adapter.fabric.personal.PhaserItem;
 import dev.voidcraft.client.audio.CombatAudio;
 import dev.voidcraft.client.personal.PersonalBeamStyles;
 import dev.voidcraft.client.personal.PersonalSight;
+import dev.voidcraft.client.personal.PersonalWeaponPose;
 import dev.voidcraft.client.personal.PhaserHold;
 import dev.voidcraft.model.audio.CombatCue;
 import dev.voidcraft.model.personal.PersonalEnergyMath;
@@ -22,8 +23,6 @@ import dev.voidcraft.model.personal.PersonalShotOutcome;
 import dev.voidcraft.model.personal.PersonalWeaponFamily;
 import dev.voidcraft.model.personal.PersonalWeaponState;
 import dev.voidcraft.model.personal.PersonalWeaponTuning;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Optional;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -85,7 +84,6 @@ public final class PersonalWeaponClient {
     private static ItemStack lastHeld = ItemStack.EMPTY;
     private static boolean lowWarned;
     private static int particlesThisTick;
-    private static final Map<Integer, double[]> BLENDS = new HashMap<>();
 
     private PersonalWeaponClient() {
     }
@@ -143,7 +141,7 @@ public final class PersonalWeaponClient {
         cutting = false;
         lastHeld = ItemStack.EMPTY;
         lowWarned = false;
-        BLENDS.clear();
+        WeaponHandling.reset();
     }
 
     /**
@@ -163,6 +161,7 @@ public final class PersonalWeaponClient {
         ItemStack stack = PhaserItem.weapon(player);
         PhaserItem phaser = (PhaserItem) stack.getItem();
         PersonalWeaponState state = PersonalWeaponStacks.read(stack, phaser.tuning(), 0L);
+        WeaponHandling.trigger(player);
         if (!AnnihilatorRenderer.matches(stack) && state.setting().sustained()) {
             cutting = true;
             sinceKeepAlive = 0;
@@ -203,35 +202,6 @@ public final class PersonalWeaponClient {
     }
 
     /**
-     * The aim, sprint and crouch blends this client keeps for a player, as of the last tick.
-     *
-     * @param entityId the player
-     * @return {aim, sprint, crouch}, each 0..1
-     */
-    public static double[] blends(int entityId) {
-        double[] blend = BLENDS.get(entityId);
-        return blend == null ? new double[3] : new double[] {blend[0], blend[1], blend[2]};
-    }
-
-    /**
-     * The aim, sprint and crouch blends between the last two ticks, so a pose eases every frame rather than in
-     * four steps a second.
-     *
-     * @param entityId the player
-     * @param partialTick the frame's partial tick
-     * @return {aim, sprint, crouch}, each 0..1
-     */
-    public static double[] blends(int entityId, float partialTick) {
-        double[] blend = BLENDS.get(entityId);
-        if (blend == null) {
-            return new double[3];
-        }
-        double t = Math.max(0.0, Math.min(1.0, partialTick));
-        return new double[] {blend[3] + (blend[0] - blend[3]) * t, blend[4] + (blend[1] - blend[4]) * t,
-                blend[5] + (blend[2] - blend[5]) * t};
-    }
-
-    /**
      * Selects a setting from the settings screen.
      *
      * @param setting the setting
@@ -250,7 +220,9 @@ public final class PersonalWeaponClient {
         if (player == null || client.level == null) {
             return;
         }
-        updateBlends(client.level, player);
+        if (!client.isPaused()) {
+            WeaponHandling.tick(client.level, player);
+        }
         ItemStack held = PhaserItem.weapon(player);
         boolean holding = held.getItem() instanceof PhaserItem;
         if (holding && !(lastHeld.getItem() instanceof PhaserItem && lastHeld.getItem() == held.getItem())) {
@@ -334,26 +306,6 @@ public final class PersonalWeaponClient {
         }
     }
 
-    private static void updateBlends(ClientLevel level, LocalPlayer self) {
-        BLENDS.keySet().removeIf(id -> level.getEntity(id) == null);
-        for (Player player : level.players()) {
-            if (player.distanceToSqr(self) > 96 * 96) {
-                continue;
-            }
-            AxPoses.tick(player);
-            double[] blend = BLENDS.computeIfAbsent(player.getId(), ignored -> new double[6]);
-            System.arraycopy(blend, 0, blend, 3, 3);
-            boolean aiming = player.isUsingItem() && player.getUseItem().getItem() instanceof PhaserItem;
-            blend[0] = approach(blend[0], aiming ? 1.0 : 0.0, 0.25);
-            blend[1] = approach(blend[1], player.isSprinting() ? 1.0 : 0.0, 0.2);
-            blend[2] = approach(blend[2], player.isCrouching() ? 1.0 : 0.0, 0.25);
-        }
-    }
-
-    private static double approach(double from, double to, double step) {
-        return from < to ? Math.min(to, from + step) : Math.max(to, from - step);
-    }
-
     private static void onShot(Minecraft client, PersonalWeaponPackets.Shot shot) {
         ClientLevel level = client.level;
         if (level == null) {
@@ -365,7 +317,9 @@ public final class PersonalWeaponClient {
                 shot.setting(), shot.end(), origin, end, PersonalWeaponClientState.now()));
         int energy = PersonalWeaponTuning.forFamily(shot.family()).shot(shot.setting())
                 .map(profile -> profile.energyEu()).orElse(6);
-        PersonalWeaponClientState.noteShot(shot.shooterEntityId(), energy);
+        PersonalWeaponClientState.noteShot(shot.shooterEntityId(), energy,
+                WeaponHandling.shown(shot.shooterEntityId()));
+        WeaponHandling.fired(shot.shooterEntityId(), PersonalWeaponPose.kick(energy), shot.setting().sustained());
         Vec3 muzzle = muzzleOf(level, shot.shooterEntityId(), shot.family(), 1.0f).orElse(origin);
         discharge(level, shot, muzzle);
         impact(level, shot, end);
@@ -460,7 +414,7 @@ public final class PersonalWeaponClient {
                 play(client.level, heat ? CombatCue.PHASER_OVERHEAT : CombatCue.PHASER_EMPTY, 1.0, 1.0f, at);
             }
             case CELL_SWAPPED -> {
-                PersonalWeaponClientState.swapped();
+                WeaponHandling.reloading(player.getId());
                 PersonalWeaponClientState.showStatus(Component.translatable("voidcraft.phaser.status.cell"),
                         0xFF4FD8FF, 30);
                 play(client.level, CombatCue.PHASER_CELL_SWAP, 1.0, 1.0f, at);
@@ -470,7 +424,7 @@ public final class PersonalWeaponClient {
             case STUNNED -> PersonalWeaponClientState.showStatus(
                     Component.translatable("voidcraft.phaser.status.stunned"), 0xFF4FD8FF, 20);
             case SETTING -> {
-                PersonalWeaponClientState.settingChanged();
+                WeaponHandling.selected(player.getId());
                 PersonalFireSetting setting = PersonalFireSetting.fromWireCode(status.detail());
                 PersonalWeaponClientState.showStatus(Component.translatable("voidcraft.phaser.setting."
                         + setting.key()), 0xFFFFC23A, 30);
@@ -520,14 +474,6 @@ public final class PersonalWeaponClient {
             if (leftHanded) {
                 muzzle = new PhaserHold.Vec(-muzzle.x(), muzzle.y(), muzzle.z());
             }
-            LocalPlayer self = client.player;
-            // The hand pass turns the hands by a tenth of how far the view has swung ahead of them.
-            double swayPitch = (self.getViewXRot(partialTick) - Mth.lerp(partialTick, self.xBobO, self.xBob)) * 0.1;
-            double swayYaw = (self.getViewYRot(partialTick) - Mth.lerp(partialTick, self.yBobO, self.yBob)) * 0.1;
-            if (!AnnihilatorRenderer.matches(PhaserItem.weapon(body))) {
-                muzzle = PhaserHold.Rot.aboutX(Math.toRadians(swayPitch))
-                        .times(PhaserHold.Rot.aboutY(Math.toRadians(swayYaw))).apply(muzzle);
-            }
             double worldFov = PlayerViewFov.lastWorldFovDegrees();
             if (!(worldFov > 0.0 && worldFov < 180.0)) {
                 worldFov = client.options.fov().get();
@@ -537,9 +483,11 @@ public final class PersonalWeaponClient {
             Vector3f up = camera.getUpVector();
             Vector3f left = camera.getLeftVector();
             Vec3 eye = camera.getPosition();
-            double x = muzzle.x() * k;
-            double y = muzzle.y() * k;
-            double depth = -muzzle.z();
+            PhaserHold.Vec seen = unbob(client, new PhaserHold.Vec(muzzle.x() * k, muzzle.y() * k, muzzle.z()),
+                    partialTick);
+            double x = seen.x();
+            double y = seen.y();
+            double depth = -seen.z();
             return Optional.of(new Vec3(eye.x - left.x() * x + up.x() * y + look.x() * depth,
                     eye.y - left.y() * x + up.y() * y + look.y() * depth,
                     eye.z - left.z() * x + up.z() * y + look.z() * depth));
@@ -571,6 +519,23 @@ public final class PersonalWeaponClient {
         Vec3 at = body.getPosition(partialTick);
         double crouch = body instanceof Player && body.isCrouching() ? -0.125 : 0.0;
         return Optional.of(new Vec3(at.x + wx, at.y + py + crouch, at.z + wz));
+    }
+
+    /**
+     * The world is drawn through vanilla's step bob ({@code GameRenderer.bobView}) and the gun is not, so a point
+     * that is to land on the gun goes through it backwards first.
+     */
+    private static PhaserHold.Vec unbob(Minecraft client, PhaserHold.Vec point, float partialTick) {
+        LocalPlayer player = client.player;
+        if (player == null || !client.options.bobView().get()) {
+            return point;
+        }
+        double stride = -Math.PI * (player.walkDist + (player.walkDist - player.walkDistO) * partialTick);
+        double bob = Mth.lerp(partialTick, player.oBob, player.bob);
+        PhaserHold.Vec level = point.minus(new PhaserHold.Vec(Math.sin(stride) * bob * 0.5,
+                -Math.abs(Math.cos(stride) * bob), 0.0));
+        return PhaserHold.Rot.aboutX(-Math.toRadians(Math.abs(Math.cos(stride - 0.2) * bob) * 5.0))
+                .times(PhaserHold.Rot.aboutZ(-Math.toRadians(Math.sin(stride) * bob * 3.0))).apply(level);
     }
 
     private static void play(ClientLevel level, CombatCue cue, double weight, float pitch, Vec3 at) {

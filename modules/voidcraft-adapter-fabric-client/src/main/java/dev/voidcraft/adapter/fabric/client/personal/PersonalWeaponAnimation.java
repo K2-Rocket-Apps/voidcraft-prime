@@ -4,14 +4,9 @@ import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityAvatar;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import dev.voidcraft.adapter.fabric.personal.PersonalWeaponStacks;
 import dev.voidcraft.adapter.fabric.personal.PhaserItem;
-import dev.voidcraft.client.personal.PersonalWeaponPose;
 import dev.voidcraft.client.personal.PhaserHold;
-import dev.voidcraft.model.personal.PersonalEnergyMath;
 import dev.voidcraft.model.personal.PersonalWeaponFamily;
-import dev.voidcraft.model.personal.PersonalWeaponState;
-import dev.voidcraft.model.personal.PersonalWeaponTuning;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -35,6 +30,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /**
@@ -54,6 +50,11 @@ public final class PersonalWeaponAnimation {
     private static int lastPosedEntity = Integer.MIN_VALUE;
     private static PhaserHold.ThirdPerson lastPosedHold;
 
+    /** The hand pass before vanilla's step bob and lag were added to it, and the stack they were added to. */
+    private static final Matrix4f STEADY = new Matrix4f();
+    private static final Matrix3f STEADY_NORMAL = new Matrix3f();
+    private static PoseStack bobbed;
+
     private PersonalWeaponAnimation() {
     }
 
@@ -62,12 +63,9 @@ public final class PersonalWeaponAnimation {
      *
      * @param model the model
      * @param entity whose model it is
-     * @param limbSwing the walk cycle
-     * @param limbSwingAmount how much the body is walking
      * @param ageInTicks the entity's age with the partial tick
      */
-    public static void poseArms(HumanoidModel<?> model, LivingEntity entity, float limbSwing, float limbSwingAmount,
-            float ageInTicks) {
+    public static void poseArms(HumanoidModel<?> model, LivingEntity entity, float ageInTicks) {
         if (STRETCHED.remove(model)) {
             unstretch(model.rightArm);
             unstretch(model.leftArm);
@@ -82,20 +80,15 @@ public final class PersonalWeaponAnimation {
         // PlayerRenderer.renderHand poses the model with every argument zero to draw a first-person hand; that
         // pose is drawn here, by drawFirstPerson, so it is left alone. Only players are posed: a zombie's or an
         // illager's model rewrites the arms after this, and keeps vanilla's held item instead.
-        if (!(stack.getItem() instanceof PhaserItem) && !AnnihilatorRenderer.matches(stack)
-                || !(model instanceof PlayerModel<?>)
+        if (!(stack.getItem() instanceof PhaserItem) || !(model instanceof PlayerModel<?>)
                 || !holdsUpright(entity) || ageInTicks == 0.0f) {
             return;
         }
         float partial = ageInTicks - (float) Math.floor(ageInTicks);
-        PersonalWeaponPose.Inputs inputs = inputs(entity, stack, limbSwing, limbSwingAmount, ageInTicks,
-                partial);
         boolean right = PhaserItem.firingArm(entity) == HumanoidArm.RIGHT;
         double headYaw = right ? model.head.yRot : -model.head.yRot;
-        PhaserHold.ThirdPerson hold = AnnihilatorRenderer.matches(stack)
-                ? PhaserHold.axThird(AxPoses.sample(entity, partial), headYaw, model.head.xRot,
-                        model.rightArm.y, slim(entity))
-                : PhaserHold.thirdPerson(inputs, headYaw, model.head.xRot, model.rightArm.y, slim(entity));
+        WeaponHandling.showing(entity, partial);
+        PhaserHold.ThirdPerson hold = hold(entity, stack, partial, headYaw, model.head.xRot, model.rightArm.y);
         lastPosedEntity = entity.getId();
         lastPosedHold = hold;
         double mirror = right ? 1.0 : -1.0;
@@ -151,7 +144,7 @@ public final class PersonalWeaponAnimation {
             return true;
         }
         boolean ax = AnnihilatorRenderer.matches(main);
-        if (!(main.getItem() instanceof PhaserItem) && !ax || !(model instanceof HumanoidModel<?>)) {
+        if (!(main.getItem() instanceof PhaserItem) || !(model instanceof HumanoidModel<?>)) {
             return false;
         }
         PhaserHold.ThirdPerson hold = lastPosedEntity == entity.getId() && lastPosedHold != null ? lastPosedHold
@@ -178,7 +171,8 @@ public final class PersonalWeaponAnimation {
         PhaserHold.Vec meshGrip = hold.anchors().grip();
         poses.translate(-meshGrip.x() / 16.0, -meshGrip.y() / 16.0, -meshGrip.z() / 16.0);
         if (ax) {
-            AnnihilatorRenderer.draw(entity, poses, buffers, light, false, Minecraft.getInstance().getFrameTime());
+            AnnihilatorRenderer.draw(main, entity, poses, buffers, light, false,
+                    Minecraft.getInstance().getFrameTime());
         } else {
             PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, false,
                     entity, Minecraft.getInstance().getFrameTime());
@@ -196,7 +190,7 @@ public final class PersonalWeaponAnimation {
      */
     static PhaserHold.ThirdPerson thirdPersonHold(LivingEntity entity, float partialTick) {
         ItemStack stack = PhaserItem.weapon(entity);
-        if (!(stack.getItem() instanceof PhaserItem phaser) || !(entity instanceof Player) || !holdsUpright(entity)) {
+        if (!(stack.getItem() instanceof PhaserItem) || !(entity instanceof Player) || !holdsUpright(entity)) {
             return null;
         }
         float bodyYaw = renderedBodyYaw(entity, partialTick);
@@ -208,17 +202,17 @@ public final class PersonalWeaponAnimation {
         double netHeadYaw = Math.toRadians(Mth.wrapDegrees(headYawWorld - bodyYaw));
         double headPitch = Math.toRadians(deck.isPresent() ? deck.get().pitch() : entity.getViewXRot(partialTick));
         boolean right = PhaserItem.firingArm(entity) == HumanoidArm.RIGHT;
-        float age = entity.tickCount + partialTick;
-        boolean riding = entity.isPassenger();
-        float walkPhase = riding ? 0.0f : entity.walkAnimation.position(partialTick);
-        float walk = riding ? 0.0f : Math.min(1.0f, entity.walkAnimation.speed(partialTick));
-        PersonalWeaponPose.Inputs inputs = inputs(entity, stack, walkPhase, walk, age, partialTick);
-        double shoulderY = entity.isCrouching() ? 5.2 : 2.0;
-        if (AnnihilatorRenderer.matches(stack)) {
-            return PhaserHold.axThird(AxPoses.sample(entity, partialTick), right ? netHeadYaw : -netHeadYaw,
-                    headPitch, shoulderY, slim(entity));
-        }
-        return PhaserHold.thirdPerson(inputs, right ? netHeadYaw : -netHeadYaw, headPitch, shoulderY, slim(entity));
+        return hold(entity, stack, partialTick, right ? netHeadYaw : -netHeadYaw, headPitch,
+                entity.isCrouching() ? 5.2 : 2.0);
+    }
+
+    private static PhaserHold.ThirdPerson hold(LivingEntity entity, ItemStack stack, float partialTick,
+            double headYaw, double headPitch, double shoulderY) {
+        var motion = WeaponHandling.third(entity, partialTick);
+        return AnnihilatorRenderer.matches(stack)
+                ? PhaserHold.axThird(motion, headYaw, headPitch, shoulderY, slim(entity))
+                : PhaserHold.thirdPerson(((PhaserItem) stack.getItem()).family(), motion, headYaw, headPitch,
+                        shoulderY, slim(entity));
     }
 
     /**
@@ -268,16 +262,14 @@ public final class PersonalWeaponAnimation {
      */
     static PhaserHold.FirstPerson firstPersonHold(AbstractClientPlayer player, float partialTick) {
         ItemStack stack = PhaserItem.weapon(player);
-        if (!(stack.getItem() instanceof PhaserItem) && !AnnihilatorRenderer.matches(stack)) {
-            return null;
-        }
-        if (AnnihilatorRenderer.matches(stack)) {
-            return PhaserHold.axFirst(AxPoses.sample(player, partialTick), slim(player));
-        }
-        PersonalWeaponPose.Inputs inputs = inputs(player, stack, player.walkDist * 0.6f, Math.min(1.0f,
-                (float) player.getDeltaMovement().horizontalDistance() * 6.0f), player.tickCount + partialTick,
-                partialTick);
-        return PhaserHold.firstPerson(inputs, slim(player));
+        return stack.getItem() instanceof PhaserItem ? firstPersonHold(player, stack, partialTick) : null;
+    }
+
+    private static PhaserHold.FirstPerson firstPersonHold(AbstractClientPlayer player, ItemStack stack,
+            float partialTick) {
+        var motion = WeaponHandling.first(player, partialTick);
+        return AnnihilatorRenderer.matches(stack) ? PhaserHold.axFirst(motion, slim(player))
+                : PhaserHold.firstPerson(((PhaserItem) stack.getItem()).family(), motion, slim(player));
     }
 
     /**
@@ -288,35 +280,42 @@ public final class PersonalWeaponAnimation {
     public static boolean drawFirstPerson(EntityRenderDispatcher dispatcher, AbstractClientPlayer player,
             float partialTick, InteractionHand hand, ItemStack stack, PoseStack poses, MultiBufferSource buffers,
             int light) {
-        ItemStack main = PhaserItem.weapon(player);
-        boolean ax = AnnihilatorRenderer.matches(main);
         if (Aegis.matches(player, stack)) {
             Aegis.first(player, hand, partialTick, poses, buffers, light);
             return true;
         }
-        if (!(main.getItem() instanceof PhaserItem) && !ax) {
-            return false;
+        // Vanilla hands over the item it is still lowering or has not raised yet. A weapon just drawn comes up at
+        // once, in our own hold; one just put away goes down in it.
+        WeaponHandling.showing(player, partialTick);
+        ItemStack held = PhaserItem.weapon(player);
+        InteractionHand firing = PhaserItem.firingHand(player);
+        if (!(held.getItem() instanceof PhaserItem)) {
+            // A pistol that stays in the off hand was not put away: it is vanilla's to draw until it can fire again.
+            if (!(stack.getItem() instanceof PhaserItem) || !WeaponHandling.holstering(player)
+                    || player.getItemInHand(hand).getItem() instanceof PhaserItem) {
+                return false;
+            }
+            held = stack;
+            firing = hand;
         }
-        if (hand != PhaserItem.firingHand(player)) {
+        boolean ax = AnnihilatorRenderer.matches(held);
+        if (hand != firing) {
             // The off hand is on the rifle, or cupping the aimed pistol.
-            return ax || ((PhaserItem) main.getItem()).family() == PersonalWeaponFamily.RIFLE
-                    || PersonalWeaponClient.blends(player.getId())[0] > 0.3;
+            return ax || ((PhaserItem) held.getItem()).family() == PersonalWeaponFamily.RIFLE
+                    || WeaponHandling.aim(player, partialTick) > 0.3;
         }
-        if (ax ? !AnnihilatorRenderer.matches(stack) : !(stack.getItem() instanceof PhaserItem)) {
-            return false;
-        }
-        PhaserHold.FirstPerson hold = firstPersonHold(player, partialTick);
-        if (hold == null) {
-            return false;
-        }
+        PhaserHold.FirstPerson hold = firstPersonHold(player, held, partialTick);
         if (hold.scoped() >= 0.999) {
             // Looking through the scope: the sight overlay is drawn instead (PersonalSightHud).
             return true;
         }
         // A left-handed holder's hold is the right-handed one's mirror image, mirrored in the maths so nothing is
         // drawn with a negative scale.
-        boolean right = PhaserItem.firingArm(player) == HumanoidArm.RIGHT;
+        boolean right = (firing == InteractionHand.MAIN_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
         poses.pushPose();
+        // The gun has its own steps and its own lag. Whatever else is in the hands keeps vanilla's.
+        poses.last().pose().set(STEADY);
+        poses.last().normal().set(STEADY_NORMAL);
         EntityRenderer<? super AbstractClientPlayer> renderer = dispatcher.getRenderer(player);
         if (renderer instanceof PlayerRenderer playerRenderer && !player.isInvisible()) {
             PlayerModel<AbstractClientPlayer> model = playerRenderer.getModel();
@@ -336,9 +335,9 @@ public final class PersonalWeaponAnimation {
         PhaserHold.Vec meshGrip = hold.anchors().grip();
         poses.translate(-meshGrip.x() / 16.0, -meshGrip.y() / 16.0, -meshGrip.z() / 16.0);
         if (ax) {
-            AnnihilatorRenderer.draw(player, poses, buffers, light, true, partialTick);
+            AnnihilatorRenderer.draw(held, player, poses, buffers, light, true, partialTick);
         } else {
-            PhaserMeshRenderer.drawMesh(main, poses, buffers, light, OverlayTexture.NO_OVERLAY, true,
+            PhaserMeshRenderer.drawMesh(held, poses, buffers, light, OverlayTexture.NO_OVERLAY, true,
                     player, partialTick);
         }
         poses.popPose();
@@ -401,30 +400,35 @@ public final class PersonalWeaponAnimation {
         return entity instanceof AbstractClientPlayer player && "slim".equals(player.getModelName());
     }
 
+    /**
+     * Vanilla is about to add its step bob to a stack.
+     *
+     * @param poses the stack: the world's, or the hand pass's
+     */
+    public static void beforeBob(PoseStack poses) {
+        bobbed = poses;
+        keep(poses);
+    }
+
+    /**
+     * The hand pass begins, and vanilla is about to add its lag.
+     *
+     * @param poses the stack, with the step bob on it unless View Bobbing is off
+     */
+    public static void beforeHands(PoseStack poses) {
+        if (bobbed != poses) {
+            keep(poses);
+        }
+    }
+
+    private static void keep(PoseStack poses) {
+        STEADY.set(poses.last().pose());
+        STEADY_NORMAL.set(poses.last().normal());
+    }
+
     public static boolean axInHand() {
         var mc = Minecraft.getInstance();
         return mc.player != null && mc.getCameraEntity() == mc.player
                 && AnnihilatorRenderer.matches(mc.player.getMainHandItem());
-    }
-
-    private static PersonalWeaponPose.Inputs inputs(LivingEntity entity, ItemStack stack,
-            float walkPhase, float walk, float time, float partialTick) {
-        PhaserItem phaser = (PhaserItem) stack.getItem();
-        Minecraft client = Minecraft.getInstance();
-        double[] blends = PersonalWeaponClient.blends(entity.getId(), partialTick);
-        PersonalWeaponClientState.ShotMemo shot = PersonalWeaponClientState.lastShot(entity.getId());
-        double sinceShot = shot == null ? 1000.0 : PersonalWeaponClientState.now() - shot.tick() + partialTick;
-        boolean self = entity == client.player;
-        PersonalWeaponTuning tuning = phaser.tuning(stack);
-        long now = entity.level().getGameTime();
-        PersonalWeaponState state = PersonalEnergyMath.advance(PersonalWeaponStacks.read(stack, tuning, now), tuning,
-                now);
-        double sinceEquip = self ? PersonalWeaponClientState.ticksSinceEquip() + partialTick : 1000.0;
-        double sinceSwap = self ? PersonalWeaponClientState.ticksSinceSwap() + partialTick : 1000.0;
-        double sinceSetting = self ? PersonalWeaponClientState.ticksSinceSetting() + partialTick : 1000.0;
-        return new PersonalWeaponPose.Inputs(phaser.family(), sinceEquip, blends[0], sinceShot,
-                shot == null ? 0.0 : shot.energy(), walkPhase, Math.min(1.0, walk), blends[1], blends[2],
-                Math.min(1.0, (double) state.heat() / tuning.tripHeat()), state.tripped() ? 1.0 : 0.0, sinceSwap,
-                sinceSetting, time);
     }
 }

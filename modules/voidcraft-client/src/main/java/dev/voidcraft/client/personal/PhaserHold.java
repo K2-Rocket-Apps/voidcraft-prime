@@ -262,58 +262,73 @@ public final class PhaserHold {
     /**
      * The third-person hold for a right-handed holder; a left-handed one is its mirror image ({@code x -> -x}).
      *
-     * @param in the animation inputs
+     * @param family pistol or rifle
+     * @param p the motion
      * @param headYaw the head's yaw relative to the body, radians, as {@code HumanoidModel} sets {@code head.yRot}
      * @param headPitch the head's pitch, radians, positive down, as {@code head.xRot}
      * @param shoulderY the arms' pivot height, model pixels (2 standing; lower when crouched)
      * @param slim whether the arms are the three-pixel slim ones
      * @return the hold
      */
-    public static ThirdPerson thirdPerson(PersonalWeaponPose.Inputs in, double headYaw, double headPitch,
-            double shoulderY, boolean slim) {
-        boolean rifle = in.family() == PersonalWeaponFamily.RIFLE;
-        Anchors anchors = anchors(in.family());
-        double aim = PersonalWeaponPose.smooth(clamp01(in.aim()));
-        double raise = PersonalWeaponPose.raise(in);
-        double kick = PersonalWeaponPose.kick(in) * (rifle ? 1.0 : 0.8);
-        double swap = PersonalWeaponPose.swapCurve(in.ticksSinceSwap());
-        double sprint = clamp01(in.sprint()) * (1.0 - aim);
+    public static ThirdPerson thirdPerson(PersonalWeaponFamily family, WeaponMotion.Pose p, double headYaw,
+            double headPitch, double shoulderY, boolean slim) {
+        boolean rifle = family == PersonalWeaponFamily.RIFLE;
+        Anchors anchors = anchors(family);
+        double aim = PersonalWeaponPose.smooth(clamp01(p.aim()));
+        double engaged = clamp01(p.brace());
+        double down = 1.0 - clamp01(p.raise());
+        double kick = p.kick() * (rifle ? 1.0 : 0.8);
+        double reload = p.reload();
+        double sprint = clamp01(p.sprint()) * (1.0 - engaged);
         double pitchLimit = Math.toRadians(80.0);
         double look = clamp(headPitch, -pitchLimit, pitchLimit);
         Vec shoulders = new Vec(0.0, shoulderY, 0.0);
+        // In time with the legs: the shoulders turn against them, and the weapon settles as each foot lands.
+        double stride = p.walk() * (1.0 - 0.75 * engaged) * (1.0 + 0.6 * sprint);
+        double swing = Math.sin(p.phase()) * stride;
+        double step = -Math.cos(2.0 * p.phase() - 0.4) * stride;
+        // Steps move a braced weapon a little. They never turn it off the look.
+        double loose = 1.0 - engaged;
+        double breath = p.life() * Math.sin(0.078 * p.time()) * (1.0 - 0.8 * aim);
 
         double twist;
         double yaw;
         double pitch;
         Vec grip;
-        double carry = carry(in);
-        double carrySprint = rifle ? clamp01(in.sprint()) * (1.0 - aim) : 0.0;
+        double carry = carry(WeaponMotion.Feel.of(family), p);
+        double carrySprint = rifle ? sprint : 0.0;
         if (rifle) {
             // The low ready is the aimed hold pitched down about the shoulders: aiming raises it in one motion.
             // On the move it swings into a carry, muzzle to the holder's left, and at a sprint up across the chest
             // (port arms); the grip comes in toward the body.
             // Carrying, the holder squares up: the bladed stance relaxes as the muzzle swings left.
-            twist = clamp(RIFLE_TWIST * (1.0 - 0.6 * carry) + 0.8 * headYaw, -0.4, 1.3);
+            twist = clamp(RIFLE_TWIST * (1.0 - 0.6 * carry) + 0.8 * headYaw, -0.4, 1.3) + 0.06 * swing;
             yaw = headYaw;
-            pitch = lerp(0.5 - 0.15 * carry, look, aim);
+            pitch = lerp(0.5 - 0.15 * carry + 0.25 * look, look, engaged);
             grip = new Vec(-0.5 + 1.2 * carry, -2.0 + 2.6 * carrySprint, -4.0 + 0.6 * carry);
         } else {
-            // A pistol: one hand at a low ready, both hands up the look line to aim.
-            twist = 0.6 * headYaw * aim;
-            yaw = headYaw * (0.35 + 0.65 * aim);
-            pitch = lerp(0.85 + 0.3 * sprint, look, aim);
+            // A pistol: one hand at a low ready, both hands up the look line to aim. Running, the arm pumps.
+            // It keeps to the look: the body swings half round on every sidestep, and would take it along.
+            twist = headYaw * (0.4 + 0.2 * engaged) + 0.05 * swing;
+            yaw = headYaw * (0.85 + 0.15 * engaged);
+            pitch = lerp(0.85 + 0.3 * sprint + 0.25 * look + 0.04 * swing * (1.0 + 1.3 * sprint), look, engaged);
             grip = new Vec(lerp(-2.5, -1.0, aim), -1.0, -8.5);
         }
-        pitch += (1.0 - raise) * 0.9 + 0.45 * swap - 0.22 * kick;
-        double walkBob = 0.35 * Math.sin(2.0 * in.walkPhase()) * clamp01(in.walk()) * (1.0 - 0.7 * aim);
-        Rot look3 = Rot.aboutY(yaw).times(Rot.aboutX(pitch)).times(Rot.aboutZ(-0.5 * swap));
+        twist += 0.05 * kick;
+        pitch += 0.9 * down + 0.45 * reload - 0.15 * p.climb() + 0.012 * breath;
+        Rot look3 = Rot.aboutY(yaw).times(Rot.aboutX(pitch)).times(Rot.aboutZ(-0.5 * reload));
         Vec gripModel = shoulders.plus(look3.apply(grip.plus(new Vec(0.0, 0.0, 0.9 * kick))))
-                .plus(new Vec(0.0, walkBob, 0.0));
+                .plus(new Vec(0.3 * swing, -0.28 * step - 0.9 * p.lift() - 0.06 * breath, 0.0));
+        // What trails the look turns the weapon about its grip, so the hands stay where the arms can hold it.
+        double trailYaw = Math.toRadians(1.5 * p.pan() + 1.4 * swing * loose + 1.2 * p.twist());
+        double trailPitch = Math.toRadians(1.3 * p.tilt() + 0.8 * step * loose + 4.0 * p.lift());
+        double cant = Math.toRadians(-p.pan() - 3.0 * p.lean() + 2.5 * p.twist() + 14.0 * p.trip()
+                - 1.2 * swing * loose);
         // The carry turns the weapon about its grip: the muzzle to the left, canted at a sprint.
         // At a sprint only the muzzle tips up (port arms), about the grip, which stays low at the waist.
-        Rot carried = Rot.aboutY(yaw).times(Rot.aboutY(-CARRY_YAW * carry))
-                .times(Rot.aboutX(pitch - 0.6 * carrySprint))
-                .times(Rot.aboutZ(-0.5 * swap + 0.35 * carrySprint));
+        Rot carried = Rot.aboutY(yaw).times(Rot.aboutY(-CARRY_YAW * carry - trailYaw))
+                .times(Rot.aboutX(pitch - 0.6 * carrySprint - trailPitch))
+                .times(Rot.aboutZ(-0.5 * reload + 0.35 * carrySprint + cant));
         Rot rotation = carried.times(Rot.MESH_TO_MODEL);
         double scale = rifle ? RIFLE_SCALE_3P : PISTOL_SCALE_3P;
 
@@ -325,7 +340,8 @@ public final class PhaserHold {
         Arm right = solveArm(rightShoulder, gripModel, -centre);
         Vec supportTarget = partial.model(anchors.support());
         Arm left = solveArm(leftShoulder, supportTarget, centre);
-        double leftWeight = rifle ? 1.0 - 0.8 * swap : clamp01((aim - 0.1) / 0.6) * (1.0 - swap);
+        double leftWeight = rifle ? 1.0 - 0.8 * reload
+                : clamp01(p.cup()) * (1.0 - clamp01(reload));
         return new ThirdPerson(twist, gripModel, rotation, scale, anchors, right, left, leftWeight);
     }
 
@@ -333,18 +349,15 @@ public final class PhaserHold {
     public static final double CARRY_YAW = 0.85;
 
     /**
-     * How far into the moving carry a rifle is: 0 standing or aimed, rising with the walk to most of it, 1 at a
-     * sprint. A pistol is not carried.
+     * How far into the moving carry a rifle is: 0 standing, aimed or shooting, rising with the walk to most of it, 1
+     * at a sprint. Nothing else is carried.
      *
-     * @param in the animation inputs
+     * @param feel the weapon
+     * @param p the motion
      * @return 0..1
      */
-    public static double carry(PersonalWeaponPose.Inputs in) {
-        if (in.family() != PersonalWeaponFamily.RIFLE) {
-            return 0.0;
-        }
-        double aim = PersonalWeaponPose.smooth(clamp01(in.aim()));
-        return (1.0 - aim) * clamp01(0.8 * clamp01(in.walk()) + clamp01(in.sprint()));
+    public static double carry(WeaponMotion.Feel feel, WeaponMotion.Pose p) {
+        return feel == WeaponMotion.Feel.RIFLE ? (1.0 - clamp01(p.brace())) * clamp01(p.carry()) : 0.0;
     }
 
     /**
@@ -410,16 +423,17 @@ public final class PhaserHold {
     /**
      * The first-person hold, right-handed; a left-handed holder's is its mirror image.
      *
-     * @param in the animation inputs
+     * @param family pistol or rifle
+     * @param p the motion
      * @param slim whether the arms are slim
      * @return the hold
      */
-    public static FirstPerson firstPerson(PersonalWeaponPose.Inputs in, boolean slim) {
-        boolean rifle = in.family() == PersonalWeaponFamily.RIFLE;
-        Anchors anchors = anchors(in.family());
+    public static FirstPerson firstPerson(PersonalWeaponFamily family, WeaponMotion.Pose p, boolean slim) {
+        boolean rifle = family == PersonalWeaponFamily.RIFLE;
+        Anchors anchors = anchors(family);
         double scale = rifle ? RIFLE_SCALE_1P : PISTOL_SCALE_1P;
-        double aim = PersonalWeaponPose.smooth(clamp01(in.aim()));
-        PersonalWeaponPose.Offset motion = PersonalWeaponPose.firstPerson(in);
+        double aim = PersonalWeaponPose.smooth(clamp01(p.aim()));
+        PersonalWeaponPose.Offset motion = PersonalWeaponPose.firstPerson(WeaponMotion.Feel.of(family), p);
 
         Vec hip = rifle ? new Vec(0.28, -0.37, -0.60) : new Vec(0.25, -0.30, -0.66);
         Rot hipTurn = Rot.aboutY(Math.toRadians(rifle ? 4.0 : 5.0)).times(Rot.aboutX(Math.toRadians(1.5)));
@@ -438,10 +452,12 @@ public final class PhaserHold {
         ViewArm left = null;
         if (rifle) {
             left = viewArm(weapon.view(anchors.support()), new Vec(-0.30, -1.05, -0.25), centre);
-        } else if (aim > 0.3) {
-            left = viewArm(weapon.view(anchors.support()), new Vec(-0.62, -1.15, 0.05), centre);
+        } else if (p.cup() > 0.0) {
+            // From below the screen, so the hand arrives rather than appears.
+            Vec hand = Vec.lerp(new Vec(-0.34, -0.62, -0.45), weapon.view(anchors.support()), clamp01(p.cup()));
+            left = viewArm(hand, new Vec(-0.62, -1.50 + 0.35 * clamp01(p.cup()), 0.05), centre);
         }
-        double scoped = scoped(in.family(), in.aim());
+        double scoped = scoped(family, p.aim());
         return new FirstPerson(grip, turn, scale, anchors, right, left, scoped);
     }
 
@@ -480,8 +496,9 @@ public final class PhaserHold {
     }
 
     /** A weight-bearing AX-07 hold. Both arms and emitter use the same rigid transform. */
-    public static FirstPerson axFirst(AxMotion.Pose motion, boolean slim) {
-        double aim = motion.aim();
+    public static FirstPerson axFirst(WeaponMotion.Pose p, boolean slim) {
+        PersonalWeaponPose.Offset motion = PersonalWeaponPose.firstPerson(WeaponMotion.Feel.HEAVY, p);
+        double aim = PersonalWeaponPose.smooth(clamp01(p.aim()));
         Vec grip = Vec.lerp(new Vec(.28, -.37, -.60), new Vec(.002, -.341, -.53), aim)
                 .plus(new Vec(motion.x(), motion.y(), motion.z()));
         Rot turn = Rot.aboutY(Math.toRadians(4 * (1 - aim) + motion.yaw()))
@@ -495,13 +512,17 @@ public final class PhaserHold {
     }
 
     /** Keep the support hand registered while the muzzle swings and the shoulder absorbs recoil. */
-    public static ThirdPerson axThird(AxMotion.Pose p, double yaw, double look, double y, boolean slim) {
-        double twist = clamp(.48 + .78 * yaw - .18 * p.sprint(), -.42, 1.35);
-        double pitch = clamp(look, -1.36, 1.36) + .20 * (1 - p.brace()) - Math.toRadians(p.pitch());
+    public static ThirdPerson axThird(WeaponMotion.Pose motion, double yaw, double look, double y, boolean slim) {
+        PersonalWeaponPose.Offset p = PersonalWeaponPose.firstPerson(WeaponMotion.Feel.HEAVY, motion);
+        double swing = Math.sin(motion.phase()) * motion.walk();
+        double ready = clamp01(motion.brace());
+        double twist = clamp(.48 + .78 * yaw - .18 * motion.sprint(), -.42, 1.35)
+                + .05 * swing * (1 - .75 * ready) + .05 * motion.kick();
+        double pitch = clamp(look, -1.36, 1.36) + .20 * (1 - ready) - Math.toRadians(p.pitch());
         Vec shoulders = new Vec(0, y, 0);
         Rot alignment = Rot.aboutY(yaw).times(Rot.aboutX(pitch));
         Rot rotation = alignment.times(Rot.aboutY(-Math.toRadians(p.yaw())))
-                .times(Rot.aboutZ(-Math.toRadians(p.roll()))).times(Rot.MESH_TO_MODEL);
+                .times(Rot.aboutZ(Math.toRadians(p.roll()))).times(Rot.MESH_TO_MODEL);
         Vec grip = shoulders.plus(alignment.apply(new Vec(-.55 - p.x() * 9, -1.65 - p.y() * 11,
                 -3.4 + 10 * p.z())));
         Rot torso = Rot.aboutY(twist);
