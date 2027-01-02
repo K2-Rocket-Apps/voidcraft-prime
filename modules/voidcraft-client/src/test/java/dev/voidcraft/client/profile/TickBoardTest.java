@@ -62,6 +62,8 @@ class TickBoardTest {
         for (int limit : new int[] {0, 1, 4}) {
             double ships = board.ships(limit).stream().mapToDouble(TickBoard.ShipLine::ms).sum();
             assertTrue(board.shipsRestMs(limit) >= 0);
+            assertEquals(board.shipsRestMs(0), ships + board.shipsRestMs(limit), 1e-9,
+                    "listed ships and their rest make the ships' time");
             assertTrue(ships <= budget.voidcraftMs() + 1e-9);
         }
     }
