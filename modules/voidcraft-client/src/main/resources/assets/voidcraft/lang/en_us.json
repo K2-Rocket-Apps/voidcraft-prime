@@ -1942,7 +1942,7 @@
   "voidcraft.captain.sensors.none_fitted": "No sensors fitted",
   "voidcraft.captain.sensors.no_ship_sensors": "No ship sensors fitted",
   "voidcraft.captain.sensors.not_listed": "Sensors not listed",
-  "voidcraft.captain.sensors.uncertain": "No array sure to work",
+  "voidcraft.captain.sensors.uncertain": "No working array listed",
   "voidcraft.captain.sensors.blind": "Blind",
   "voidcraft.captain.sensors.blind_by": "Blind \u00b7 %s",
   "voidcraft.captain.sensors.seeing": "Seeing \u00b7 %s/%s arrays",

@@ -1,5 +1,6 @@
 package dev.voidcraft.client.schematic;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -39,6 +40,11 @@ public enum CaptainPage {
     /** @return whether the page shows the ship's hologram */
     public boolean hologram() {
         return mode != null;
+    }
+
+    /** @return the translation key of the page's tab on the second console */
+    public String tabKey() {
+        return "voidcraft.captain.holo.tab." + name().toLowerCase(Locale.ROOT);
     }
 
     /**

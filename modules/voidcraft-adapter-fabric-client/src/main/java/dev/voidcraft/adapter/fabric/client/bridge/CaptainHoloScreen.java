@@ -529,7 +529,7 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         CaptainPage[] pages = CaptainPage.values();
         for (CaptainPage page : pages) {
             tabs.add(new CaptainHoloPage.Tab(Integer.toString((page.ordinal() + 1) % pages.length),
-                    Component.translatable("voidcraft.captain.holo.tab." + page.name().toLowerCase(Locale.ROOT)),
+                    Component.translatable(page.tabKey()),
                     accentOf(page, bubbleRgb)));
         }
         look.top(Component.translatable("voidcraft.captain.holo.title"), tabs);
