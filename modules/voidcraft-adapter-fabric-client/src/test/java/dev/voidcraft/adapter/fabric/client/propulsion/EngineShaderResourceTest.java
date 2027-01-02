@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +92,61 @@ class EngineShaderResourceTest {
         assertEquals(behind, blend.get("dstrgb").getAsString());
     }
 
+    @Test
+    @DisplayName("with flashes reduced nothing beats or flashes")
+    void calmIsCalm() throws IOException {
+        String fire = stage(EngineShaders.Part.FIRE, "fragment");
+        assertTrue(fire.contains("float soft = Calm > 0.5 ? 0.0 : 1.0;"));
+        assertTrue(fire.contains("mix(0.45, 0.06 + 1.45 * puff, soft)"), "puffs");
+        assertTrue(fire.contains("* Kick.y * soft"), "the flash as a blast snaps on");
+    }
+
+    @Test
+    @DisplayName("the flame beats in the time its light does, and raises dust as far as the code looks for ground")
+    void theFlameKeepsItsTime() throws IOException {
+        String fire = stage(EngineShaders.Part.FIRE, "fragment");
+        // The shader takes the sorts one after the other, in the order of the code.
+        List<Double> beats = new ArrayList<>();
+        Matcher each = Pattern.compile("beat\\(z, [^,]+, ([0-9.]+)\\)").matcher(fire);
+        while (each.find()) {
+            beats.add(Double.valueOf(each.group(1)));
+        }
+        assertEquals(Arrays.stream(EngineLook.Act.values()).map(act -> act.beats).toList(), beats);
+        assertEquals(4, EngineFireRenderer.DUST, "the shader takes what is over 3.5 for dust");
+        assertTrue(fire.contains("Act > 3.5 ? vec4(dust(p), 0.0)"));
+        assertTrue(fire.contains("const float DUST_REACH = " + EngineLook.DUST_REACH + ";"));
+    }
+
+    @Test
+    @DisplayName("each sort's streak glows as long as the code keeps it, and its corners are laid as the shader reads")
+    void aStreakKeepsItsTime() throws IOException {
+        String trail = stage(EngineShaders.Part.TRAIL, "fragment");
+        for (EngineLook.Act act : EngineLook.Act.values()) {
+            assertTrue(trail.contains(String.format(java.util.Locale.ROOT, "const float %s = %.2f;", act,
+                    act.streak / 20.0)), act + " glows " + act.streak + " ticks");
+        }
+        assertEquals(List.of("Position", "UV0", "Color", "Run"), EngineShaders.STREAK.getElementAttributeNames());
+        assertEquals(3 * 4 + 2 * 4 + 4 + 2 * 4, EngineShaders.STREAK.getVertexSize());
+    }
+
+    @Test
+    @DisplayName("a streak's pattern lies as it did when the camera's place starts over: it fits in a whole number")
+    void aStreakNeverJumps() throws IOException {
+        String trail = stage(EngineShaders.Part.TRAIL, "fragment");
+        List<Double> scales = new ArrayList<>();
+        Matcher each = Pattern.compile(
+                "(?:noise\\([pq] \\* |grains\\(.*?, (?=[0-9.]+, [0-9.]+\\)))([0-9.]+)").matcher(trail);
+        while (each.find()) {
+            scales.add(Double.valueOf(each.group(1)));
+        }
+        assertEquals(11, scales.size(), "every sample of the noise and the grains: " + scales);
+        for (double scale : scales) {
+            // The noise, and with it the grains' draw of lots, comes round after 256 of its cells.
+            assertEquals(0.0, scale * EngineFireRenderer.STREAK_REPEAT % 256.0, 1e-9, "scale " + scale);
+        }
+        assertTrue(trail.contains("vec3 cell = mod(floor(p * fine), 256.0);"), "the grains' lots come round too");
+    }
+
     @ParameterizedTest
     @EnumSource(EngineShaders.Part.class)
     @DisplayName("every uniform the GLSL reads is in the JSON with its size, and both stages give it one type")
@@ -132,7 +188,7 @@ class EngineShaderResourceTest {
 
     /** The attributes of the vertex format {@link EngineShaders#register} gives each part. */
     @ParameterizedTest
-    @CsvSource({"FIRE,Position", "HEAT,Position", "LIGHT,Position", "TRAIL,Position UV0 Color"})
+    @CsvSource({"FIRE,Position", "HEAT,Position", "LIGHT,Position", "TRAIL,Position UV0 Color Run"})
     @DisplayName("each shader takes the vertex format the code registers it with, in its order")
     void takesItsVertexFormat(EngineShaders.Part part, String attributes) throws IOException {
         List<String> listed = new ArrayList<>();
