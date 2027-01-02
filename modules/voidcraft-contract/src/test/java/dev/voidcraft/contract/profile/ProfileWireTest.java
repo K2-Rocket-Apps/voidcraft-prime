@@ -238,5 +238,50 @@ class ProfileWireTest {
         var typical = ProfileWire.encode(new ProfileFrame(120, 120_000, rate, Optional.of(typical()), false));
         System.out.println("tps_v2 small overview " + typical.length + " bytes, public "
                 + ProfileWire.encode(new ProfileFrame(120, 120_000, rate, Optional.empty(), false)).length);
+        for (int[] shape : new int[][] {{30, 8, 20, 0}, {30, 8, 20, 30}, {85, 32, 64, 40}}) {
+            int size = ProfileWire.encode(realistic(shape[0], shape[1], shape[2], shape[3])).length;
+            assertTrue(size < 4096, "a busy server's frame is " + size);
+            System.out.printf("tps_v2 %d systems, %d named ships, %d ticks, focus of %d systems: %d bytes%n",
+                    shape[0], shape[1], shape[2], shape[3], size);
+        }
+    }
+
+    /** Plausible values: a 20 TPS server, systems of 0.1 to 3 ms, ships named as Voidcraft's builds name them. */
+    static ProfileFrame realistic(int systemCount, int shipCount, int tickCount, int focused) {
+        var systems = new ArrayList<TickOverview.Work>();
+        int voidcraft = 0;
+        for (int i = 0; i < systemCount; i++) {
+            int mean = 3000 - i * 2900 / Math.max(1, systemCount);
+            systems.add(new TickOverview.Work(i, mean, mean * 3, 40 + i * 7, 20));
+            voidcraft += mean;
+        }
+        var ships = new ArrayList<TickOverview.Ship>();
+        int shipTime = 0;
+        for (int i = 0; i < shipCount; i++) {
+            int mean = 2000 - i * 50;
+            ships.add(new TickOverview.Ship(100 + i, i % 2 == 0 ? "USS Endeavour " + i : "Corvette " + i, mean,
+                    mean * 2, List.of(new TickOverview.Share(1, mean / 2), new TickOverview.Share(2, mean / 4),
+                    new TickOverview.Share(3, mean / 8))));
+            shipTime += mean;
+        }
+        var phases = new ArrayList<TickOverview.Work>();
+        for (int i = 0; i < TickOverview.PHASES; i++) {
+            phases.add(new TickOverview.Work(i, voidcraft / 11 - i, voidcraft / 5, 200, 20));
+        }
+        var recent = new ArrayList<TickOverview.Tick>();
+        for (int i = 0; i < tickCount; i++) {
+            recent.add(new TickOverview.Tick(20_000 + voidcraft + 700 + i * 37, 20_000 + i * 11, voidcraft));
+        }
+        var focusSystems = new ArrayList<>(systems.subList(0, Math.min(focused, systems.size())));
+        focusSystems.replaceAll(w -> new TickOverview.Work(w.id(), w.meanUs() / 40, w.peakUs() / 40, 20, 20));
+        Optional<TickOverview.Focus> focus = focused == 0 ? Optional.empty()
+                : Optional.of(new TickOverview.Focus(FocusKind.SHIP, 100, "USS Endeavour 0", voidcraft, voidcraft, 0,
+                        focusSystems, List.of()));
+        int wall = 20_000 + voidcraft + 700;
+        var o = new TickOverview(Math.max(tickCount, 20), Math.max(tickCount, 20), wall, 48_000, 300, 20_000,
+                voidcraft, 700, shipTime, voidcraft - shipTime, systems, ships, 0, 0, phases, recent, focus);
+        return new ProfileFrame(3600, 3_600_000, new TickSummary(20, 19.9, 19.97, 1200, 45_100, 40_000, 47_000,
+                52_000, 80_000, 4), Optional.of(o), false, 1, 1001, 17, new ProfileFrame.Interval(20, 45_000, 52_000,
+                72_000, 1));
     }
 }

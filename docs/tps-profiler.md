@@ -39,22 +39,49 @@ On invalid settings the client falls back to compact mode at the top right.
 
 ## Access and limits
 
-The default public feed contains rate, timings and aggregate interval statistics only. Set
-`-Dvoidcraft.tps.public=false` on the server to restrict it. All details require the configured
-operator level (3 or 4), `voidcraft.admin.operator`, or `voidcraft.debug.tps`. An explicit denial
-on either permission wins. The scoped grant does not grant match control. The server checks
-every subscription and publication. Changing dimensions, disconnecting or stopping clears
-the subscription. The client renews at 4 s intervals. The server accepts up to 128 subscribers.
+The default public feed carries the summary only: rate, tick timings and aggregate interval
+statistics, with no ship, system, phase or count. Set `-Dvoidcraft.tps.public=false` on the
+server to restrict it. The overview requires the configured operator level (3 or 4),
+`voidcraft.admin.operator`, or `voidcraft.debug.tps`. An explicit denial on either permission
+wins. The scoped grant does not grant match control. The server checks every subscription and
+publication. Changing dimensions, disconnecting or stopping clears the subscription. The
+client renews at 4 s intervals. The server accepts up to 128 subscribers.
 
-Use matching client and server builds for detailed timing. Far hulls, remote terrain and the
-far-hull gallery append three system IDs. Existing IDs retain their meanings. An older client
-rejects a detail page containing one of the new IDs and may display a stale feed until updated.
+A client that asks for the overview and is refused falls back to the summary by itself, keeps
+what it already shows, and asks again every 30 s and whenever the overlay is turned on again.
 
-The versioned `voidcraft:tps_v1` channel takes an 11-byte request and sends one selected
-page at most once per second. Public data uses 114 bytes. A 12-row detail frame uses 464 bytes
-or less, excluding transport framing. No coordinates, player data, world identifiers or ship
-keys cross this channel. A separate `voidcraft:tps_open_v1` message opens an operator view.
-Application code reads only the aggregate query. Gameplay does not consume timings.
+Use matching client and server builds. The versioned `voidcraft:tps_v2` channel takes a request
+of at most 13 bytes (view, focus kind, focus id, request id) and sends one frame at most once
+per second. Every field is checked on both sides; a frame of another version, an unknown value,
+a non-canonical varint, a truncated frame or trailing bytes is refused whole.
+
+A summary frame is 57 bytes. An overview carries every system that did work, the 32 costliest
+ships by name with their three costliest systems, the remaining ships as one count and one
+time, the eleven phases, the interval's ticks (up to 64) and an optional focus on one ship or
+one system. Measured, excluding transport framing:
+
+| Overview | Bytes |
+| --- | --- |
+| Small (one system, one ship) | 156 |
+| 30 systems, 8 ships, 20 ticks | 817 |
+| The same with a ship focused (30 systems) | 996 |
+| 85 systems, 32 ships, 64 ticks, a 40-system focus | 2,588 |
+| Widest legal frame | 5,888 |
+| Arithmetic bound / channel limit | 8,264 / 8,448 |
+
+`ProfileWireTest` proves the widest frame and the bound fit the limit. At one frame a second a
+typical overview is about 1 KB/s, well inside ADR-0003's 8 KiB/s per-observer stream mean; the
+widest stays under it too. This is an operator's UI query with its own bound rather than a
+stream class.
+
+Ship names travel only in the overview. A name is the ship's own name, made readable from its
+slug (`voidcraft-spawn-3` reads "Spawn 3"), resolved only when a frame is published and only
+for the ships in it. It is at most 32 UTF-8 bytes, cut at a character boundary, with control,
+formatting and invisible characters and section-sign codes removed. Two ships with one name
+carry their alias ("Strake 2"); a ship with no name is shown as "Ship 3". No coordinates, player
+data, world identifiers or ship keys cross this channel. A separate `voidcraft:tps_open_v2`
+message opens an operator's dashboard on a tab and, for `ship <id>`, on that ship. Application
+code reads only the aggregate query. Gameplay does not consume timings.
 
 ## Measurement boundary
 
@@ -63,12 +90,19 @@ END callback's final meter read. Server pacing sleep, callbacks outside these bo
 the profiler's post-read delivery, asynchronous workers and the VS solver's own thread time
 are excluded. CPU is optional, GC is JVM-wide. Both can overlap wall time. Neither is added to it.
 
+Each tick's wall time splits into Minecraft, Voidcraft and other, and they add up exactly.
+Minecraft is the time outside Voidcraft's callbacks between START and END: vanilla's own
+work and other mods, except wrapped publishers measured separately. Voidcraft is its measured
+work markers. Other is the remainder, including measurement overhead and unclassified gates.
+Voidcraft splits again into ships and shared, exactly: shared is indivisible cross-ship work
+and global driver setup. The last 64 ticks are sent raw, one wall, Minecraft and Voidcraft
+time each, and the overlay graphs them unsmoothed.
+
 Work markers in `VoidcraftBootstrap` follow P0-P10, including slow-clock gates, persistence
 and replication. Existing flight, helm, propulsion, shield, sensor and damage loops carry the
-current ship. Nested scopes pause the parent. Shared includes indivisible cross-ship work
-and global driver setup. Outside includes vanilla work and other callbacks between START
-and END, except wrapped publishers measured separately. Other is the remaining callback
-time, including measurement overhead and unclassified gates. Round-off is in microseconds.
-A selected system's total includes shared work, so its ship rows need not sum to that total.
+current ship. Nested scopes pause the parent, and a scope allocates nothing. Listed rows are
+rounded down to microseconds, so a list never sums to more than its total. A focused system's
+total includes its shared work, which the focus states, so its ship rows plus shared make that
+total.
 
 See [coverage and verification](../verification/tps-profiler/README.md).
