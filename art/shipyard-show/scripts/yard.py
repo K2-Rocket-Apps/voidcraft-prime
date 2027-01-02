@@ -238,8 +238,8 @@ def facade(p):
             b.box((s * 27, -217 - 7 * i, 0.15), (0.7, 0.7, 0.3), 'strip', 0.05)
     b.box((-37, d['y'] - 1.4, 4.6), (5, 2.6, 0.3), 'armour', 0.05).box((-37, d['y'] - 0.7, 4.35), (3.4, 0.3, 0.1), 'warm', 0)
     b.finish('facade')
-    side = Build(p, GAME).box((1.35, 0, 2), (2.7, 0.3, 4), 'plating', 0.05).box((2.2, -0.2, 2.2), (0.15, 0.15, 1.2), 'green', 0)
-    side.finish('side_door', location=(-38.35, d['y'] - 0.3, 0))
+    side = Build(p, GAME).box((2.8, 0, 2), (5.6, 0.3, 4), 'plating', 0.05).box((4.6, -0.2, 2.2), (0.15, 0.15, 1.2), 'green', 0)
+    side.finish('side_door', location=(-39.8, d['y'] + 0.4, 0))
     # The entry room behind the side door, with the steps up to the gallery at its far end.
     r = Build(p, GAME).box((-37, -206.5, -0.02), (7, 9.4, 0.1), 'floor', 0).box((-37, -206.5, 5), (7.4, 9.4, 0.4), 'dark', 0)
     for s in (-1, 1):
@@ -269,17 +269,19 @@ def holo_sign(p):
 
 
 def conveyor(p, side, y, n):
+    """Its origin is the floor under the delivery end; the belt runs toward -X from the hatch in the wall."""
     b = Build(p, GAME)
-    b.box((side * 29, y, 0.7), (16, 6.4, 0.9), 'armour', 0.08).box((side * 29, y, 1.12), (15.6, 5.2, 0.1), 'rubber', 0)
+    b.box((8, 0, 0.7), (16, 6.4, 0.9), 'armour', 0.08).box((8, 0, 1.12), (15.6, 5.2, 0.1), 'rubber', 0)
     for dy in (-3.1, 3.1):
-        b.box((side * 29, y + dy, 1.25), (16, 0.4, 0.5), 'amber', 0.06).box((side * 29, y + dy * 1.07, 1.25), (15, 0.06, 0.1), 'strip', 0)
+        b.box((8, dy, 1.25), (16, 0.4, 0.5), 'amber', 0.06).box((8, dy * 1.07, 1.25), (15, 0.06, 0.1), 'strip', 0)
     for i in range(9):
-        b.rod((side * (21.6 + 1.85 * i), y - 2.8, 0.95), (side * (21.6 + 1.85 * i), y + 2.8, 0.95), 0.2, 'steel', bevel=0)
-    b.finish(f'conveyor_{n}')
+        b.rod((0.6 + 1.85 * i, -2.8, 0.95), (0.6 + 1.85 * i, 2.8, 0.95), 0.2, 'steel', bevel=0)
+    body = b.finish(f'conveyor_{n}', location=(side * 21, y, 0))
+    body.rotation_quaternion = (1, 0, 0, 0) if side > 0 else (0, 0, 0, 1)
     slats = Build(p, GAME)
     for i in range(15):
-        slats.box((side * (21.7 + i), y, 1.2), (0.5, 5.1, 0.07), 'dark', 0)
-    return slats.finish(f'conveyor_{n}_belt')
+        slats.box((0.7 + i, 0, 1.2), (0.5, 5.1, 0.07), 'dark', 0)
+    return slats.finish(f'conveyor_{n}_belt', body)
 
 
 def carrier(p):

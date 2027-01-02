@@ -65,6 +65,7 @@ class Show:
             q['home'], q['goal'] = Vector(kit.to_blender(q['grip']).tolist()), bay_axes(q['grip'])
             q['low'] = -min(v[2] for v in q['thing'].bound_box)
             q['turn'] = (1 if i % 2 else -1) * math.radians((90, 180, 270)[i % 3])
+        self.hatch()
         self.times = np.arange(round(tl.TOTAL * RATE) + 1) / RATE
         self.bridges = [machines.bridge(f'bridge_{i}', self.p, GAME) for i in range(3)]
         self.big = [machines.Arm(f'arm_{i}', self.p, self.bridges[i // 2], detail=GAME) for i in range(6)]
@@ -83,6 +84,24 @@ class Show:
         self.timer = yard.words('', 0.030, kit.glow('timer', (0.75, 0.92, 1.0), 2.5), 'timer', (0, -0.235, -1.2), (0, 0, 0), self.camera)
         self.work = [(o, o.data.energy) for o in bpy.data.objects if o.name.startswith('work_')]
         self.sun, self.moon = yard.lamp('sun', 'SUN', (0, 0, 90), 0, (1, 0.80, 0.58), look=(25, 60, 50), angle=0.01), bpy.data.objects['moon']
+
+    def hatch(self):
+        """The drone bay's shut roof doors. Their blocks have no model: the game draws them in code, so they are built here."""
+        leaves = [i for i, b in enumerate(self.ship.blocks) if b['id'].endswith('drone_bay_leaf')]
+        if not leaves:
+            return
+        cells = kit.to_blender(np.array([self.ship.blocks[i]['cell'] for i in leaves], float))
+        low, high = cells.min(0) - 0.5, cells.max(0) + 0.5
+        q = next(q for q in self.pieces if leaves[0] in q['blocks'])
+        middle, wide, top = (low + high) / 2 - np.array(q['home']), high - low, 0.16
+        build = Build(self.p, GAME)
+        for s in (-1, 1):
+            centre = (middle[0] + s * wide[0] / 4, middle[1], middle[2] + 0.5 - top / 2)
+            build.box(centre, (wide[0] / 2 - 0.03, wide[1] - 0.04, top), 'plating', 0.03)
+            build.box((middle[0] + s * 0.09, middle[1], centre[2] + 0.02), (0.1, wide[1] - 0.1, top), 'amber', 0.01)
+            for y in (-0.3, 0.3):
+                build.box((centre[0], middle[1] + y * wide[1], centre[2] + 0.03), (wide[0] / 2 - 0.3, 0.12, top), 'dark', 0.02)
+        build.finish('drone_bay_hatch', q['thing'])
 
     def girder(self, i, q):
         a, b = (Vector(kit.to_blender(np.subtract(e, q['grip'])).tolist()) for e in q['beam'])
@@ -435,10 +454,10 @@ class Show:
         slide = 23.6 * (0.03 * smooth(u / 0.08) + 0.97 * smooth((u - 0.14) / 0.86)) if u > 0 else 0
         for leaf, s in zip(self.yard['doors'], (-1, 1)):
             leaf.location.x = s * (slide + 0.02 * math.sin(t * 47) * (0 < u < 1))
-        bpy.data.objects['side_door'].location.x = -38.35 - 2.75 * smooth(at(t, S['gallery'] + 0.5, 1.3))
+        bpy.data.objects['side_door'].location.x = -39.8 - 5.3 * smooth(at(t, S['gallery'] + 0.5, 1.3))
         running = min(max(t, S['frame'] - 2), E['systems'])
-        for (side, _), belt in zip(yard.BELTS, self.yard['belts']):
-            belt.location.x = -side * ((running * 4.0) % 1.0)
+        for belt in self.yard['belts']:
+            belt.location.x = -((running * 4.0) % 1.0)
         sign = self.yard['ready']
         ready = t >= S['ready'] + 0.4
         sign.data.body = 'READY' if ready else 'RESERVED'
@@ -537,9 +556,11 @@ def main():
     parser.add_argument('--to', dest='last', type=int, default=round(tl.TOTAL * RATE) - 1)
     parser.add_argument('--at', type=float, nargs='*')
     parser.add_argument('--size', type=int, default=1080)
+    parser.add_argument('--cycles', type=int, help='render with Cycles at this many samples instead of Eevee')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = kit.preview(args.size * 16 // 9, args.size, 8, RATE)
+    wide = args.size * 16 // 9
+    scene = kit.renderer(wide, args.size, args.cycles, RATE) if args.cycles else kit.preview(wide, args.size, 8, RATE)
     kit.bloom()
     begun = time.time()
     show = Show(args.stem, args.plan)
