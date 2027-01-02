@@ -417,19 +417,12 @@ public final class CoscoHull implements HullSource {
 
     private static boolean neighbourBelow(byte[] d, int dx, int dy, int dz, byte layer) {
         int span = SectionCanvas.DEPTH_SPAN;
-        int[][] steps = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-        for (int[] s : steps) {
-            int nx = dx + s[0];
-            int ny = dy + s[1];
-            int nz = dz + s[2];
-            if (nx < 0 || ny < 0 || nz < 0 || nx >= span || ny >= span || nz >= span) {
-                continue;
-            }
-            if (d[SectionCanvas.depthIndex(nx, ny, nz)] == layer - 1) {
-                return true;
-            }
-        }
-        return false;
+        int i = SectionCanvas.depthIndex(dx, dy, dz);
+        int previous = layer - 1;
+        int plane = span * span;
+        return dx + 1 < span && d[i + plane] == previous || dx > 0 && d[i - plane] == previous
+                || dy + 1 < span && d[i + span] == previous || dy > 0 && d[i - span] == previous
+                || dz + 1 < span && d[i + 1] == previous || dz > 0 && d[i - 1] == previous;
     }
 
     private static boolean contained(List<CoscoShape.Part> parts, int x, int y, int z) {
