@@ -331,3 +331,108 @@ battery scenes use the client tick clock for the final camera hold.
 Pass `--extended` after the font to add the movement course, turn, flak,
 phaser array, spinal and guided launcher trials. This writes
 `PS-01-Extended.mp4` separately. The flak cut uses the wearer camera.
+
+## Sustained combat on d6265b561
+
+Ryzen 7 8845HS laptop, about 62 GiB usable RAM, RTX 4070 Laptop and Radeon 780M
+adapters installed. One rendered 1280 x 720 spectator and up to 50 loopback
+protocol holders, 4 chunks, 3 GiB maximum Java heap per game JVM. The command
+`python verification/ps01/scale.py --sustained` samples a quiet interval followed
+by 1,200 ticks of combat at each size. Each holder reported 24 paid hits of 2 EU,
+ending at 12 EU. No mid-window refills. Rates are observer render callbacks per
+second. Field submission is render-thread time, not a GPU timer.
+
+| Holders | Contacts | Tick p50 / p95 / p99 ms | FPS | Field p95 ms | Holder inbound B/s | Peak server / client MiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 24 | 3.01 / 4.03 / 5.08 | 642.9 | 0.32 | 766 | 790 / 822 |
+| 10 | 240 | 3.81 / 5.88 / 8.78 | 230.4 | 0.58 | 19,347 | 819 / 831 |
+| 25 | 600 | 6.59 / 15.76 / 31.83 | 90.6 | 1.05 | 97,655 | 820 / 831 |
+| 50 | 1,200 | 9.86 / 17.61 / 25.89 | 55.5 | 1.23 | 359,927 | 834 / 831 |
+
+[All windows and both traffic directions](sustained-d6265b561.csv) include a
+50-holder idle interval at 43.25 ms p95 and 28.0 FPS. The 25-holder combat
+window contained a 1,089.10 ms tick. Raw samples in the local qualification archive
+were matched by interval length, median, p95 and maximum used heap.
+Where adjacent start ticks matched, the p99, peak and count over 50 ms agreed.
+
+ADR-0003 gives whole-server p50/p95/p99 limits of 40/50/75 ms.
+The observed tick-hook percentiles were below these thresholds, but the hooks
+do not cover all Minecraft tick work. Traffic is aggregate across holders and
+includes protocol framing and vanilla traffic. It cannot establish compliance
+with the per-observer Voidcraft-only budget. Peak heap measures JVM use, not
+isolated projector allocation. No R710 endpoint was available. Variability
+between runs and the long tick preclude a reference hardware or performance guarantee.
+
+## Tick-scheduled repeat on d6265b561
+
+An instrumented console-driven attempt missed the end-balance assertion at
+one holder (12.5 EU after 24 contacts). It is excluded. A fresh run scheduled
+actual arrows on the dedicated server thread every 50 ticks. It retained
+the exact 12 EU end-balance check for each holder. All four sizes passed.
+
+| Holders | Contacts | Tick p50 / p95 / p99 ms | FPS | Field p95 ms | Holder inbound B/s | Peak server / client MiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 24 | 4.30 / 6.21 / 9.50 | 199.9 | 0.81 | 761 | 686 / 580 |
+| 10 | 240 | 5.79 / 9.25 / 17.36 | 96.8 | 1.12 | 19,288 | 743 / 578 |
+| 25 | 600 | 9.50 / 16.06 / 35.72 | 48.1 | 1.63 | 98,271 | 759 / 579 |
+| 50 | 1,200 | 13.81 / 22.83 / 33.27 | 33.8 | 1.99 | 362,117 | 769 / 579 |
+
+The two longest combat ticks were 1,089.10 ms and 1,452.44 ms. Both were
+sample 6,000, counting from one. Minecraft 1.20.1 calls saveEverything every
+6,000 ticks, as checked in the mapped MinecraftServer bytecode. The largest
+JVM safepoint among seconds sampled during the repeat's 25-holder combat
+interval was 13.57 ms. This identifies an autosave coincidence. The hooks
+cannot attribute the full stall to any one subsystem. Both spikes are included.
+
+The [scheduled results](scheduled-d6265b561.csv) include tick counts, maxima and the number of ticks above 50 ms.
+
+## Per-connection traffic
+
+A third dedicated run measured incoming custom payloads on each holder's
+loopback connection. All 2,064 paid contacts and all 86 final balances passed
+again. The protocol clients registered only the Aegis channel. Each count
+includes the Minecraft packet length, packet ID and channel name. It excludes
+TCP/IP, the rendered spectator, vanilla traffic and any unregistered channels.
+
+| Holders | Largest mean B/s | Largest p95 B/s | Largest 1 s total B | Largest mean packets/s |
+|---:|---:|---:|---:|---:|
+| 1 | 464 | 464 | 464 | 4.00 |
+| 10 | 1,284 | 1,832 | 1,832 | 14.78 |
+| 25 | 2,672 | 4,112 | 4,460 | 33.05 |
+| 50 | 4,971 | 7,912 | 7,912 | 63.30 |
+
+Each column takes the maximum across individual connections during combat.
+Means include the fractional last second. The p95 and peak use complete
+one-second wall-clock intervals. The Aegis channel alone remained below the
+ADR-0003 S-Patrol mean and p95 allowances of 8 and 24 KiB/s in this test.
+The test does not establish the per-tick ceiling or the budget for a crew
+member subscribed to other systems. The rendered observer averaged 27.9 FPS
+in this 50-holder window, compared with 33.8 and 55.5 in the two previous
+runs. Expect variability under contention.
+
+The [traffic run](traffic-run-d6265b561.csv) includes the observer timings.
+Recompute the [summary](bandwidth-d6265b561.csv) from the [connection
+samples](traffic-d6265b561.csv) with the first command below. To repeat
+the live traffic test, use the remaining commands in a disposable checkout
+prepared with the launch classpath as above. To run at d6265b561, copy
+traffic.py, the CSV and [fixture patch](traffic.patch) from this directory. It adds a server tick
+schedule, per-holder counters and JVM pause logging to the isolated harness.
+The patch stays outside the mod.
+
+```
+python verification/ps01/traffic.py verification/ps01/traffic-d6265b561.csv bandwidth.csv
+git apply verification/ps01/traffic.patch
+python verification/ps01/scale.py --sustained
+```
+
+The fixture writes traffic.csv under the temporary path in build/psscale.txt.
+Run traffic.py with that file and a new output path to summarize a fresh run.
+
+## Overlapping wearers on d6265b561
+
+Run `python verification/ps01/overlap.py` with the original scale fixture.
+[Two Survival holders](overlap.txt) stood 0.85 m apart. A grazing arrow
+spent 44 EU on the front field, then a 22 EU arrow spent 16 EU there and
+6 EU on the rear field. Both players retained 20 HP. Creative and spectator
+controls each passed a 4 EU arrow to the rear field. This checks the live
+projectile path, physical order, residual energy and protected bystanders.

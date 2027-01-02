@@ -1,0 +1,111 @@
+--- a/verification/ps01/scale.py
++++ b/verification/ps01/scale.py
+@@ -17,12 +17,32 @@
+ import net.minecraft.network.protocol.PacketFlow;
+ public class Measure implements DedicatedServerModInitializer {
+     private long start;
++    private int salvo;
++    private final java.io.File signal = new java.io.File("../volleys");
++    private void fire(net.minecraft.server.MinecraftServer s) {
++        if (salvo==0 && signal.delete()) salvo=1200;
++        if (salvo<=0) return;
++        if (salvo%50==40) {
++            int fired=0;
++            for (var player:s.getPlayerList().getPlayers()) {
++                if (!player.getTags().contains("holder")) continue;
++                var level=player.serverLevel();
++                var shot=new net.minecraft.world.entity.projectile.Arrow(
++                        level,player.getX(),player.getY()+1,player.getZ()+1.45);
++                shot.setDeltaMovement(0,0,-1.25);
++                shot.setBaseDamage(.5);
++                if (level.addFreshEntity(shot)) fired++;
++            }
++            System.out.println("PS_VOLLEY "+s.getTickCount()+" "+fired);
++        }
++        salvo--;
++    }
+     public void onInitializeServer() {
+         for (var flow: PacketFlow.values()) {
+             ConnectionProtocol.PLAY.getPacketsByIds(flow).int2ObjectEntrySet().forEach(e ->
+                 System.out.println("PS_ID " + e.getIntKey() + " " + e.getValue().getSimpleName()));
+         }
+-        ServerTickEvents.START_SERVER_TICK.register(s -> start=System.nanoTime());
++        ServerTickEvents.START_SERVER_TICK.register(s -> { start=System.nanoTime(); fire(s); });
+         ServerTickEvents.END_SERVER_TICK.register(s -> {
+             var rt=Runtime.getRuntime();
+             System.out.println("PS_COST " + (System.nanoTime()-start) + " " + (rt.totalMemory()-rt.freeMemory()));
+@@ -57,6 +77,7 @@
+         self.sock=socket.create_connection(('127.0.0.1',port),timeout=90)
+         self.stream=self.sock.makefile('rb')
+         self.rx=self.tx=self.hits=self.field=self.changes=0
++        self.inbound=[]
+         self.nonce=None
+         self.closed=self.enabled=False
+         self.paid=[]
+@@ -99,6 +120,8 @@
+                 elif pid==ids['ClientboundCustomPayloadPacket']:
+                     key=packet.read(var(packet))
+                     data=packet.read()
++                    if key.startswith(b'voidcraft:'):
++                        self.inbound.append((time.monotonic(),key,size+len(vi(size))))
+                     if key!=b'voidcraft:aegis_state': continue
+                     if len(data) in (20,21) and getattr(self,'owner',None)==data[:20]:
+                         self.nonce=None
+@@ -161,12 +184,32 @@
+     sustained='--sustained' in sys.argv
+     count,spacing,damage=(24,50,'0.5d') if sustained and combat else (6,30,'1.0d')
+     initial=[b.hits for b in bots]
+-    for i in range(count):
+-        if combat:
+-            command('execute as @a[tag=holder] at @s run summon minecraft:arrow ~ ~1 ~1.45 '
+-                    '{Motion:[0.0d,0.0d,-1.25d],damage:'+damage+'}')
+-        until(lambda:len(cost())>=start+(i+1)*spacing)
++    if sustained and combat:
++        (run/'volleys').touch()
++        until(lambda:len(cost())>=start+1200,timeout=150)
++    else:
++        for i in range(count):
++            if combat:
++                command('execute as @a[tag=holder] at @s run summon minecraft:arrow ~ ~1 ~1.45 '
++                        '{Motion:[0.0d,0.0d,-1.25d],damage:'+damage+'}')
++            until(lambda:len(cost())>=start+(i+1)*spacing)
+     elapsed=time.monotonic()-t0
++    with (run/'traffic.csv').open('a',newline='') as out:
++        w=csv.writer(out)
++        for b in bots:
++            samples=b.inbound[:]
++            for channel in ('aegis','voidcraft'):
++                bins=[0]*int(elapsed)
++                packets=0
++                total=0
++                for t,key,size in samples:
++                    if not 0<=t-t0<elapsed: continue
++                    if channel=='aegis' and key!=b'voidcraft:aegis_state': continue
++                    packets+=1
++                    total+=size
++                    if int(t-t0)<len(bins): bins[int(t-t0)]+=size
++                w.writerow([n,combat,b.name,channel,elapsed,packets,total,*bins])
++                if combat: assert packets>=24,(n,b.name,packets)
+     window=cost()[start:]
+     gpu=frames()[nf:]
+     hits=sum(b.hits for b in bots)-hit0
+@@ -177,6 +220,8 @@
+             assert b.hits-prior==count and b.paid[prior:]==[2]*count,(b.name,b.paid[prior:])
+             assert b.enabled and b.field==12000,(b.name,b.field)
+     ms=[r[0]/1e6 for r in window]
++    with (run/'windows.csv').open('a') as f:
++        f.write(f"{n},{combat},{start},{len(ms)},{sorted(ms)[int(len(ms)*.99)]},{max(ms)},{sum(t>50 for t in ms)}\n")
+     render=[r[1]/1e6 for r in gpu]
+     result=[n,combat,len(ms),statistics.median(ms),q95(ms),max(r[1] for r in window)/1048576,
+             (sum(b.rx for b in bots)-rx0)/elapsed,(sum(b.tx for b in bots)-tx0)/elapsed,
+--- a/verification/ps01/capture.py
++++ b/verification/ps01/capture.py
+@@ -162,7 +162,7 @@
+     'simulation-distance=4\nmax-players=2\ndifficulty=normal\npvp=true\n')
+ procs=[]
+ def launch(name,env,folder,classpath,params,flags):
+-    jvm=['-Xmx3G','-XX:ActiveProcessorCount=4','-Dvoidcraft.devCommands=true','-Dvoidcraft.bridgeDiagnostics=true',
++    jvm=['-Xlog:gc,safepoint:file=pause.log:time,uptime,level,tags','-Xmx3G','-XX:ActiveProcessorCount=4','-Dvoidcraft.devCommands=true','-Dvoidcraft.bridgeDiagnostics=true',
+         '-Dfabric.dli.config='+str(root/'.gradle/loom-cache/launch.cfg' if env=='server' else run/'launch.cfg'),'-Dfabric.dli.env='+env,
+         '-Dfabric.dli.main=net.fabricmc.loader.impl.launch.knot.Knot'+env.title(),
+         *flags,'-cp',classpath,'net.fabricmc.devlaunchinjector.Main',*params]

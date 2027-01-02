@@ -1,0 +1,8 @@
+Grazing arrow 1.0 front [] 60000 rear [4] 56000
+Grazing arrow 1.0 front [] 60000 rear [4, 4] 52000
+Grazing arrow 20.5 front [44] 16000 rear [4, 4] 60000
+Grazing arrow 10.0 front [44, 16] 0 rear [4, 4, 6] 54000
+Both Survival fields intercepted one 22 EU arrow in physical order. Total absorbed 22
+[16:21:52] [Server thread/INFO] (Minecraft) PSBot00 has the following entity data: 20.0f
+[16:21:52] [Server thread/INFO] (Minecraft) PSBot01 has the following entity data: 20.0f
+PASS
