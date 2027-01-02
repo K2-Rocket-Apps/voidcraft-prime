@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.transporter.look.TransporterLook;
 import dev.voidcraft.adapter.fabric.transporter.BeaconSignal;
 import dev.voidcraft.adapter.fabric.transporter.TransportBeaconBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
@@ -172,7 +173,8 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
         }
         disc(glow, pose, 0.5, y - 0.002f, 0.5, 0.12, CYAN, Math.max(0.15, glowShare));
         double cone = TransporterEquipmentAnimation.cone(motion);
-        if (cone > 0.0) {
+        // The beam itself comes from the lens where it can be drawn as light (#1114).
+        if (cone > 0.0 && !TransporterLook.loaded()) {
             cone(glow, pose, 0.5, y - 0.01f, 0.5, 0.14, 0.42, 1.0f, CYAN, cone * 0.45);
         }
     }

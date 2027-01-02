@@ -1,12 +1,16 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityAvatar;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.transporter.DissolveBufferSource;
 import dev.voidcraft.adapter.fabric.client.transporter.TransportEffects;
 import java.util.Optional;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -35,7 +39,8 @@ public abstract class EntityRenderDispatcherDissolveMixin {
             return;
         }
         callback.cancel();
-        DissolveBufferSource wrapped = DissolveBufferSource.begin(dissolve.get(), x, y, z, entity.getBbHeight());
+        DissolveBufferSource wrapped = DissolveBufferSource.begin(dissolve.get(), poses.last().pose(),
+                voidcraft$feet(entity, x, y, z, partialTick), entity.getBbHeight(), CrewGravityAvatar.current(entity));
         VOIDCRAFT$WRAPPING.set(true);
         try {
             ((EntityRenderDispatcher) (Object) this).render(entity, x, y, z, yaw, partialTick, poses, wrapped, light);
@@ -43,5 +48,15 @@ public abstract class EntityRenderDispatcherDissolveMixin {
             VOIDCRAFT$WRAPPING.set(false);
             wrapped.finish();
         }
+    }
+
+    /** Where its feet are drawn, from the camera: on a tilted deck that is not where the entity is. */
+    @Unique
+    private static Vector3d voidcraft$feet(Entity entity, double x, double y, double z, float partialTick) {
+        CrewGravityClient.AvatarPose deck = CrewGravityAvatar.current(entity);
+        return deck == null ? new Vector3d(x, y, z) : new Vector3d(deck.feet()).add(
+                x - Mth.lerp(partialTick, entity.xOld, entity.getX()),
+                y - Mth.lerp(partialTick, entity.yOld, entity.getY()),
+                z - Mth.lerp(partialTick, entity.zOld, entity.getZ()));
     }
 }

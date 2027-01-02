@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.voidcraft.adapter.fabric.client.render.BeamMeshes;
 import dev.voidcraft.adapter.fabric.client.tractor.look.BeamFilm.Piece;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;

@@ -1,0 +1,21 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "1",
+    "dstrgb": "1"
+  },
+  "vertex": "voidcraft:transporter_veil",
+  "fragment": "voidcraft:transporter_veil",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {"name": "Noise"}
+  ],
+  "uniforms": [
+    {"name": "Screen", "type": "float", "count": 2, "values": [0.0, 0.0]},
+    {"name": "Time", "type": "float", "count": 1, "values": [0.0]},
+    {"name": "Tint", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0]},
+    {"name": "Veil", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0]}
+  ]
+}

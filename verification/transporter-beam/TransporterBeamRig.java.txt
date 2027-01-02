@@ -1,0 +1,407 @@
+package dev.voidcraft.adapter.fabric.client.transporter.look;
+
+import com.mojang.authlib.GameProfile;
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
+import dev.voidcraft.adapter.fabric.client.transporter.DissolveBufferSource;
+import dev.voidcraft.adapter.fabric.client.transporter.TransportEffects;
+import dev.voidcraft.adapter.fabric.client.transporter.TransportScene;
+import dev.voidcraft.adapter.fabric.client.transporter.TransporterSettingsHolder;
+import dev.voidcraft.client.transporter.TransporterVisualSettings;
+import dev.voidcraft.model.space.WorldPoint;
+import dev.voidcraft.model.transporter.TransportCycleEvent;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3d;
+import org.joml.Vector3f;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL33;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * TEMPORARY evidence rig for the transporter beam's look (#1114). Never in the source tree: {@code rig.py} copies it in
+ * for a run and takes it out again. It holds any moment of a transport still in a room with a pad and an emitter, and
+ * takes its picture. What is synthetic is the {@link TransportScene}; the film, the painter, the shaders, the light
+ * layer and the dissolving body are the shipped code.
+ *
+ * <p>It reads {@code rig-control.txt} in the game directory, a command a line: see {@link #run}.
+ */
+public final class TransporterBeamRig {
+
+    private static final Logger LOG = LoggerFactory.getLogger("voidcraft/transporter-beam-rig");
+    private static final String WORLD = "transporter-beam-rig";
+    private static final int FLOOR = -60;
+    private static final Vector3d LEAVE = new Vector3d(-1.5, FLOOR + 1.0, 0.5);
+    private static final Vector3d ARRIVE = new Vector3d(2.5, FLOOR + 1.0, 0.5);
+
+    private static boolean creating;
+    private static boolean built;
+    private static int wait;
+    private static int next;
+    private static final List<String> LATER = new ArrayList<>();
+
+    private static boolean on;
+    private static boolean veil;
+    private static double tick;
+    private static double cut = -1.0;
+    private static double speed;
+    private static int pairs = 1;
+    private static double headroom = -1.0;
+    private static TransportCycleEvent.Look look = TransportCycleEvent.Look.STANDARD;
+    private static RemotePlayer passenger;
+    /** A whole transport told by the server's own events: which one, its tick, when it is cut, and whom it carries. */
+    private static UUID operation;
+    private static int told;
+    private static int cutAt = -1;
+    private static boolean self;
+    private static long last;
+    private static double clock;
+
+    private static final int[] QUERIES = new int[2];
+    private static int asked;
+    private static final List<Long> COSTS = new ArrayList<>();
+    private static int measuring;
+
+    private TransporterBeamRig() {
+    }
+
+    public static void register() {
+        LOG.info("RIG installed");
+        ClientTickEvents.END_CLIENT_TICK.register(TransporterBeamRig::tick);
+        WorldRenderEvents.AFTER_ENTITIES.register(TransporterBeamRig::body);
+        WorldRenderEvents.LAST.register(context -> stamp(0));
+        LightLayer.drawsLast(context -> TransporterLook.draw(context, scenes()));
+        LightLayer.finished(context -> stamp(1));
+        HudRenderCallback.EVENT.register((graphics, delta) -> {
+            if (on && veil && TransporterLook.loaded()) {
+                TransporterLook.veil(scene(0), 7.0f, false, false, 1.0, new TransporterPainter.Tints(
+                        new float[] {0.59f, 0.86f, 1.0f}, new float[] {1.0f, 0.69f, 0.2f}));
+            }
+        });
+    }
+
+    private static List<TransportScene> scenes() {
+        long now = System.nanoTime();
+        double passed = last == 0 ? 0.0 : (now - last) / 50_000_000.0;
+        last = now;
+        clock += passed;
+        tick += passed * speed;
+        List<TransportScene> all = new ArrayList<>();
+        for (int i = 0; on && i < pairs; i++) {
+            all.add(scene(i));
+        }
+        return all;
+    }
+
+    private static TransportScene scene(int pair) {
+        boolean aborted = cut >= 0.0 && tick >= cut;
+        boolean committed = tick >= 32.0 && !aborted;
+        double high = headroom < 0.0 ? 3.0 - 6.0 / 16.0 : headroom;
+        float seed = 7.0f + pair * 5.0f;
+        double z = pair * -2.0;
+        return new TransportScene(look, tick, speed == 0.0 ? clock : tick, committed, aborted ? cut : -1.0,
+                aborted ? tick - cut : -1.0, List.of(
+                new TransportScene.Stand(new UUID(1, pair), false, new Vector3d(LEAVE).add(0, 0, z),
+                        new Vector3f(0, 1, 0), high, headroom < 0.0, 1.8, seed),
+                new TransportScene.Stand(new UUID(1, pair), true, new Vector3d(ARRIVE).add(0, 0, z),
+                        new Vector3f(0, 1, 0), high, headroom < 0.0, 1.8, seed + 2.0f)));
+    }
+
+    /** The passenger, drawn as the dispatcher's mixin draws one. */
+    private static void body(WorldRenderContext context) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.level == null || operation == null && (!on || veil || tick >= 31.0 && tick < 33.0 && cut < 0.0)) {
+            return;
+        }
+        if (passenger == null || passenger.level() != client.level) {
+            passenger = new RemotePlayer(client.level, new GameProfile(new UUID(1, 0), "Rig"));
+            passenger.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            passenger.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        }
+        if (operation != null) {
+            // As the game draws one: whether it is hidden or comes apart is the mixins' doing.
+            Vector3d at = told > 32 && cutAt < 0 ? ARRIVE : LEAVE;
+            Vec3 eye = context.camera().getPosition();
+            if (!self) {
+                passenger.setPos(at.x, at.y, at.z);
+                passenger.yBodyRot = passenger.yBodyRotO = 12.0f;
+                if (!TransportEffects.hides(passenger.getUUID())) {
+                    client.getEntityRenderDispatcher().render(passenger, at.x - eye.x, at.y - eye.y, at.z - eye.z, 0.0f,
+                            context.tickDelta(), context.matrixStack(), context.consumers(), LevelRenderer.getLightColor(
+                                    client.level, BlockPos.containing(at.x, at.y + 1.0, at.z)));
+                }
+            }
+            return;
+        }
+        for (int i = 0; i < pairs; i++) {
+            TransportScene scene = scene(i);
+            Vector3d at = new Vector3d(scene.committed() ? ARRIVE : LEAVE).add(0, 0, i * -2.0);
+            passenger.setPos(at.x, at.y, at.z);
+            passenger.setYRot(0.0f);
+            passenger.yBodyRot = passenger.yBodyRotO = 12.0f;
+            passenger.yHeadRot = passenger.yHeadRotO = 0.0f;
+            Vec3 eye = context.camera().getPosition();
+            PoseStack poses = context.matrixStack();
+            int light = LevelRenderer.getLightColor(client.level, BlockPos.containing(at.x, at.y + 1.0, at.z));
+            TransportEffects.Dissolve dissolve = new TransportEffects.Dissolve(0.5, !scene.committed(), 7.0f,
+                    new float[] {0.59f, 0.86f, 1.0f}, new Vector3f(0, 1, 0), scene);
+            DissolveBufferSource source = DissolveBufferSource.begin(dissolve, poses.last().pose(),
+                    new Vector3d(at).sub(eye.x, eye.y, eye.z), 1.8f, null);
+            client.getEntityRenderDispatcher().render(passenger, at.x - eye.x, at.y - eye.y, at.z - eye.z, 0.0f, 1.0f,
+                    poses, (MultiBufferSource) source, light);
+            source.finish();
+        }
+    }
+
+    private static void stamp(int which) {
+        if (measuring <= 0) {
+            return;
+        }
+        if (QUERIES[0] == 0) {
+            QUERIES[0] = GL15.glGenQueries();
+            QUERIES[1] = GL15.glGenQueries();
+        }
+        if (which == 0) {
+            if (asked == 2) {
+                COSTS.add(GL33.glGetQueryObjectui64(QUERIES[1], GL15.GL_QUERY_RESULT)
+                        - GL33.glGetQueryObjectui64(QUERIES[0], GL15.GL_QUERY_RESULT));
+                if (--measuring == 0) {
+                    List<Long> sorted = COSTS.stream().skip(20).sorted().toList();
+                    LOG.info("RIG COST frames={} median={}ms p95={}ms", sorted.size(),
+                            sorted.get(sorted.size() / 2) / 1e6, sorted.get(sorted.size() * 95 / 100) / 1e6);
+                    asked = 0;
+                    return;
+                }
+            }
+            asked = 0;
+        }
+        if (asked == which) {
+            GL33.glQueryCounter(QUERIES[which], GL33.GL_TIMESTAMP);
+            asked = which + 1;
+        }
+    }
+
+    /** Tells the client what a server would: the events of one transport, one tick of it. */
+    private static void tell(Minecraft client) {
+        boolean cutNow = cutAt >= 0 && told == cutAt;
+        TransportCycleEvent.Kind kind = told == 0 ? TransportCycleEvent.Kind.ENERGIZE
+                : cutNow ? TransportCycleEvent.Kind.ABORT
+                : told == 32 ? TransportCycleEvent.Kind.COMMIT
+                : told == 60 ? TransportCycleEvent.Kind.COMPLETE : TransportCycleEvent.Kind.UPDATE;
+        if (told % 2 == 0 || cutNow) {
+            UUID who = self ? client.player.getUUID() : new UUID(1, 0);
+            TransportCycleEvent event = new TransportCycleEvent(kind, operation, told, List.of(
+                    new TransportCycleEvent.Leg(who, Optional.of(end(LEAVE)), Optional.of(end(ARRIVE)))), look, 32,
+                    told >= 32);
+            try {
+                var accept = TransportEffects.class.getDeclaredMethod("accept", TransportCycleEvent.class);
+                accept.setAccessible(true);
+                accept.invoke(null, event);
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(failure);
+            }
+        }
+        if (self && told == 32) {
+            command(client, "tp @s " + ARRIVE.x + " " + ARRIVE.y + " " + ARRIVE.z);
+        }
+        told++;
+        if (cutNow || told > 60) {
+            LATER.add("over");
+        }
+    }
+
+    private static TransportCycleEvent.End end(Vector3d at) {
+        return new TransportCycleEvent.End(new WorldPoint(at.x, at.y, at.z), Optional.empty());
+    }
+
+    private static void tick(Minecraft client) {
+        if (operation != null && told <= 60 && client.player != null && (cutAt < 0 || told <= cutAt)) {
+            tell(client);
+        }
+        if (wait > 0) {
+            wait--;
+            return;
+        }
+        if (client.level == null) {
+            create(client);
+            return;
+        }
+        if (client.player == null || client.getOverlay() != null) {
+            return;
+        }
+        if (!built) {
+            built = true;
+            build(client);
+            wait = 60;
+            LATER.add("say READY");
+            return;
+        }
+        try {
+            List<String> lines = new ArrayList<>(LATER);
+            Path control = client.gameDirectory.toPath().resolve("rig-control.txt");
+            if (lines.isEmpty() && Files.exists(control)) {
+                List<String> all = Files.readAllLines(control, StandardCharsets.UTF_8);
+                if (next < all.size()) {
+                    lines.add(all.get(next++));
+                }
+            }
+            LATER.clear();
+            for (String line : lines) {
+                run(client, line.trim());
+            }
+        } catch (IOException | RuntimeException failure) {
+            LOG.error("RIG FAILED", failure);
+        }
+    }
+
+    /**
+     * One command: {@code at 24} holds that moment; {@code play 0 1} runs from a tick at a speed; {@code cut 20} ends it
+     * there, -1 to run on; {@code look EMERGENCY}; {@code pairs 4}; {@code open 7} no emitter; {@code veil on}; {@code cam x
+     * y z yaw pitch}; {@code shot name}; {@code cost 200}; {@code reload}; {@code wait ticks}; {@code cmd …};
+     * {@code say …}; {@code off}; {@code event who tick}: a whole transport of {@code rig} or of {@code self} by the server's
+     * events, cut off at a tick or -1; {@code until tick}: waits for that tick of it; {@code set FULL 100 flash motion
+     * safe}: the Transporter settings, the last three {@code true} to reduce or make safe.
+     */
+    private static void run(Minecraft client, String line) {
+        String[] words = line.split(" ");
+        switch (words[0]) {
+            case "at" -> {
+                on = true;
+                speed = 0.0;
+                tick = Double.parseDouble(words[1]);
+                wait = 2;
+            }
+            case "play" -> {
+                on = true;
+                tick = Double.parseDouble(words[1]);
+                speed = Double.parseDouble(words[2]);
+            }
+            case "cut" -> cut = Double.parseDouble(words[1]);
+            case "look" -> look = TransportCycleEvent.Look.valueOf(words[1]);
+            case "pairs" -> pairs = Integer.parseInt(words[1]);
+            case "open" -> headroom = Double.parseDouble(words[1]);
+            case "veil" -> veil = words[1].equals("on");
+            case "cam" -> {
+                command(client, "tp @s " + line.substring(4));
+                wait = 8;
+            }
+            case "shot" -> {
+                Screenshot.grab(client.gameDirectory, words[1] + ".png", client.getMainRenderTarget(),
+                        message -> LOG.info("RIG SHOT {}", words[1]));
+                wait = 2;
+            }
+            case "cost" -> {
+                COSTS.clear();
+                measuring = Integer.parseInt(words[1]);
+            }
+            case "reload" -> client.reloadResourcePacks().thenRun(() -> LOG.info("RIG RELOADED loaded={}",
+                    TransporterLook.loaded()));
+            case "wait" -> wait = Integer.parseInt(words[1]);
+            case "cmd" -> {
+                command(client, line.substring(4));
+                wait = 4;
+            }
+            case "say" -> LOG.info("RIG SAID {} loaded={} fps={}", line.substring(4), TransporterLook.loaded(),
+                    client.getFps());
+            case "off" -> {
+                on = false;
+                operation = null;
+            }
+            case "event" -> {
+                on = false;
+                self = words[1].equals("self");
+                cutAt = Integer.parseInt(words[2]);
+                told = 0;
+                operation = UUID.randomUUID();
+            }
+            case "until" -> {
+                int due = Integer.parseInt(words[1]) - told;
+                wait = Math.max(0, due - 1);
+            }
+            case "over" -> LOG.info("RIG TOLD all of it");
+            case "set" -> TransporterSettingsHolder.set(new TransporterVisualSettings(
+                    TransporterVisualSettings.Intensity.valueOf(words[1]), Boolean.parseBoolean(words[3]),
+                    Boolean.parseBoolean(words[4]), Integer.parseInt(words[2]), true, Boolean.parseBoolean(words[5])));
+            case "fps" -> client.options.framerateLimit().set(Integer.parseInt(words[1]));
+            default -> LOG.warn("RIG does not know {}", line);
+        }
+    }
+
+    private static void create(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (creating || !(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        creating = true;
+        client.options.pauseOnLostFocus = false;
+        client.createWorldOpenFlows().createFreshLevel(WORLD, new LevelSettings(WORLD, GameType.CREATIVE, false,
+                Difficulty.PEACEFUL, true, new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(277L, false, false), registries -> registries
+                        .registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT)
+                        .createWorldDimensions());
+        wait = 40;
+    }
+
+    /** A transporter room: pads in two rows, an emitter three cells over each, dark walls with a few lamps. */
+    private static void build(Minecraft client) {
+        for (String each : List.of("gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
+                "gamerule doMobSpawning false", "gamerule sendCommandFeedback false", "time set midnight",
+                "gamemode spectator",
+                "fill -9 -60 -11 9 -54 9 minecraft:gray_concrete hollow",
+                "fill -8 -60 -10 8 -60 8 minecraft:polished_andesite",
+                "fill -8 -59 -10 8 -58 -10 minecraft:iron_block",
+                "fill -8 -56 -10 8 -56 8 minecraft:light_gray_concrete",
+                "setblock -7 -57 7 minecraft:soul_lantern[hanging=true]",
+                "setblock 7 -57 7 minecraft:soul_lantern[hanging=true]",
+                "setblock -5 -59 -3 minecraft:bookshelf", "setblock 5 -59 -2 minecraft:copper_block",
+                "setblock 0 -59 -4 minecraft:quartz_stairs")) {
+            command(client, each);
+        }
+        for (int pair = 0; pair < 4; pair++) {
+            for (int x : new int[] {-2, 2}) {
+                command(client, "setblock " + x + " -60 " + pair * -2 + " voidcraft:transporter_pad");
+                command(client, "setblock " + x + " -57 " + pair * -2 + " voidcraft:transporter_emitter");
+            }
+        }
+        command(client, "tp @s 0.5 -58.6 7.0 180 6");
+    }
+
+    private static void command(Minecraft client, String command) {
+        client.player.connection.sendCommand(command);
+    }
+}

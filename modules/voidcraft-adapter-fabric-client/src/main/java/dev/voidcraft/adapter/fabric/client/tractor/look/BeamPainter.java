@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexBuffer;
+import dev.voidcraft.adapter.fabric.client.render.BeamMeshes;
 import dev.voidcraft.adapter.fabric.client.render.EvenNoise;
 import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorShaders.Part;

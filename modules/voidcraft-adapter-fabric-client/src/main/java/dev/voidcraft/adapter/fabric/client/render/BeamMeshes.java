@@ -1,7 +1,7 @@
-package dev.voidcraft.adapter.fabric.client.tractor.look;
+package dev.voidcraft.adapter.fabric.client.render;
 
-/** The two shapes everything of the beam is drawn with, three numbers a corner, three corners a triangle. Pure. */
-final class BeamMeshes {
+/** The shapes the tractor's and the transporter's beams are drawn with, three numbers a corner, three corners a triangle. Pure. */
+public final class BeamMeshes {
 
     private static final int[][] SQUARE = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
 
@@ -9,7 +9,7 @@ final class BeamMeshes {
     }
 
     /** A box from -1 to 1 across and 0 to 1 along, its faces seen from outside. */
-    static float[] box() {
+    public static float[] box() {
         float[] all = new float[108];
         int n = 0;
         for (int axis = 0; axis < 3; axis++) {
@@ -29,7 +29,7 @@ final class BeamMeshes {
     }
 
     /** Squares that know only their corner, and in the third number which of them they are. */
-    static float[] squares(int many) {
+    public static float[] squares(int many) {
         float[] all = new float[many * 18];
         for (int i = 0; i < many * 6; i++) {
             all[i * 3] = SQUARE[i % 6][0];
@@ -40,7 +40,7 @@ final class BeamMeshes {
     }
 
     /** A ball of radius 1, three numbers a corner, three corners a triangle. */
-    static float[] ball(int around, int down) {
+    public static float[] ball(int around, int down) {
         float[] corners = new float[around * down * 18];
         int n = 0;
         int[][] square = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
