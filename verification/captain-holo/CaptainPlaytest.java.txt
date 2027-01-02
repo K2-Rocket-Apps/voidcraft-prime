@@ -1,0 +1,348 @@
+package dev.voidcraft.adapter.fabric.client.bridge;
+
+import dev.voidcraft.adapter.vs.client.shield.VsClientShipTransforms;
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.AccessibilityOnboardingScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4dc;
+import org.joml.Vector3d;
+import org.joml.primitives.AABBd;
+import org.joml.primitives.AABBic;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.valkyrienskies.core.api.ships.Ship;
+import org.valkyrienskies.mod.api.ValkyrienSkies;
+
+/**
+ * Evidence tooling: sits a player at the Endeavour's Captain's console in a real client and works it from a list of
+ * steps. It is never part of the mod: {@code playtest.ps1} compiles it beside the mod for one run.
+ *
+ * <p>{@code /voidcraftdev scenario fleet ship endeavour 3} sets the scene and leaves it staged: nothing fires until a
+ * step says so. The seat is taken by right-clicking the
+ * console, and everything on the display is the server's own answer. The steps come from {@code steps.txt} in the run
+ * directory; with {@code -Live} it then waits for a {@code next.txt} beside it, runs that, and waits for another, so a
+ * shader can be changed, reloaded and looked at again without starting the game over.
+ *
+ * <p>The steps: {@code wait ticks}, {@code shot name}, {@code key name}, {@code drag dx dy}, {@code zoom clicks},
+ * {@code mouse x y} (shares of the window), {@code click x y}, {@code hit x y z energy} (a shield hit, blueprint cells),
+ * {@code hurt x y z energy} (a hull hit), {@code scram}, {@code say command}, {@code reload} (resources),
+ * {@code size width height}, {@code gui scale}, {@code leave}, {@code sit}, {@code stop}.
+ */
+public final class CaptainPlaytest implements ClientModInitializer {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("voidcraft/captain-playtest");
+    private static final String TAG = "CAPTAINTEST";
+    private static final Pattern SHIP_KEY = Pattern.compile("ship#(\\d+)");
+    private static final Pattern COMPONENT = Pattern.compile("component#(\\d+)");
+    private static final boolean LIVE = Boolean.getBoolean("voidcraft.captain.playtest.live");
+
+    // EndeavourHull's blueprint reaches x -14..14 and z -18..27 from the plate centre.
+    private static final int BLUEPRINT_MIN_X = -13;
+    private static final int BLUEPRINT_MIN_Z = -21;
+
+    private final Deque<String> steps = new ArrayDeque<>();
+    private Phase phase = Phase.TITLE;
+    private int waitTicks;
+    private int attempts;
+    private int shots;
+    private long endeavour;
+    private int originX;
+    private int originY;
+    private int originZ;
+    private volatile boolean staged;
+    private volatile long shipKey = -1;
+    private int keyWaits;
+    private volatile long reactorKey = -1;
+
+    private enum Phase { TITLE, JOIN, START, FIND, STAGE, RUN, NEXT, DONE }
+
+    @Override
+    public void onInitializeClient() {
+        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> heard(message.getString()));
+    }
+
+    private void heard(String text) {
+        staged |= text.contains("STAGED");
+        Matcher ship = SHIP_KEY.matcher(text);
+        if (text.startsWith("you are on") && ship.find()) {
+            shipKey = Long.parseLong(ship.group(1));
+        }
+        Matcher component = COMPONENT.matcher(text);
+        if (text.contains("voidcraft:power/generator") && reactorKey < 0 && component.find()) {
+            reactorKey = Long.parseLong(component.group(1));
+        }
+        if (!overlay(text)) {
+            LOGGER.info("{} heard: {}", TAG, text);
+        }
+    }
+
+    private static boolean overlay(String text) {
+        return text.isBlank() || text.length() > 400;
+    }
+
+    private void tick(Minecraft client) {
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+        try {
+            switch (phase) {
+                case TITLE -> createWorld(client);
+                case JOIN -> join(client);
+                case START -> {
+                    command(client, "voidcraftdev scenario fleet ship endeavour 3");
+                    phase = Phase.FIND;
+                    waitTicks = 200;
+                }
+                case FIND -> find(client);
+                case STAGE -> {
+                    if (staged) {
+                        phase = Phase.RUN;
+                        LOGGER.info("{} READY", TAG);
+                    } else {
+                        waitTicks = 10;
+                    }
+                }
+                case RUN -> run(client);
+                case NEXT -> next(client);
+                case DONE -> { }
+            }
+        } catch (IOException | ReflectiveOperationException failed) {
+            throw new IllegalStateException(TAG + " failed in " + phase, failed);
+        }
+    }
+
+    private void createWorld(Minecraft client) {
+        if (client.screen instanceof AccessibilityOnboardingScreen) {
+            client.options.onboardAccessibility = false;
+            client.setScreen(new TitleScreen());
+            return;
+        }
+        if (!(client.screen instanceof TitleScreen)) {
+            return;
+        }
+        client.options.pauseOnLostFocus = false;
+        client.createWorldOpenFlows().createFreshLevel("captain-playtest",
+                new LevelSettings("captain-playtest", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                        new GameRules(), WorldDataConfiguration.DEFAULT),
+                new WorldOptions(153L, false, false),
+                registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
+                        .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
+        phase = Phase.JOIN;
+        waitTicks = 40;
+    }
+
+    private void join(Minecraft client) throws IOException {
+        if (client.level == null || client.player == null || client.player.connection == null) {
+            return;
+        }
+        for (String rule : new String[] {"gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
+            "gamerule doMobSpawning false", "weather clear", "time set midnight", "tp @s 0 -60 0 0 0"}) {
+            command(client, rule);
+        }
+        steps.addAll(Files.readAllLines(file(client, "steps.txt")));
+        phase = Phase.START;
+        waitTicks = 60;
+    }
+
+    private void find(Minecraft client) {
+        Vec3 at = client.player.position();
+        for (Ship ship : ValkyrienSkies.getShipsIntersecting(client.level,
+                new AABBd(at.x - 300, at.y - 64, at.z - 300, at.x + 300, at.y + 64, at.z + 300))) {
+            AABBic box = ship.getShipAABB();
+            if (box != null && box.maxX() - box.minX() >= 26 && box.maxZ() - box.minZ() >= 47) {
+                endeavour = ship.getId();
+                originX = box.minX() - BLUEPRINT_MIN_X;
+                originY = box.minY();
+                originZ = box.minZ() - BLUEPRINT_MIN_Z;
+                LOGGER.info("{} Endeavour {} at {},{},{}", TAG, endeavour, originX, originY, originZ);
+                phase = Phase.STAGE;
+                waitTicks = 40;
+                return;
+            }
+        }
+        if (++attempts > 90) {
+            throw new IllegalStateException(TAG + " FAILED: no Endeavour near the player");
+        }
+        waitTicks = 40;
+    }
+
+    private void run(Minecraft client) throws IOException, ReflectiveOperationException {
+        String line = steps.poll();
+        if (line == null) {
+            LOGGER.info("{} DONE {} shots", TAG, shots);
+            phase = LIVE ? Phase.NEXT : Phase.DONE;
+            if (!LIVE) {
+                client.stop();
+            }
+            return;
+        }
+        String[] words = line.strip().split("\\s+");
+        if (words[0].isEmpty() || words[0].startsWith("#")) {
+            return;
+        }
+        waitTicks = 1;
+        step(client, line.strip(), words);
+    }
+
+    private void next(Minecraft client) throws IOException {
+        Path file = file(client, "next.txt");
+        if (!Files.exists(file)) {
+            waitTicks = 5;
+            return;
+        }
+        steps.addAll(Files.readAllLines(file));
+        Files.delete(file);
+        phase = Phase.RUN;
+    }
+
+    private void step(Minecraft client, String line, String[] words) throws IOException, ReflectiveOperationException {
+        LOGGER.info("{} step {}", TAG, line);
+        Screen screen = client.screen;
+        switch (words[0]) {
+            case "wait" -> waitTicks = Integer.parseInt(words[1]);
+            case "shot" -> {
+                Screenshot.grab(client.gameDirectory, words[1] + ".png", client.getMainRenderTarget(), message -> { });
+                shots++;
+            }
+            case "key" -> {
+                int key = GLFW.class.getField("GLFW_KEY_" + words[1]).getInt(null);
+                LOGGER.info("{} key {} taken {}", TAG, words[1], screen != null && screen.keyPressed(key, 0, 0));
+            }
+            case "drag" -> screen.mouseDragged(screen.width / 2.0, screen.height / 2.0, 0, number(words, 1),
+                    number(words, 2));
+            case "zoom" -> {
+                for (int click = 0; click < Math.abs(number(words, 1)); click++) {
+                    screen.mouseScrolled(screen.width / 2.0, screen.height / 2.0, Math.signum(number(words, 1)));
+                }
+            }
+            case "mouse" -> mouse(client, number(words, 1), number(words, 2));
+            case "click" -> {
+                screen.mouseClicked(screen.width * number(words, 1), screen.height * number(words, 2), 0);
+                screen.mouseReleased(screen.width * number(words, 1), screen.height * number(words, 2), 0);
+            }
+            case "hit" -> strike(client, "voidcraftdev shield hit here", words, 0.0);
+            case "hurt" -> strike(client, "voidcraftdev damage inject here", words, 0.5);
+            case "find" -> command(client, "voidcraftdev inspect component here voidcraft:power/generator");
+            case "scram" -> command(client, "voidcraftdev reactor scram here " + reactorKey);
+            case "say" -> command(client, line.substring(4));
+            case "reload" -> {
+                client.reloadResourcePacks();
+                waitTicks = 60;
+            }
+            case "size" -> GLFW.glfwSetWindowSize(client.getWindow().getWindow(), (int) number(words, 1),
+                    (int) number(words, 2));
+            case "gui" -> {
+                client.options.guiScale().set((int) number(words, 1));
+                client.resizeDisplay();
+            }
+            case "leave" -> client.player.closeContainer();
+            case "walk" -> stand(client, new double[] {0.5, 2.0, 11.2}, new double[] {0.5, 2.5, 12.5});
+            case "claims" -> {
+                // A busy computer can take seconds to answer the ship command that reports the key.
+                if (shipKey < 0 && ++keyWaits <= 60) {
+                    steps.addFirst(line);
+                    waitTicks = 20;
+                } else {
+                    authorise(client);
+                }
+            }
+            case "sit" -> sit(client);
+            case "stop" -> client.stop();
+            default -> throw new IllegalArgumentException(TAG + " does not know " + line);
+        }
+    }
+
+    private static double number(String[] words, int index) {
+        return Double.parseDouble(words[index]);
+    }
+
+    /** Moves the game's idea of the pointer, never the person's own. */
+    private static void mouse(Minecraft client, double x, double y) throws ReflectiveOperationException {
+        for (String axis : new String[] {"xpos", "ypos"}) {
+            Field field = MouseHandler.class.getDeclaredField(axis);
+            field.setAccessible(true);
+            field.setDouble(client.mouseHandler, axis.equals("xpos") ? x * client.getWindow().getScreenWidth()
+                    : y * client.getWindow().getScreenHeight());
+        }
+    }
+
+    private void authorise(Minecraft client) throws IOException {
+        if (shipKey < 0 || client.getSingleplayerServer() == null) {
+            throw new IllegalStateException(TAG + " FAILED: the ship's key was not reported");
+        }
+        Path file = client.getSingleplayerServer().getWorldPath(LevelResource.ROOT).resolve("voidcraft")
+                .resolve("damage-claims.txt");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "ship." + shipKey + "=actor:1\n");
+        command(client, "voidcraft protection reload");
+    }
+
+    private void sit(Minecraft client) {
+        BlockPos pos = new BlockPos(originX, originY + 2, originZ + 12);
+        Direction face = Direction.NORTH;
+        Vec3 hit = Vec3.atCenterOf(pos).add(face.getStepX() * 0.5, face.getStepY() * 0.5, face.getStepZ() * 0.5);
+        client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, new BlockHitResult(hit, face, pos, false));
+    }
+
+    private void strike(Minecraft client, String command, String[] words, double middle) {
+        world(client, number(words, 1) + middle, number(words, 2) + middle, number(words, 3) + middle)
+                .ifPresent(at -> command(client, String.format(Locale.ROOT, "%s %.2f %.2f %.2f %d", command, at.x, at.y,
+                        at.z, (int) number(words, 4))));
+    }
+
+    private Optional<Vector3d> world(Minecraft client, double x, double y, double z) {
+        Optional<Matrix4dc> transform = VsClientShipTransforms.renderShipToWorld(client.level, endeavour);
+        return transform.map(matrix -> matrix.transformPosition(new Vector3d(originX + x, originY + y, originZ + z)));
+    }
+
+    private void stand(Minecraft client, double[] feet, double[] target) {
+        Vector3d at = world(client, feet[0], feet[1], feet[2]).orElseThrow();
+        Vector3d look = world(client, target[0], target[1], target[2]).orElseThrow();
+        double dx = look.x - at.x;
+        double dy = look.y - (at.y + 1.62);
+        double dz = look.z - at.z;
+        command(client, String.format(Locale.ROOT, "tp @s %.3f %.3f %.3f %.2f %.2f", at.x, at.y, at.z,
+                Math.toDegrees(Math.atan2(-dx, dz)), Math.toDegrees(-Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
+    }
+
+    private static Path file(Minecraft client, String name) {
+        return client.gameDirectory.toPath().resolve(name);
+    }
+
+    private static void command(Minecraft client, String command) {
+        client.player.connection.sendCommand(command);
+    }
+}

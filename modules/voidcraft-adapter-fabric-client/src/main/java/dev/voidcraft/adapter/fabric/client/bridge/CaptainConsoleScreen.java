@@ -15,6 +15,9 @@ import dev.voidcraft.client.bridge.ConsolePalette;
 import dev.voidcraft.client.bridge.ConsoleState;
 import dev.voidcraft.client.bridge.ConsoleTypography;
 import dev.voidcraft.client.bridge.ShieldImpactPalette;
+import dev.voidcraft.client.schematic.CaptainConsoleSwap;
+import dev.voidcraft.client.schematic.CaptainLayoutMode;
+import dev.voidcraft.client.schematic.CaptainPage;
 import dev.voidcraft.client.schematic.DisplayTransition;
 import dev.voidcraft.client.schematic.ShieldCardLayout;
 import dev.voidcraft.client.schematic.StageFooter;
@@ -80,8 +83,13 @@ import org.lwjgl.glfw.GLFW;
  * controls (ADR-0078 D8): the same {@link ViewerControlPanel} the viewscreen console uses, so the Captain
  * can put the bow, the stern, a side, up, down or the chase view on every screen aboard in one click. Its
  * presses go to the server under the Captain seat's own lease, like any console's.
+ *
+ * <p><b>A second drawing.</b> {@link CaptainHoloScreen} is the same console, with the same pages, data, keys and
+ * commands, drawn in the holo consoles' look ({@link CaptainLayoutMode}). It overrides where things go and how they
+ * are drawn, never what they say or do. H swaps this console for that one in place, on the same menu, for the
+ * session.
  */
-public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> implements FocusSurface {
+public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsoleMenu> implements FocusSurface {
 
     private static final int[] NO_CHARGES = new int[0];
 
@@ -127,6 +135,12 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     /** The crew page. It starts closed; the Viewer page keeps its own remembered state. */
     private boolean crewPage;
     private final CrewCaptainPage crew = new CrewCaptainPage();
+    /** Whether this screen opens on the crew page, as the console it was swapped in for was showing it. */
+    private boolean crewOnOpen;
+    /** Whether {@link #init()} has run once: a resize runs it again. */
+    private boolean opened;
+    /** H, which swaps the consoles once a press, and what a swap carries across. */
+    private static final CaptainConsoleSwap SWAP = new CaptainConsoleSwap();
     /** Whether the interior cutaway was last open, and at which deck (lowest 0), kept as the mode is. */
     private static boolean lastCutaway;
     private static int lastCutDeck = -1;
@@ -157,24 +171,118 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     @Override
     protected void init() {
-        layout = SystemsDisplayLayout.of(width, height);
+        layout = arrange(width, height);
         this.imageWidth = layout.panel().width();
         this.imageHeight = layout.panel().height();
         super.init();
+        if (!opened) {
+            opened = true;
+            crewOnOpen = SWAP.opened();
+        }
         // Not centred: the panel leaves room under itself for the ship-alert strip.
         this.leftPos = layout.panel().x();
         this.topPos = layout.panel().y();
         Rect chip = droneChip();
-        fleetChip = addRenderableWidget(HoloButton.holo(Component.translatable("voidcraft.drones.tab"), b -> {
+        fleetChip = HoloButton.holo(Component.translatable("voidcraft.drones.tab"), b -> {
             if (minecraft != null) {
                 minecraft.setScreen(new dev.voidcraft.adapter.fabric.client.drone.DroneConsoleScreen(this, menu, 0));
             }
-        }).bounds(chip.x(), chip.y(), chip.width(), chip.height()).build().accent(0xC7986D));
+        }).bounds(chip.x(), chip.y(), chip.width(), chip.height()).build().accent(0xC7986D);
+        placeDroneKey(fleetChip);
         Rect page = dev.voidcraft.client.viewscreen.ViewerPanelLayout.pageArea(layout.viewport());
         viewer.layout(page.x(), page.y(), page.width(), page.height());
-        if (crewPage) {
+        if (crewOnOpen) {
+            // A swap from the other Captain's console that was showing the crew: this one opens on it too.
+            crewOnOpen = false;
+            setCrewPage(true);
+        } else if (crewPage) {
             addRenderableWidget(crew.field(font));
         }
+    }
+
+    /**
+     * Where everything goes for a GUI size.
+     *
+     * @param guiWidth the scaled screen width
+     * @param guiHeight the scaled screen height
+     * @return the layout
+     */
+    SystemsDisplayLayout arrange(int guiWidth, int guiHeight) {
+        return SystemsDisplayLayout.of(guiWidth, guiHeight);
+    }
+
+    /**
+     * Adds the drone console's key to the screen.
+     *
+     * @param key the key, already placed at {@link #droneChip()}
+     */
+    void placeDroneKey(HoloButton key) {
+        addRenderableWidget(key);
+    }
+
+    /** @return which Captain's console this is */
+    CaptainLayoutMode layoutMode() {
+        return CaptainLayoutMode.CLASSIC;
+    }
+
+    /**
+     * A Captain's console of the given layout, on a menu.
+     *
+     * @param mode the layout
+     * @param menu the synced menu
+     * @param inventory the viewing player's inventory
+     * @param title the screen title
+     * @return the screen
+     */
+    public static CaptainConsoleScreen open(CaptainLayoutMode mode, CaptainConsoleMenu menu, Inventory inventory,
+            Component title) {
+        return mode == CaptainLayoutMode.HOLO ? new CaptainHoloScreen(menu, inventory, title)
+                : new CaptainConsoleScreen(menu, inventory, title);
+    }
+
+    /**
+     * Opens the other Captain's console in this one's place, on the same menu and page, for the rest of the session.
+     * The container is not closed: the seat, its lease and the server's feeds go on as they were.
+     */
+    void swapConsoles() {
+        if (minecraft == null || minecraft.player == null) {
+            return;
+        }
+        CaptainLayoutMode next = layoutMode() == CaptainLayoutMode.HOLO ? CaptainLayoutMode.CLASSIC
+                : CaptainLayoutMode.HOLO;
+        CaptainLayoutMode.choose(next);
+        CaptainConsoleScreen other = open(next, menu, minecraft.player.getInventory(), title);
+        SWAP.swapping(crewPage);
+        minecraft.setScreen(other);
+    }
+
+    /**
+     * H swaps the consoles, once a press: a held key would otherwise swap them back and forth at its repeat rate.
+     *
+     * @param keyCode the key pressed
+     * @return whether it was the swap key
+     */
+    boolean swapKey(int keyCode) {
+        if (keyCode != GLFW.GLFW_KEY_H) {
+            return false;
+        }
+        if (SWAP.pressed()) {
+            swapConsoles();
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        if (keyCode == GLFW.GLFW_KEY_H) {
+            SWAP.released();
+        }
+        return super.keyReleased(keyCode, scanCode, modifiers);
+    }
+
+    /** @return whether a name is being typed into the crew page's field, which then owns every key */
+    boolean typing() {
+        return crewPage && getFocused() == crew.field(font) && crew.fieldFocused();
     }
 
     /** @return whether the Viewer page is showing */
@@ -248,7 +356,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         }
     }
 
-    private void setCrewPage(boolean show) {
+    void setCrewPage(boolean show) {
         if (crewPage == show) {
             if (show) {
                 crew.request();
@@ -270,7 +378,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return ViewerControlPanel.statusOf(menu::status);
     }
 
-    private void send(int buttonId) {
+    void send(int buttonId) {
         if (minecraft != null && minecraft.gameMode != null) {
             minecraft.gameMode.handleInventoryButtonClick(menu.containerId, buttonId);
         }
@@ -290,11 +398,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 .map(BridgeReadoutProjection::alerts);
         int shipAlert = alerts.map(a -> a.shipLevel().ordinal()).orElse(0);
         status = statusOf(ship, alerts);
-        Rect panel = layout.panel();
-        // Opaque, unlike the smaller consoles: the display fills most of the screen, and chat or the
-        // world showing through it would read as marks on the hologram.
-        HoloChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
-                BridgeAccessibleEffects.borderColor(shipAlert, PANEL_BORDER), true);
+        drawPanel(graphics, shipAlert, accessibility);
 
         Optional<ShipSystemsClientState.Received> received = ship.flatMap(ShipSystemsClientState::received);
         Optional<ShipSystemsProjection> systems = received.map(ShipSystemsClientState.Received::projection);
@@ -360,11 +464,35 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         drawTabs(graphics, mouseX, mouseY, bubbleRgb);
     }
 
+    /**
+     * The display's panel, under everything else.
+     *
+     * @param graphics the frame
+     * @param shipAlert the ship's alert level, 0 for nominal
+     * @param accessibility the player's accessibility settings
+     */
+    void drawPanel(GuiGraphics graphics, int shipAlert, AccessibilityConfig accessibility) {
+        Rect panel = layout.panel();
+        // Opaque, unlike the smaller consoles: the display fills most of the screen, and chat or the
+        // world showing through it would read as marks on the hologram.
+        HoloChrome.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height(),
+                BridgeAccessibleEffects.borderColor(shipAlert, PANEL_BORDER), true);
+    }
+
+    /**
+     * The bridge's ship-alert strip, outside the panel.
+     *
+     * @param graphics the frame
+     */
+    void drawAlertStrip(GuiGraphics graphics) {
+        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
-        alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
+        drawAlertStrip(graphics);
         drawWarpLine(graphics);
         drawEnvironmentLines(graphics);
         if (!viewerPage && !crewPage && inHologram(mouseX, mouseY)) {
@@ -384,7 +512,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     }
 
     /** ADR-0180: the same environment lines Engineering reads, under the warp line, right-aligned. */
-    private void drawEnvironmentLines(GuiGraphics graphics) {
+    void drawEnvironmentLines(GuiGraphics graphics) {
         var around = currentShip().flatMap(ShipSystemsClientState::projection)
                 .flatMap(ShipSystemsProjection::environment);
         if (around.isEmpty()) {
@@ -407,7 +535,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * crew's HUD strip, from the same record, so the Captain sees the field charge and the lane run without leaving the
      * systems display. W opens the warp panel.
      */
-    private void drawWarpLine(GuiGraphics graphics) {
+    void drawWarpLine(GuiGraphics graphics) {
         dev.voidcraft.client.warp.WarpVisuals warp = dev.voidcraft.adapter.fabric.client.warp.WarpClient.visuals();
         if (!warp.strip(System.nanoTime())) {
             return;
@@ -499,8 +627,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         // The invite field owns every key while it has focus, including digits and letters that are
         // otherwise page shortcuts (V, 1-8, arrows). Without this, typing a name like Player2 leaves Crew.
-        if (crewPage && getFocused() == crew.field(font) && crew.fieldFocused()) {
+        if (typing()) {
             return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (swapKey(keyCode)) {
+            return true;
         }
         if (keyCode == GLFW.GLFW_KEY_M) {
             // Issue #43: the Helm's star map, over this console, to look at (ships, planets, routes).
@@ -569,7 +700,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return super.charTyped(character, modifiers);
     }
 
-    private void select(SystemsDisplayMode mode) {
+    void select(SystemsDisplayMode mode) {
         setViewerPage(false);
         setCrewPage(false);
         view.select(mode);
@@ -616,7 +747,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return new SystemsDisplayPresentation.ShipStatus(level, kinds);
     }
 
-    private void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
+    void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
             AccessibilityConfig accessibility) {
         Rect bar = layout.titleBar();
         int accent = crewPage ? 0xFF7CE0A8 : viewerPage ? 0xFF40C8E0 : 0xFF000000 | accentOf(view.mode(), bubbleRgb);
@@ -656,14 +787,14 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * AUTHORIZE INVOLUNTARY TRANSPORT (ADR-0156 D5): the Captain's one command, just above the mode tabs at the right.
      * The server decides whether it applies and says so on the action bar.
      */
-    private Rect authorizeChip() {
+    Rect authorizeChip() {
         Component label = Component.translatable("screen.voidcraft.captain.authorize_involuntary");
         int width = font.width(label) + 10;
         Rect firstTab = layout.tabs().get(0);
         return new Rect(layout.panel().right() - width - 8, firstTab.y() - 15, width, 12);
     }
 
-    private Rect droneChip() {
+    Rect droneChip() {
         return new Rect(layout.panel().x() + 8, authorizeChip().y(), 96, 12);
     }
 
@@ -680,7 +811,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                         .isPresent()).findFirst();
     }
 
-    private void drawDroneMarks(GuiGraphics graphics) {
+    void drawDroneMarks(GuiGraphics graphics) {
         var report = menu.drones().report.orElse(null);
         if (report == null || schematic.lastCamera() == null) {
             return;
@@ -705,7 +836,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         }
     }
 
-    private void drawAuthorizeChip(GuiGraphics graphics) {
+    void drawAuthorizeChip(GuiGraphics graphics) {
         Rect chip = authorizeChip();
         int red = 0xFFFF4D5E;
         graphics.fill(chip.x(), chip.y(), chip.right(), chip.bottom(), HoloDraw.fade(red, 0.18));
@@ -715,7 +846,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 red);
     }
 
-    private void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb,
+    void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb,
             AccessibilityConfig accessibility, boolean fed) {
         List<Rect> rects = layout.chips();
         if (rects.isEmpty()) {
@@ -785,7 +916,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         HoloDraw.restore();
     }
 
-    private void drawCard(GuiGraphics graphics, Rect card, Optional<ShipSystemsProjection> systems, int[] shown,
+    void drawCard(GuiGraphics graphics, Rect card, Optional<ShipSystemsProjection> systems, int[] shown,
             Optional<Integer> contacts, int bubbleRgb, AccessibilityConfig accessibility) {
         int accent = 0xFF000000 | accentOf(view.mode(), bubbleRgb);
         graphics.fill(card.x(), card.y(), card.right(), card.bottom(), CARD_BACK);
@@ -860,7 +991,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return windows.isEmpty() ? y : y + 3;
     }
 
-    private static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
+    static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
         return "voidcraft.shields.region" + "." + region.name().toLowerCase(java.util.Locale.ROOT);
     }
 
@@ -944,7 +1075,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return labelY + 10 * (1 + labels.ventralRow());
     }
 
-    private static int faceColour(SystemsShieldFace face, int charge, int bubbleRgb,
+    static int faceColour(SystemsShieldFace face, int charge, int bubbleRgb,
             AccessibilityConfig accessibility) {
         if (face.collapsed()) {
             return ConsolePalette.stateArgb(ConsoleState.CRITICAL, accessibility);
@@ -1021,7 +1152,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         }
     }
 
-    private void drawTabs(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb) {
+    void drawTabs(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb) {
         List<Rect> tabs = layout.tabs();
         SystemsDisplayMode[] modes = SystemsDisplayMode.values();
         for (int index = 0; index < tabs.size(); index++) {
@@ -1120,7 +1251,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * @param hint the controls hint, or null when it is not shown
      * @param placed where each goes
      */
-    private record Footer(Component note, Component deck, Component hint, StageFooter placed) {
+    record Footer(Component note, Component deck, Component hint, StageFooter placed) {
     }
 
     /**
@@ -1128,7 +1259,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * unless two fit side by side: they used to share one row, and on a narrow stage the note and the hint
      * were printed over each other.
      */
-    private Footer footer(int cutDeck) {
+    Footer footer(int cutDeck) {
         Component note = switch (schematic.status()) {
             case READY -> null;
             case SCANNING -> Component.translatable("voidcraft.systems.hull_scanning");
@@ -1145,7 +1276,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return new Footer(note, deck, hint, placed);
     }
 
-    private void drawFooter(GuiGraphics graphics, Footer footer) {
+    void drawFooter(GuiGraphics graphics, Footer footer) {
         for (StageFooter.Line line : footer.placed().lines()) {
             Component text = switch (line.slot()) {
                 case NOTE -> footer.note();
@@ -1163,7 +1294,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     }
 
     /** The deck the cutaway shows, lowest 0, or -1 when it is closed or the hull has no decks. */
-    private int cutDeck() {
+    int cutDeck() {
         HullDecks decks = schematic.decks();
         if (!lastCutaway || decks.count() == 0) {
             return -1;
@@ -1182,7 +1313,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      */
     private boolean cutawayKey(int keyCode) {
         if (keyCode == GLFW.GLFW_KEY_I) {
-            lastCutaway = !lastCutaway;
+            toggleCutaway();
             return true;
         }
         boolean up = keyCode == GLFW.GLFW_KEY_RIGHT_BRACKET || keyCode == GLFW.GLFW_KEY_PAGE_UP;
@@ -1190,14 +1321,33 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         if (!up && !down) {
             return false;
         }
+        moveDeck(up ? 1 : -1);
+        return true;
+    }
+
+    /** Opens the interior cutaway, or closes it. */
+    void toggleCutaway() {
+        lastCutaway = !lastCutaway;
+    }
+
+    /** Closes the interior cutaway. */
+    void closeCutaway() {
+        lastCutaway = false;
+    }
+
+    /**
+     * Moves the cutaway a deck, opening it from the widest deck when it is closed.
+     *
+     * @param step +1 a deck up, -1 a deck down
+     */
+    void moveDeck(int step) {
         HullDecks decks = schematic.decks();
         if (decks.count() == 0) {
-            return true;
+            return;
         }
         int deck = lastCutaway ? cutDeck() : decks.widest();
         lastCutaway = true;
-        lastCutDeck = Math.max(0, Math.min(decks.count() - 1, deck + (up ? 1 : -1)));
-        return true;
+        lastCutDeck = Math.max(0, Math.min(decks.count() - 1, deck + step));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -1209,7 +1359,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
     }
 
     /** Whether a contact has a bearing to draw it at: plotted, or bearing-only. */
-    private static boolean drawn(ContactPlot.Contact contact) {
+    static boolean drawn(ContactPlot.Contact contact) {
         return contact.placement() == ContactPlot.Placement.PLOTTED
                 || contact.placement() == ContactPlot.Placement.BEARING_ONLY;
     }
@@ -1227,11 +1377,11 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
 
     // ---------------------------------------------------------------------------------------------
 
-    private static int accentOf(SystemsDisplayMode mode, int bubbleRgb) {
+    static int accentOf(SystemsDisplayMode mode, int bubbleRgb) {
         return mode == SystemsDisplayMode.SHIELDS ? bubbleRgb : mode.accentRgb();
     }
 
-    private void centred(GuiGraphics graphics, Component text, int colour) {
+    void centred(GuiGraphics graphics, Component text, int colour) {
         Rect stage = layout.stage();
         ConsoleChrome.text(graphics, font, ConsoleTypography.VALUE, text,
                 stage.x() + (stage.width() - font.width(text)) / 2, stage.y() + stage.height() / 2, colour);
@@ -1242,7 +1392,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
                 accessibility);
     }
 
-    private boolean inHologram(double mouseX, double mouseY) {
+    boolean inHologram(double mouseX, double mouseY) {
         if (!layout.viewport().contains(mouseX, mouseY)) {
             return false;
         }
@@ -1259,7 +1409,7 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
      * display arrives, the ship the player is standing in. A world-volume guess alone once showed the
      * USS Cosco on an Endeavour's console spawned beside her.
      */
-    private Optional<Long> currentShip() {
+    Optional<Long> currentShip() {
         if (minecraft == null || minecraft.player == null) {
             return Optional.empty();
         }
@@ -1267,14 +1417,14 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
         return seat.isPresent() ? seat : ClientShips.engine().shipCarrying(minecraft.player);
     }
 
-    private static Component conditionLine(int shipAlert) {
+    static Component conditionLine(int shipAlert) {
         Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
         return Component.translatable(
                 "voidcraft.console.label_value", Component.translatable("voidcraft.captain.condition"), value);
     }
 
     /** The mode card's sections, rebuilt only when the mode, the projection, a charge or the contacts change. */
-    private List<Section> sectionsOf(ShipSystemsProjection projection, int[] shown, Optional<Integer> contacts) {
+    List<Section> sectionsOf(ShipSystemsProjection projection, int[] shown, Optional<Integer> contacts) {
         if (view.mode() != sectionsMode || projection != sectionsProjection
                 || !java.util.Arrays.equals(shown, sectionsCharges) || !contacts.equals(sectionsContacts)
                 || !status.equals(sectionsStatus)) {
@@ -1286,6 +1436,72 @@ public final class CaptainConsoleScreen extends AbstractContainerScreen<CaptainC
             sections = SystemsDisplayPresentation.modeSections(view.mode(), projection, shown, contacts, status);
         }
         return sections;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // What a second drawing of this console reads and does.
+
+    /** @return the ship's hologram */
+    ShipSchematicView schematic() {
+        return schematic;
+    }
+
+    /** @return the display's mode and camera, easing between modes */
+    DisplayTransition view() {
+        return view;
+    }
+
+    /** @return where everything goes this frame */
+    SystemsDisplayLayout layout() {
+        return layout;
+    }
+
+    /** @return the ship's condition and the alerts behind it, this frame */
+    SystemsDisplayPresentation.ShipStatus status() {
+        return status;
+    }
+
+    /** @return the status chips this frame, in the order of {@link SystemsDisplayLayout#chips()} */
+    List<SystemsDisplayChips.Chip> chips() {
+        return chips;
+    }
+
+    /** @return the seat's own contacts, as the plan draws them */
+    ContactPlot plot() {
+        return plot;
+    }
+
+    /** @return whether the crew page is showing */
+    boolean crewPage() {
+        return crewPage;
+    }
+
+    /** @return the alerts pinned to the hull this frame */
+    List<SystemsDisplayCallouts.Callout> callouts() {
+        return callouts;
+    }
+
+    /** @return the drone fleet's report for this seat, when the server has sent one */
+    Optional<dev.voidcraft.model.drone.DroneConsoleReport> droneReport() {
+        return menu.drones().report;
+    }
+
+    /** @return the page showing */
+    CaptainPage page() {
+        return CaptainPage.showing(view.mode(), viewerPage, crewPage);
+    }
+
+    /**
+     * Shows a page, as its tab does.
+     *
+     * @param page the page
+     */
+    void show(CaptainPage page) {
+        switch (page) {
+            case VIEWER -> setViewerPage(true);
+            case CREW -> setCrewPage(true);
+            default -> select(page.mode().orElseThrow());
+        }
     }
 
     @Override

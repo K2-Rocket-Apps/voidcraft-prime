@@ -104,6 +104,19 @@ class ServerBugTraceTest {
         assertEquals(0, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 2)));
     }
 
+    /**
+     * A held player's report of their feet is tagged and leaves just ahead of a click, so two tags can come before the
+     * one press: it takes the last, its own, and the client must send that one last.
+     */
+    @Test
+    void aPressTakesTheLastTagThatCameBeforeIt() {
+        trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);
+        trace.action(PILOT, 273);
+        trace.action(PILOT, 274);
+        assertEquals(274, trace.beginButton(PILOT, BugTraceEvent.builder("server.button", 1)));
+        trace.endButton();
+    }
+
     @Test
     void aTagNotUsedByTheEndOfTheNextTickAttributesNothing() {
         trace.start(PILOT, true, ServerBugTrace.Scope.NORMAL, 1);

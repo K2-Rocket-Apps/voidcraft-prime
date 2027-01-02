@@ -441,6 +441,7 @@
 -keepnames class dev.voidcraft.adapter.fabric.client.automation.AutomationConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.BridgeViewportScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.CaptainConsoleScreen
+-keepnames class dev.voidcraft.adapter.fabric.client.bridge.CaptainHoloScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.DamageControlConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.EngineeringConsoleScreen
 -keepnames class dev.voidcraft.adapter.fabric.client.bridge.HelmCommandScreen

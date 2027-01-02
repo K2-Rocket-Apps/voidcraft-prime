@@ -168,6 +168,31 @@ Port is on her left and starboard on her right, as everywhere aboard: ship-local
 −X starboard, the right-handed reading of a bow at +Z ([ADR-0062](decisions/0062-ship-handedness-port-is-plus-x.md)),
 so the display, the Tactical console, the Helm keys and every scenario line name the same side.
 
+## The second layout
+
+H changes the console to its second layout and back, and the game remembers the choice until it
+closes. Start the client with `-Dvoidcraft.captain.layout=holo` to open it first. It is the same
+display with the same tabs, keys, camera and data, drawn in the look of the holographic consoles
+([`holographic-consoles.md`](holographic-consoles.md)), with these differences
+([ADR-0208](decisions/0208-captains-second-console-on-the-light-table.md)):
+
+- your ship stands solid on a light table, and rises out of it block by block when you sit down;
+- the table's light turns to the alert's colour while the ship's condition is WARNING or worse;
+- the Overview lists every station with the one line that matters most about it;
+- the Sensors page names each sensor fitted, what it finds and why one is not working. A ship whose
+  arrays are all destroyed, dark or unpowered reads Blind, never "0 contacts". An array whose health
+  reads exactly its least working health is "at health limit": the display cannot tell it from one
+  just under, so it is never counted as seeing, and a ship with nothing better reads "No array sure to
+  work" with a dash on the Sensors chip;
+- on a very large hull the feed lists only part of her components. Counts taken from that list say
+  so ("Listed engines 4/4 ok", "listed arms", "Seeing · 2/3 listed"), and no weapon listed reads
+  "arms unlisted", not unarmed;
+- the foot of the screen holds keys: Q and E for the page before and after, O for the Overview, I for
+  the cutaway, ] and [ for a deck up and down, F for the ship alone, and H for the first layout. A
+  key that can do nothing now is dark.
+
+The thermal and radiation lines show on Overview and Atmosphere. A warning shows on every page.
+
 ## When it says nothing
 
 - *Awaiting the ship's systems feed* — the server has not sent your seat a projection yet. It
@@ -248,6 +273,9 @@ change her state and watch the display follow:
 /voidcraftdev inspect component here voidcraft:power/generator
 /voidcraftdev reactor scram here <component id>
 ```
+
+On Windows, [`verification/captain-holo`](../verification/captain-holo/README.md) works either layout
+through every page, hurt and whole, blind, and at several window sizes and GUI scales.
 
 `verification/systems-display/capture.sh` does all of this from a real development client under Xvfb.
 It visits every mode, draws the hologram in near and opens the cutaway, and records the result. Its
