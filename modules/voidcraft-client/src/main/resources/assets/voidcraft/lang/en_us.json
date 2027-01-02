@@ -90,6 +90,7 @@
   "voidcraft.tractor_console.range": "%s m",
   "voidcraft.tractor_console.no_signal": "NO SIGNAL",
   "voidcraft.tractor_console.nothing": "No beam to watch",
+  "voidcraft.tractor_console.no_picture": "Waiting for the camera",
   "voidcraft.tractor_console.no_groups": "No ship held. Pick a target and a mode.",
   "voidcraft.tractor_console.pick": "Pick a target on the map",
   "voidcraft.tractor_console.aim.target": "TARGET",

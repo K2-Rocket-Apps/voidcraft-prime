@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import java.util.List;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -278,6 +280,23 @@ final class TractorShots {
             }
             case BOTH -> view(s.off(s.middle(), 0, 13, 74, e), s.off(s.middle(), 0, -4, 8, e), 0, 56);
         };
+    }
+
+    /** The fixed views to take in place of a shot that can't be shown, the nearest to the holding ship first. */
+    private static final List<Angle> NEARER = List.of(Angle.EMITTER, Angle.SIDE, Angle.ABOVE, Angle.FRONT,
+            Angle.BEHIND);
+
+    /**
+     * @param shows whether a camera can be shown from where it is
+     * @return the first fixed view that can be, {@link Angle#FILM} when none can
+     */
+    static Angle nearer(Scene s, Predicate<View> shows) {
+        for (Angle each : NEARER) {
+            if (shows.test(view(each, s))) {
+                return each;
+            }
+        }
+        return Angle.FILM;
     }
 
     private static View view(Vector3d eye, Vector3d at, double roll, double fov) {

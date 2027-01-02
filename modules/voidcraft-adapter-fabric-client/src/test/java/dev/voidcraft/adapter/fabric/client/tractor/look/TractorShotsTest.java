@@ -30,6 +30,21 @@ class TractorShotsTest {
         assertEquals(z, found.z, 0.6, () -> found.toString());
     }
 
+    /** The console's small picture can only be taken near its player, who may sit 200 m from the emitter. */
+    @Test
+    void aShotTooFarOffIsTakenFromTheNearestViewThatCanBe() {
+        Vector3d player = new Vector3d(0.0, 60.0, 100.0);
+        for (double limit : new double[] {170.0, 190.0, 260.0}) {
+            java.util.function.Predicate<TractorShots.View> shows = view -> view.eye().distance(player) < limit;
+            TractorShots.Angle angle = TractorShots.nearer(film(), shows);
+            assertEquals(TractorShots.Angle.EMITTER, angle, "by the emitter, " + limit);
+            assertTrue(shows.test(TractorShots.view(angle, film())));
+        }
+        assertEquals(TractorShots.Angle.FILM, TractorShots.nearer(film(), view -> false), "none can be shown");
+        TractorShots.View side = TractorShots.view(TractorShots.Angle.SIDE, film());
+        assertEquals(TractorShots.Angle.SIDE, TractorShots.nearer(film(), view -> view.eye().equals(side.eye())));
+    }
+
     @Test
     void itChargesCloseByTheEmitterAsTheFilmDoes() {
         TractorShots.View start = TractorShots.view(TractorShots.Shot.CHARGE, film(), 0.0);

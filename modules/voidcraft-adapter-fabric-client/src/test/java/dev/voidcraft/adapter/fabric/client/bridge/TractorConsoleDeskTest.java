@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Key;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -236,7 +237,13 @@ class TractorConsoleDeskTest {
         }
         assertEquals(List.of("T1 · STRAIN 14/20", "LEAD · TOW · HEAT 640 / 1000"), tip(new Hit.Emitter(0), view));
         TractorConsoleView wide = TractorConsoleSamples.widest();
-        assertTrue(tip(new Hit.Emitter(0), wide).contains("The line of sight was blocked"));
+        for (int i = 0; i < wide.tiles().size(); i++) {
+            TractorEmitterPhase phase = wide.tiles().get(i).phase();
+            boolean works = phase.beamOut() || phase == TractorEmitterPhase.BOOTING
+                    || phase == TractorEmitterPhase.CHARGING;
+            assertEquals(!works, tip(new Hit.Emitter(i), wide).contains("The line of sight was blocked"),
+                    "why it last let go is not said of a beam that works: " + phase);
+        }
         assertEquals(List.of("T9 · COLD", "HEAT 0 / 1000"), tip(new Hit.Emitter(8), view));
         assertEquals(List.of("Kestrel", "446 m · HOSTILE"), tip(new Hit.Ship(2), view));
     }

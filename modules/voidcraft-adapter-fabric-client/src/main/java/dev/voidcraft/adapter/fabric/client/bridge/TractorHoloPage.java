@@ -188,10 +188,9 @@ final class TractorHoloPage {
             ink.hair(corners[i], corners[i + 1], corners[i] + corners[i + 2] * 10, corners[i + 1], HoloPen.CYAN, 0.8);
             ink.hair(corners[i], corners[i + 1], corners[i], corners[i + 1] + corners[i + 3] * 10, HoloPen.CYAN, 0.8);
         }
-        if (!view.watching()) {
-            ink.text(TractorConsoleWords.say("nothing"), screen.x() + screen.w() / 2.0,
-                    screen.y() + screen.h() / 2.0 - 4, HoloPen.DIM, Align.CENTRE, Size.KEY);
-        }
+        // The picture, when there is one, is laid over it.
+        ink.text(TractorConsoleWords.say(view.watching() ? "no_picture" : "nothing"),
+                screen.x() + screen.w() / 2.0, screen.y() + screen.h() / 2.0 - 4, HoloPen.DIM, Align.CENTRE, Size.KEY);
     }
 
     // ------------------------------------------------------------------------------------------ groups
