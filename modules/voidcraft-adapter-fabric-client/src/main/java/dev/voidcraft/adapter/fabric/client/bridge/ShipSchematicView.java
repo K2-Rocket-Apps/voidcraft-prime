@@ -256,6 +256,8 @@ final class ShipSchematicView implements AutoCloseable {
     /** Where each contact of the last frame landed, GUI pixels, by its index in the scene's contacts. */
     private final List<double[]> contactPoints = new ArrayList<>();
     private final List<int[]> tags = new ArrayList<>();
+    /** How large the labels on the ship are written, against the game's own font: 1 is the font's own size. */
+    private double ink = 1.0;
     private final double[][] scratch = new double[SCRATCH_SLOTS][3];
     private final double[][] capCorners = new double[4][3];
     private final double[] capFacing = new double[4];
@@ -1894,21 +1896,48 @@ final class ShipSchematicView implements AutoCloseable {
         if (alpha < 16) {
             return;
         }
-        int width = font.width(text);
+        int width = inked(font.width(text));
         int left = (int) Math.round(x - width / 2.0);
-        int top = (int) Math.round(y - 4.0);
+        int top = (int) Math.round(y - 4.0 * ink);
         Rect stage = frame.stage();
         left = Math.max(stage.x() + 1, Math.min(stage.right() - width - 1, left));
-        top = Math.max(stage.y() + 1, Math.min(stage.bottom() - 10, top));
-        int[] box = {left - 2, top - 1, left + width + 2, top + 9};
+        top = Math.max(stage.y() + 1, Math.min(stage.bottom() - inked(10), top));
+        int[] box = {left - 2, top - 1, left + width + 2, top + inked(9)};
         for (int[] other : tags) {
             if (box[0] < other[2] && other[0] < box[2] && box[1] < other[3] && other[1] < box[3]) {
                 return;
             }
         }
         tags.add(box);
-        graphics.fill(left - 2, top - 1, left + width + 2, top + 9, HoloDraw.fade(LABEL_BACK, clamped));
-        graphics.drawString(font, text, left, top, (alpha << 24) | (colour & 0xFFFFFF), false);
+        graphics.fill(box[0], box[1], box[2], box[3], HoloDraw.fade(LABEL_BACK, clamped));
+        write(graphics, font, text, left, top, (alpha << 24) | (colour & 0xFFFFFF));
+    }
+
+    /**
+     * Writes the labels on the ship at a size of the console's own, for one that keeps its size when the game's GUI
+     * scale changes.
+     *
+     * @param size the size against the game's font, 1 for the font's own
+     */
+    void writeLabelsAt(double size) {
+        ink = size;
+    }
+
+    /** @return that many of the font's own pixels at the size the labels are written */
+    private int inked(int pixels) {
+        return (int) Math.ceil(pixels * ink);
+    }
+
+    private void write(GuiGraphics graphics, Font font, Component text, int x, int y, int argb) {
+        if (ink == 1.0) {
+            graphics.drawString(font, text, x, y, argb, false);
+            return;
+        }
+        graphics.pose().pushPose();
+        graphics.pose().translate(x, y, 0.0f);
+        graphics.pose().scale((float) ink, (float) ink, 1.0f);
+        graphics.drawString(font, text, 0, 0, argb, false);
+        graphics.pose().popPose();
     }
 
     /**
@@ -1931,7 +1960,7 @@ final class ShipSchematicView implements AutoCloseable {
             points.add(at);
             anchors.add(new CalloutLayout.Anchor(at[0], at[1]));
         }
-        int row = 12;
+        int row = inked(12);
         int bottom = Math.min(stage.bottom() - 4, frame.scene().reserveTop() - 2);
         List<CalloutLayout.Placed> placed = CalloutLayout.place(anchors, stage.x() + stage.width() / 2.0,
                 stage.y() + 4, bottom, row);
@@ -1939,8 +1968,9 @@ final class ShipSchematicView implements AutoCloseable {
         List<CalloutBox> boxes = new ArrayList<>();
         for (CalloutLayout.Placed place : placed) {
             SystemsDisplayCallouts.Callout callout = callouts.get(place.index());
-            Component text = fit(font, TacticalConsolePanel.componentOf(callout.text()), maxWidth - 10);
-            int width = font.width(text) + 10;
+            Component text = fit(font, TacticalConsolePanel.componentOf(callout.text()),
+                    (int) (maxWidth / ink) - 10);
+            int width = inked(font.width(text) + 10);
             int x = place.left() ? stage.x() + 4 : stage.right() - 4 - width;
             int colour = ConsolePalette.stateArgb(callout.state(), frame.scene().accessibility());
             boxes.add(new CalloutBox(text, x, place.y(), width, colour, place.left(), points.get(place.index())));
@@ -1957,7 +1987,7 @@ final class ShipSchematicView implements AutoCloseable {
         if (boxes.isEmpty()) {
             return;
         }
-        int row = 12;
+        int row = inked(12);
         HoloDraw.normal();
         BufferBuilder buffer = HoloDraw.begin();
         for (CalloutBox box : boxes) {
@@ -1979,7 +2009,7 @@ final class ShipSchematicView implements AutoCloseable {
         }
         HoloDraw.end();
         for (CalloutBox box : boxes) {
-            graphics.drawString(font, box.text(), box.x() + 5, box.y() + 2, ConsolePalette.TEXT_PRIMARY, false);
+            write(graphics, font, box.text(), box.x() + inked(5), box.y() + inked(2), ConsolePalette.TEXT_PRIMARY);
         }
     }
 

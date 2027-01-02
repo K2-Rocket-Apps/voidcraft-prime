@@ -92,6 +92,9 @@ final class LightTable implements AutoCloseable {
     private float pixel;
     private BlockCell pointed;
     private double pointedStrength;
+    private int alarmRgb;
+    private double alarm;
+    private double alarmWanted;
 
     /** @param accentRgb the console's own colour, {@code 0xRRGGBB}: its ring and its light */
     LightTable(int accentRgb) {
@@ -126,6 +129,29 @@ final class LightTable implements AutoCloseable {
         pointedStrength = Math.max(0.0, Math.min(1.0, pointedStrength + (cell != null ? 0.2 : -0.12)));
     }
 
+    /**
+     * Turns the table's light toward the ship's own alert while her condition stands.
+     *
+     * @param rgb the alert level's colour
+     * @param strength how far, 0 for a ship with nothing wrong to 1
+     */
+    void alarm(int rgb, double strength) {
+        if (strength > 0.0) {
+            alarmRgb = rgb;
+        }
+        alarmWanted = strength;
+    }
+
+    /** The table's colour now: the console's own, leaning to the alert's and breathing slowly while one stands. */
+    private int light() {
+        if (alarm < 0.01) {
+            return accentRgb;
+        }
+        double breath = accessibility.motionReduced() || accessibility.flashReduced() ? 0.85
+                : 0.8 + 0.2 * Math.sin(seconds * 2.4);
+        return BridgeGlass.blend(accentRgb, alarmRgb, alarm * breath);
+    }
+
     /** Lets the next ship rise again: the console was opened anew, or stands another ship on the table. */
     void clearTable() {
         risenFrom = Double.NaN;
@@ -150,6 +176,8 @@ final class LightTable implements AutoCloseable {
         this.radii = radii;
         this.ground = LightTableLook.ground(extent);
         this.height = extent.max().y() - extent.min().y() + 1.0;
+        double passed = Math.max(0.0, Math.min(0.1, seconds - this.seconds));
+        alarm += (alarmWanted - alarm) * (accessibility.motionReduced() ? 1.0 : 1.0 - Math.exp(-passed * 3.5));
         this.seconds = seconds;
         this.accessibility = accessibility;
         if (Double.isNaN(risenFrom) && hullReady) {
@@ -187,7 +215,7 @@ final class LightTable implements AutoCloseable {
         field.safeGetUniform("Desk").set(0.0f, 0.0f, viewport.height(), clock);
         field.safeGetUniform("Style").set(pixel, motion, 1.0f, 1.0f);
         field.safeGetUniform("Field").set((float) foot[0], middle[2] - (float) foot[1], viewport.height(), 1.0f);
-        screen(field, 0, accentRgb, GlStateManager.SourceFactor.SRC_ALPHA,
+        screen(field, 0, light(), GlStateManager.SourceFactor.SRC_ALPHA,
                 GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
 
         ShaderInstance table = BridgePrograms.TABLE.shader();
@@ -199,7 +227,7 @@ final class LightTable implements AutoCloseable {
         double wave = struck / 1.1;
         table.safeGetUniform("Table").set((float) (ground.floor() - centre.y()), (float) ground.radius(), motion,
                 motion > 0.0f && wave >= 0.0 && wave < 1.0 ? (float) Math.max(0.001, wave) : -1.0f);
-        screen(table, 1, accentRgb, GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+        screen(table, 1, light(), GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
     }
 
     /** Fills the hologram's viewport with one program. */
@@ -283,7 +311,9 @@ final class LightTable implements AutoCloseable {
         set(shader.PROJECTION_MATRIX, projection);
         families(shader, LightTableLook.hull(view));
         shader.safeGetUniform("HoloLight").set(HologramLook.light());
-        shader.safeGetUniform("HoloShade").set(HologramLook.shade(seconds, still, guiScale));
+        float[] shade = HologramLook.shade(seconds, still, guiScale);
+        shade[1] *= (float) LightTableLook.SCANLINES_KEPT;
+        shader.safeGetUniform("HoloShade").set(shade);
         shader.safeGetUniform("HoloBand").set(band);
         shader.safeGetUniform("HoloCut").set(HologramLook.cap());
         shader.safeGetUniform("HoloGrid").set(HologramLook.panelLines(camera.scale() * guiScale, mesh.cellSize()));
@@ -492,7 +522,7 @@ final class LightTable implements AutoCloseable {
         RenderSystem.depthMask(false);
         for (int side = 1; side >= -1; side -= 2) {
             shader.safeGetUniform("Viewport").set(middle[0], middle[1], middle[2], side);
-            fill(shader, 0, accentRgb, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR);
+            fill(shader, 0, light(), GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR);
         }
     }
 

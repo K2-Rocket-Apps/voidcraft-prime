@@ -33,13 +33,16 @@ public final class LightTableLook {
     private static final double TINT = 0.4;
 
     /** Half the drawn size of a system's block: a hair over the block itself, so it stands proud of the plate. */
-    public static final double PART_HALF = 0.54;
+    public static final double PART_HALF = 0.57;
 
     /** The most a system's block grows to stay visible on a ship too large for its blocks to show. */
     public static final double PART_HALF_MOST = 1.3;
 
+    /** How much of the first hologram's scan lines a solid hull keeps: any more and they read as grey paint. */
+    public static final double SCANLINES_KEPT = 0.4;
+
     /** Half the GUI pixels a system's block is kept from shrinking below. */
-    private static final double PART_PIXELS = 2.4;
+    private static final double PART_PIXELS = 2.7;
 
     private static final SchematicPalette.Family[] FAMILIES = SchematicPalette.Family.values();
 

@@ -16,6 +16,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -42,6 +43,8 @@ final class CaptainHoloPage {
     private static final int LABEL = 0x8FA6BC;
     private static final int VALUE = 0xE8FCFF;
     private static final int TRACK = 0x26303C;
+    /** A bar with nothing wrong, where the page has no colour of its own for it. */
+    static final int BAR_RGB = 0x44C8FF;
     private static final int DRONES = 0xC7986D;
     private static final int AUTHORIZE = 0xFF4D5E;
     /** How long a chip whose figure just got worse is lit, milliseconds. */
@@ -236,19 +239,30 @@ final class CaptainHoloPage {
      * The strip over the ship: what this is, and how she is.
      *
      * @param title what the display is
-     * @param condition the ship's condition, in words
+     * @param condition the ship's condition, in words; empty when the seat is not told it
      * @param rgb the condition's colour
      */
-    void header(Component title, Component condition, int rgb) {
+    void header(Component title, Optional<Component> condition, int rgb) {
         draw(() -> {
             Box box = at.header();
             double middle = box.y() + box.h() * .5;
-            String words = plain(condition).toUpperCase(Locale.ROOT);
-            double wide = Math.min(box.w() * .6, (BridgeGlass.length(words) + 7) * k);
+            String words = condition.map(CaptainHoloPage::plain).orElse("").toUpperCase(Locale.ROOT);
+            double wide = words.isEmpty() ? 0 : Math.min(box.w() * .6, (BridgeGlass.length(words) + 7) * k);
             g.text(plain(title).toUpperCase(Locale.ROOT), box.x(), middle, box.w() - wide - 6 * k, PALE_GOLD);
             g.fill(box.x(), box.bottom(), box.w(), .5 * k, GOLD, .35);
-            plate(box.right() - wide, box.y() + k, wide, box.h() - 2.5 * k, words, rgb, false);
+            if (!words.isEmpty()) {
+                plate(box.right() - wide, box.y() + k, wide, box.h() - 2.5 * k, words, rgb, false);
+            }
         });
+    }
+
+    /**
+     * The glass a page without the ship stands on: the Viewer's controls and the crew's roster.
+     *
+     * @param accent the page's colour
+     */
+    void desk(int accent) {
+        draw(() -> g.panel(at.desk(), accent));
     }
 
     /**
@@ -289,17 +303,18 @@ final class CaptainHoloPage {
         double tall = box.h() / k;
         boolean detail = tall >= 33;
         double size = tall >= 29 ? 1.5 : 1;
-        double radius = Math.min(11, (tall - (detail ? 14 : 6)) * .5);
+        double radius = Math.min(10, (tall - (detail ? 15 : 6)) * .5);
         double ringX = box.right() - (radius + 5) * k;
         double ringY = box.y() + (detail ? 3.5 + radius : tall * .5) * k;
         double x = box.x() + 6 * k;
         double room = ringX - (radius + 3) * k - x;
-        double first = tall >= 24 ? 7 : tall * .3;
+        double first = detail ? 5.5 : tall >= 24 ? 7 : tall * .3;
         g.text(plain(chip.name()).toUpperCase(Locale.ROOT), x, box.y() + first * k, room, LABEL);
-        g.print(plain(chip.value()), x, box.y() + (detail ? 18 : tall - (size > 1 ? 9.5 : 7)) * k, room, size,
+        g.print(plain(chip.value()), x, box.y() + (detail ? (tall + .5) * .5 : tall - (size > 1 ? 9.5 : 7)) * k, room,
+                detail && tall < 36 ? 1.25 : size,
                 normal ? VALUE : colour, 0);
         if (detail) {
-            g.text(plain(chip.detail()), x, box.bottom() - 6 * k, box.right() - 4 * k - x, LABEL);
+            g.text(plain(chip.detail()), x, box.bottom() - 5 * k, box.right() - 4 * k - x, LABEL);
         }
         g.p.ring(ringX, ringY, radius * k, TRACK, 1, 2.4 * k);
         if (chip.permille() > 0) {
@@ -499,12 +514,12 @@ final class CaptainHoloPage {
          */
         void plan(EnumMap<ShieldRegion, Face> faces, int rows) {
             double free = (bottom - y) / k - rows * 11.5 - 18;
-            double radius = Math.min(30, (free - 26) * .5);
+            double radius = Math.min(30, (free - 33) * .5);
             if (faces.isEmpty() || radius < 13) {
                 return;
             }
-            double cx = x + width * .36;
-            double cy = y + (radius + 12) * k;
+            double cx = x + width * .34;
+            double cy = y + (radius + 15) * k;
             row(() -> {
                 g.p.outline(new double[] {cx, cy - radius * .62 * k, cx - radius * .24 * k, cy + radius * .5 * k,
                         cx + radius * .24 * k, cy + radius * .5 * k}, 3, 0xA0C0E0, .6, .7 * k);
@@ -516,10 +531,10 @@ final class CaptainHoloPage {
                         boolean over = region == ShieldRegion.DORSAL;
                         g.p.ring(cx, cy, radius * (over ? .36 : .2) * k, face.rgb(),
                                 face.holding() ? .3 + .7 * face.permille() / 1_000.0 : 1, 1.6 * k);
-                        Component name = Component.translatable(over ? "voidcraft.systems.rosette.dorsal"
-                                : "voidcraft.systems.rosette.ventral", face.holding() ? face.permille() / 10 : 0);
-                        g.text(plain(name).toUpperCase(Locale.ROOT), cx + (radius + 24) * k,
-                                cy + (over ? -5 : 6) * k, x + width - cx - (radius + 24) * k, face.rgb());
+                        Component name = Component.translatable("voidcraft.captain.holo.plan."
+                                + (over ? "dorsal" : "ventral"), words);
+                        g.text(plain(name).toUpperCase(Locale.ROOT), cx + (radius + 27) * k,
+                                cy + (over ? -6 : 6) * k, x + width - cx - (radius + 27) * k, face.rgb());
                         return;
                     }
                     double middle = Math.atan2(-axis.z(), -axis.x());
@@ -530,11 +545,11 @@ final class CaptainHoloPage {
                                 middle - spread + 2 * spread * Math.min(1, face.permille() / 1_000.0), face.rgb(), 1,
                                 3.6 * k);
                     }
-                    g.print(words, cx + Math.cos(middle) * (radius + 12) * k, cy + Math.sin(middle) * (radius + 8) * k,
+                    g.print(words, cx + Math.cos(middle) * (radius + 14) * k, cy + Math.sin(middle) * (radius + 10) * k,
                             24 * k, 1, face.rgb(), 1);
                 });
             });
-            y += (2 * radius + 25) * k;
+            y += (2 * radius + 33) * k;
         }
 
         /** A gap before what follows. */
@@ -604,8 +619,11 @@ final class CaptainHoloPage {
         draw(() -> {
             double y = at.stage().bottom() - 5 * k - (lines.size() - 1) * 10 * k;
             for (Line line : lines) {
-                g.print(plain(line.text()), at.stage().x() + at.stage().w() * .5, y, at.stage().w() - 8 * k, 1,
-                        line.rgb(), 1);
+                String words = plain(line.text());
+                double middle = at.stage().x() + at.stage().w() * .5;
+                double wide = Math.min(at.stage().w(), (BridgeGlass.length(words) + 8) * k);
+                g.fill(middle - wide * .5, y - 5 * k, wide, 10 * k, BACK, .72);
+                g.print(words, middle, y, at.stage().w() - 8 * k, 1, line.rgb(), 1);
                 y += 10 * k;
             }
         });
@@ -641,14 +659,14 @@ final class CaptainHoloPage {
 
     /** A key with what presses it in a cap before its name. */
     private void key(Box box, String cap, String name, double size, int tint, boolean lit, boolean live) {
-        g.button(box, tint, lit, live);
+        g.button(box, tint, lit, live || lit);
         double unit = size * k;
         double capWidth = cap.isEmpty() ? 0 : (BridgeGlass.length(cap) + 3) * unit;
         double wide = capped(cap, name) * unit;
         double x = box.x() + (box.w() - wide) * .5;
         double y = box.y() + box.h() * .5;
         double before = f.pen.alpha;
-        f.pen.alpha *= live ? 1 : .45;
+        f.pen.alpha *= live || lit ? 1 : .45;
         if (!cap.isEmpty()) {
             g.fill(x, y - 5 * unit, capWidth, 10 * unit, 0x02070B, .75);
             g.p.outline(new double[] {x, y - 5 * unit, x + capWidth, y - 5 * unit, x + capWidth, y + 5 * unit, x,
@@ -703,6 +721,8 @@ final class CaptainHoloPage {
                 case '\u00b0' -> plain.append(" deg");
                 case '\u00d7' -> plain.append('x');
                 case '\u00a0' -> plain.append(' ');
+                case '\u00b2', '\u2082' -> plain.append('2');
+                case '\u00b3' -> plain.append('3');
                 default -> plain.append(c);
             }
         }

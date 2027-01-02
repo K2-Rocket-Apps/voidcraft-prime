@@ -175,12 +175,30 @@ public record CaptainHoloLayout(HoloLayout window, double gui, double dot, boole
                 Math.max(0, (int) Math.round(box.bottom() * gui) - y));
     }
 
-    /** @return the same layout in GUI pixels, as the first console's own type */
+    /** @return the glass a page without the ship stands on: the Viewer's controls and the crew's roster */
+    public Box desk() {
+        int gap = u(dot, 3);
+        int top = header.bottom() + gap;
+        return new Box(header.x(), top, header.w(), drones.y() - gap - top);
+    }
+
+    /** @return the layout of a page with the ship, in GUI pixels, as the first console's own type */
     public SystemsDisplayLayout display() {
+        return display(true);
+    }
+
+    /**
+     * @param ship whether the page shows the ship, which has the whole table; any other page keeps inside its desk
+     * @return the same layout in GUI pixels, as the first console's own type
+     */
+    public SystemsDisplayLayout display(boolean ship) {
+        int edge = u(dot, 5);
+        Box desk = desk();
+        Box inside = new Box(desk.x() + edge, desk.y() + edge, desk.w() - 2 * edge, desk.h() - 2 * edge);
         List<Rect> tabs = pages.stream().map(this::gui).toList();
         int modes = SystemsDisplayMode.values().length;
         return new SystemsDisplayLayout(gui(new Box(0, 0, window.width(), window.height())),
-                gui(new Box(0, 0, window.width(), pages.get(0).bottom())), gui(table), gui(stage),
+                gui(new Box(0, 0, window.width(), pages.get(0).bottom())), gui(ship ? table : inside), gui(stage),
                 chips.stream().map(this::gui).toList(), card.map(this::gui), tabs.subList(0, modes), tabs.get(modes),
                 tabs.get(modes + 1));
     }

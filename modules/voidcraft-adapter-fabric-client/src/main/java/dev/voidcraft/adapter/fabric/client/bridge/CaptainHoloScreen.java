@@ -1,29 +1,45 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
 import dev.voidcraft.adapter.fabric.client.systems.ShipSystemsClientState;
 import dev.voidcraft.adapter.fabric.client.transporter.TransporterStatusClient;
+import dev.voidcraft.adapter.fabric.client.warp.WarpClient;
+import dev.voidcraft.client.bridge.AccessibilityConfig;
+import dev.voidcraft.client.bridge.AlertPalette;
+import dev.voidcraft.client.bridge.ConsolePalette;
+import dev.voidcraft.client.bridge.ConsoleState;
+import dev.voidcraft.client.environment.EnvironmentConsoleLines;
 import dev.voidcraft.client.gamepad.Focus;
 import dev.voidcraft.client.schematic.CaptainFootKeys;
-import dev.voidcraft.client.schematic.CaptainHoloLayout;
 import dev.voidcraft.client.schematic.CaptainHoloLayout.Key;
+import dev.voidcraft.client.schematic.CaptainHoloLayout;
 import dev.voidcraft.client.schematic.CaptainLayoutMode;
 import dev.voidcraft.client.schematic.CaptainPage;
 import dev.voidcraft.client.schematic.CaptainStationReport;
 import dev.voidcraft.client.schematic.SensorFitReport;
 import dev.voidcraft.client.schematic.SystemsDisplayChips;
-import dev.voidcraft.client.schematic.SystemsDisplayLayout;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
+import dev.voidcraft.client.schematic.SystemsDisplayLayout;
 import dev.voidcraft.client.schematic.SystemsDisplayMode;
+import dev.voidcraft.client.schematic.SystemsDisplayPresentation.Section;
+import dev.voidcraft.client.sensor.ContactPlot;
+import dev.voidcraft.client.sensor.ContactPlotLayout;
+import dev.voidcraft.client.warp.WarpVisuals;
 import dev.voidcraft.contract.bridge.BridgeReadoutProjection;
 import dev.voidcraft.contract.bridge.ScienceStationProjection;
 import dev.voidcraft.contract.sensor.ScienceProjection;
 import dev.voidcraft.contract.systems.ShipSystemsProjection;
+import dev.voidcraft.contract.systems.SystemsShieldFace;
+import dev.voidcraft.model.bridge.AlertLevel;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.transporter.TransporterShipStatus;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -51,7 +67,22 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
     /** Whether the full view is on, kept for as long as the client runs, as the page is. */
     private static boolean full;
 
+    /** What presses each key of the foot row, in {@link Key}'s order. */
+    private static final int[] FOOT_KEYS = {GLFW.GLFW_KEY_Q, GLFW.GLFW_KEY_E, GLFW.GLFW_KEY_O, GLFW.GLFW_KEY_I,
+        GLFW.GLFW_KEY_RIGHT_BRACKET, GLFW.GLFW_KEY_LEFT_BRACKET, GLFW.GLFW_KEY_F, GLFW.GLFW_KEY_H};
+    private static final int VIEWER_RGB = 0x40C8E0;
+    private static final int CREW_RGB = 0x7CE0A8;
+    private static final int WARP_RGB = 0x7FE6FF;
+
+    private final CaptainHoloPage look = new CaptainHoloPage();
+    /** The light the ship stands on; its buffers are made again when the console is come back to. */
+    private final LightTable table = new LightTable(CaptainHoloPage.GOLD);
+    private int pointerX;
+    private int pointerY;
+
     private CaptainHoloLayout holo = CaptainHoloLayout.of(640, 360, 1.0, false);
+    /** Whether the layout in use is a page's with the ship: the others keep inside their desk. */
+    private boolean shipLaid = true;
     /** How many transporter statuses had arrived when this console opened: older ones may be another console's. */
     private final long transporterBaseline = TransporterStatusClient.received();
 
@@ -71,6 +102,13 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
      */
     CaptainHoloScreen(CaptainConsoleMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
+        schematic().standOn(table);
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        table.close();
     }
 
     @Override
@@ -91,7 +129,10 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
             Window window = minecraft.getWindow();
             holo = CaptainHoloLayout.of(window.getWidth(), window.getHeight(), window.getGuiScale(), wide);
         }
-        return holo.display();
+        shipLaid = page().hologram();
+        // The labels on the ship keep the console's own size, as the chips and the card around her do.
+        schematic().writeLabelsAt(holo.dot() * holo.gui());
+        return holo.display(shipLaid);
     }
 
     @Override
@@ -159,6 +200,7 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         if (!live(key)) {
             return;
         }
+        look.press(holo.key(key));
         switch (key) {
             case PREVIOUS -> show(page().step(-1));
             case NEXT -> show(page().step(1));
@@ -177,7 +219,8 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
 
     /** Lays the console out again when the full view has been turned on or off, or a page came or went with it. */
     private void settle() {
-        if (minecraft != null && minecraft.screen == this && holo.full() != (full && page().hologram())) {
+        boolean ship = page().hologram();
+        if (minecraft != null && minecraft.screen == this && (holo.full() != (full && ship) || shipLaid != ship)) {
             rebuildWidgets();
         }
     }
@@ -185,7 +228,22 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         settle();
+        pointerX = mouseX;
+        pointerY = mouseY;
+        table.point(page().hologram() && inHologram(mouseX, mouseY)
+                ? schematic().systemAt(mouseX, mouseY).orElse(null) : null);
         super.render(graphics, mouseX, mouseY, partialTick);
+        for (Key key : Key.values()) {
+            if (footKey(key).contains(mouseX, mouseY)) {
+                graphics.renderTooltip(font, Component.translatable(CaptainFootKeys.tooltipKey(key)), mouseX, mouseY);
+            }
+        }
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        look.release();
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
@@ -296,5 +354,204 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
             honestChips = List.copyOf(honest);
         }
         return honestChips;
+    }
+
+    // ------------------------------------------------------------------------------------------ the drawing
+
+    @Override
+    void drawPanel(GuiGraphics graphics, int shipAlert, AccessibilityConfig accessibility) {
+        look.begin(graphics, font, holo, pointerX, pointerY, accessibility, page().ordinal());
+        look.back();
+    }
+
+    @Override
+    void drawTitleBar(GuiGraphics graphics, boolean hasAlerts, int shipAlert, int bubbleRgb,
+            AccessibilityConfig accessibility) {
+        look.header(Component.translatable("voidcraft.systems.title"),
+                hasAlerts ? Optional.of(conditionLine(shipAlert)) : Optional.empty(),
+                AlertPalette.levelArgb(shipAlert, accessibility) & 0xFFFFFF);
+        table.alarm(AlertPalette.levelArgb(shipAlert, accessibility) & 0xFFFFFF,
+                shipAlert >= AlertLevel.CRITICAL.ordinal() ? 0.8 : shipAlert >= AlertLevel.WARNING.ordinal() ? 0.5 : 0.0);
+        if (!page().hologram()) {
+            look.desk(accentOf(page(), bubbleRgb));
+        }
+    }
+
+    /** Drawn with the drone key, by {@link #drawTabs}, over whatever the page put under them. */
+    @Override
+    void drawAuthorizeChip(GuiGraphics graphics) {
+    }
+
+    @Override
+    void drawChips(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb, AccessibilityConfig accessibility,
+            boolean fed) {
+        if (!fed || holo.chips().isEmpty()) {
+            return;
+        }
+        List<CaptainHoloPage.Chip> drawn = new ArrayList<>();
+        for (SystemsDisplayChips.Chip chip : chips()) {
+            drawn.add(new CaptainHoloPage.Chip(Component.translatable(chip.labelKey()),
+                    TacticalConsolePanel.componentOf(chip.value()), TacticalConsolePanel.componentOf(chip.detail()),
+                    chip.permille(), chip.state(), accentOf(chip.mode(), bubbleRgb) & 0xFFFFFF));
+        }
+        look.chips(drawn, page().ordinal() - 1);
+    }
+
+    @Override
+    void drawCard(GuiGraphics graphics, Rect card, Optional<ShipSystemsProjection> systems, int[] shown,
+            Optional<Integer> contacts, int bubbleRgb, AccessibilityConfig accessibility) {
+        SystemsDisplayMode mode = view().mode();
+        int accent = accentOf(mode, bubbleRgb) & 0xFFFFFF;
+        look.card(Component.translatable(mode.key()), Component.translatable(mode.hintKey()), accent, rows -> {
+            if (systems.isEmpty()) {
+                rows.line(Component.translatable("voidcraft.systems.no_feed"),
+                        ConsolePalette.stateArgb(ConsoleState.DISABLED, accessibility) & 0xFFFFFF);
+                return;
+            }
+            int bars = mode == SystemsDisplayMode.SHIELDS ? bubbleRgb : CaptainHoloPage.BAR_RGB;
+            List<Section> sections = mode == SystemsDisplayMode.SENSORS ? sensorReport().sections()
+                    : sectionsOf(systems.get(), shown, contacts);
+            if (mode == SystemsDisplayMode.SHIELDS) {
+                shieldPlan(rows, systems.get(), shown, sections, bubbleRgb, accessibility);
+            }
+            rows.sections(sections, bars);
+            if (mode == SystemsDisplayMode.SENSORS) {
+                contactLines(rows, accessibility);
+            }
+            if (mode == SystemsDisplayMode.OVERVIEW) {
+                rows.stations(stations());
+            }
+        });
+    }
+
+    /** The faces from above, then a line for each face stood down for a transport. */
+    private void shieldPlan(CaptainHoloPage.Card rows, ShipSystemsProjection systems, int[] shown,
+            List<Section> sections, int bubbleRgb, AccessibilityConfig accessibility) {
+        EnumMap<ShieldRegion, CaptainHoloPage.Face> faces = new EnumMap<>(ShieldRegion.class);
+        for (int i = 0; i < systems.shields().size(); i++) {
+            SystemsShieldFace face = systems.shields().get(i);
+            int charge = i < shown.length ? shown[i] : face.chargePermille();
+            faces.put(face.region(), new CaptainHoloPage.Face(charge, face.holding(),
+                    faceColour(face, charge, bubbleRgb, accessibility) & 0xFFFFFF));
+        }
+        List<TransporterShipStatus.Window> windows = transporter().map(TransporterShipStatus::windows)
+                .orElse(List.of());
+        int under = windows.size();
+        for (Section section : sections) {
+            under += section.rows().size() + 2;
+        }
+        rows.plan(faces, under);
+        for (TransporterShipStatus.Window window : windows) {
+            rows.line(Component.translatable("voidcraft.systems.shields.window",
+                    Component.translatable(regionKey(window.region())), (window.ticksLeft() + 19) / 20),
+                    ConsolePalette.stateArgb(ConsoleState.WARNING, accessibility) & 0xFFFFFF);
+        }
+    }
+
+    /** Each contact the seat holds, by bearing, in the Science plot's own colours. */
+    private void contactLines(CaptainHoloPage.Card rows, AccessibilityConfig accessibility) {
+        for (ContactPlot.Contact contact : plot().contacts()) {
+            if (drawn(contact)) {
+                rows.line(Component.translatable("voidcraft.systems.contact_row",
+                        Math.round((contact.bearingFromDegrees() + contact.bearingToDegrees()) / 2.0)),
+                        ContactPlotLayout.colourOf(contact, accessibility) & 0xFFFFFF);
+            }
+        }
+    }
+
+    private List<CaptainHoloPage.Station> stations() {
+        List<CaptainHoloPage.Station> stations = new ArrayList<>();
+        for (CaptainStationReport.Row row : stationReport().rows()) {
+            stations.add(new CaptainHoloPage.Station(Component.translatable(row.nameKey()),
+                    TacticalConsolePanel.componentOf(row.value()), row.state()));
+        }
+        return stations;
+    }
+
+    @Override
+    void drawFooter(GuiGraphics graphics, Footer footer) {
+        List<CaptainHoloPage.Line> lines = new ArrayList<>();
+        if (footer.hint() != null && footer.note() == null && footer.deck() == null) {
+            lines.add(new CaptainHoloPage.Line(Component.translatable("voidcraft.captain.holo.hint"), BridgeGlass.DIM));
+        }
+        if (footer.note() != null) {
+            lines.add(new CaptainHoloPage.Line(footer.note(), BridgeGlass.INK));
+        }
+        if (footer.deck() != null) {
+            lines.add(new CaptainHoloPage.Line(footer.deck(), CaptainHoloPage.GOLD));
+        }
+        look.stageFoot(lines);
+    }
+
+    @Override
+    void centred(GuiGraphics graphics, Component text, int colour) {
+        look.centred(text, colour & 0xFFFFFF);
+    }
+
+    @Override
+    void drawTabs(GuiGraphics graphics, int mouseX, int mouseY, int bubbleRgb) {
+        if (!page().hologram()) {
+            look.card(Component.translatable(SystemsDisplayMode.OVERVIEW.key()),
+                    Component.translatable(SystemsDisplayMode.OVERVIEW.hintKey()), CaptainHoloPage.GOLD,
+                    rows -> rows.stations(stations()));
+        }
+        List<CaptainHoloPage.Tab> tabs = new ArrayList<>();
+        CaptainPage[] pages = CaptainPage.values();
+        for (CaptainPage page : pages) {
+            tabs.add(new CaptainHoloPage.Tab(Integer.toString((page.ordinal() + 1) % pages.length),
+                    Component.translatable("voidcraft.captain.holo.tab." + page.name().toLowerCase(Locale.ROOT)),
+                    accentOf(page, bubbleRgb)));
+        }
+        look.top(Component.translatable("voidcraft.captain.holo.title"), tabs);
+        look.actions(droneReport().map(report -> Component.translatable("voidcraft.drones.msd",
+                report.units().stream().filter(unit -> unit.drone().state().away()).count(), report.capacity()))
+                .orElseGet(() -> Component.translatable("voidcraft.drones.tab")),
+                Component.translatable("screen.voidcraft.captain.authorize_involuntary"));
+        List<String> caps = new ArrayList<>();
+        for (int key : FOOT_KEYS) {
+            caps.add(InputConstants.Type.KEYSYM.getOrCreate(key).getDisplayName().getString()
+                    .toUpperCase(Locale.ROOT));
+        }
+        look.foot(caps, this::live, this::lit);
+    }
+
+    private static int accentOf(CaptainPage page, int bubbleRgb) {
+        return switch (page) {
+            case VIEWER -> VIEWER_RGB;
+            case CREW -> CREW_RGB;
+            default -> accentOf(page.mode().orElseThrow(), bubbleRgb) & 0xFFFFFF;
+        };
+    }
+
+    /** The console fills the window, so the strip has no room outside it: the alerts are on the overview's card. */
+    @Override
+    void drawAlertStrip(GuiGraphics graphics) {
+    }
+
+    /** Drawn by {@link #drawEnvironmentLines}, above what she is flying through. */
+    @Override
+    void drawWarpLine(GuiGraphics graphics) {
+    }
+
+    @Override
+    void drawEnvironmentLines(GuiGraphics graphics) {
+        List<CaptainHoloPage.Line> lines = new ArrayList<>();
+        WarpVisuals warp = WarpClient.visuals();
+        if (warp.strip(System.nanoTime())) {
+            lines.add(new CaptainHoloPage.Line(
+                    Component.translatable("voidcraft.captain.warp_line", warp.headline()), WARP_RGB));
+        }
+        // A calm line keeps to the pages it is about, clear of the other pages' marks; a warning is on every page.
+        boolean calm = page() == CaptainPage.OVERVIEW || page() == CaptainPage.ATMOSPHERE;
+        currentShip().flatMap(ShipSystemsClientState::projection).flatMap(ShipSystemsProjection::environment)
+                .ifPresent(around -> EnvironmentConsoleLines.of(around.toArray()).forEach(line -> {
+                    if (calm || line.severity() >= 1) {
+                        lines.add(new CaptainHoloPage.Line(Component.translatable(line.key(), line.args().toArray()),
+                                line.severity() >= 3 ? 0xFF4040 : line.severity() >= 1 ? 0xFFB000 : WARP_RGB));
+                    }
+                }));
+        if (!lines.isEmpty() && page().hologram()) {
+            look.stageHead(lines);
+        }
     }
 }

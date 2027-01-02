@@ -998,7 +998,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
         return windows.isEmpty() ? y : y + 3;
     }
 
-    private static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
+    static String regionKey(dev.voidcraft.model.shield.ShieldRegion region) {
         return "voidcraft.shields.region" + "." + region.name().toLowerCase(java.util.Locale.ROOT);
     }
 
@@ -1366,7 +1366,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
     }
 
     /** Whether a contact has a bearing to draw it at: plotted, or bearing-only. */
-    private static boolean drawn(ContactPlot.Contact contact) {
+    static boolean drawn(ContactPlot.Contact contact) {
         return contact.placement() == ContactPlot.Placement.PLOTTED
                 || contact.placement() == ContactPlot.Placement.BEARING_ONLY;
     }
@@ -1399,7 +1399,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
                 accessibility);
     }
 
-    private boolean inHologram(double mouseX, double mouseY) {
+    boolean inHologram(double mouseX, double mouseY) {
         if (!layout.viewport().contains(mouseX, mouseY)) {
             return false;
         }
@@ -1424,7 +1424,7 @@ public class CaptainConsoleScreen extends AbstractContainerScreen<CaptainConsole
         return seat.isPresent() ? seat : ClientShips.engine().shipCarrying(minecraft.player);
     }
 
-    private static Component conditionLine(int shipAlert) {
+    static Component conditionLine(int shipAlert) {
         Component value = Component.translatable(ALERT_KEYS[Math.min(shipAlert, ALERT_KEYS.length - 1)]);
         return Component.translatable(
                 "voidcraft.console.label_value", Component.translatable("voidcraft.captain.condition"), value);

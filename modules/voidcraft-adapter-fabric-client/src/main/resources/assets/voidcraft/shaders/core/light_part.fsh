@@ -27,10 +27,10 @@ void main() {
     float line = (1.0 - smoothstep(fw * 0.4, fw * 1.5 + 0.07, edge)) * (1.0 - 0.85 * smoothstep(0.16, 0.55, fw));
     float lambert = HoloLight.w + (1.0 - HoloLight.w) * max(dot(n, HoloLight.xyz), 0.0);
     bool shown = PartBuild.w > 0.5;
-    vec3 colour = tint.rgb * (0.45 + 1.25 * lambert) + (tint.rgb * 0.75 + 0.25) * line * (shown ? 0.9 : 0.5);
+    vec3 colour = tint.rgb * (0.65 + 1.55 * lambert) + (tint.rgb * 0.75 + 0.25) * line * (shown ? 1.1 : 0.6);
     colour += (tint.rgb * 0.5 + 0.5) * picked * 0.9;
     colour = vec3(1.0) - exp(-colour * 1.35);
-    float alpha = tint.a * (shown ? 0.97 : 0.30 + 0.35 * line);
+    float alpha = tint.a * (shown ? 0.97 : 0.42 + 0.38 * line);
     alpha = max(alpha, picked * 0.9);
     fragColor = vec4(colour * alpha, alpha);
 }

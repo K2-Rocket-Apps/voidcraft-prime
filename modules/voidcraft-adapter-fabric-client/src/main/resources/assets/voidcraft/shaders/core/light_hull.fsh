@@ -68,7 +68,7 @@ void main() {
         line = 1.0 - clamp(min(gap.x, min(gap.y, gap.z)), 0.0, 1.0);
         float crowd = max(spread.x, max(spread.y, spread.z));
         line *= HoloGrid.y * (1.0 - smoothstep(0.12, 0.3, crowd));
-        color = base * lambert * 1.32 + (base * 0.5 + vec3(0.5)) * rim + (base * 0.6 + vec3(0.4)) * line;
+        color = base * lambert * 1.95 + (base * 0.5 + vec3(0.5)) * rim + (base * 0.6 + vec3(0.4)) * line;
         alpha = familyColor.a;
     } else {
         color = HoloCut.rgb * 0.75;

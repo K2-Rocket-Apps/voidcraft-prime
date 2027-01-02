@@ -95,5 +95,33 @@ wait 40
 shot 20-full-view
 key F
 wait 20
+# Both of her sensor arrays go: she is blind, and the console must say so.
+key 7
+hurt 1 5 22 6000
+wait 25
+hurt -1 5 22 6000
+wait 90
+shot 21-blind
+# Small windows and large GUI scales.
+key 1
+size 1280 720
+gui 3
+wait 40
+shot 22-720p-gui3
+key 2
+wait 40
+shot 23-720p-shields
+size 900 506
+gui 2
+wait 40
+shot 24-small
+key 0
+wait 30
+shot 25-small-crew
+key 1
+size 1600 900
+gui 4
+wait 40
+shot 26-gui4
 leave
 wait 20
