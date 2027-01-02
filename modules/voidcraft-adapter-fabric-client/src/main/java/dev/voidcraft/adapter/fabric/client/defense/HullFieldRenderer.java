@@ -7,10 +7,13 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
 import dev.voidcraft.adapter.fabric.defense.DefenseRegistrations;
 import dev.voidcraft.client.hullfield.CloakVisibility;
+import dev.voidcraft.client.hullfield.HullArmourLook;
 import dev.voidcraft.client.hullfield.HullFieldClientStore;
 import dev.voidcraft.client.hullfield.HullSkin;
 import dev.voidcraft.client.hullfield.HullSkinLook;
@@ -19,8 +22,10 @@ import dev.voidcraft.contract.hullfield.HullFieldStateProjection;
 import dev.voidcraft.model.hullfield.BreachFieldPhase;
 import dev.voidcraft.model.hullfield.StealthMode;
 import dev.voidcraft.model.hullfield.StealthPhase;
+import dev.voidcraft.model.shield.ShieldRegion;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.BlockRegion;
+import dev.voidcraft.model.space.ModelVector;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,14 +40,12 @@ import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4d;
 import org.joml.Matrix4dc;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -55,9 +58,11 @@ import org.slf4j.LoggerFactory;
  * so every one stays welded to a moving, turning hull.
  *
  * <ul>
- *   <li><b>Polarization</b>: a blue skin that spreads outward from each emitter at the server's spread speed when it is
- *       switched on, then idles as a faint moving shimmer whose strength is each section's charge band; low sections
- *       flicker; switched off, it fades out. A hit flares at its point and ripples outward across her plating.</li>
+ *   <li><b>Polarization</b>: charged armour ({@link HullArmour}). A white front spreads outward from each emitter at
+ *       the server's spread speed when it is switched on and lines up the grain of her metal behind it, into broad
+ *       tempered plates with current in their seams; a section low on charge loses plates, hot where hits wore it
+ *       down; switched off, plate after plate lets go. A hit cracks the plating at its point, throws sparks, and
+ *       sends a shock out through the seams.</li>
  *   <li><b>Breach fields</b>: while a field forms, a bright pulse leaves its emitter, runs to the hole's rim, and the
  *       field spreads across the opening cell by cell, each at the delay the server gave it; then the block's own
  *       animated honeycomb holds the hole shut. A hit flashes; a collapse shatters and fades.</li>
@@ -70,7 +75,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>Issue #600.</b> Polarization and the moments on the skin are drawn on the GPU: each ship's whole exterior skin
  * is uploaded once a build ({@link HullSkinMesh}), and every frame only uniforms change ({@link HullSkinShader}), so a
- * capital hull costs one draw call rather than a hundred thousand quads transformed, allocated and uploaded each frame.
+ * capital hull costs two draw calls, not a hundred thousand quads transformed, allocated and uploaded each frame.
  * Coverage is the server's own rule (each emitter's reach, its front at the server's spread speed), the skin is every
  * exterior face with no cap, and "exterior" is what the server's shell counts: any block but air is hull, so an open
  * door, a torch or a sign in her plating does not let the outside flood into her rooms. Under a shader pack, or when
@@ -117,7 +122,7 @@ public final class HullFieldRenderer {
     private static final double POLARIZATION_LIFT = 0.03;
     private static final double MOMENT_LIFT = 0.05;
     /** The shimmer's clock wraps here, identically on both paths, so a float holds it to a hundredth of a tick. */
-    private static final double LOOK_PERIOD = 65_536.0;
+    static final double LOOK_PERIOD = 65_536.0;
     private static final HullSkin.Emitter[] NO_EMITTERS = new HullSkin.Emitter[0];
 
     private static final Map<Long, ShipSkin> SKINS = new HashMap<>();
@@ -167,6 +172,7 @@ public final class HullFieldRenderer {
         int[] ages = new int[0];
         boolean wasPolarized;
         double offAt = Double.NaN;
+        final HullArmourLook.Sections sections = new HullArmourLook.Sections();
 
         /** Frees everything native this entry holds; render thread. */
         void close() {
@@ -181,11 +187,6 @@ public final class HullFieldRenderer {
             }
             skin = null;
         }
-    }
-
-    /** One ship's polarization and moments to draw on the GPU this frame. */
-    private record GpuDraw(HullSkinMesh mesh, HullSkin skin, Matrix4dc toWorld, HullSkinLook.Polarization polarization,
-            List<HullSkinLook.Ripple> ripples) {
     }
 
     /** Ships whose whole ghost was drawn in the last frame; render thread only. */
@@ -269,6 +270,7 @@ public final class HullFieldRenderer {
     /** Registers the world-render hook, the GPU program and the chunk hook; once, at client start. */
     public static void registerAll() {
         HullSkinShader.register();
+        LightLayer.laidOver();
         HullFieldProfile.register();
         WorldRenderEvents.AFTER_TRANSLUCENT.register(HullFieldRenderer::render);
         ClientChunkEvents.CHUNK_LOAD.register((level, chunk) -> chunkLoaded(chunk.getPos().x, chunk.getPos().z));
@@ -288,9 +290,12 @@ public final class HullFieldRenderer {
         List<Quad> skin = new ArrayList<>();
         List<Quad> ghost = new ArrayList<>();
         List<Quad> glow = new ArrayList<>();
-        List<GpuDraw> gpu = new ArrayList<>();
-        Optional<ShaderInstance> program = HullSkinShader.get();
-        boolean gpuPath = program.isPresent() && !FORCE_CPU && !SpaceVisualSettings.shaderPackActive();
+        List<HullArmour.Job> gpu = new ArrayList<>();
+        List<HullArmour.Sparks> sparks = new ArrayList<>();
+        // What stands in for the sparks: where the armour cannot be drawn, and with reduced motion, which has none.
+        List<Quad> spare = new ArrayList<>();
+        boolean loaded = HullSkinShader.loaded();
+        boolean gpuPath = loaded && !FORCE_CPU && !SpaceVisualSettings.shaderPackActive();
         int budget = FACE_BUDGET;
         long uploaded = 0;
         long cpuPolarized = 0;
@@ -391,14 +396,16 @@ public final class HullFieldRenderer {
                 }
             }
             List<HullSkinLook.Ripple> ripples = new ArrayList<>();
+            boolean armour = gpuPath && entry.mesh != null;
             for (HullFieldClientStore.Effect effect : moments) {
-                moment(draw, effect, mode, ripples, glow);
+                moment(draw, effect, mode, ripples, armour ? sparks : null, armour ? spare : glow, glow);
             }
             if (polarization == null && ripples.isEmpty()) {
                 continue;
             }
-            if (gpuPath && entry.mesh != null) {
-                gpu.add(new GpuDraw(entry.mesh, built, view.transform(), polarization, ripples));
+            if (armour) {
+                gpu.add(new HullArmour.Job(entry.mesh, built, view.transform(), polarization, entry.sections,
+                        HullArmourLook.near(distance, NEAR_METRES), mode != CloakVisibility.Mode.NORMAL, ripples));
             } else {
                 cpuPolarized += cpu(draw, built, polarization, ripples, skin);
             }
@@ -433,10 +440,24 @@ public final class HullFieldRenderer {
                 RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
                 RenderSystem.defaultBlendFunc();
                 draws += draw(pose, SKIN, ghost);
-                for (GpuDraw job : gpu) {
-                    long[] counted = drawGpu(program.orElseThrow(), pose, eye, now, job);
-                    gpuFaces += counted[0];
-                    draws += counted[1];
+                if (!gpu.isEmpty()) {
+                    HullArmour.Drawn drawn = armour(pose, eye, now, gpu, sparks);
+                    if (drawn == null) {
+                        // No depth to draw it by, or it failed: the plain skin this frame, never none.
+                        for (HullArmour.Job job : gpu) {
+                            cpuPolarized += cpu(new Draw(job.toWorld(), eye, now), job.skin(), job.polarization(),
+                                    job.ripples(), skin);
+                        }
+                    } else {
+                        gpuFaces = drawn.faces();
+                        draws += drawn.draws();
+                    }
+                    if (drawn == null || AccessibilityHolder.get().motionReduced()) {
+                        glow.addAll(spare);
+                    }
+                    RenderSystem.enableBlend();
+                    RenderSystem.disableCull();
+                    RenderSystem.depthMask(false);
                 }
                 // Polarization, fields and sweeps are emitted light: additive, as the shield bubble is.
                 RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
@@ -455,7 +476,18 @@ public final class HullFieldRenderer {
                 uploaded, sectionsRead);
         if (cpuPolarized > 0 && DIAGNOSTICS && tick % 200 == 0) {
             LOG.info("ADR-0148 polarization drawn on the CPU this frame: {} faces (program {}, shader pack {})",
-                    cpuPolarized, program.isPresent() ? "loaded" : "absent", SpaceVisualSettings.shaderPackActive());
+                    cpuPolarized, loaded ? "loaded" : "absent", SpaceVisualSettings.shaderPackActive());
+        }
+    }
+
+    /** The armour, or null when it could not be drawn. */
+    private static HullArmour.Drawn armour(Matrix4f pose, Vector3d eye, double now, List<HullArmour.Job> jobs,
+            List<HullArmour.Sparks> sparks) {
+        try {
+            return HullArmour.draw(pose, eye, now, jobs, sparks);
+        } catch (RuntimeException | LinkageError failure) {
+            HullSkinShader.failed(failure);
+            return null;
         }
     }
 
@@ -769,6 +801,10 @@ public final class HullFieldRenderer {
                     entry.ages[e] = emitter.activationAge();
                 }
             }
+            if (!entry.wasPolarized || !Double.isNaN(entry.offAt)) {
+                entry.sections.forget();
+            }
+            entry.sections.update(detail.sections(), now);
             entry.wasPolarized = true;
             entry.offAt = Double.NaN;
             fade = 1.0;
@@ -826,96 +862,6 @@ public final class HullFieldRenderer {
         return drawn;
     }
 
-    /** Draws one ship's polarization and moments with the program; returns {faces, draw calls}. */
-    private static long[] drawGpu(ShaderInstance shader, Matrix4f pose, Vector3d eye, double now, GpuDraw job) {
-        HullSkin skin = job.skin();
-        int ox = skin.originX();
-        int oy = skin.originY();
-        int oz = skin.originZ();
-        // Camera-relative in double first: the shipyard puts her millions of blocks out, past what a float holds.
-        Matrix4d model = new Matrix4d().translation(-eye.x, -eye.y, -eye.z).mul(job.toWorld()).translate(ox, oy, oz);
-        Matrix4f modelView = new Matrix4f(pose).mul(new Matrix4f(model));
-        if (shader.MODEL_VIEW_MATRIX != null) {
-            shader.MODEL_VIEW_MATRIX.set(modelView);
-        }
-        if (shader.PROJECTION_MATRIX != null) {
-            shader.PROJECTION_MATRIX.set(RenderSystem.getProjectionMatrix());
-        }
-        HullSkinLook.Polarization polarization = job.polarization();
-        shader.safeGetUniform("Now").set((float) (polarization != null ? polarization.now() : now % LOOK_PERIOD));
-        shader.safeGetUniform("Lift").set((float) POLARIZATION_LIFT);
-        shader.safeGetUniform("Fade").set(polarization == null ? 0.0f : (float) polarization.fade());
-        RenderSystem.setShaderTexture(0, SKIN);
-        shader.setSampler("Sampler0", RenderSystem.getShaderTexture(0));
-        List<HullSkinLook.Ripple> ripples = job.ripples();
-        int batches = Math.max(polarization != null ? 1 : 0,
-                (ripples.size() + HullSkinShader.MAX_RIPPLES - 1) / HullSkinShader.MAX_RIPPLES);
-        long draws = 0;
-        try {
-            shader.apply();
-            HullSkinShader.Locations at = HullSkinShader.locations(shader);
-            if (polarization != null) {
-                HullSkin.Emitter[] emitters = polarization.emitters();
-                float[] cells = new float[emitters.length * 4];
-                float[] fronts = new float[HullSkinShader.MAX_EMITTERS];
-                for (int e = 0; e < emitters.length; e++) {
-                    cells[e * 4] = emitters[e].x() - ox;
-                    cells[e * 4 + 1] = emitters[e].y() - oy;
-                    cells[e * 4 + 2] = emitters[e].z() - oz;
-                    cells[e * 4 + 3] = emitters[e].radius() == HullSkin.UNLIMITED ? -1.0f : emitters[e].radius();
-                    fronts[e] = (float) polarization.fronts()[e];
-                }
-                HullSkinShader.setInt(at.emitterCount(), emitters.length);
-                HullSkinShader.setVec4(at.emitters(), cells, emitters.length);
-                HullSkinShader.setVec4(at.fronts(), fronts, (emitters.length + 3) / 4);
-                float[] base = new float[HullSkin.DIRECTIONS.length];
-                float[] flicker = new float[HullSkin.DIRECTIONS.length];
-                for (int d = 0; d < base.length; d++) {
-                    base[d] = (float) polarization.base()[d];
-                    flicker[d] = polarization.flicker()[d] ? 1.0f : 0.0f;
-                }
-                HullSkinShader.setFloats(at.dirBase(), base);
-                HullSkinShader.setFloats(at.dirFlicker(), flicker);
-            } else {
-                HullSkinShader.setInt(at.emitterCount(), 0);
-            }
-            for (int batch = 0; batch < batches; batch++) {
-                if (batch == 1) {
-                    // Every further batch adds only its ripples: the polarization is already in the frame.
-                    shader.safeGetUniform("Fade").set(0.0f);
-                    shader.apply();
-                }
-                int from = batch * HullSkinShader.MAX_RIPPLES;
-                int count = Math.max(0, Math.min(HullSkinShader.MAX_RIPPLES, ripples.size() - from));
-                float[] a = new float[count * 4];
-                float[] b = new float[count * 4];
-                float[] c = new float[count * 4];
-                for (int r = 0; r < count; r++) {
-                    HullSkinLook.Ripple ripple = ripples.get(from + r);
-                    a[r * 4] = (float) (ripple.x() - ox);
-                    a[r * 4 + 1] = (float) (ripple.y() - oy);
-                    a[r * 4 + 2] = (float) (ripple.z() - oz);
-                    a[r * 4 + 3] = (float) ripple.reach();
-                    b[r * 4] = ((ripple.rgb() >> 16) & 0xFF) / 255.0f;
-                    b[r * 4 + 1] = ((ripple.rgb() >> 8) & 0xFF) / 255.0f;
-                    b[r * 4 + 2] = (ripple.rgb() & 0xFF) / 255.0f;
-                    b[r * 4 + 3] = (float) ripple.strength();
-                    c[r * 4] = ripple.ring() ? 1.0f : 0.0f;
-                    c[r * 4 + 1] = (float) ripple.fade();
-                }
-                HullSkinShader.setInt(at.rippleCount(), count);
-                HullSkinShader.setVec4(at.rippleA(), a, count);
-                HullSkinShader.setVec4(at.rippleB(), b, count);
-                HullSkinShader.setVec4(at.rippleC(), c, count);
-                job.mesh().draw();
-                draws++;
-            }
-        } finally {
-            shader.clear();
-        }
-        return new long[] {(long) job.mesh().faces() * draws, draws};
-    }
-
     // ------------------------------------------------------------------ passes
 
     private static int ghost(Draw draw, HullSkin skin, int budget, List<Quad> out, double now) {
@@ -971,9 +917,13 @@ public final class HullFieldRenderer {
         return drawn;
     }
 
-    /** One moment: its flare, and the ripple it leaves on the skin. */
+    /**
+     * One moment: the ripple it leaves on the skin, its sparks where sparks are drawn, and its flare; a hit on the
+     * polarized plating's own goes to {@code hitOut}.
+     */
     private static void moment(Draw draw, HullFieldClientStore.Effect effect, CloakVisibility.Mode mode,
-            List<HullSkinLook.Ripple> ripples, List<Quad> glowOut) {
+            List<HullSkinLook.Ripple> ripples, List<HullArmour.Sparks> sparks, List<Quad> hitOut,
+            List<Quad> glowOut) {
         HullFieldEventProjection event = effect.event();
         double age = draw.now - effect.startTick();
         if (mode == CloakVisibility.Mode.HIDDEN && event.kind() != HullFieldEventProjection.Kind.CLOAKED_HIT) {
@@ -982,13 +932,23 @@ public final class HullFieldRenderer {
         double px = event.point().x();
         double py = event.point().y();
         double pz = event.point().z();
+        double size = HullArmourLook.bite(event.amount(), event.band());
         Optional<HullSkinLook.Ripple> ripple = HullSkinLook.ripple(event.kind(), new double[] {px, py, pz}, age,
-                draw.now);
+                draw.now, size);
         if (ripple.isEmpty()) {
             return;
         }
         if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT) {
-            glowOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
+            hitOut.add(draw.flare(px, py, pz, 2.6 * (1.0 - age / 14.0), HOT, Math.max(0.0, 1.0 - age / 12.0)));
+        }
+        if (event.kind() == HullFieldEventProjection.Kind.POLARIZED_IMPACT && sparks != null) {
+            ModelVector axis = event.section().map(ShieldRegion::outwardAxis).orElse(new ModelVector(0, 1, 0));
+            Vector3d out = draw.toWorld.transformDirection(new Vector3d(axis.x(), axis.y(), axis.z())).normalize();
+            Vector3d at = draw.toWorld.transformPosition(new Vector3d(px + axis.x() * 0.1, py + axis.y() * 0.1,
+                    pz + axis.z() * 0.1));
+            double seed = Math.floorMod(effect.startTick() * 31 + Math.round((px + 3 * py + 7 * pz) * 16), 1_024)
+                    / 1_024.0;
+            sparks.add(new HullArmour.Sparks(at, out, age, size, seed));
         } else if (event.kind() == HullFieldEventProjection.Kind.EMITTER_FAILURE) {
             glowOut.add(draw.flare(px, py, pz, 0.8, HullSkinLook.AMBER, 0.8 * (1.0 - age / 30.0)));
         }
