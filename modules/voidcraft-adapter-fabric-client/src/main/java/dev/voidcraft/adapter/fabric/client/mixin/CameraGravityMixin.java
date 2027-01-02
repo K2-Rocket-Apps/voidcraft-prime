@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.fighter.FighterView;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorCamera;
@@ -73,12 +74,12 @@ public abstract class CameraGravityMixin {
         // The Warp camera, watching her go from outside; the tractor movie; the Helm's flight view, or a seated
         // pilot's chase view (ADR-0129 Amendment 2): the same camera behind her.
         Optional<ChaseCamera.Pose> chase = WarpCamera.camera().or(TractorCamera::camera)
-                .or(HelmFlightView::camera).or(SeatChaseView::camera);
+                .or(FighterView::camera).or(HelmFlightView::camera).or(SeatChaseView::camera);
         HelmFlightView.resolvedCamera(chase);
         if (chase.isPresent()) {
             WarpHold.elsewhere();
             ChaseCamera.Pose pose = chase.get();
-            this.detached = true;
+            this.detached = !FighterView.inside();
             setRotation(pose.yaw(), pose.pitch());
             SeatChaseView.applyRoll((Camera) (Object) this, pose.roll());
             setPosition(pose.x(), pose.y(), pose.z());

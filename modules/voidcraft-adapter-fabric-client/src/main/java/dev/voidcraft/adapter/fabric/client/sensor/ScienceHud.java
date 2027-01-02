@@ -110,7 +110,8 @@ public final class ScienceHud {
     }
 
     private static void draw(GuiGraphics graphics, Minecraft client) {
-        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()) {
+        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()
+                || dev.voidcraft.adapter.fabric.client.fighter.FighterPilot.active()) {
             // A seated pilot's rig carries this seat's picture on its own glass and canopy (ADR-0131): the corner
             // read-out would be a third copy of it over the view.
             return;

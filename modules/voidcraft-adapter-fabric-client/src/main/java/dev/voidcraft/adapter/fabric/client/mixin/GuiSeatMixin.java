@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
@@ -18,28 +19,28 @@ public abstract class GuiSeatMixin {
 
     @Inject(method = "renderHotbar", at = @At("HEAD"), cancellable = true)
     private void voidcraft$noHotbarInTheCockpit(float partialTick, GuiGraphics graphics, CallbackInfo callback) {
-        if (SeatHoloRenderer.cockpitHud()) {
+        if (SeatHoloRenderer.cockpitHud() || FighterPilot.active()) {
             callback.cancel();
         }
     }
 
     @Inject(method = "renderExperienceBar", at = @At("HEAD"), cancellable = true)
     private void voidcraft$noExperienceInTheCockpit(GuiGraphics graphics, int x, CallbackInfo callback) {
-        if (SeatHoloRenderer.cockpitHud()) {
+        if (SeatHoloRenderer.cockpitHud() || FighterPilot.active()) {
             callback.cancel();
         }
     }
 
     @Inject(method = "renderSelectedItemName", at = @At("HEAD"), cancellable = true)
     private void voidcraft$noItemNameInTheCockpit(GuiGraphics graphics, CallbackInfo callback) {
-        if (SeatHoloRenderer.cockpitHud()) {
+        if (SeatHoloRenderer.cockpitHud() || FighterPilot.active()) {
             callback.cancel();
         }
     }
 
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true)
     private void voidcraft$noCrosshairInTheCockpit(GuiGraphics graphics, CallbackInfo callback) {
-        if (SeatHoloRenderer.cockpitHud()) {
+        if (SeatHoloRenderer.cockpitHud() || FighterPilot.active()) {
             callback.cancel();
         }
     }

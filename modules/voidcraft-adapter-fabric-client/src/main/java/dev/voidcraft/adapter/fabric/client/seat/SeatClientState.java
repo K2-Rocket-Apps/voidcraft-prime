@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.seat.VoidcraftSeatEntity;
 import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.contract.seat.SeatStatusProjection;
@@ -27,8 +28,16 @@ public final class SeatClientState {
     private SeatClientState() {
     }
 
-    /** @return whether the local player rides a Voidcraft seat */
+    /**
+     * @return whether the local player rides a Voidcraft seat and has its controls and displays; a fighter's pilot
+     *         (ADR-0196) rides one and has controls and displays of its own
+     */
     public static boolean seated() {
+        return ridesSeat() && !FighterPilot.active();
+    }
+
+    /** @return whether the local player rides a Voidcraft seat, whoever reads its controls */
+    public static boolean ridesSeat() {
         LocalPlayer player = Minecraft.getInstance().player;
         return player != null && player.getVehicle() instanceof VoidcraftSeatEntity;
     }

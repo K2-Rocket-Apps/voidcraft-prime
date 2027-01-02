@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatCanopyHud;
 import dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
@@ -24,5 +25,6 @@ public final class SeatClientRegistrations {
         ClientTickEvents.END_CLIENT_TICK.register(SeatInput::tick);
         SeatHoloRenderer.registerAll();
         SeatCanopyHud.registerAll();
+        FighterPilot.registerAll();
     }
 }

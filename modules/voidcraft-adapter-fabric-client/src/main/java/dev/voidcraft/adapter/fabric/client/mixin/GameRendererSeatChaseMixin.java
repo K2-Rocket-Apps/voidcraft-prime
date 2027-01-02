@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
+import dev.voidcraft.adapter.fabric.client.fighter.FighterView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.client.helm.ChaseCamera;
 import java.util.Optional;
@@ -55,7 +56,7 @@ public abstract class GameRendererSeatChaseMixin {
         }
         ChaseCamera.Pose pose = chase.get();
         CameraAccessor camera = (CameraAccessor) mainCamera;
-        camera.voidcraft$setDetached(true);
+        camera.voidcraft$setDetached(!FighterView.inside());
         camera.voidcraft$setRotation(pose.yaw(), pose.pitch());
         SeatChaseView.applyRoll(mainCamera, pose.roll());
         camera.voidcraft$setPosition(pose.x(), pose.y(), pose.z());

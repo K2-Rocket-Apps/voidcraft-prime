@@ -54,7 +54,8 @@ public final class ShipAlertHud {
             // it sat behind and beside the panel as ghost text (ConsoleScreens).
             return;
         }
-        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()) {
+        if (dev.voidcraft.adapter.fabric.client.seat.holo.SeatHoloRenderer.lit()
+                || dev.voidcraft.adapter.fabric.client.fighter.FighterPilot.active()) {
             // A lit seat rig carries the same list on its status strip (ADR-0131 D8): drawn here as well it would
             // sit over the canopy's overlay.
             return;

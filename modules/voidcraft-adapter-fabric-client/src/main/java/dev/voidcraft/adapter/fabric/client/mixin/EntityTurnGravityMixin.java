@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import net.minecraft.world.entity.Entity;
@@ -17,7 +18,8 @@ public abstract class EntityTurnGravityMixin {
 
     @Inject(method = "turn", at = @At("HEAD"), cancellable = true)
     private void voidcraft$turnInShipGravity(double yawDelta, double pitchDelta, CallbackInfo callback) {
-        if (FighterFlightInput.mouseTurn((Entity) (Object) this, yawDelta, pitchDelta)) {
+        if (FighterPilot.mouseTurn((Entity) (Object) this, yawDelta, pitchDelta)
+                || FighterFlightInput.mouseTurn((Entity) (Object) this, yawDelta, pitchDelta)) {
             callback.cancel();
             return;
         }

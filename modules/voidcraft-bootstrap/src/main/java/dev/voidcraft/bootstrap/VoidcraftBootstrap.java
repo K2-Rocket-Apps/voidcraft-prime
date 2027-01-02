@@ -547,6 +547,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
     private volatile dev.voidcraft.bootstrap.survey.WarpSurveyRuntime warpSurvey;
     /** Issue #43's warp drive (ADR-0171); null while it is not running. */
     private volatile dev.voidcraft.bootstrap.warp.WarpRuntime warp;
+    /** ADR-0196: flies the one Halcyon the halcyon-fighter scenario enrols, and nothing else. */
+    private final dev.voidcraft.bootstrap.fighter.FighterWing fighterWing =
+            new dev.voidcraft.bootstrap.fighter.FighterWing();
     /** Where breaker and life support lock cues are sent, while a server runs. */
     private volatile dev.voidcraft.bootstrap.power.PowerCueProjection.Sink powerCueSink;
     private volatile dev.voidcraft.bootstrap.power.PowerCueProjection powerCues;
@@ -710,6 +713,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         dev.voidcraft.adapter.fabric.transit.TurboliftRegistrations.registerAll();
         // ADR-0129/0130: the physical chairs, their seat entity and the seat channel.
         dev.voidcraft.adapter.fabric.seat.SeatRegistrations.registerAll();
+        dev.voidcraft.adapter.fabric.fighter.FighterNetworking.registerAll();
+        dev.voidcraft.adapter.fabric.fighter.FighterNetworking.receive(fighterWing::receive);
         dev.voidcraft.adapter.fabric.gravity.GravityRegistrations.registerAll();
         dev.voidcraft.adapter.fabric.planet.PlanetRegistrations.registerAll();
         dev.voidcraft.bootstrap.planet.PlanetTerrainSources.registerAll();
@@ -2419,6 +2424,12 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // Issue #672 (C5): a kinetic shield's one-time impulse rides the same frame, applied on its first step only.
         // The master plan's section 9: a guest flying in a warp bubble is pushed out of another hull the same way.
         propulsion.useExternalImpulses((ship, tick) -> {
+            // ADR-0196: the one ship that flies as a fighter, which has no shield bubble or warp to add to it.
+            Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> fighter =
+                    fighterWing.impulse(ship, tick);
+            if (fighter.isPresent()) {
+                return fighter;
+            }
             dev.voidcraft.domain.collision.KineticShieldBarrier barrier = kineticShields;
             Optional<dev.voidcraft.domain.propulsion.ExternalWrenchSource.ExternalWrench> shield = barrier == null
                     ? Optional.empty() : barrier.externalWrench(ship, tick);
@@ -4692,6 +4703,10 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         }
                     };
             ScenarioManager scenarios = new ScenarioManager(ScenarioCatalog.builtIn(hangars)
+                    .register(new dev.voidcraft.bootstrap.scenario.HalcyonFighterScenario(fighterWing,
+                            player -> Optional.ofNullable(server.getPlayerList().getPlayer(player))
+                                    .filter(fighterWing::seat).isPresent(),
+                            ship -> fighterWing.release(server, ship)))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(false,
                             dev.voidcraft.model.warp.Warp.Kind.NORMAL, warpOrders))
                     .register(new dev.voidcraft.bootstrap.scenario.WarpScenario(true,
@@ -4942,6 +4957,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
             // exactly as a console's presses do.
             timing.next(3, TickWork.SCENARIO);
             scenarios.tick(drained);
+            fighterWing.tick(fighterWing.pilot(server), active.ships().directory(), active.ships().state(),
+                    active.ships().tick());
             timing.unassigned();
         }
         dev.voidcraft.bootstrap.match.MatchRuntime matchTick = matchRuntime;
@@ -6290,6 +6307,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             ScenarioManager scenarios = scenarioManager;
             scenarioManager = null;
+            fighterWing.clear();
             if (scenarios != null) {
                 try {
                     scenarios.shutdown();

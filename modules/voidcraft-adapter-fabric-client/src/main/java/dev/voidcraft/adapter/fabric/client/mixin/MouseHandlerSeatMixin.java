@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
@@ -95,7 +96,8 @@ public abstract class MouseHandlerSeatMixin {
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void voidcraft$wheelIsTheThrottle(long window, double xOffset, double yOffset, CallbackInfo callback) {
         Gamepad.keyboard();
-        if (window == minecraft.getWindow().getWindow() && (WarpInputGate.holds() || SeatInput.scrolled(yOffset))) {
+        if (window == minecraft.getWindow().getWindow() && (WarpInputGate.holds()
+                || FighterPilot.scrolled(yOffset) || SeatInput.scrolled(yOffset))) {
             callback.cancel();
         }
     }

@@ -11,6 +11,7 @@ import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.client.alert.ShipAlertClientState;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.bridge.SeatShipHologram;
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.bridge.HelmFlightView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
@@ -211,6 +212,10 @@ public final class SeatHoloRenderer {
                 SeatCameraFeed.reset();
             }
             lastChair = chair.get();
+        }
+        if (FighterPilot.active()) {
+            // ADR-0196: the fighter has its own readouts, and its pilot needs the glass clear.
+            return;
         }
         LIFECYCLE.update(lit, now, reduced, accessibility.flashReduced());
         hudScene = null;

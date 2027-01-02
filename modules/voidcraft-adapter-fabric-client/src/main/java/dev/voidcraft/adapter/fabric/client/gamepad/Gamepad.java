@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.gamepad;
 
 import static dev.voidcraft.client.gamepad.Pad.Action.*;
 
+import dev.voidcraft.adapter.fabric.client.fighter.FighterPilot;
 import dev.voidcraft.adapter.fabric.client.mixin.PadKeyAccessor;
 import dev.voidcraft.adapter.fabric.client.seat.SeatChaseView;
 import dev.voidcraft.adapter.fabric.client.seat.SeatClientState;
@@ -263,6 +264,7 @@ public final class Gamepad {
 
     /** Lets go of everything the pad holds down in the game. */
     private static void letGo() {
+        FighterPilot.pad(0, 0, 0, 0, 0, 0, 0);
         sample = Sample.IDLE;
         stick = SeatCommand.Stick.CENTRED;
         crouching = false;
@@ -339,7 +341,7 @@ public final class Gamepad {
 
     private static Object owner(Minecraft client) {
         return WarpInputGate.holds() ? WarpInputGate.class : client.screen != null ? client.screen
-                : SeatClientState.seated() && client.player != null ? client.player.getVehicle() : client.player;
+                : SeatClientState.ridesSeat() && client.player != null ? client.player.getVehicle() : client.player;
     }
 
     /** Called before every drawn frame, where the game turns the view for the mouse. */
@@ -362,6 +364,11 @@ public final class Gamepad {
             return;
         }
         Sample counts = PAD.frame(input);
+        if (FighterPilot.active() && client.screen == null && !WarpInputGate.holds()) {
+            FighterPilot.pad(counts.lx(), counts.ly(), counts.rx(), counts.ry(), counts.lt(), counts.rt(),
+                    counts.buttons());
+            return;
+        }
         if (WarpInputGate.holds()) {
             return;
         }
@@ -397,7 +404,7 @@ public final class Gamepad {
 
     static void dispatch(Minecraft client, int id, Sample input) {
         Screen screen = client.screen;
-        boolean seated = SeatClientState.seated();
+        boolean seated = SeatClientState.ridesSeat();
         Object owner = owner(client);
         if (owner != previousOwner) {
             letGo();
@@ -432,7 +439,9 @@ public final class Gamepad {
         } else if (screen != null) {
             NAV.tick(client, screen, sample);
         } else if (client.player != null) {
-            if (seated) {
+            if (FighterPilot.active()) {
+                COMMANDS_MENU.reset();
+            } else if (seated) {
                 seat(client, sample);
             } else {
                 walk(client, sample);
@@ -557,7 +566,7 @@ public final class Gamepad {
     }
 
     public static void move(net.minecraft.client.player.Input movement, boolean slow, float factor) {
-        if (!active || WarpInputGate.holds() || Minecraft.getInstance().screen != null || SeatClientState.seated()) {
+        if (!active || WarpInputGate.holds() || Minecraft.getInstance().screen != null || SeatClientState.ridesSeat()) {
             return;
         }
         double scale = (slow ? factor : 1) / Math.max(1, Math.hypot(sample.lx(), sample.ly()));
