@@ -21,7 +21,12 @@ final class WarpCameraKeeper {
 
     /** Why the camera closed. */
     enum Close {
-        KEY, HURT, LEFT_BUBBLE, LOST, TRIP_OVER
+        KEY, HURT, LEFT_BUBBLE, LOST, TRIP_OVER;
+
+        /** @return whether one who watched from a console is at it again: not when hurt, nor when no longer aboard */
+        boolean backToConsole() {
+            return this == KEY || this == TRIP_OVER;
+        }
     }
 
     /** How many client ticks running out of her bubble is a real step out of it. */

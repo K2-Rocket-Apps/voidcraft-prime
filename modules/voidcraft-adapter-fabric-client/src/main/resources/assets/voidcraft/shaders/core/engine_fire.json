@@ -76,6 +76,30 @@
       "values": [0.0]
     },
     {
+      "name": "From",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
+      "name": "Ground",
+      "type": "float",
+      "count": 3,
+      "values": [0.4, 0.35, 0.3]
+    },
+    {
+      "name": "Day",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
+      "name": "Act",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
       "name": "Look",
       "type": "float",
       "count": 3,

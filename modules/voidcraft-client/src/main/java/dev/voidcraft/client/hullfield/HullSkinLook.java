@@ -9,9 +9,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * How ADR-0148's polarization and its moments look on one face of a {@link HullSkin}: the arithmetic the renderer's
- * CPU path runs face by face and its GPU path ({@code voidcraft:hull_skin}) runs per vertex, kept here once so the two
- * cannot drift and so it can be tested without a GPU (Issue #600).
+ * Where ADR-0148's polarization and its moments lie on a {@link HullSkin}, face by face, and how the renderer's CPU
+ * path draws them. Its GPU path ({@code voidcraft:hull_light}) decides where they lie by the same arithmetic, per
+ * vertex; {@code HullArmourShaderTest} holds the two together (Issue #600). What they look like there is
+ * {@link HullArmourLook}'s and the shader's.
  *
  * <p>Nothing here decides protection. The fronts come from the server's activation ages and spread speed; the bands
  * and states from its sections; the moments from its events.
@@ -217,9 +218,11 @@ public final class HullSkinLook {
      * @param ring true for a travelling ring, false for a disc fading to its edge
      * @param fade a ring's fade with age
      * @param rgb its colour
+     * @param age its age, in ticks
+     * @param size how big the hit is, {@link HullArmourLook#bite}; 0 for a disc
      */
     public record Ripple(double x, double y, double z, double reach, double strength, boolean ring, double fade,
-            int rgb) {
+            int rgb, double age, double size) {
     }
 
     /**
@@ -229,21 +232,24 @@ public final class HullSkinLook {
      * @param point where it happened, ship-local
      * @param age its age, in ticks
      * @param now the client time, in ticks
+     * @param size how big the hit is, {@link HullArmourLook#bite}
      * @return the ripple, empty when it leaves none (now)
      */
-    public static Optional<Ripple> ripple(HullFieldEventProjection.Kind kind, double[] point, double age, double now) {
+    public static Optional<Ripple> ripple(HullFieldEventProjection.Kind kind, double[] point, double age, double now,
+            double size) {
         if (age < 0 || age > HullFieldClientStore.EFFECT_TICKS) {
             return Optional.empty();
         }
         return switch (kind) {
-            case POLARIZED_IMPACT -> Optional.of(new Ripple(point[0], point[1], point[2], 1.0 + age * 0.45, 0.7, true,
-                    1.0 - age / HullFieldClientStore.EFFECT_TICKS, BLUE));
+            case POLARIZED_IMPACT -> Optional.of(new Ripple(point[0], point[1], point[2],
+                    1.0 + age * (0.3 + 0.5 * size), 0.7, true, 1.0 - age / HullFieldClientStore.EFFECT_TICKS, BLUE, age,
+                    size));
             case CLOAKED_HIT -> age > 10 ? Optional.empty() : Optional.of(new Ripple(point[0], point[1], point[2], 3.0,
-                    0.5 * (1.0 - age / 10.0), false, 1.0, VIOLET));
+                    0.5 * (1.0 - age / 10.0), false, 1.0, VIOLET, age, 0.0));
             case FIRE_EXPOSURE -> Optional.of(new Ripple(point[0], point[1], point[2], 2.0 + age * 0.2, 0.4, false,
-                    1.0, VIOLET));
+                    1.0, VIOLET, age, 0.0));
             case EMITTER_FAILURE -> Optional.of(new Ripple(point[0], point[1], point[2], 1.5, 0.6 * flicker(now, 7),
-                    false, 1.0, AMBER));
+                    false, 1.0, AMBER, age, 0.0));
             default -> Optional.empty();
         };
     }

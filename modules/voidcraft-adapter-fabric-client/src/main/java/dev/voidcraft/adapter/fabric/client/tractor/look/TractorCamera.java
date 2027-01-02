@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
@@ -15,6 +18,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -47,11 +52,18 @@ public final class TractorCamera {
     private static double closed = Double.NEGATIVE_INFINITY;
     private static boolean titled;
     private static Component title = Component.empty();
+    private static final TractorFilmPicker.Started STARTED = new TractorFilmPicker.Started();
     private static int health;
     /** The world it was opened in. */
     private static ClientLevel world;
 
     private TractorCamera() {
+    }
+
+    /** Hears which film this player starts, from the picker or in the chat. Called once at client start. */
+    static void registerAll() {
+        ClientSendMessageEvents.COMMAND.register(command -> STARTED.command(command, seconds()));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> STARTED.forget());
     }
 
     private static double seconds() {
@@ -108,8 +120,13 @@ public final class TractorCamera {
         return player == null ? Optional.empty() : ClientShips.engine().shipCarrying(player);
     }
 
-    /** Opens it when there is a beam to watch, or the films to pick from for who may start one. */
-    public static boolean openIfWatchable() {
+    /**
+     * Opens it when there is a beam to watch.
+     *
+     * @param films whether to offer the films to pick from, to who may start one, when there is none
+     * @return whether the view or the list is up
+     */
+    public static boolean openIfWatchable(boolean films) {
         Minecraft client = Minecraft.getInstance();
         LocalPlayer player = client.player;
         if (player == null || client.level == null) {
@@ -123,7 +140,7 @@ public final class TractorCamera {
                         .orElse(Double.POSITIVE_INFINITY));
         boolean fresh = FILM.track() != null && now - FILM.told() < FRESH;
         if (pair.isEmpty() && !fresh) {
-            return TractorFilmPicker.open();
+            return films && TractorFilmPicker.open();
         }
         if (pair.isPresent()) {
             BeamLives.Life lead = pair.get().lead();
@@ -138,7 +155,9 @@ public final class TractorCamera {
         KEEPER.open(now);
         world = client.level;
         titled = now - closed > AGAIN;
-        title = TractorCaptions.title(pair.map(seen -> seen.lead().sample().mode()).orElse(null));
+        title = TractorCaptions.title(STARTED.of(FILM.track().source(),
+                pair.map(seen -> seen.lead().age()).orElse(0.0), now),
+                pair.map(seen -> seen.lead().sample().mode()).orElse(null));
         WarpInputGate.viewChanged(true);
         opened = now;
         health = (int) Math.ceil(player.getHealth());
@@ -171,15 +190,16 @@ public final class TractorCamera {
      * One client tick.
      *
      * @param warp whether there is a warp to watch, which always wins the key
+     * @return whether it has just closed because the player was hurt
      */
-    public static void tick(boolean warp) {
+    public static boolean tick(boolean warp) {
         if (!KEEPER.isOpen()) {
-            return;
+            return false;
         }
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.level == null) {
             close();
-            return;
+            return false;
         }
         double now = seconds();
         int hearts = (int) Math.ceil(client.player.getHealth());
@@ -196,6 +216,7 @@ public final class TractorCamera {
                         .withStyle(ChatFormatting.GRAY), true);
             }
         }
+        return why.filter(TractorCameraKeeper.Close.HURT::equals).isPresent();
     }
 
     /** @return this frame's camera, when the movie is on */
@@ -230,24 +251,32 @@ public final class TractorCamera {
         double now = seconds();
         boolean calm = AccessibilityHolder.get().motionReduced();
         TractorReel.Told holds = FILM.holds();
-        boolean lost = cut.shot() == Shot.SNAP || cut.shot() == Shot.ALARM;
         // What the server said of the film's emitters: their numbers and heat, the exact strain, what charges.
         TractorReadout.Readout told = readout();
         TractorMovieCard.Read read = holds.mode() == null ? null
                 : new TractorMovieCard.Read(TractorCaptions.mode(holds.mode()), FILM.metres(), told.emitters(),
-                        holds.strain(), told.twentieths(), lost);
+                        holds.strain(), told.twentieths(), FILM.trouble().lost());
         TractorMovieCard.Charge charge = told.charge().map(c -> new TractorMovieCard.Charge(c.booting()
                 ? TractorCaptions.say("booting") : TractorCaptions.charging(c.quick()), c.done(), c.left()))
                 .orElse(null);
-        TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened)
-                : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
-                TractorCaptions.shows(cut.shot(), cut.age()), read, charge, cut.shot() == Shot.ALARM,
+        TractorMovieCard.View view = new TractorMovieCard.View(title, titled ? TractorCaptions.titleShows(now - opened,
+                FILM.trouble().trouble(now)) : 0.0, TractorCaptions.of(cut.shot(), holds.beams(), FILM.metres()),
+                FILM.saidBefore() ? 0.0 : TractorCaptions.shows(cut.shot(), cut.age()), read, charge,
+                cut.shot() == Shot.ALARM && FILM.trouble().lost(),
                 TractorCaptions.say("view." + angle.name().toLowerCase(Locale.ROOT)), fades(now - turned, ANGLE),
-                Component.translatable("voidcraft.tractor_movie.hint", previous.getTranslatedKeyMessage(),
-                        next.getTranslatedKeyMessage(), toggle.getTranslatedKeyMessage()), fades(now - opened, HINTS));
+                Component.translatable("voidcraft.tractor_movie.hint", Gamepad.binding(Action.PREVIOUS, previous),
+                        Gamepad.binding(Action.NEXT, next), Gamepad.binding(Action.BACK, toggle)),
+                fades(now - opened, HINTS));
         Window window = Minecraft.getInstance().getWindow();
         TractorMovieCard.draw(TractorMovieCard.slate(graphics, Minecraft.getInstance().font, window.getGuiScale()),
                 window.getWidth(), window.getHeight(), view, now % 3600.0, calm);
+    }
+
+    /** @return how far the chat goes up for the movie's caption, in the GUI's pixels; 0 when the movie is off */
+    public static int chatUp() {
+        Window window = Minecraft.getInstance().getWindow();
+        return KEEPER.isOpen() ? TractorMovieCard.chatUp(window.getWidth(), window.getHeight(), window.getGuiScale())
+                : 0;
     }
 
     private static TractorReadout.Readout readout() {

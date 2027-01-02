@@ -53,8 +53,8 @@ final class ThrusterFlameMaterial {
             case NOZZLE -> quad.impaired() ? 0xFFFF8D57 : palette.flareColorArgb();
             case GLOW, AGGREGATE -> quad.impaired() ? 0xFFED4935 : palette.bodyColorArgb();
             case HALO -> quad.impaired() ? 0xFFA82E31 : palette.fringeColorArgb();
-            case TRAIL_CORE -> 0xFFEAF3FF;
-            case TRAIL_GLOW -> 0xFFDCE8F2;
+            case TRAIL_CORE -> quad.impaired() ? 0xFFFFB482 : palette.coreColorArgb();
+            case TRAIL_GLOW -> quad.impaired() ? 0xFFED4935 : palette.bodyColorArgb();
         };
     }
 

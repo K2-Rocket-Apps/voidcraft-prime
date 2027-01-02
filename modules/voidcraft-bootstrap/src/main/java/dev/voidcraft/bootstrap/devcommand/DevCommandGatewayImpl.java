@@ -691,6 +691,11 @@ public final class DevCommandGatewayImpl implements DevCommandGateway {
     }
 
     @Override
+    public Optional<String> scenarioStartRefusal(String id) {
+        return scenarios.startRefusal(id);
+    }
+
+    @Override
     public List<String> scenarioStop() {
         return translating(scenarios::stop);
     }

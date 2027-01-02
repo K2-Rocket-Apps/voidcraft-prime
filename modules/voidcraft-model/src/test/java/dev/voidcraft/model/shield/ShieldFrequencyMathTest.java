@@ -260,6 +260,72 @@ class ShieldFrequencyMathTest {
         assertEquals(0, outcome.absorbedEnergy());
     }
 
+    // ---- a face with no emitter and no charge has nothing to break ----
+
+    private static ShieldRegionState emptyFace(boolean enabled, boolean collapsed, int recovery,
+            List<dev.voidcraft.model.component.ComponentKey> emitters) {
+        return new ShieldRegionState(
+                ShieldRegion.STARBOARD, 64.0, 0.0, enabled, collapsed, 50.0, emitters,
+                0, 0, 0, 0, recovery, 1000);
+    }
+
+    private static dev.voidcraft.model.component.ComponentKey emitter() {
+        return new dev.voidcraft.model.component.ComponentKey(1L);
+    }
+
+    @Test
+    @DisplayName("a face with no emitter and no charge is not collapsed by a hit: no shield event, state unchanged")
+    void aFaceWithNoEmitterAndNoChargeHasNothingToBreak() {
+        ShieldRegionState state = emptyFace(true, false, 0, List.of());
+        ShieldImpactOutcome outcome = ShieldFrequencyMath.resolveImpact(
+                state, powerTuning(), curve(), 40, 500);
+        assertFalse(outcome.collapsedThisImpact(), "there was no shield to collapse");
+        assertEquals(ShieldImpactSeverity.NONE, outcome.severity(), "no shield event to the eye or the ear");
+        assertEquals(state, outcome.next(), "no collapse, no recovery countdown");
+        assertEquals(20, outcome.bypassedEnergy());
+        assertEquals(0, outcome.absorbedEnergy());
+        assertEquals(20, outcome.overflowEnergy());
+    }
+
+    @Test
+    @DisplayName("the hull is handed exactly the joules a drained face with emitters hands it")
+    void theHullGetsTheSameJoulesAsFromADrainedFaceWithEmitters() {
+        ShieldImpactOutcome empty = ShieldFrequencyMath.resolveImpact(
+                emptyFace(true, false, 0, List.of()), powerTuning(), curve(), 40, 500);
+        ShieldImpactOutcome drained = ShieldFrequencyMath.resolveImpact(
+                emptyFace(true, false, 0, List.of(emitter())), powerTuning(), curve(), 40, 500);
+        assertEquals(drained.bypassPermille(), empty.bypassPermille());
+        assertEquals(drained.bypassedEnergy(), empty.bypassedEnergy());
+        assertEquals(drained.absorbedEnergy(), empty.absorbedEnergy());
+        assertEquals(drained.overflowEnergy(), empty.overflowEnergy());
+    }
+
+    @Test
+    @DisplayName("a face with emitters drained to 0 still collapses, as before")
+    void aFaceWithEmittersDrainedToZeroStillCollapses() {
+        ShieldImpactOutcome outcome = ShieldFrequencyMath.resolveImpact(
+                emptyFace(true, false, 0, List.of(emitter())), powerTuning(), curve(), 40, 500);
+        assertTrue(outcome.collapsedThisImpact());
+        assertEquals(ShieldImpactSeverity.COLLAPSE, outcome.severity());
+        assertTrue(outcome.next().collapsed());
+        assertEquals(powerTuning().collapseRecoveryTicks(), outcome.next().recoveryTicksRemaining());
+    }
+
+    @Test
+    @DisplayName("a disabled or already-down face with no emitter and no charge reads as no shield event")
+    void aDisabledOrDownFaceWithNoEmitterIsNoShieldEvent() {
+        ShieldRegionState disabled = emptyFace(false, false, 0, List.of());
+        ShieldRegionState down = emptyFace(true, true, 5, List.of());
+        for (ShieldRegionState state : List.of(disabled, down)) {
+            ShieldImpactOutcome outcome = ShieldFrequencyMath.resolveImpact(
+                    state, powerTuning(), curve(), 40, 500);
+            assertEquals(ShieldImpactSeverity.NONE, outcome.severity(), state.toString());
+            assertFalse(outcome.collapsedThisImpact());
+            assertEquals(state, outcome.next(), "its countdown and flags are left as they were");
+            assertEquals(20, outcome.overflowEnergy());
+        }
+    }
+
     @Test
     @DisplayName("reinforcement lowers absorbed and raises bypassed on the same hit")
     void reinforcementShiftsTheSplit() {

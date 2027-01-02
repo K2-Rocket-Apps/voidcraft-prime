@@ -363,6 +363,21 @@ public final class ChaseScenario implements ScenarioDefinition {
         return new Standing(bridge, bridge.offset(0, 1, 60));
     }
 
+    /**
+     * The name a chaser is told by: the Endeavour's story names for the default cast, and the cast hull's own name,
+     * lettered as they are, for any other. Only what the player reads; her steps and ship keys keep the story name.
+     *
+     * @param hull the hull cast
+     * @param index which chaser, 0 first
+     * @return the name
+     */
+    static String shownName(CastHull hull, int index) {
+        if (hull == CastHull.ENDEAVOUR) {
+            return WarpScenario.shipName(index);
+        }
+        return index == 0 ? hull.shipName() : hull.shipName() + " " + (char) ('A' + index);
+    }
+
     private static CastHull hullOf(ScenarioRun run, String role) {
         CastHull hull = CastHull.cast(run, role, QUARRY_ROLE.equals(role) ? QUARRY_HULL : CastHull.ENDEAVOUR);
         if (!HULLS.contains(hull)) {
@@ -378,10 +393,14 @@ public final class ChaseScenario implements ScenarioDefinition {
         List<CrewedShip> ships = new ArrayList<>();
         List<CastHull> hulls = new ArrayList<>();
         List<BlockRegion> footprints = new ArrayList<>();
+        // What the player reads each ship as: the cast hull's name, so one cast to fly Resolution 5 is not told he is
+        // on the Endeavour (the owner, 1 January 2027). The Kestrel is the story's, whatever hull plays her.
+        List<String> shown = new ArrayList<>();
         for (int i = 0; i < places.size(); i++) {
             CastHull hull = hullOf(run, i == chasers ? QUARRY_ROLE : chaserRole(i));
             hulls.add(hull);
             ships.add(new CrewedShip(i == chasers ? QUARRY : WarpScenario.shipName(i)));
+            shown.add(i == chasers ? QUARRY : shownName(hull, i));
             BlockCell at = places.get(i);
             BlockRegion bounds = hull == CastHull.ENDEAVOUR
                     ? BlockRegion.between(WarpScenario.FOOTPRINT.min().offset(-WarpScenario.CENTRE.x(),
@@ -399,7 +418,7 @@ public final class ChaseScenario implements ScenarioDefinition {
         steps.add(pace());
         steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "setting-up", "tell the player it is being set up",
                 r -> told(r, ChaseStaging.SETUP_HOLD_TICKS).accept(ChaseStaging.building(mode,
-                        ships.get(aboard).name(), chasers))));
+                        shown.get(aboard), chasers))));
         steps.add(ScenarioBuild.openSpaceArena(SpaceDimension.KEY, WarpScenario.CENTRE, arena(run), footprints));
         // The Kestrel first, so she is ready to go while the chasers are built; then the chasers, one after another.
         steps.addAll(build(hulls.get(chasers), ships.get(chasers), ScenarioShip.keyOf(QUARRY), places.get(chasers),
@@ -412,12 +431,12 @@ public final class ChaseScenario implements ScenarioDefinition {
         steps.add(ScenarioBuild.releaseSpawns());
         List<String> names = new ArrayList<>();
         for (int i = 0; i < chasers; i++) {
-            names.add(ships.get(i).name());
+            names.add(shown.get(i));
         }
         CrewedShip player = ships.get(aboard);
         Standing bridge = standFor(hulls.get(aboard), mode);
         if (mode == Mode.FLY) {
-            Fly fly = new Fly(orders, kind, ships.get(0).name(), java.util.OptionalDouble.of(run.context().size()));
+            Fly fly = new Fly(orders, kind, shown.get(0), java.util.OptionalDouble.of(run.context().size()));
             steps.add(ScenarioStep.act(ScenarioLifecycle.SETUP, "pace-held", "hold the chase's pace for its ships",
                     r -> r.context().resources().hold("the chase's warp pace", () -> fly.paced().forEach(ship ->
                             orders.flyAt(ship, java.util.OptionalDouble.empty())))));
@@ -1325,6 +1344,32 @@ public final class ChaseScenario implements ScenarioDefinition {
         }
         /** What his crew says when it takes the chase. */
         static final String CREW_TAKES = "You gave no order, so your crew is taking the chase.";
+        /** What his crew says when it engages the drive he readied for the chase he ordered. */
+        static final String CREW_ENGAGES = "Your drive is ready and the chase cannot wait, so your crew engages it.";
+        /**
+         * How long his drive, charged and signed off for the chase he ordered, is left for him to engage, ticks: 3 s.
+         * On 1 January 2027 the owner pressed ENGAGE within a second of READY, over and over, and no press reached the
+         * drive; 3 s is time for a press of his to land, and costs a chase of 20 s or more nothing.
+         */
+        static final int ENGAGE_GRACE_TICKS = 60;
+        /** How long before the last tick that still catches her his crew engages at the latest, ticks: 1 s. */
+        static final int ENGAGE_MARGIN_TICKS = 20;
+
+        /**
+         * When his crew engages his drive: once his grace is over, but never later than {@link #ENGAGE_MARGIN_TICKS}
+         * before the last tick that still catches her, and at once when that is already past.
+         *
+         * @param readySince the tick his drive was first seen ready to engage
+         * @param by the last tick it may be engaged on and still catch her; empty when this server's pace is not known
+         * @return the tick
+         */
+        static long crewEngagesAt(long readySince, java.util.OptionalLong by) {
+            long graceOver = readySince + ENGAGE_GRACE_TICKS;
+            if (by.isEmpty()) {
+                return graceOver;
+            }
+            return Math.max(readySince, Math.min(graceOver, by.getAsLong() - ENGAGE_MARGIN_TICKS));
+        }
         /** How long a step's caption stands; it is told again before it goes while the step is still his. */
         static final int STEP_HOLD_TICKS = 120;
         /** How often a step's caption is told again with its seconds, ticks. */
@@ -1369,7 +1414,10 @@ public final class ChaseScenario implements ScenarioDefinition {
         private boolean over;
         private final String name;
         private long boardedAt = -1;
-        /** His factor when he came to the Helm: a factor he sets is an order of his. */
+        /**
+         * The factor his drive had set when he came to the Helm, 0 for none: a factor set after is an order of his. Not
+         * the factor it reports, which moves by itself (0 before his drive has its facts, then its top).
+         */
         private int boardFactor = -1;
         private long coachAt = -1;
         private boolean coached;
@@ -1378,8 +1426,24 @@ public final class ChaseScenario implements ScenarioDefinition {
         private WarpScenario.Leg crew;
         private int crewHandle = -1;
         private int crewFactor;
+        /** The factor his drive had set once his crew chose its factor, -1 before: another set after is his order. */
+        private int crewSet = -1;
         private boolean crewArmed;
         private boolean slipstreamed;
+        /** Whether he has been told the Movie key: once, when his drive starts charging. */
+        private boolean movieTold;
+        /** His drive is armed, one drive of his, since it was last IDLE: IDLE again with no refusal is his abort. */
+        private boolean armedSince;
+        /** When this drive of his was seen ready to engage, -1 while it is not: his grace runs from it. */
+        private long readySince = -1;
+        /** The factor his drive had set when it was ready, 0 for none: another set while it is ready is his. */
+        private int readyFactor;
+        private long crewEngagesAt;
+        private boolean crewEngaged;
+        /** He set a factor once this drive was ready: his crew engages nothing for it. */
+        private boolean engageHandsOff;
+        /** His crew has noted that he is not aboard to be carried, for this drive. */
+        private boolean awayTold;
         private long myTransitAt = -1;
         private long myOutAt = -1;
         /** The last reason his chase was outrun or came to nothing, for the end's words. */
@@ -1607,13 +1671,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         private void coach(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
                 long now, Consumer<String> beat, Consumer<String> note, Consumer<String> coach) {
             if (boardFactor < 0) {
-                boardFactor = mine.factor();
+                boardFactor = orders.setFactor(his);
             }
             if (coachAt < 0 && herTransitAt >= 0) {
                 coachAt = boardedAt + coachWait(hers, mine, now);
                 note.accept("CHASE-COACH boarded=" + boardedAt + " crewTakesAt=" + coachAt);
             }
-            boolean ordered = mine.factor() != boardFactor || join != Warp.ChaseJoin.NONE
+            boolean ordered = orders.setFactor(his) != boardFactor || join != Warp.ChaseJoin.NONE
                     || mine.state() != Warp.State.IDLE;
             if (crewTook && !handsOff) {
                 flyForHim(kestrel, his, hers, mine, join, now, note);
@@ -1632,9 +1696,15 @@ public final class ChaseScenario implements ScenarioDefinition {
                     beat.accept("One step is missing. " + stepWords(missing, least(hers, mine)));
                 }
             }
+            if (!movieTold && mine.state() == Warp.State.CHARGING) {
+                // From here there is his warp to watch.
+                movieTold = true;
+                beat.accept(ChaseStaging.WATCH_YOUR_WARP);
+            }
             if (crewTook && !handsOff) {
                 return;
             }
+            engageForHim(his, hers, mine, join, now, beat, note);
             Step step = next(orders.helmAttended(his), join, faster(mine.factor(), hers.factor(), kind),
                     mine.state());
             if (step == Step.NONE || !hers.state().inWarp()) {
@@ -1654,8 +1724,8 @@ public final class ChaseScenario implements ScenarioDefinition {
         /** His crew flies his chase by {@code chase}'s orders, until he gives one of his own. */
         private void flyForHim(ShipKey kestrel, ShipKey his, Warp.Progress hers, Warp.Progress mine,
                 Warp.ChaseJoin join, long now, Consumer<String> note) {
-            // In warp his drive reports the factor it is kept at, or his host's: only a factor set before is his.
-            if (crewFactor > 0 && !mine.state().inWarp() && mine.factor() != crewFactor
+            // A factor set is an order; the factor reported moves by itself (her facts, her top, a host's in warp).
+            if (crewSet >= 0 && !mine.state().inWarp() && orders.setFactor(his) != crewSet
                     || crewArmed && join == Warp.ChaseJoin.NONE && mine.state() == Warp.State.IDLE) {
                 // An order he gives wins: from now his crew keeps its hands off.
                 handsOff = true;
@@ -1672,9 +1742,11 @@ public final class ChaseScenario implements ScenarioDefinition {
             if (crewFactor == 0) {
                 // Full speed, as a crew chasing would; by itself on its tick.
                 crewFactor = Math.max(mine.factor(), mine.topFactor());
+                crewSet = orders.setFactor(his);
                 if (crewFactor != mine.factor()) {
                     note.accept("his crew: factor: " + String.join(" / ", orders.drive(his.value() + " factor "
                             + crewFactor)));
+                    crewSet = crewFactor;
                     return;
                 }
             }
@@ -1685,6 +1757,75 @@ public final class ChaseScenario implements ScenarioDefinition {
                 });
             }
             crew.tick(his, mine, now, line -> { }, line -> note.accept("his crew: " + line));
+        }
+
+        /**
+         * The chase he ordered himself, his drive charged and signed off (or under the emergency override), and not
+         * engaged: once {@link #crewEngagesAt} comes his crew engages it, once, and says so. An abort of his, or a
+         * factor he sets once it is ready, is hands off for that drive; each READY (after a hold, a lost sign-off or
+         * the chase ordered again) gives him a whole grace, and each arming is a new drive whose factor is the one he
+         * set for it. It engages only while a player is aboard her, and once one is back if none was. A chase his crew
+         * took is flown by {@link #flyForHim} instead.
+         */
+        private void engageForHim(ShipKey his, Warp.Progress hers, Warp.Progress mine, Warp.ChaseJoin join,
+                long now, Consumer<String> beat, Consumer<String> note) {
+            if (crewTook) {
+                return;
+            }
+            // Each arming of his drive is a drive of its own: what he did with the one before holds for it only.
+            if (mine.state() == Warp.State.IDLE) {
+                if (armedSince && myTransitAt < 0 && mine.refusal() == Warp.Refusal.NONE && !crewEngaged
+                        && !engageHandsOff) {
+                    note.accept("CHASE-ENGAGE he called his drive off: hands off, his crew engages nothing for it");
+                }
+                armedSince = false;
+                readySince = -1;
+                return;
+            }
+            if (!armedSince) {
+                armedSince = true;
+                readySince = -1;
+                crewEngaged = false;
+                engageHandsOff = false;
+                awayTold = false;
+            }
+            if (crewEngaged || engageHandsOff) {
+                return;
+            }
+            boolean engageable = mine.state() == Warp.State.READY && (mine.confirmed() || mine.emergency());
+            if (!engageable || join != Warp.ChaseJoin.PURSUING || !hers.state().inWarp()) {
+                // Held, not signed off, or the chase broken off: when it is ready again he has a whole grace again.
+                readySince = -1;
+                return;
+            }
+            if (readySince < 0) {
+                readySince = now;
+                readyFactor = orders.setFactor(his);
+                crewEngagesAt = crewEngagesAt(now, engageByAt(hers, mine.factor(), now));
+                note.accept("CHASE-ENGAGE his drive is ready at tick " + now + (mine.emergency() ? " (emergency)" : "")
+                        + ": his crew engages it at " + crewEngagesAt + " unless he does");
+            }
+            if (orders.setFactor(his) != readyFactor) {
+                engageHandsOff = true;
+                note.accept("CHASE-ENGAGE he set factor " + orders.setFactor(his) + ": hands off, his crew engages"
+                        + " nothing until he arms it again");
+                return;
+            }
+            if (now < crewEngagesAt) {
+                return;
+            }
+            if (!orders.playerAboard(his)) {
+                // A drive engaged with nobody aboard carries nobody after her: his crew waits for him to come back.
+                if (!awayTold) {
+                    awayTold = true;
+                    note.accept("CHASE-ENGAGE he is not aboard: his crew waits for him before it engages");
+                }
+                return;
+            }
+            crewEngaged = true;
+            beat.accept(CREW_ENGAGES);
+            note.accept("CHASE-ENGAGE his crew engages " + (now - readySince) + " ticks after his drive was ready: "
+                    + String.join(" / ", orders.drive(his.value() + " engage")));
         }
 
         /** While he is in warp after her: how close, and the one time she goes faster. */
@@ -1776,8 +1917,13 @@ public final class ChaseScenario implements ScenarioDefinition {
 
         /** @return the last tick his drive may be engaged on and still catch her at his best factor */
         private java.util.OptionalLong engageBy(Warp.Progress hers, Warp.Progress mine, long now) {
+            return engageByAt(hers, Math.max(mine.topFactor(), mine.factor()), now);
+        }
+
+        /** @return the last tick his drive may be engaged on and still catch her at {@code factor} */
+        private java.util.OptionalLong engageByAt(Warp.Progress hers, int factor, long now) {
             java.util.OptionalDouble rh = rate(hers.factor());
-            java.util.OptionalDouble rc = rate(Math.max(mine.topFactor(), mine.factor()));
+            java.util.OptionalDouble rc = rate(factor);
             if (rh.isEmpty() || rc.isEmpty()) {
                 return java.util.OptionalLong.empty();
             }
@@ -1905,11 +2051,13 @@ public final class ChaseScenario implements ScenarioDefinition {
         static String stepWords(Step step, int least) {
             return switch (step) {
                 case HELM -> "Right-click the Helm. The chase is yours to fly.";
-                case SLIPSTREAM -> "Press WARP, then CHASE. Pick her and press SLIPSTREAM.";
-                case FACTOR -> least > 0 ? "Set warp factor " + least + " or more. Yours is not faster than hers."
-                        : "No warp factor of yours is faster than hers.";
-                case CHARGING -> "Your drive is charging. Press ENGAGE once it is ready.";
-                case ENGAGE -> "Press ENGAGE. Your drive is ready.";
+                // WARP is a key of the Helm's NAV page; the factor keys and ENGAGE are on the WARP panel it opens,
+                // and the panel's CHASE page has only the ships, the sides and SLIPSTREAM.
+                case SLIPSTREAM -> "Press NAV, then WARP, then CHASE. Pick her and press SLIPSTREAM.";
+                case FACTOR -> least > 0 ? "Set warp factor " + least + " or more on the WARP panel. Yours is not"
+                        + " faster than hers." : "No warp factor of yours is faster than hers.";
+                case CHARGING -> "Your drive is charging. Press ENGAGE on the WARP panel once it is ready.";
+                case ENGAGE -> "Press ENGAGE on the WARP panel. Your drive is ready.";
                 case NONE -> "";
             };
         }

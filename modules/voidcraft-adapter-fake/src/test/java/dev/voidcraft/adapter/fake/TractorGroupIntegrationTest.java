@@ -55,6 +55,31 @@ class TractorGroupIntegrationTest {
     }
 
     /**
+     * The hull runs from the beams until the group's strain passes the call line, then stops; when a helper joins, she
+     * runs again until the larger group warns. Two beams pull twice what one does (plan 3.2), so a load that made one
+     * beam call for help is held by two: to need a third she has to pull harder after the second joins. The source is
+     * held still.
+     */
+    private static final class Runner {
+        private int beams = -1;
+        private int warnedFrom;
+
+        void step(TractorWorld rig, List<TractorGroupEvent> heard) {
+            int now = rig.tractors.linkCount();
+            if (now != beams) {
+                beams = now;
+                warnedFrom = heard.size();
+            }
+            boolean warned = heard.subList(warnedFrom, heard.size()).stream()
+                    .anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
+            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
+                    WorldVector.ZERO);
+            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+            rig.tick();
+        }
+    }
+
+    /**
      * Pulls the hull away while the lead holds, until its strain passes the call line, then lets it be. The source is
      * held still: the 50 t hull would otherwise drag the 20 t one along and never strain.
      */
@@ -84,12 +109,9 @@ class TractorGroupIntegrationTest {
         int from = rig.events.size();
         boolean quick = false;
         boolean called = false;
-        for (int tick = 0; tick < 280 && rig.tractors.linkCount() < 3; tick++) {
-            boolean warned = heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
-            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
-                    WorldVector.ZERO);
-            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
-            rig.tick();
+        Runner runner = new Runner();
+        for (int tick = 0; tick < 400 && rig.tractors.linkCount() < 3; tick++) {
+            runner.step(rig, heard);
             for (BlockCell cell : List.of(new BlockCell(4, 0, 1), new BlockCell(4, 0, 3))) {
                 TractorEmitterSample helper = sampleAt(rig, cell);
                 quick |= (helper.flags() & TractorEmitterSample.QUICK) != 0;
@@ -176,6 +198,56 @@ class TractorGroupIntegrationTest {
         assertEquals(after.size(), sync.called().size(), "the event names every beam that fired together");
         assertEquals(sampleAt(rig, TractorWorld.EMITTER_CELL).groupId(), sync.groupId(),
                 "the event names the group the samples do");
+    }
+
+    @Test
+    @DisplayName("help first called after the lead snapped is another emitter, not the lead: the armed one and the warm"
+            + " lead latch on one tick")
+    void helpCalledAfterTheSnapIsNotTheLeadItself() {
+        TractorWorld rig = new TractorWorld();
+        ComponentKey helper = rig.installEmitter(rig.source, new BlockCell(4, 0, 1), TractorWorld.PLUS_X);
+        List<TractorGroupEvent> heard = new ArrayList<>();
+        rig.tractors.addGroupHook(heard::add);
+        // The tow line film's crew: Manual, the helper armed and waiting, the lead's auto re-latch off.
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.MANUAL);
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source), Optional.of(helper),
+                dev.voidcraft.model.tractor.TractorEmitterSwitch.ARM, true, rig.world.tick()).isApplied());
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                Optional.of(rig.emitter), dev.voidcraft.model.tractor.TractorEmitterSwitch.AUTO_RELATCH, false,
+                rig.world.tick()).isApplied());
+        rig.press(TractorMode.HOLD);
+        ShipFrame start = rig.world.frameOf(rig.target);
+        ShipFrame home = rig.world.frameOf(rig.source);
+        int from = rig.events.size();
+        boolean snapped = false;
+        for (int tick = 0; tick < 300 && !snapped; tick++) {
+            rig.world.setVelocities(rig.target, new WorldVector(40.0, 0, 0), WorldVector.ZERO);
+            rig.tick();
+            snapped = rig.events.subList(from, rig.events.size()).stream()
+                    .anyMatch(event -> event.kind() == TractorLinkHook.Kind.ENDED);
+        }
+        assertTrue(snapped, "the lead was torn off");
+        assertTrue(heard.stream().noneMatch(event -> event.kind() == TractorGroupEventKind.SYNC_LATCH),
+                "nothing was called at Manual: " + heard);
+        rig.world.reposition(rig.target, start.worldAnchor(), start.rotation());
+        rig.world.reposition(rig.source, home.worldAnchor(), home.rotation());
+        // At the snap the gunner sets Auto group, then the lead's auto re-latch on.
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.AUTO_GROUP);
+        assertTrue(rig.tractors.setSwitch(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                Optional.of(rig.emitter), dev.voidcraft.model.tractor.TractorEmitterSwitch.AUTO_RELATCH, true,
+                rig.world.tick()).isApplied());
+        int after = rig.events.size();
+        for (int tick = 0; tick < 120 && rig.tractors.linkCount() < 2; tick++) {
+            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
+            rig.world.setVelocities(rig.target, WorldVector.ZERO, WorldVector.ZERO);
+            rig.tick();
+        }
+        Map<Long, Long> latched = latchTicks(rig, after);
+        assertEquals(Set.of(rig.emitter.value(), helper.value()), latched.keySet(),
+                "the lead and the armed helper both came: " + rig.events.subList(after, rig.events.size()));
+        assertEquals(1, latched.values().stream().distinct().count(), "on one tick: " + latched);
+        assertTrue(heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.SYNC_LATCH),
+                "told as a sync latch: " + heard);
     }
 
     @Test
@@ -281,12 +353,9 @@ class TractorGroupIntegrationTest {
         rig.tractors.addGroupHook(heard::add);
         List<Integer> syncs = new ArrayList<>();
         double need = 0.0;
-        for (int tick = 0; tick < 280 && rig.tractors.linkCount() < 3; tick++) {
-            boolean warned = heard.stream().anyMatch(event -> event.kind() == TractorGroupEventKind.STRAIN_WARNING);
-            rig.world.setVelocities(rig.target, warned ? WorldVector.ZERO : new WorldVector(6.0, 0, 0),
-                    WorldVector.ZERO);
-            rig.world.setVelocities(rig.source, WorldVector.ZERO, WorldVector.ZERO);
-            rig.tick();
+        Runner runner = new Runner();
+        for (int tick = 0; tick < 400 && rig.tractors.linkCount() < 3; tick++) {
+            runner.step(rig, heard);
             dev.voidcraft.domain.tractor.TractorViews.Group now =
                     rig.tractors.groupsOf(rig.source, rig.world.tick()).get(0);
             need = Math.max(need, now.needNewtons());

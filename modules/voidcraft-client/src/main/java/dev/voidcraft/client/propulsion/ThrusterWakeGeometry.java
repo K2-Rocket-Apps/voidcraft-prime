@@ -86,6 +86,88 @@ public final class ThrusterWakeGeometry {
         return List.copyOf(quads);
     }
 
+    /**
+     * One place across a streak, for the picture that shades it itself.
+     *
+     * @param at the middle, from the viewpoint
+     * @param right which way across it is, unit, square to the eye
+     * @param age seconds since it was left
+     * @param run metres along the streak, fixed in the world
+     * @param strength how much of its light it has, {@code [0, 1]}; the same on both sides of every joint
+     * @param joins whether it goes on from the one before
+     */
+    public record Rib(Vector3d at, Vector3d right, double age, double run, double strength, boolean joins) {
+    }
+
+    /**
+     * A streak as a run of ribs, the oldest first. Its light begins under the flame that leaves it and ends softly
+     * wherever it stops.
+     *
+     * @param now the clock in ticks, with the part of the tick gone by
+     */
+    public static List<Rib> ribs(ThrusterTrailHistory.Trail trail, double now, Vector3dc viewpoint) {
+        List<ThrusterTrailHistory.Point> points = trail.points();
+        int count = points.size();
+        if (count < 2) {
+            return List.of();
+        }
+        double flame = trail.kind().flame();
+        double head = points.get(count - 1).run();
+        List<Rib> ribs = new ArrayList<>((count - 1) * ThrusterTrailHistory.SUBDIVISIONS_PER_SEGMENT + 1);
+        double tail = points.get(0).run();
+        boolean open = false;
+        for (int index = 1; index < count; index++) {
+            ThrusterTrailHistory.Point start = points.get(index - 1);
+            ThrusterTrailHistory.Point end = points.get(index);
+            Vector3d from = position(start, viewpoint);
+            Vector3d to = position(end, viewpoint);
+            if (!end.joinsPrevious() || end.tick() <= start.tick() || from.distance(to) < MIN_SEGMENT_METRES) {
+                open = false;
+                tail = end.run();
+                continue;
+            }
+            Vector3d forward = new Vector3d(to).sub(from);
+            Vector3d startTangent = tangent(points, index - 1, viewpoint, forward);
+            Vector3d endTangent = tangent(points, index, viewpoint, forward);
+            double first = start.intensity() * pace(points, index - 1);
+            double last = end.intensity() * pace(points, index);
+            for (int piece = open ? 1 : 0; piece <= ThrusterTrailHistory.SUBDIVISIONS_PER_SEGMENT; piece++) {
+                double t = (double) piece / ThrusterTrailHistory.SUBDIVISIONS_PER_SEGMENT;
+                Vector3d at = positionOnCurve(from, to, startTangent, endTangent, t);
+                double run = start.run() + (end.run() - start.run()) * t;
+                double strength = (first + (last - first) * t)
+                        * smooth((head - run) / flame, 0.1, 0.8)
+                        * smooth((run - tail) / flame, 0.0, 0.8)
+                        * (1.0 - smooth(at.length(), 0.75 * DRAW_METRES, DRAW_METRES));
+                double left = Math.max(0.0, now - (start.tick() + (end.tick() - start.tick()) * t));
+                ribs.add(new Rib(at, facingRight(directionOnCurve(from, to, startTangent, endTangent, t), at, forward),
+                        left / 20.0, run, strength, open || piece > 0));
+            }
+            open = true;
+        }
+        return ribs;
+    }
+
+    /** How much of a streak her speed past this point draws out: none at rest, all of it from 14 m/s. */
+    private static double pace(List<ThrusterTrailHistory.Point> points, int index) {
+        double metres = 0.0;
+        double ticks = 0.0;
+        for (int i = Math.max(1, index); i <= Math.min(points.size() - 1, index + 1); i++) {
+            ThrusterTrailHistory.Point a = points.get(i - 1);
+            ThrusterTrailHistory.Point b = points.get(i);
+            if (b.joinsPrevious() && b.tick() > a.tick()) {
+                metres += new Vector3d(b.x() - a.x(), b.y() - a.y(), b.z() - a.z()).length();
+                ticks += b.tick() - a.tick();
+            }
+        }
+        return ticks == 0.0 ? 0.0 : smooth(metres / ticks, 0.03, 0.7);
+    }
+
+    private static double smooth(double x, double from, double to) {
+        double t = Math.min(1.0, Math.max(0.0, (x - from) / (to - from)));
+        return t * t * (3.0 - 2.0 * t);
+    }
+
     private static Vector3d position(ThrusterTrailHistory.Point point, Vector3dc viewpoint) {
         return new Vector3d(point.x() - viewpoint.x(), point.y() - viewpoint.y(),
                 point.z() - viewpoint.z());
@@ -166,6 +248,6 @@ public final class ThrusterWakeGeometry {
         return new Quad(layer, trail.actuatorClass(), trail.impaired(), 1.0,
                 new Vector3d(a).add(edgeA), new Vector3d(b).add(edgeB),
                 new Vector3d(b).sub(edgeB), new Vector3d(a).sub(edgeA),
-                alphaA, alphaB, alphaB, alphaA);
+                alphaA, alphaB, alphaB, alphaA, trail.kind().palette());
     }
 }

@@ -131,6 +131,24 @@ class TractorBeamEffectsTest {
     }
 
     @Test
+    @DisplayName("past the drawing cap every beam the server names is still live: twelve beams of one ship are"
+            + " heard and shown at her console, though only the drawing cap of them is drawn")
+    void liveBeamsAreNotCappedByTheDrawing() {
+        List<TractorBeamSample> twelve = new ArrayList<>();
+        for (int index = 0; index < TractorWire.MAX_BEAMS_PER_SHIP; index++) {
+            twelve.add(held(index));
+        }
+        effects.accept(SOURCE, twelve, 0L);
+
+        List<Beam> live = effects.live(1L, 0.0);
+
+        assertEquals(TractorWire.MAX_BEAMS_PER_SHIP, live.size());
+        assertTrue(live.stream().allMatch(beam -> beam.sourceId() == SOURCE && !beam.ending()));
+        assertEquals(TractorBeamStyle.MAX_BEAMS_DRAWN, effects.beams(1L, 0.0).size(),
+                "the drawing keeps its own cap");
+    }
+
+    @Test
     @DisplayName("clearing drops every ship")
     void clearDropsAll() {
         effects.accept(SOURCE, List.of(held(0.5)), 0L);

@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.warp;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
+import dev.voidcraft.adapter.fabric.client.render.LightLayer;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -13,7 +14,6 @@ import java.nio.file.Path;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
@@ -57,8 +57,8 @@ final class WarpFilm {
             stage();
         }
         if (film || Boolean.getBoolean("voidcraft.warp.times")) {
-            // Registered after the warp's own last pass, so it is in the picture.
-            WorldRenderEvents.LAST.register(context -> {
+            // After the warp's own last pass and every light laid over the world, so they are in the picture.
+            LightLayer.finished(context -> {
                 if (RenderPass.secondary()) {
                     views++;
                     return;
@@ -115,14 +115,43 @@ final class WarpFilm {
         }
     }
 
+    private static String sought;
+    private static int looks;
+
+    /** Filming only: looks round, a step a tick, until what is under the crosshair is the block that is sought. */
+    private static void seek(Minecraft client) {
+        if (sought == null || client.player == null || client.level == null) {
+            return;
+        }
+        boolean found = looks > 1 && client.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit
+                && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && client.level.getBlockState(
+                        hit.getBlockPos()).getBlock().getDescriptionId().endsWith("." + sought);
+        if (found || looks > 4 * 45) {
+            LOGGER.info("WARP-FILM screen face {}: {}", sought, found ? "found" : "none");
+            sought = null;
+            return;
+        }
+        if (looks == 0) {
+            client.player.turn(0.0, -200.0 / 0.15);
+        } else if (looks == 1) {
+            client.player.turn(0.0, 100.0 / 0.15);
+        } else {
+            client.player.turn(8.0 / 0.15, looks % 45 == 0 ? 15.0 / 0.15 : 0.0);
+        }
+        looks++;
+    }
+
     /**
      * Filming only: {@code warp-screen.txt} opens a screen for a picture of it. {@code use} presses the use key at what
      * is looked at, as a player opens the Helm; {@code map}, {@code scan}, {@code survey} and {@code chase} open that
-     * screen over the one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code key N}
-     * presses the key with GLFW's number N on the open screen, {@code what} only says what is open, and {@code close}
+     * screen over the one that is open; {@code look R D} turns the eyes R degrees right and D down, {@code face BLOCK}
+     * looks round until that block, as {@code helm_console}, is under the crosshair, {@code key N}
+     * presses the key with GLFW's number N on the open screen, {@code press WORDS} the button with those words on it as
+     * a click does, {@code what} only says what is open, and {@code close}
      * closes them all.
      */
     private static void open(Minecraft client) {
+        seek(client);
         Path cue = client.gameDirectory.toPath().resolve("warp-screen.txt");
         if (!Files.exists(cue)) {
             return;
@@ -138,9 +167,19 @@ final class WarpFilm {
                 LOGGER.info("WARP-FILM screen {}: done", wanted);
                 return;
             }
+            if (wanted.startsWith("face ")) {
+                sought = wanted.substring(5);
+                looks = 0;
+                return;
+            }
             if (wanted.startsWith("key ")) {
                 boolean taken = over != null && over.keyPressed(Integer.parseInt(wanted.substring(4)), 0, 0);
                 LOGGER.info("WARP-FILM screen {}: {}", wanted, taken ? "taken" : "none");
+                return;
+            }
+            if (wanted.startsWith("press ")) {
+                boolean found = over != null && press(over, wanted.substring(6));
+                LOGGER.info("WARP-FILM screen {}: {}", wanted, found ? "pressed" : "none");
                 return;
             }
             switch (wanted) {
@@ -164,6 +203,18 @@ final class WarpFilm {
         } catch (IOException busy) {
             LOGGER.warn("WARP-FILM could not open a screen", busy);
         }
+    }
+
+    /** Presses the first button of a screen that has those words and may be pressed. */
+    private static boolean press(net.minecraft.client.gui.screens.Screen on, String words) {
+        for (var child : on.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractButton button && button.active
+                    && button.visible && button.getMessage().getString().equalsIgnoreCase(words)) {
+                button.onPress();
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Filming only: a take has no overlay in it, so {@code warp-shot.txt} asks for one picture of the whole screen. */

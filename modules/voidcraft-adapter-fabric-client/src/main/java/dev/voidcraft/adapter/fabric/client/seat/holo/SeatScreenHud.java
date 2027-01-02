@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.seat.holo;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad.Action;
+
 import dev.voidcraft.adapter.fabric.client.bridge.SeatShipSchematic;
 import dev.voidcraft.adapter.fabric.client.bridge.TacticalConsolePanel;
 import dev.voidcraft.adapter.fabric.client.sensor.ScienceClientState;
@@ -418,7 +421,10 @@ final class SeatScreenHud {
         if (selected.isEmpty()) {
             String key = dev.voidcraft.adapter.fabric.client.seat.SeatInput.targetKey().map(Component::getString)
                     .orElse("Y").toUpperCase(Locale.ROOT);
-            ink.textCentred(Component.literal("NO TARGET  -  LOOK AT A SHIP AND PRESS " + key), l.cx,
+            Component hint = Gamepad.active() ? Component.translatable("voidcraft.seat.reticle.pad",
+                    Gamepad.hint(Action.WHEEL, ""))
+                    : Component.literal("NO TARGET  -  LOOK AT A SHIP AND PRESS " + key);
+            ink.textCentred(hint, l.cx,
                     y0 + ink.line * 0.3, HudInk.DIM, 0.85);
             return;
         }

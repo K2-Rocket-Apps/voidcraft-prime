@@ -107,8 +107,8 @@ class TractorEmitterClassesIntegrationTest {
     }
 
     @Test
-    @DisplayName("a light, a standard and a capital beam on one runner each pull within their own cap, and the"
-            + " runner is published their sum")
+    @DisplayName("a light, a standard and a capital beam on one runner each pull within their own cap, each the same"
+            + " share of it (plan 3.2: by what each can give, not evenly), and the runner is published their sum")
     void severalClassesOnOneTargetAdd() {
         TractorWorld rig = heavyPair();
         ComponentKey light = install(rig, new BlockCell(4, 1, 1), TractorTuning.LIGHT);
@@ -122,8 +122,8 @@ class TractorEmitterClassesIntegrationTest {
         }
         // Tractor v2: each class boots and charges first; the capital one takes longest.
         rig.ticks(TractorTuning.CAPITAL.cycle().coldStartTicks() + TractorBehaviour.DEFAULT.latchRampTicks() + 2);
-        // Each beam's damping asks about 6 MN of a 3 m/s runner: past the light and standard caps, inside the
-        // capital's, and not so far past the light one's that a single tick overstrains it.
+        // The group's damping asks about 6 MN of a 3 m/s runner: past the light and standard caps, inside the three
+        // together. Each beam pulls its share of it, its own cap over the three caps.
         rig.world.setVelocities(rig.target, new WorldVector(3.0, 0, 0), WorldVector.ZERO);
         rig.tick();
 
@@ -141,12 +141,14 @@ class TractorEmitterClassesIntegrationTest {
         TractorViews.Link lightLink = link(rig, light).orElseThrow();
         TractorViews.Link standardLink = link(rig, standard).orElseThrow();
         TractorViews.Link capitalLink = link(rig, capital).orElseThrow();
-        assertEquals(TractorTuning.LIGHT.maxForceNewtons(), lightLink.force().length(), 1.0, "light at its cap");
-        assertEquals(TractorTuning.STANDARD.maxForceNewtons(), standardLink.force().length(), 1.0,
-                "standard at its cap");
-        assertTrue(capitalLink.force().length() > 2.0 * TractorTuning.STANDARD.maxForceNewtons(),
-                "the capital beam carries what neither smaller one could: " + capitalLink);
-        assertTrue(capitalLink.force().length() < TractorTuning.CAPITAL.maxForceNewtons(), capitalLink.toString());
+        double lightPart = lightLink.force().length() / TractorTuning.LIGHT.maxForceNewtons();
+        double standardPart = standardLink.force().length() / TractorTuning.STANDARD.maxForceNewtons();
+        double capitalPart = capitalLink.force().length() / TractorTuning.CAPITAL.maxForceNewtons();
+        assertTrue(lightPart > 0.05 && lightPart < 1.0, "the light beam pulls part of its cap: " + lightLink);
+        assertEquals(lightPart, standardPart, 0.02 * lightPart, "light and standard pull the same share of their caps");
+        assertEquals(lightPart, capitalPart, 0.02 * lightPart, "light and capital pull the same share of their caps");
+        assertTrue(capitalLink.force().length() > 2.0 * standardLink.force().length(),
+                "the capital beam, which can give most, carries most: " + capitalLink);
 
         Wrench published = rig.propulsion.lastPublishedExternal(rig.target).orElseThrow();
         double total = lightLink.force().length() + standardLink.force().length() + capitalLink.force().length();

@@ -4,6 +4,7 @@ import com.mojang.brigadier.tree.CommandNode;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.tractor.look.TractorMovieCard.Slate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -25,15 +26,18 @@ final class TractorFilmPicker extends Screen {
     enum Film {
         TOWLINE, PUSHOFF, BRINGIN;
 
-        private String word() {
+        String word() {
             return name().toLowerCase(Locale.ROOT);
         }
 
         String command() {
-            return "voidcraftdev scenario tractor " + word() + " watch";
+            return STARTS + word() + WATCH;
         }
     }
 
+    private static final String SCENARIO = "voidcraftdev scenario ";
+    private static final String STARTS = SCENARIO + "tractor ";
+    private static final String WATCH = " watch";
     private static final int WHITE = 0xFFFFFF;
     private static final int PALE = 0xCFE0FF;
     private static final int GREY = 0x9FB0D0;
@@ -60,6 +64,53 @@ final class TractorFilmPicker extends Screen {
         }
         client.setScreen(new TractorFilmPicker(films));
         return true;
+    }
+
+    /** The film this player started last, for the movie's title: it is the title of that film's own ships only. */
+    static final class Started {
+
+        /** How long after it was started a beam is still taken for it, seconds: no film runs longer. */
+        private static final double LASTS = 240.0;
+        private Film film;
+        private double at;
+        private long source;
+        private boolean bound;
+
+        /** This player has sent a command. */
+        void command(String command, double now) {
+            Optional<Film> next = started(command);
+            if (next.isPresent() || command.startsWith(SCENARIO)) {
+                film = next.orElse(null);
+                at = now;
+                bound = false;
+            }
+        }
+
+        void forget() {
+            film = null;
+        }
+
+        /**
+         * @param ship the ship whose beam the movie opens on
+         * @param age how long that beam has held, seconds
+         * @return the film it belongs to, nothing when it is some other beam
+         */
+        @Nullable Film of(long ship, double age, double now) {
+            if (film == null || now - at > LASTS || (bound ? ship != source : age > now - at)) {
+                return null;
+            }
+            bound = true;
+            source = ship;
+            return film;
+        }
+    }
+
+
+    /** @return the film a command starts */
+    static Optional<Film> started(String command) {
+        String plain = command.endsWith(WATCH) ? command.substring(0, command.length() - WATCH.length()) : command;
+        return Arrays.stream(Film.values()).filter(film -> plain.equals(STARTS + film.word())
+                || plain.equals(SCENARIO + film.word())).findFirst();
     }
 
     /** @return the films whose command is in a tree */

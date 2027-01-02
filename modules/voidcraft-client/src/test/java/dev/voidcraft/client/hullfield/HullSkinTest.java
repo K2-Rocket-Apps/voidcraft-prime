@@ -49,6 +49,27 @@ class HullSkinTest {
     }
 
     @Test
+    @DisplayName("each face tells which of its cell's neighbours are hull, also at the edge of the box")
+    void whatIsBeside() {
+        HullSkin.Snapshot cube = hollowCube(true);
+        HullSkin skin = HullSkin.build(cube, List.of());
+        int seen = 0;
+        for (int face = 0; face < skin.size(); face++) {
+            for (int d = 0; d < 6; d++) {
+                int nx = skin.x(face) + HullSkin.DIRECTIONS[d][0] - 100;
+                int ny = skin.y(face) + HullSkin.DIRECTIONS[d][1] - 64;
+                int nz = skin.z(face) + HullSkin.DIRECTIONS[d][2] + 40;
+                boolean inside = nx >= 0 && ny >= 0 && nz >= 0 && nx < 6 && ny < 6 && nz < 6;
+                boolean hull = inside && cube.solid()[nx + 6 * (ny + 6 * nz)];
+                assertEquals(hull, (skin.beside(face) >> d & 1) == 1, "face " + face + ", neighbour " + d);
+                seen += hull ? 1 : 0;
+            }
+            assertEquals(0, skin.beside(face) >> skin.direction(face) & 1, "a face opens onto air");
+        }
+        assertTrue(seen > 500, "neighbours seen: " + seen);
+    }
+
+    @Test
     @DisplayName("a hole lets the outside in: the room's walls become skin too")
     void aHoleOpensTheRoom() {
         HullSkin skin = HullSkin.build(hollowCube(true), List.of());

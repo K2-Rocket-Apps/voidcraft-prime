@@ -31,6 +31,30 @@ engines that were off, and asked for none.
 D4. **It touches the world.** The view behind the gas wavers, the hull and ground are lit from the picture's own depth by
 the 16 strongest jets, and a jet breaks on the world block it blows against. At most 128 jets are drawn in a view.
 
+**Amended 2027-01-01 (owner: the lift engines' green glow lay on the cabin floor).** D4's light was thrown by distance
+alone and went through the hull. Each lit engine now has a picture, in its ship's own blocks, of how far it sees in every
+direction before the first block that stops light (`HullShade`: 64 by 64 directions, 32 pictures, made on the client
+within 3 ms a frame and kept fresh at 0.5 ms). Glass, bars and holes let light in; slopes, slabs and grates stop it where
+they stand. A new engine gives no light until its picture is whole. Only the engine's own ship is asked: another ship
+alongside, or a building, does not stop it yet, though a face turned away from an engine is no longer lit by it at all.
+
+D4a. **Each sort lives its own way** (`EngineLook.Act`, owner 2027-01-01). A small thruster gives sharp puffs of cold gas
+with hardly any light. A maneuvering engine snaps on with a flash and a ring and hammers. A main engine builds up from a
+needle into a beam with long pulses. A lift engine is a heavy column with rings rolling down it, and raises dust in the
+ground's own colour, up to 1.8 lengths of its flame below it. The light round each beats with its flame. None of it
+changes thrust, and D3's end holds for all: cut, they are dark in the next frame. Reduced flash stills every beat and
+leaves out the flash.
+
+D4b. **Each sort leaves its own streak**, in the colours of its flame (owner 2027-01-01). What a streak is comes from
+the engine's block (`ThrusterTrailHistory.Kind`), as its flame does. It came from the actuator class before, and a lift
+engine and a maneuvering engine are not told apart there: lift engines left violet streaks, maneuvering engines blue
+ones. A main engine leaves a tight braid with beads running out along it, for 5.5 s; a maneuvering engine torn gouts of
+fire with embers, 1.7 s; a lift engine swaying threads of light with swells running down them, 3.2 s; an
+attitude thruster small puffs with ice in them, 0.9 s. A streak begins inside the flame that leaves it and has no joint
+that can be seen: light and width are worked out at each place across it, not for each piece. Its pattern is laid by the
+metres flown and stands still in the world. At most 24 engines leave one, the biggest first. D3's end holds: cut, the
+streak is gone in the next frame.
+
 D5. **One layer of light** (`LightLayer`), which can hold more than white. Shields and engines draw into it and it is
 blurred and laid over the world once a view, after both. Laid one after the other, a ship's exhaust would cover the near
 side of the shield it burns behind, since neither leaves a depth.

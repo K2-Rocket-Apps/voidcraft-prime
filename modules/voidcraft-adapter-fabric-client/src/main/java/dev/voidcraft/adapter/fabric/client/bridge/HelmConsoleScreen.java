@@ -1,5 +1,10 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Focus;
+import dev.voidcraft.client.gamepad.Pad.Action;
+import dev.voidcraft.client.gamepad.Pad.Sample;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.HelmChatCommands;
 import dev.voidcraft.adapter.fabric.bridge.HelmConsoleMenu;
@@ -9,6 +14,7 @@ import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
 import dev.voidcraft.adapter.fabric.bridge.HelmStatusWords;
 import dev.voidcraft.adapter.fabric.client.sensor.HudLayout;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
+import dev.voidcraft.adapter.fabric.client.warp.WarpCamera;
 import dev.voidcraft.client.bridge.AccessibilityConfig;
 import dev.voidcraft.client.helm.HelmConsolePresentation;
 import dev.voidcraft.client.helm.HelmConsoleView;
@@ -70,7 +76,7 @@ import org.joml.Matrix4dc;
  * comes back here when it is sent or dismissed, without closing the console's menu, so a pilot can
  * type {@code /helm goto x y z} and keep the seat — and the lease — the command is checked against.
  */
-public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> {
+public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsoleMenu> implements FocusSurface {
 
     /** The page the last Helm screen was left on, so reopening the console keeps the pilot's place. */
     private static HelmConsolePanel.Page lastPage = HelmConsolePanel.Page.FLIGHT;
@@ -187,6 +193,13 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         }
     }
 
+    @Override
+    public void controls(List<Focus> targets) {
+        if (!HelmFlightView.on() && menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0) {
+            HelmConsolePanel.instrumentControls(targets, leftPos, topPos, page);
+        }
+    }
+
     private boolean onThrottleSlider(double mouseX, double mouseY) {
         HelmConsolePanel.Slot slider = HelmConsolePanel.throttleSlider();
         return menu.status(BridgeStationBlockEntity.IDX_PRESENT) != 0
@@ -280,6 +293,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             flightView(!HelmFlightView.on());
             return true;
         }
+        if (WarpCamera.keyPressed(keyCode, scanCode)) {
+            return true;
+        }
         if (HelmFlightView.on()) {
             OptionalInt maneuver = HelmFlightView.maneuverFor(keyCode, scanCode);
             if (maneuver.isPresent()) {
@@ -309,9 +325,9 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         AccessibilityConfig accessibility = AccessibilityHolder.get();
-        HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos, topPos, title, currentView(),
-                page, accessibility, throttlePreview(),
-                BridgeStationBlockEntity.powerOf(menu.status(BridgeStationBlockEntity.HELM_IDX_POWER)));
+        HoloChrome.batch(graphics, () -> HelmConsolePanel.render(new HelmConsoleSurface(graphics, font), leftPos,
+                topPos, title, currentView(), page, accessibility, throttlePreview(),
+                BridgeStationBlockEntity.powerOf(menu.status(BridgeStationBlockEntity.HELM_IDX_POWER))));
     }
 
     /** The panel's readings, re-derived only when what they are read from has changed. */
@@ -371,6 +387,14 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
                         name(minecraft.options.keyJump) + "/" + name(minecraft.options.keyShift)),
                 Component.translatable("voidcraft.helm.flight_view.keys_turn", keys.get(1), keys.get(2),
                         keys.get(3), keys.get(4)));
+        if (Gamepad.active()) {
+            hint = List.of(Component.translatable("voidcraft.helm.flight_view.pad_move",
+                            Gamepad.hint(Action.TABLET, ""), Gamepad.hint(Action.ZOOM_IN, ""),
+                            Gamepad.hint(Action.ZOOM_OUT, ""), Gamepad.hint(Action.NEXT, ""),
+                            Gamepad.hint(Action.PREVIOUS, "")),
+                    Component.translatable("voidcraft.helm.flight_view.pad_turn",
+                            Gamepad.hint(Action.ACCEPT, ""), Gamepad.hint(Action.BACK, "")));
+        }
         // The combat HUD keeps the top left (ADR-0094): the strip goes beside it, or under it on a narrow screen.
         int[] hud = HudLayout.reservedBox(minecraft == null ? 2 : minecraft.getWindow().getGuiScale());
         HelmFlightHud.render(new HelmConsoleSurface(graphics, font), HelmFlightHud.Layout.of(width, height, hud[0],
@@ -545,12 +569,15 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
         super.render(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
         if (throttleDrag.isEmpty() && onThrottleSlider(mouseX, mouseY)) {
-            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.helm.throttle.slider.tooltip"),
-                    220), mouseX, mouseY);
+            Component throttle = Gamepad.active() ? Component.translatable("voidcraft.helm.pad_throttle",
+                    Gamepad.hint(Action.ACCEPT, ""), HelmConsolePanel.throttleAt(mouseX - leftPos) / 10)
+                    : Component.translatable("voidcraft.helm.throttle.slider.tooltip");
+            graphics.renderTooltip(font, font.split(throttle, 220), mouseX, mouseY);
         } else if (page == HelmConsolePanel.Page.FLIGHT
                 && HelmConsolePanel.powerAt(mouseX - leftPos, mouseY - topPos).isPresent()) {
-            graphics.renderTooltip(font, font.split(Component.translatable("voidcraft.helm.power.tooltip"), 240),
-                    mouseX, mouseY);
+            Component power = Gamepad.active() ? Component.translatable("voidcraft.helm.pad_power",
+                    Gamepad.hint(Action.ACCEPT, "")) : Component.translatable("voidcraft.helm.power.tooltip");
+            graphics.renderTooltip(font, font.split(power, 240), mouseX, mouseY);
         }
         alertStrip.draw(graphics, minecraft, leftPos, topPos, imageWidth, imageHeight);
         drawImpact(graphics, Math.max(2, topPos - 12));
@@ -588,5 +615,37 @@ public final class HelmConsoleScreen extends AbstractContainerScreen<HelmConsole
             };
             graphics.drawCenteredString(font, warning.get().words(), width / 2, Math.max(2, y), colour);
         }
+    }
+
+    private int lastManeuver = -1;
+
+    public boolean flightActive() {
+        return HelmFlightView.on();
+    }
+
+    /** The console's VIEW uses discrete presets, unlike the analog stick on a command seat. */
+    public boolean padFlight(Sample input) {
+        if (!HelmFlightView.on()) {
+            lastManeuver = -1;
+            return false;
+        }
+        if (Gamepad.pressed(Action.TABLET)) {
+            flightView(false);
+            return true;
+        }
+        HelmManeuvers.Key key = Gamepad.pressed(Action.ACCEPT) ? HelmManeuvers.ALL_STOP
+                : Gamepad.held(Action.ZOOM_IN) ? HelmManeuvers.FORWARD
+                : Gamepad.held(Action.ZOOM_OUT) ? HelmManeuvers.BACK
+                : Gamepad.held(Action.NEXT) ? HelmManeuvers.UP : Gamepad.held(Action.PREVIOUS) ? HelmManeuvers.DOWN
+                : input.ly() < -.4 ? HelmManeuvers.PITCH_UP : input.ly() > .4 ? HelmManeuvers.PITCH_DOWN
+                : input.lx() < -.4 ? HelmManeuvers.YAW_LEFT : input.lx() > .4 ? HelmManeuvers.YAW_RIGHT
+                : input.ry() < -.4 ? HelmManeuvers.ROLL_LEFT : input.ry() > .4 ? HelmManeuvers.ROLL_RIGHT
+                : input.rx() < -.4 ? HelmManeuvers.PORT : input.rx() > .4 ? HelmManeuvers.STARBOARD : null;
+        int next = key == null ? -1 : key.buttonId();
+        if (next != lastManeuver && next >= 0) {
+            press(next);
+        }
+        lastManeuver = next;
+        return true;
     }
 }

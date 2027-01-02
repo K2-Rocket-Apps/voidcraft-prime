@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.adapter.fabric.client.gamepad.SeatWheel.Choice;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.seat.SeatRegistrations;
@@ -158,7 +160,7 @@ public final class FighterFlightInput {
             needsNeutral = true;
             return;
         }
-        if (pressed("mode")) {
+        if (pressed("mode") || Gamepad.wheel().chose(Choice.PILOT_MODE)) {
             fighter = !fighter;
             clear();
             // The destination profile emits its own neutral, including that profile's assist semantics.
@@ -171,7 +173,7 @@ public final class FighterFlightInput {
             resetSteering();
             return;
         }
-        boolean freeLook = down("free_look");
+        boolean freeLook = down("free_look") || Gamepad.looking();
         if (freeLook != looking) {
             resetSteering();
             if (!freeLook) {
@@ -180,15 +182,15 @@ public final class FighterFlightInput {
             looking = freeLook;
         }
         cursor(client);
-        if (pressed("recenter")) {
+        if (pressed("recenter") || Gamepad.wheel().chose(Choice.RECENTER)) {
             resetSteering();
         }
         boolean changed = false;
-        if (pressed("stabilization")) {
+        if (pressed("stabilization") || Gamepad.wheel().chose(Choice.STABILIZATION)) {
             preferences = assists.toggleStabilization(preferences);
             changed = true;
         }
-        if (pressed("damping")) {
+        if (pressed("damping") || Gamepad.wheel().chose(Choice.DAMPING)) {
             preferences = assists.toggleDamping(preferences);
             changed = true;
         }
@@ -206,10 +208,10 @@ public final class FighterFlightInput {
             }
             announce(client);
         }
-        if (pressed("zoom_in")) {
+        if (pressed("zoom_in") || Gamepad.wheel().chose(Choice.ZOOM_IN)) {
             SeatChaseView.zoom(0.9);
         }
-        if (pressed("zoom_out")) {
+        if (pressed("zoom_out") || Gamepad.wheel().chose(Choice.ZOOM_OUT)) {
             SeatChaseView.zoom(1.0 / 0.9);
         }
     }
@@ -250,6 +252,7 @@ public final class FighterFlightInput {
         }
         boolean control = !released && SeatHelmWords.tokenHeld().orElse(0) == 1;
         if (!control) {
+            Gamepad.suspendFlight();
             resetSteering();
             needsNeutral = true;
             last = null;
@@ -266,11 +269,15 @@ public final class FighterFlightInput {
         if (flying && needsNeutral && neutralKeys()) {
             needsNeutral = false;
         }
+        if (needsNeutral) {
+            Gamepad.suspendFlight();
+        }
         flying &= !needsNeutral;
         boolean automatic = SeatHelmWords.word(BridgeStationBlockEntity.HELM_IDX_AUTOPILOT_MODE).orElse(0) != 0;
         boolean manual = HANDOFF.manual(automatic, flying ? flightKeys() : 0, flying && !looking && mouseMoved);
         mouseMoved = false;
         if (!manual) {
+            Gamepad.suspendFlight();
             // Even a centred FlightStick cancels autopilot. Do not send neutral or generated correction here.
             resetSteering();
             last = null;
@@ -295,8 +302,11 @@ public final class FighterFlightInput {
         }
         SeatCommand.Stick stick = flying ? new SeatCommand.Stick(left, up,
                 axis("forward", "back"), rotation.pitch(), rotation.yaw(), rotation.roll()) : SeatCommand.Stick.CENTRED;
+        if (flying && Gamepad.active()) {
+            stick = Gamepad.stick();
+        }
         SeatCommand.FlightStick command = new SeatCommand.FlightStick(stick, stabilization(),
-                damping(), flying && down("brake"));
+                damping(), flying && (down("brake") || Gamepad.stopping()));
         long now = SeatClientState.tick();
         boolean held = !stick.equals(SeatCommand.Stick.CENTRED) || command.brake();
         if (!command.equals(last) || held && now - lastSent >= 4) {
@@ -315,7 +325,7 @@ public final class FighterFlightInput {
         if (entity != client.player || !active() || !takesKeys(client)) {
             return false;
         }
-        if (down("free_look")) {
+        if (down("free_look") || Gamepad.looking()) {
             resetSteering();
             if (SeatChaseView.on()) {
                 SeatChaseView.orbit(yawDelta * 0.15, pitchDelta * 0.15);
@@ -460,7 +470,7 @@ public final class FighterFlightInput {
      * bindings, so the view must be asked here as well.
      */
     private static boolean takesKeys(Minecraft client) {
-        return client.screen == null && client.isWindowActive() && !WarpInputGate.holds();
+        return client.screen == null && Gamepad.listening(client) && !WarpInputGate.holds();
     }
 
     private static Quaterniond orientation(Minecraft client) {
@@ -505,7 +515,7 @@ public final class FighterFlightInput {
     }
 
     private static int flightKeys() {
-        int mask = 0;
+        int mask = dev.voidcraft.client.gamepad.Pad.flightKeys(Gamepad.stick(), Gamepad.stopping());
         for (int index = 0; index < FLIGHT_KEYS.length; index++) {
             if (index == 9 && style != PilotControlStyle.MOUSE_STRAFE && style != PilotControlStyle.COURSE_CAST
                     || (index == 10 || index == 11) && style != PilotControlStyle.KEYBOARD_HELM
@@ -602,6 +612,13 @@ public final class FighterFlightInput {
 
     private static void announce(Minecraft client) {
         if (client.player != null) {
+            if (Gamepad.active()) {
+                var orders = Gamepad.hint(dev.voidcraft.client.gamepad.Pad.Action.COMMANDS, "");
+                var confirm = Gamepad.hint(dev.voidcraft.client.gamepad.Pad.Action.FIRE, "");
+                client.player.displayClientMessage(Component.literal("Flight   /   Stand    " + orders
+                        + "   Orders, point down and press " + confirm), true);
+                return;
+            }
             client.player.displayClientMessage(Component.translatable(fighter
                     ? "message.voidcraft.fighter.settings" : "message.voidcraft.fighter.capital",
                     stabilization() ? "ON" : "OFF", damping() ? "ON" : "OFF",

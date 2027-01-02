@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * What every engine in view is doing over time: when it lit, how its thrust climbs, when it last jumped and how hot its
@@ -27,8 +28,6 @@ final class EngineFires {
     /** The most engines kept for one ship. */
     static final int MOST = 32;
 
-    private static final double CLIMB_SECONDS = 0.07;
-    private static final double EASE_SECONDS = 0.16;
     private static final double WARM_SECONDS = 0.7;
     /** An engine lit again this soon after it was cut never quite went out. */
     private static final double RELIT_SECONDS = 0.12;
@@ -53,6 +52,7 @@ final class EngineFires {
 
     private static final class Engine {
         private ActuatorPlumeSample sample;
+        private EngineLook.Act act;
         private double thrust;
         private double target;
         private double lit;
@@ -77,9 +77,11 @@ final class EngineFires {
      * @param id the ship
      * @param anchor what her engines' places are measured from; when it changes, they are other engines
      * @param burning the engines the server says burn, empty for none
+     * @param acts how each of them lives
      * @param now seconds
      */
-    void observe(long id, ModelPoint anchor, List<Plume> burning, double now) {
+    void observe(long id, ModelPoint anchor, List<Plume> burning,
+            Function<ActuatorPlumeSample, EngineLook.Act> acts, double now) {
         Ship ship = ships.get(id);
         if (ship == null && burning.isEmpty()) {
             return;
@@ -97,7 +99,7 @@ final class EngineFires {
         ship.seen = now;
         ship.engines.values().forEach(engine -> engine.target = 0.0);
         for (Plume plume : burning) {
-            burn(ship, plume.sample(), now, fresh);
+            burn(ship, plume.sample(), acts.apply(plume.sample()), now, fresh);
         }
         for (Iterator<Engine> all = ship.engines.values().iterator(); all.hasNext();) {
             Engine engine = all.next();
@@ -105,7 +107,7 @@ final class EngineFires {
                 engine.cut = now;
             }
             if (engine.cut < 0.0) {
-                double ease = engine.target > engine.thrust ? CLIMB_SECONDS : EASE_SECONDS;
+                double ease = engine.target > engine.thrust ? engine.act.climb : engine.act.ease;
                 engine.thrust += (engine.target - engine.thrust) * (1.0 - Math.exp(-step / ease));
                 engine.heat += (engine.thrust - engine.heat) * (1.0 - Math.exp(-step / WARM_SECONDS));
             } else if (now - engine.cut > RELIT_SECONDS) {
@@ -124,13 +126,14 @@ final class EngineFires {
         }
     }
 
-    private static void burn(Ship ship, ActuatorPlumeSample sample, double now, boolean fresh) {
+    private static void burn(Ship ship, ActuatorPlumeSample sample, EngineLook.Act act, double now,
+            boolean fresh) {
         Engine engine = ship.engines.computeIfAbsent(sample.position(), at -> new Engine());
         double target = sample.magnitude();
         if (engine.sample == null || engine.cut >= 0.0 && now - engine.cut > RELIT_SECONDS) {
             // One already burning when its ship came into view does not light up for the occasion.
             engine.lit = fresh ? now - 10.0 : now;
-            engine.thrust = fresh ? target : 0.6 * target;
+            engine.thrust = fresh ? target : act.first * target;
             engine.heat = fresh ? target : 0.0;
             engine.jumped = fresh ? now - 10.0 : now;
             engine.jump = target;
@@ -140,6 +143,7 @@ final class EngineFires {
         }
         engine.cut = -1.0;
         engine.sample = sample;
+        engine.act = act;
         engine.target = target;
     }
 

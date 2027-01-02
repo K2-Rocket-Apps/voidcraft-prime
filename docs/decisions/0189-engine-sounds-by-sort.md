@@ -71,7 +71,11 @@ store, names each engine's block, places it in the world and applies the answers
 
 D10. **Assets.** Sixteen cues (`ENGINE_*`, `combat.engine_*`) and files under `sounds/engine/`, rendered by
 `scripts/render-engine-sounds.py`: four seamless 4-second loops, three ignites, a surge, three cuts, three puffs and
-two coughs, about 332 KiB. `THRUSTER_LOOP` and `sounds/combat/thruster_loop.ogg` are removed;
+two coughs, about 296 KiB. Rendered anew on 2027-01-01 at the owner's word ("own sounds that fit it"): the four
+loops had been much the same shaped noise and the three ignites one recipe. Each sort now has a voice of its own and
+beats in the time of its flame (`EngineLook.Act`): a main engine a low chord that opens twice a second, lit by a
+climbing needle; a maneuvering engine eleven blows a second, lit by a crack; a lift engine a turbine that is taken up
+to speed and winds down; an attitude thruster little bursts of gas. Levels, ranges and rules are unchanged. `THRUSTER_LOOP` and `sounds/combat/thruster_loop.ogg` are removed;
 `render-combat-sounds.py` no longer makes it. The sound budget is raised to 4480 KiB.
 
 ## Consequences

@@ -1,5 +1,6 @@
 package dev.voidcraft.adapter.fabric.client.mixin;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
 import dev.voidcraft.adapter.fabric.client.seat.SeatInput;
 import dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput;
 import dev.voidcraft.adapter.fabric.client.warp.WarpInputGate;
@@ -27,10 +28,35 @@ public abstract class MouseHandlerSeatMixin {
     private Minecraft minecraft;
 
     @Shadow
+    private double xpos;
+
+    @Shadow
+    private double ypos;
+
+    @Shadow
     private double accumulatedDX;
 
     @Shadow
     private double accumulatedDY;
+
+    @Inject(method = "onMove", at = @At("HEAD"), cancellable = true)
+    private void voidcraft$physicalMovement(long window, double x, double y, CallbackInfo callback) {
+        if (window == minecraft.getWindow().getWindow() && Gamepad.keepsPointer(x, y)) {
+            if (minecraft.screen == null) {
+                // Where the mouse is now, though it turns nothing: else taking it up again would turn the view by every
+                // small nudge since. In a screen the pad's own cursor is kept there.
+                xpos = x;
+                ypos = y;
+            }
+            callback.cancel();
+        }
+    }
+
+    /** The pad turns the view here too: in every drawn frame, never in the 20 ticks a second. */
+    @Inject(method = "turnPlayer", at = @At("HEAD"))
+    private void voidcraft$padFrame(CallbackInfo callback) {
+        Gamepad.frame();
+    }
 
     @Inject(method = "turnPlayer", at = @At("HEAD"))
     private void voidcraft$noLookFromTheWarpView(CallbackInfo callback) {
@@ -51,6 +77,9 @@ public abstract class MouseHandlerSeatMixin {
     @Inject(method = "onPress", at = @At("HEAD"), cancellable = true)
     private void voidcraft$keyboardHelmButtons(long window, int button, int action, int modifiers,
             CallbackInfo callback) {
+        if (action == GLFW.GLFW_PRESS) {
+            Gamepad.keyboard();
+        }
         if (window == minecraft.getWindow().getWindow() && FighterFlightInput.freeCursor() && button >= 0) {
             // Vanilla otherwise spends the first click capturing the pointer. Keep the seat's normal weapon
             // mappings working, with no special fire command or authority path.
@@ -65,6 +94,7 @@ public abstract class MouseHandlerSeatMixin {
 
     @Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
     private void voidcraft$wheelIsTheThrottle(long window, double xOffset, double yOffset, CallbackInfo callback) {
+        Gamepad.keyboard();
         if (window == minecraft.getWindow().getWindow() && (WarpInputGate.holds() || SeatInput.scrolled(yOffset))) {
             callback.cancel();
         }

@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.space;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
@@ -37,7 +38,7 @@ public final class SpaceShaders {
 
     /** Registers the shaders with Fabric. Called once from the client entry point. */
     public static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             // The instances the last reload made are closed by this one; nothing may draw with them.
             body = null;
             star = null;

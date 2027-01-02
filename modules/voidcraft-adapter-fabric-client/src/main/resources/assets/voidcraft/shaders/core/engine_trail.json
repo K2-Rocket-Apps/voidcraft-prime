@@ -9,7 +9,8 @@
   "attributes": [
     "Position",
     "UV0",
-    "Color"
+    "Color",
+    "Run"
   ],
   "samplers": [
     {
@@ -40,6 +41,12 @@
     },
     {
       "name": "Time",
+      "type": "float",
+      "count": 1,
+      "values": [0.0]
+    },
+    {
+      "name": "Calm",
       "type": "float",
       "count": 1,
       "values": [0.0]

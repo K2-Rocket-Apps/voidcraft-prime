@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Pad;
 import static dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity.*;
 import static dev.voidcraft.adapter.fabric.client.bridge.BridgeGlass.*;
 import static dev.voidcraft.adapter.fabric.client.bridge.TargetDesk.*;
@@ -243,6 +245,34 @@ final class BridgeTactical {
     }
 
     private static String t(String key) {
+        if (Gamepad.active()) {
+            String select = Gamepad.hint(Pad.Action.ACCEPT, "");
+            String wheel = Gamepad.hint(Pad.Action.TACTICAL_WHEEL, "");
+            String hint = switch (key) {
+                case "drag_to_orbit_wheel_to_zoom", "drag_to_look_around_scroll_to_zoom" ->
+                        "RIGHT STICK ORBIT   " + Gamepad.hint(Pad.Action.ZOOM_OUT, "") + "/"
+                                + Gamepad.hint(Pad.Action.ZOOM_IN, "") + " ZOOM";
+                case "pick_network" -> select + " SELECT A LETTER OR WIRE";
+                case "or_click_name" -> ", OR " + select + " SELECT A NAME";
+                case "click_a_key_or_click_her" -> select + " SELECT A KEY OR SHIP";
+                case "map_hint" -> select + " SELECT A SHIP   " + Gamepad.hint(Pad.Action.ZOOM_OUT, "") + " ZOOM OUT";
+                case "right_drag_to_pan" -> Gamepad.hint(Pad.Action.AIM, "") + " AIM   LEFT STICK MOVE";
+                case "click_a_part_or_drag_a_box" -> select + " PICK PART OR HOLD TO BOX";
+                case "1_6_pages_t_next_ship_r_let_go" -> wheel + " HOLD FOR TARGETS AND FLEET";
+                case "space_fire_g_torpedo_e_fight_all" -> Gamepad.hint(Pad.Action.TACTICAL_FIRE, "")
+                        + " FIRE   " + wheel + " TORPEDO";
+                case "esc_leave_seat" -> Gamepad.hint(Pad.Action.BACK, "") + " LEAVE SEAT";
+                case "orders_at_key" -> Gamepad.hint(Pad.Action.ORDERS, "") + " ORDERS FOR REQUESTS";
+                case "click_fire" -> Gamepad.hint(Pad.Action.TACTICAL_FIRE, "") + " FIRE";
+                case "click_a_gun_to_shoot" -> select + " SELECT A GUN TO SHOOT";
+                case "click_a_side_of_your_ship" -> select + " SELECT A SIDE OF YOUR SHIP";
+                case "fleet_click" -> select + " ONE, THEN THE OTHER";
+                default -> null;
+            };
+            if (hint != null) {
+                return hint;
+            }
+        }
         return Component.translatable("voidcraft.tactical.bridge." + key).getString();
     }
 
@@ -585,10 +615,12 @@ final class BridgeTactical {
         double vesselX = (16 + 1.5 * length(title)) * g.k;
         g.print(vessel(), vesselX, 12 * g.k, g.w - vesselX, 1, blend(CYAN, DIM, .5), 0);
         boolean waiting = screen.fleet().pending() != Action.NONE;
-        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH), "J", t("tablet"), null,
+        g.capped(new Box((int) Math.round(x - 170 * g.k), keyY, g.u(80), keyH),
+                Gamepad.hint(Pad.Action.TABLET, "J"), t("tablet"), null,
                 0x65b4ee, overlay == 2, () -> shortcut(GLFW.GLFW_KEY_J));
         Box orders = new Box((int) Math.round(x - 86 * g.k), keyY, g.u(80), keyH);
-        g.capped(orders, "O", t("orders") + (waiting ? " !" : ""), null, waiting ? GOLD : CYAN,
+        g.capped(orders, Gamepad.hint(Pad.Action.ORDERS, "O"), t("orders") + (waiting ? " !" : ""), null,
+                waiting ? GOLD : CYAN,
                 overlay == 3 || waiting, () -> shortcut(GLFW.GLFW_KEY_O));
         double ox = orders.right() - g.u(6), oy = orders.y() + g.u(8);
         g.p.line(ox - 3 * g.k, oy - g.k, ox, oy + 2 * g.k, CYAN, 1, g.k);
@@ -596,7 +628,8 @@ final class BridgeTactical {
         for (HoloPage tab : HoloPage.values()) {
             int i = tab.ordinal();
             Box at = new Box((int) Math.round(x + i * (tw + 2) * g.k), keyY, g.u(tw), keyH);
-            g.capped(at, Integer.toString(i + 1), upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
+            g.capped(at, keyOnly(Integer.toString(i + 1)),
+                    upper(Component.translatable(tab.nameKey())), BridgeIcon.PAGE[i],
                     CYAN, page == tab, () -> show(tab));
         }
         double dt = Math.max(0, Math.min(.05, (f.nowMs - tabTime) * .001));
@@ -646,7 +679,9 @@ final class BridgeTactical {
             };
             int split = labels[i].indexOf(' ');
             if (split > 0) {
-                g.capped(key, labels[i].substring(0, split), labels[i].substring(split + 1), null,
+                String cap = labels[i].substring(0, split);
+                cap = i == 2 ? Gamepad.hint(Pad.Action.TACTICAL_FIRE, cap) : keyOnly(cap);
+                g.capped(key, cap, labels[i].substring(split + 1), null,
                         colour[i], selected, actions[i]);
             } else {
                 g.key(key, labels[i], colour[i], selected, actions[i]);
@@ -655,6 +690,14 @@ final class BridgeTactical {
         if (g.h - y > g.u(40)) {
             footnotes(y + g.u(31), hover);
         }
+    }
+
+    /**
+     * The key that presses a button, and nothing while a controller is in hand: there A presses whichever one is
+     * picked, as the line below says once, and its picture on every button only took the room of their words.
+     */
+    private static String keyOnly(String key) {
+        return Gamepad.active() ? "" : key;
     }
 
     private void footnotes(int y, int hover) {
@@ -698,9 +741,10 @@ final class BridgeTactical {
         int y = box.bottom() - g.u(22);
         int x = box.x() + (int) (box.w() * .42);
         Box buttons = new Box(x, y, box.right() - x - 5, g.u(18));
-        g.key(cell(buttons, 0, 2, y, buttons.h()), t("i_cam"), CYAN, false,
+        g.key(cell(buttons, 0, 2, y, buttons.h()), Gamepad.active() ? "CAM" : t("i_cam"), CYAN, false,
                 () -> show(HoloPage.VIEW));
-        g.key(cell(buttons, 1, 2, y, buttons.h()), t("y_hologram"), CYAN, false, () -> show(HoloPage.TARGET));
+        g.key(cell(buttons, 1, 2, y, buttons.h()), Gamepad.active() ? "HOLOGRAM" : t("y_hologram"), CYAN, false,
+                () -> show(HoloPage.TARGET));
     }
 
     private void popup() {
@@ -717,11 +761,30 @@ final class BridgeTactical {
             bank(r);
         } else if (overlay == 1) {
             int line = 1;
-            for (String s : List.of(t("drag_to_orbit_wheel_to_zoom"), t("right_drag_to_pan"),
+            var help = Gamepad.active() ? List.of("Right stick   Orbit     Triggers   Zoom",
+                    Gamepad.hint(Pad.Action.AIM, "") + "   Aim with left stick",
+                    Gamepad.hint(Pad.Action.ACCEPT, "") + "   Pick or hold to drag",
+                    Gamepad.hint(Pad.Action.TACTICAL_WHEEL, "") + "   Hold for target and fleet wheel",
+                    Gamepad.hint(Pad.Action.TACTICAL_FIRE, "") + "   Fire or hold fire",
+                    Gamepad.hint(Pad.Action.BACK, "") + "   Back")
+                    : List.of(t("drag_to_orbit_wheel_to_zoom"), t("right_drag_to_pan"),
                     t("click_a_part_or_drag_a_box"), t("1_6_pages_t_next_ship_r_let_go"),
-                    t("space_fire_g_torpedo_e_fight_all"), t("esc_leave_seat"))) {
+                    t("space_fire_g_torpedo_e_fight_all"), t("esc_leave_seat"));
+            for (String s : help) {
                 g.text(s, r.x(), r.y() + g.u(7 + 16 * line++), r.w(), INK);
             }
+        } else if (overlay == 2 && Gamepad.setupTablet()) {
+            g.text("WELCOME ABOARD", r.x(), r.y() + g.u(27), r.w(), INK);
+            g.text("D-pad   Move between controls", r.x(), r.y() + g.u(45), r.w(), INK);
+            g.text(Gamepad.hint(Pad.Action.ACCEPT, "") + "   Open a view, then select an action",
+                    r.x(), r.y() + g.u(60), r.w(), INK);
+            g.text(Gamepad.hint(Pad.Action.ORDERS, "") + "   Orders     "
+                    + Gamepad.hint(Pad.Action.BACK, "") + "   Back", r.x(), r.y() + g.u(75), r.w(), INK);
+            g.text("CHOOSE HELM THROTTLE", r.x(), r.y() + g.u(100), r.w(), CYAN);
+            g.key(cell(r, 0, 2, r.y() + g.u(112), g.u(22)), "HOLD", CYAN, false,
+                    () -> Gamepad.finishTabletSetup(false));
+            g.key(cell(r, 1, 2, r.y() + g.u(112), g.u(22)), "CRUISE", CYAN, false,
+                    () -> Gamepad.finishTabletSetup(true));
         } else if (overlay == 2) {
             for (HoloPage tab : HoloPage.values()) {
                 g.key(cell(r, tab.ordinal(), 2, r.y() + g.u(20), g.u(22)),
@@ -2373,7 +2436,7 @@ final class BridgeTactical {
     private void gunPress(WeaponFamily family, boolean available) {
         TacticalHoloScreen.family(family);
         gun = family;
-        if (net.minecraft.client.gui.screens.Screen.hasShiftDown()) {
+        if (net.minecraft.client.gui.screens.Screen.hasShiftDown() || Gamepad.held(Pad.Action.SECONDARY)) {
             confirmUntil = 0;
             overlay = 4;
             return;
@@ -2439,7 +2502,7 @@ final class BridgeTactical {
             g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar, g.u(2), 0x02070b, .8);
             g.fill(at.x() + g.u(5), at.bottom() - g.u(5), bar * loaded[index], g.u(2), tint, 1);
             g.hit(at, () -> gunPress(family, available),
-                    Component.translatable("voidcraft.tactical.bridge.shift_mounts"));
+                    Gamepad.prompt("voidcraft.tactical.bridge.shift_mounts", Pad.Action.SECONDARY, Pad.Action.ACCEPT));
         }
         y += Math.max(2, (i + columns - 1) / columns) * (g.u(31) + 3);
         g.row(1);

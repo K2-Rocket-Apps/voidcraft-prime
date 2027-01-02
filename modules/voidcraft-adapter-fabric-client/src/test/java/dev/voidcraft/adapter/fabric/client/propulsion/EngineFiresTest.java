@@ -21,6 +21,7 @@ class EngineFiresTest {
 
     private final EngineFires fires = new EngineFires();
     private double now = 100.0;
+    private EngineLook.Act act = EngineLook.Act.COLUMN;
 
     private static Plume burn(double x, double magnitude) {
         ActuatorPlumeSample sample = ActuatorPlumeSample.of(new ModelPoint(x, 0, 0), new ModelVector(0, 0, 1),
@@ -32,7 +33,7 @@ class EngineFiresTest {
     private void play(double seconds, Plume... plumes) {
         for (double t = 0.0; t < seconds; t += FRAME) {
             now += FRAME;
-            fires.observe(1, ANCHOR, List.of(plumes), now);
+            fires.observe(1, ANCHOR, List.of(plumes), sample -> act, now);
         }
     }
 
@@ -59,8 +60,37 @@ class EngineFiresTest {
         double before = only().thrust();
         play(FRAME, burn(0, 0.9));
         assertTrue(only().thrust() > before && only().thrust() < 0.6, "eased");
-        play(0.6, burn(0, 0.9));
+        play(1.2, burn(0, 0.9));
         assertEquals(0.9, only().thrust(), 0.01);
+    }
+
+    @Test
+    @DisplayName("a main engine builds up, maneuvering engines and thrusters are there at once, lift engines between")
+    void eachInItsOwnTime() {
+        double[] after = new double[EngineLook.Act.values().length];
+        for (EngineLook.Act each : EngineLook.Act.values()) {
+            act = each;
+            fires.clear();
+            play(1.0, burn(4, 1.0));
+            play(0.1, burn(4, 1.0), burn(0, 1.0));
+            after[each.ordinal()] = fires.of(1).stream().mapToDouble(EngineFires.Fire::thrust).min().orElseThrow();
+        }
+        assertTrue(after[EngineLook.Act.PUFF.ordinal()] > 0.98);
+        assertTrue(after[EngineLook.Act.BLAST.ordinal()] > 0.98);
+        assertTrue(after[EngineLook.Act.COLUMN.ordinal()] > 0.55 && after[EngineLook.Act.COLUMN.ordinal()] < 0.85);
+        assertTrue(after[EngineLook.Act.BEAM.ordinal()] < 0.5);
+    }
+
+    @Test
+    @DisplayName("whatever the sort, a cut engine is dark in the very next frame")
+    void allDieAtOnce() {
+        for (EngineLook.Act each : EngineLook.Act.values()) {
+            act = each;
+            fires.clear();
+            play(3.0, burn(0, 1.0));
+            play(FRAME);
+            assertTrue(fires.of(1).isEmpty(), each + " still burns");
+        }
     }
 
     @Test
@@ -122,7 +152,7 @@ class EngineFiresTest {
                 some.add(burn(1000 + 12 * i + k, 1.0));
             }
             now += FRAME;
-            fires.observe(1, ANCHOR, some, now);
+            fires.observe(1, ANCHOR, some, sample -> act, now);
         }
         assertEquals(12, fires.of(1).size());
         List<Plume> many = new ArrayList<>();

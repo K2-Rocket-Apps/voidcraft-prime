@@ -34,7 +34,7 @@ final class TractorMap {
     }
 
     /** Where a ship is drawn: past the map's edge, at the edge. */
-    private static double[] place(Box field, TractorConsoleView view, Blip blip) {
+    static double[] place(Box field, TractorConsoleView view, Blip blip) {
         double scale = scale(field, view);
         double x = blip.right() * scale;
         double y = -blip.ahead() * scale;

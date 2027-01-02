@@ -100,6 +100,8 @@ void main() {
         float rim = pow(1.0 - max(dot(normal, eye), 0.0), 3.0) * 0.128 * lit;
         light += Lamp.rgb * Shape.z * (lit * (net * 0.45 + 0.02) * exp(-d * 0.045) + front * 0.8 + rim);
     }
+    // What the sun already lights a lamp hardly changes: without this a whole field turns blue at noon.
+    light *= mix(1.0, 0.4, Day);
     // Faint light shows less over a lit hull than over black.
     float shown = max(light.r, max(light.g, light.b));
     fragColor = vec4(film(light) * mix(0.3, 1.0, smoothstep(0.02, 0.3, shown)), 1.0);

@@ -392,6 +392,11 @@ public final class WarpChaseScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        return WarpCamera.keyPressed(keyCode, scanCode) || super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
     public void onClose() {
         if (minecraft != null) {
             minecraft.setScreen(console);

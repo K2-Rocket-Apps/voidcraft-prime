@@ -277,7 +277,9 @@ exactly as a player would (`ScriptedCrew.tractor`, through `TractorPresets` and 
    shows `TRACTOR BEAM LOST`. Why a light hold: at full strength a standard beam's force cap is the
    lighter hull's mass at the Helm stick's own 20 m/s², so it can hold anything a pilot can accelerate —
    a runner at full strength leaves by range (`OUT_OF_RANGE` at 105.6 m) before the soft spring asks
-   more than the cap. Both pilots then press ALL STOP and both ships come to rest; in `voidcraft:space` the Tug
+   more than the cap. The Tug's pilot presses ALL STOP at once; the Corvette runs on until the warm beam, which
+   takes her again by itself, gives her up (`CANT_HOLD`, the second strain-out) or closes, and then she stops too.
+   Both ships come to rest; in `voidcraft:space` the Tug
    must also be level and still (under 0.003 rad/s) before the tow, since nothing but her own thrusters stops
    the turn the yank left her with, and there she is built with twelve more maneuvering thrusters so they can.
 3. **Astern, the tow:** HOLD latches the Drone; PULL reels it in to the 12 m standoff; the Tug's pilot

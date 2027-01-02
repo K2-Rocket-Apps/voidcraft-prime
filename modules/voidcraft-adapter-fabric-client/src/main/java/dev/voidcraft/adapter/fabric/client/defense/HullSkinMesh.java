@@ -14,8 +14,9 @@ import org.lwjgl.system.MemoryUtil;
 /**
  * One ship's {@link HullSkin} on the GPU (Issue #600): every exterior face once, as four identical vertices carrying
  * the face's cell (local to the skin's origin, so a float holds it exactly however far out the shipyard puts her) and
- * its direction in the colour's red byte. {@code voidcraft:hull_skin} places the corners and computes every animation
- * from uniforms, so the mesh is written once a build, off the render thread, and never again until her hull changes.
+ * its direction in the colour's red byte, which of the cell's neighbours are hull in the green. {@code
+ * hull_armour.vsh} places the corners and computes every animation from uniforms, so the mesh is written once a build,
+ * off the render thread, and never again until her hull changes.
  *
  * <p>Its indices are Minecraft's shared sequential quad index buffer, bound again at every draw because it grows (and
  * widens its type) whenever anything draws more quads than it held, as in {@code HologramBuffers}. Render thread only,
@@ -57,8 +58,7 @@ final class HullSkinMesh implements AutoCloseable {
             float x = skin.x(face) - ox;
             float y = skin.y(face) - oy;
             float z = skin.z(face) - oz;
-            // Red carries the direction; alpha is opaque so no driver treats the vertex as empty.
-            int colour = (skin.direction(face) & 0xFF) | 0xFF000000;
+            int colour = colour(skin, face);
             for (int corner = 0; corner < 4; corner++) {
                 MemoryUtil.memPutFloat(address, x);
                 MemoryUtil.memPutFloat(address + 4, y);
@@ -68,6 +68,14 @@ final class HullSkinMesh implements AutoCloseable {
             }
         }
         return out;
+    }
+
+    /**
+     * What a face's vertices carry as their colour: red the direction, green which neighbours are hull; alpha is
+     * opaque so no driver treats the vertex as empty.
+     */
+    static int colour(HullSkin skin, int face) {
+        return (skin.direction(face) & 0xFF) | (skin.beside(face) & 0xFF) << 8 | 0xFF000000;
     }
 
     /**

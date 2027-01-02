@@ -20,6 +20,7 @@ import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.station.CommandAcknowledgement;
 import dev.voidcraft.model.station.CommandStatus;
 import dev.voidcraft.model.tractor.TractorBehaviour;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.helm.FlightEnvironment;
@@ -229,8 +230,8 @@ public final class TowScenario implements ScenarioDefinition {
         steps.add(flee("corvette-runs", tug, fit.bow(), corvette, tally));
         steps.add(ScenarioStep.await(ScenarioLifecycle.RUNNING, "beam-lost-alert",
                 "the " + towerName + "'s crew to be told the beam was lost", 40,
-                r -> new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())
-                        .contains(ShipAlertKind.TRACTOR_LOST)
+                r -> (tally.lostTold || new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())
+                        .contains(ShipAlertKind.TRACTOR_LOST))
                         && beat(r, towerName + ": TRACTOR BEAM LOST on the bridge board"),
                 r -> "alerts " + new ScenarioReadouts(r.context().systems()).alerts(tug.ship(r.context()).key())));
         steps.add(settle("corvette-stops", corvette));
@@ -569,13 +570,15 @@ public final class TowScenario implements ScenarioDefinition {
         ScenarioBuild.Holder<Long> pressedAt = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Long> appliedAt = new ScenarioBuild.Holder<>();
         ScenarioBuild.Holder<Boolean> opened = new ScenarioBuild.Holder<>();
+        ScenarioBuild.Holder<Boolean> torn = new ScenarioBuild.Holder<>();
         return ScenarioStep.of(ScenarioLifecycle.RUNNING, label,
                 corvette + "'s pilot to run against the beam, then at full thrust until the " + tug
-                        + "'s beam gives", 1_200,
+                        + "'s beam gives her up", 1_200,
                 r -> {
                     ScenarioContext ctx = r.context();
                     pressedAt.value = ctx.systems().now().tick();
                     opened.value = false;
+                    torn.value = false;
                     ctx.crew().throttle(corvette.pilot(), STRAINING_THROTTLE_PERCENT);
                     forward.value = ctx.crew().helm(corvette.pilot(), HelmManeuvers.FORWARD);
                     if (forward.value.refusedLocally().isPresent()) {
@@ -600,7 +603,15 @@ public final class TowScenario implements ScenarioDefinition {
                     if (emitter == null) {
                         return StepOutcome.fail(tug + "'s forward emitter is gone");
                     }
+                    if (torn.value && new ScenarioReadouts(ctx.systems()).alerts(tug.ship(ctx).key())
+                            .contains(ShipAlertKind.TRACTOR_LOST)) {
+                        tally.lostTold = true;
+                    }
                     if (emitter.link().isPresent()) {
+                        if (torn.value) {
+                            // The warm beam took her again by itself; she runs on until it gives her up.
+                            return StepOutcome.CONTINUE;
+                        }
                         if (!opened.value && ctx.systems().now().tick() - appliedAt.value >= STRAINING_TICKS) {
                             opened.value = true;
                             ctx.crew().throttle(corvette.pilot(), 100);
@@ -613,18 +624,30 @@ public final class TowScenario implements ScenarioDefinition {
                     if (code.isEmpty()) {
                         return StepOutcome.CONTINUE;
                     }
-                    ctx.crew().helm(corvette.pilot(), HelmManeuvers.ALL_STOP);
-                    ctx.crew().throttle(corvette.pilot(), 100);
-                    // The Tug's pilot stops her too, the moment the yank ends: in space nothing else would, and she
-                    // would drift on at the speed the Corvette dragged her to while the Corvette coasts.
-                    ctx.crew().helm(tug.pilot(), HelmManeuvers.ALL_STOP);
-                    if (code.orElseThrow() != TractorFaultCode.OVERSTRAINED) {
-                        return StepOutcome.fail(tug + "'s forward beam ended " + code.orElseThrow()
-                                + " where the running corvette should have overstrained it");
+                    if (!torn.value) {
+                        if (code.orElseThrow() != TractorFaultCode.OVERSTRAINED) {
+                            return StepOutcome.fail(tug + "'s forward beam ended " + code.orElseThrow()
+                                    + " where the running corvette should have overstrained it");
+                        }
+                        torn.value = true;
+                        // The Tug's pilot stops her the moment the yank ends: in space nothing else would, and she
+                        // would drift on at the speed the Corvette dragged her to.
+                        ctx.crew().helm(tug.pilot(), HelmManeuvers.ALL_STOP);
+                        tally.brokeAtMetres = distance(r, tug, corvette);
+                        r.beat(String.format(Locale.ROOT, "%s: forward beam BROKE OVERSTRAINED - %s tore free at"
+                                + " %.0f m and runs on", tug, corvette, tally.brokeAtMetres));
                     }
-                    tally.brokeAtMetres = distance(r, tug, corvette);
-                    r.beat(String.format(Locale.ROOT, "%s: forward beam BROKE OVERSTRAINED - %s tore free at %.0f m;"
-                            + " both pilots press ALL STOP", tug, corvette, tally.brokeAtMetres));
+                    // The Corvette runs on while the warm beam may still take her again: it gives her up when she
+                    // strains it off a second time ("can't hold her") or when it closes with her out of its reach.
+                    boolean givenUp = code.orElseThrow() == TractorFaultCode.CANT_HOLD
+                            || emitter.phase() != TractorEmitterPhase.WARM
+                                    && emitter.phase() != TractorEmitterPhase.LATCHING;
+                    if (!givenUp) {
+                        return StepOutcome.CONTINUE;
+                    }
+                    ctx.crew().helm(corvette.pilot(), HelmManeuvers.ALL_STOP);
+                    r.beat(String.format(Locale.ROOT, "%s: the forward beam gave her up (%s); her pilot presses ALL"
+                            + " STOP", corvette, code.orElseThrow()));
                     return StepOutcome.DONE;
                 },
                 r -> describe(r.context(), tug, bowEmitter) + "; "
@@ -845,6 +868,8 @@ public final class TowScenario implements ScenarioDefinition {
         double reeledToMetres;
         double towedMetres;
         double clearedAtMetres;
+        /** Whether the tower's board showed TRACTOR BEAM LOST while the runner ran on. */
+        boolean lostTold;
     }
 
     /** Where the Drone stood before the burn. */
@@ -941,6 +966,50 @@ public final class TowScenario implements ScenarioDefinition {
 
     /** The maneuvering thrusters {@link #spaceTug()} adds to {@link #tug()}. */
     static final int SPACE_TUG_EXTRA_THRUSTERS = 12;
+
+    /**
+     * The Corvette as she is fitted for {@code voidcraft:space}: {@link #corvette()} balanced and given thrusters on
+     * every axis.
+     *
+     * <p>On Valkyrien Skies' masses (stone 2,500 kg, every other block 1,000 kg) her centre of mass is 0.6 m under
+     * her main engine's line, down in her plate, so at full thrust the engine pitches her at about 1 rad/s^2: on the
+     * ground her pad holds her level, and in space nothing did (the tow line in space, 31 December: she turned over
+     * running free between the two catches). Stone ballast over her deck amidships, a course of 34 round her Helm
+     * console and eight more above it, lifts her centre of mass onto the engine's line (to 4 mm, by those masses). Then
+     * {@link #spaceTug()}'s twelve more maneuvering thrusters, on a conduit row across her bow and her stern, give her
+     * Helm a couple about every axis, and two more generators carry them (fifteen thrusters at 8 W are more than her
+     * two generators' 128 W).
+     *
+     * @return the blueprint, relative to the plate centre
+     */
+    public static Blueprint spaceCorvette() {
+        Blueprint ship = corvette();
+        ship.fill(new BlockCell(-2, 2, -3), new BlockCell(2, 2, 3), STONE);
+        ship.set(new BlockCell(0, 2, 0), ScenarioHulls.HELM_CONSOLE);
+        for (int x : new int[] {-1, 1}) {
+            for (int z : new int[] {-2, -1, 1, 2}) {
+                ship.set(new BlockCell(x, 3, z), STONE);
+            }
+            ship.set(new BlockCell(x, 1, 2), PowerTypes.GENERATOR_BLOCK);
+        }
+        for (int z : new int[] {-4, 4}) {
+            for (int x = -2; x <= 2; x++) {
+                ship.set(new BlockCell(x, 1, z), PowerTypes.CONDUIT_BLOCK);
+            }
+            for (int side : new int[] {-1, 1}) {
+                // The outer one faces down and lifts, the inner one faces up and presses down: pitch, roll, heave.
+                ship.set(new BlockCell(2 * side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.DOWN);
+                ship.set(new BlockCell(side, 2, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.UP);
+            }
+            // Facing out, each pushes her the other way: sway and yaw.
+            ship.set(new BlockCell(-3, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.WEST);
+            ship.set(new BlockCell(3, 1, z), ThrusterTypes.MANEUVERING_THRUSTER_BLOCK, BlockFacing.EAST);
+        }
+        return ship;
+    }
+
+    /** The generators {@link #spaceCorvette()} adds to {@link #corvette()}. */
+    static final int SPACE_CORVETTE_EXTRA_GENERATORS = 2;
 
     /**
      * The Endeavour refitted to tow (ADR-0138): {@link EndeavourHull#blueprint()} with three tractor emitters at deck

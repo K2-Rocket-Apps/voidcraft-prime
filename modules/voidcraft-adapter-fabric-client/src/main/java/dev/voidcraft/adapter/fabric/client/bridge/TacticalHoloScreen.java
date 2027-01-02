@@ -1,5 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.FocusSurface;
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.client.gamepad.Focus;
 import com.mojang.blaze3d.platform.Window;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.EngageAllWords;
@@ -86,7 +89,7 @@ import org.lwjgl.glfw.GLFW;
  *   <li><b>View</b> ({@link HoloViewPage}): the view out, with the reticle.</li>
  * </ul>
  */
-public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalConsoleMenu> {
+public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalConsoleMenu> implements FocusSurface {
 
     /** How long the console takes to boot, milliseconds. */
     static final long BOOT_MS = 2_300;
@@ -1255,5 +1258,49 @@ public final class TacticalHoloScreen extends AbstractContainerScreen<TacticalCo
                 + " own=" + f.own.isPresent() + " camera=" + HoloExteriorView.showing()
                 + " cameras=" + f.own.map(own -> own.cameras().size()).orElse(0)
                 + " engaged=" + (engage().phase() != EngagementPhase.OFF);
+    }
+
+    @Override
+    public void controls(java.util.List<Focus> targets) {
+        if (frame == null || minecraft == null) {
+            return;
+        }
+        // A modal sheet inserts a full-window dismissal hit after the page. Ignore the controls it covers.
+        int start = targets.size();
+        for (int i = frame.keys.size() - 1; i >= 0; i--) {
+            var key = frame.keys.get(i);
+            var box = key.box();
+            if (box.w() >= frame.layout.width() && box.h() >= frame.layout.height()) {
+                break;
+            }
+            if (key.press() != null) {
+                targets.add(guiBox(box));
+            }
+        }
+        java.util.Collections.reverse(targets.subList(start, targets.size()));
+    }
+
+    private Focus guiBox(HoloLayout.Box box) {
+        double k = frame.layout.unit() / minecraft.getWindow().getGuiScale();
+        return new Focus((int) Math.round(box.x() * k), (int) Math.round(box.y() * k),
+                (int) Math.round(box.w() * k), (int) Math.round(box.h() * k));
+    }
+
+    @Override
+    public Focus hologram() {
+        if (frame == null || minecraft == null) {
+            return null;
+        }
+        var box = legacy ? frame.layout.hero() : bridge.tableBounds();
+        return box == null ? null : guiBox(box);
+    }
+
+    public void startOrbit() {
+        dragging = true;
+        slicing = false;
+    }
+
+    public void endOrbit() {
+        dragging = false;
     }
 }

@@ -5,10 +5,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import dev.voidcraft.adapter.fabric.personal.AxEvent;
 import dev.voidcraft.adapter.fabric.personal.PersonalCombatIds;
 import java.util.List;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -34,7 +34,7 @@ final class AxLightPass {
     }
 
     static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(ctx -> ctx.register(PersonalCombatIds.id("ax07"),
+        CoreShaders.register(ctx -> ctx.register(PersonalCombatIds.id("ax07"),
                 DefaultVertexFormat.POSITION, instance -> shader = instance));
     }
 

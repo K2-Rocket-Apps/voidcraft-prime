@@ -193,6 +193,10 @@ public final class ShieldFrequencyMath {
      * not bypass overflows — matching the rule that no quadrant is granted a defense it does not
      * physically have.
      *
+     * <p>A face with no emitter and no charge ({@link #nothingToBreak}) has no shield to break: the
+     * hit leaves its state as it was, never collapses it and reads {@link ShieldImpactSeverity#NONE},
+     * while its energy is split exactly as for any other empty face.
+     *
      * @param state the region state after the last commit
      * @param tuning the Issue #21 power/collapse balance configuration
      * @param frequencyTuning the frequency balance configuration
@@ -226,6 +230,16 @@ public final class ShieldFrequencyMath {
         int chargeBefore = canAbsorb ? (int) Math.floor(state.charge()) : 0;
         int absorbed = Math.min(intoShield, chargeBefore);
         int overflow = intoShield - absorbed;
+
+        if (nothingToBreak(state)) {
+            // No emitter and no charge: there is no shield on this face, so nothing collapses, no
+            // countdown starts and nothing is shown or heard. Every joule still goes on exactly as
+            // above (absorbed is zero), so the hull is handed the same energy it always was.
+            return new ShieldImpactOutcome(
+                    state.region(), state, incomingEnergy, attackerFrequencyDeciGhz, defenderDeciGhz,
+                    distance, bypassPermille, bypassed, absorbed, overflow, false,
+                    ShieldImpactSeverity.NONE);
+        }
 
         int newCharge = (int) Math.floor(state.charge()) - absorbed;
         boolean collapsed = state.collapsed();
@@ -271,5 +285,19 @@ public final class ShieldFrequencyMath {
                 state.region(), next, incomingEnergy, attackerFrequencyDeciGhz, defenderDeciGhz,
                 distance, bypassPermille, bypassed, absorbed, overflow, collapsedThisImpact,
                 severity);
+    }
+
+    /**
+     * Whether a face has no shield at all for a hit to meet: no emitter associated with it and no
+     * whole unit of charge left. Such a face is not a drained shield (that one still has emitters
+     * and collapses as before); it is an empty placeholder, as {@code ShieldSystem}'s field lookup
+     * already treats it.
+     *
+     * @param state the region state
+     * @return true when the face has nothing a hit could break
+     */
+    public static boolean nothingToBreak(ShieldRegionState state) {
+        Objects.requireNonNull(state, "state");
+        return state.emitters().isEmpty() && Math.floor(state.charge()) <= 0.0;
     }
 }

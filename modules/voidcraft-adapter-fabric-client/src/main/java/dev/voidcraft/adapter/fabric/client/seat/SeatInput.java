@@ -1,5 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.seat;
 
+import dev.voidcraft.adapter.fabric.client.gamepad.Gamepad;
+import dev.voidcraft.adapter.fabric.client.gamepad.SeatWheel;
+import dev.voidcraft.adapter.fabric.bridge.TacticalFireControlButtons;
+import dev.voidcraft.client.gamepad.Pad.Action;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.voidcraft.adapter.fabric.bridge.BridgeStationBlockEntity;
 import dev.voidcraft.adapter.fabric.bridge.HelmNavKeys;
@@ -14,6 +18,7 @@ import dev.voidcraft.client.hud.OverlayContact;
 import dev.voidcraft.client.hud.OverlayContacts;
 import dev.voidcraft.client.seat.HoldTimer;
 import dev.voidcraft.client.seat.ReticlePicker;
+import dev.voidcraft.client.seat.SeatMode;
 import dev.voidcraft.client.seat.StickComposer;
 import dev.voidcraft.contract.seat.SeatCommand;
 import dev.voidcraft.contract.seat.SeatPage;
@@ -30,6 +35,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
@@ -138,6 +144,9 @@ public final class SeatInput {
 
     /** The two local camera controls, in the pilot's own bindings. */
     public static net.minecraft.network.chat.Component cameraHint() {
+        if (Gamepad.active()) {
+            return Gamepad.prompt("voidcraft.seat.camera.controls", Action.COMMANDS);
+        }
         return net.minecraft.network.chat.Component.translatable("voidcraft.seat.camera.controls",
                 exteriorFpv == null ? "?" : exteriorFpv.getTranslatedKeyMessage(),
                 cameraAngle == null ? "?" : cameraAngle.getTranslatedKeyMessage());
@@ -254,7 +263,7 @@ public final class SeatInput {
             SeatNetworking.send(new SeatCommand.Stand());
             return;
         }
-        if (screenOpen || !minecraft.isWindowActive()) {
+        if (screenOpen || !Gamepad.listening(minecraft)) {
             // A screen takes the keys away (vanilla lifts them), so the stick is centred and the server told: the
             // ship must not go on accelerating or turning on the last demand while chat or a menu is open.
             if (!FighterFlightInput.active() && !Arrays.equals(lastStick, NEUTRAL)) {
@@ -264,11 +273,61 @@ public final class SeatInput {
             FighterFlightInput.tick(minecraft);
             return;
         }
+        if (Gamepad.wheel().open()) {
+            pendingThrottle += Gamepad.wheel().leverStep();
+        }
+        SeatWheel.Choice choice = Gamepad.wheel().take();
+        if (choice == SeatWheel.Choice.STAND) {
+            FighterFlightInput.release();
+            SeatNetworking.send(new SeatCommand.Stand());
+            return;
+        }
+        if (choice != null) {
+            if (choice.seatKey() != null) {
+                String name = "key.voidcraft.seat." + choice.seatKey();
+                ALL.stream().filter(key -> key.getName().equals(name)).findFirst().ifPresent(Gamepad::tap);
+            }
+            switch (choice) {
+                case FLIGHT, COMBAT, POWER, SENSORS, SYSTEMS -> SeatClientState.mode(SeatMode.valueOf(choice.name()));
+                case RETICLE -> targetAhead(player);
+                case FIRE_GROUP -> SeatClientState.fireGroup(SeatClientState.fireGroup() + 1);
+                case ENGINE -> allocate(PowerFamily.ENGINES);
+                case WEAPONS -> allocate(PowerFamily.WEAPONS);
+                case SHIELD_POWER -> allocate(PowerFamily.SHIELDS);
+                case BALANCE -> SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM, HelmNavKeys.POWER_BALANCE));
+                case NEXT_TARGET -> tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+                case RELEASE_TARGET -> tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET);
+                case PURSUE -> tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_PURSUE);
+                case SCAN -> tactical(TacticalFireControlButtons.SCAN_TARGET);
+                case ENGAGE -> tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_ENGAGE_ALL);
+                case HOLD_FIRE -> tactical(TacticalFireControlButtons.HOLD_FIRE);
+                case LOWER_SHIELDS -> tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_OFF);
+                case POINT_DEFENCE -> tactical(pointDefenceOn(readiness())
+                        ? TacticalBankButtons.POINT_DEFENSE_OFF_ALL : TacticalBankButtons.POINT_DEFENSE_AUTO_ALL);
+                default -> { }
+            }
+        }
+        if (choice == null && !Gamepad.wheel().open()) {
+            if (Gamepad.pressed(Action.CHASE)) {
+                SeatChaseView.toggle();
+            }
+            if (Gamepad.pressed(Action.TARGET)) {
+                tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_DESIGNATE_NEXT);
+            }
+            if (Gamepad.pressed(Action.SHIELDS)) {
+                tactical(BridgeStationBlockEntity.BUTTON_TACTICAL_SHIELD_ON);
+            }
+            if (Gamepad.pressed(Action.ALERTS)) {
+                SeatClientState.mode(SeatMode.SYSTEMS);
+            }
+        }
         boolean held = RELEASE.tick(release.isDown(), releasePressed);
-        if (held) {
+        boolean padHeld = Gamepad.wheel().release(Gamepad.held(Action.CHASE));
+        if (held || padHeld) {
             FighterFlightInput.release();
             SeatNetworking.send(new SeatCommand.Release());
-        } else if (RELEASE.tapped() && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
+        } else if ((RELEASE.tapped() || Gamepad.wheel().takeTapped())
+                && !SeatClientState.status().map(SeatStatusProjection::seated).orElse(false)) {
             // A tap takes control back only after it was released; the server ignores it otherwise, too.
             SeatNetworking.send(new SeatCommand.Take());
             FighterFlightInput.retake();
@@ -310,7 +369,7 @@ public final class SeatInput {
                     BridgeStationBlockEntity.BUTTON_TACTICAL_RELEASE_TARGET));
         }
         while (targetReticle.consumeClick()) {
-            reticleTarget(player).ifPresent(token -> SeatNetworking.send(new SeatCommand.Designate(token)));
+            targetAhead(player);
         }
         power(powerEngines, PowerFamily.ENGINES);
         power(powerShields, PowerFamily.SHIELDS);
@@ -349,6 +408,14 @@ public final class SeatInput {
         return readiness.map(report -> report.pointDefense().stream()
                 .anyMatch(mount -> mount.mode() == dev.voidcraft.model.pointdefense.PointDefenseMode.AUTO))
                 .orElse(false);
+    }
+
+    private static void tactical(int button) {
+        SeatNetworking.send(new SeatCommand.Button(SeatPage.TACTICAL, button));
+    }
+
+    private static void allocate(PowerFamily family) {
+        SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM, HelmNavKeys.powerSetId(family, 8)));
     }
 
     private static void power(KeyMapping key, PowerFamily family) {
@@ -406,26 +473,43 @@ public final class SeatInput {
             lastStick = new int[6];
             return;
         }
+        if (Gamepad.active() && SeatHelmWords.tokenHeld().orElse(0) != 1) {
+            Gamepad.suspendFlight();
+        }
         boolean[] helm = HelmFlightView.attitudeKeysDown();
         StickComposer.Keys keys = StickComposer.Keys.seat(options.keyUp.isDown(), options.keyDown.isDown(),
                 options.keyLeft.isDown(), options.keyRight.isDown(), options.keyDrop.isDown(),
                 options.keyInventory.isDown(), options.keyJump.isDown(), options.keySprint.isDown(), helm);
         if (capitalNeedsNeutral) {
-            if (!keys.equals(StickComposer.Keys.NONE) || helm[6]) {
+            if (!keys.equals(StickComposer.Keys.NONE) || helm[6] || Gamepad.manual()) {
+                Gamepad.suspendFlight();
                 return;
             }
             capitalNeedsNeutral = false;
         }
-        if (helm[6]) {
+        if (helm[6] || Gamepad.stopping() && Gamepad.pressed(Action.STOP)) {
             SeatNetworking.send(new SeatCommand.Button(SeatPage.HELM,
                     BridgeStationBlockEntity.BUTTON_HELM_MANEUVER_BASE + 8));
             lastStick = new int[6];
             return;
         }
-        int[] axes = StickComposer.compose(keys);
+        SeatCommand.Stick pad = Gamepad.stick();
+        int[] axes = Gamepad.active() ? new int[] {pad.translateX(), pad.translateY(), pad.translateZ(),
+            pad.pitch(), pad.yaw(), pad.roll()} : StickComposer.compose(keys);
         if (!Arrays.equals(axes, lastStick)) {
             SeatNetworking.send(new SeatCommand.Stick(axes[0], axes[1], axes[2], axes[3], axes[4], axes[5]));
             lastStick = axes;
+        }
+    }
+
+    /** Asks for the contact at the reticle, or says that there is none, so that the order is never silent. */
+    private static void targetAhead(LocalPlayer player) {
+        OptionalLong token = reticleTarget(player);
+        if (token.isPresent()) {
+            SeatNetworking.send(new SeatCommand.Designate(token.getAsLong()));
+        } else {
+            player.displayClientMessage(Component.translatable(ScienceClientState.current().isEmpty()
+                    ? "message.voidcraft.seat.no_sensors" : "message.voidcraft.seat.nothing_ahead"), true);
         }
     }
 
@@ -489,6 +573,6 @@ public final class SeatInput {
 
     /** @return how far through the release hold the release key is, 0 to 1 */
     public static double releaseProgress() {
-        return RELEASE.progress();
+        return Math.max(RELEASE.progress(), Gamepad.wheel().releaseProgress());
     }
 }
