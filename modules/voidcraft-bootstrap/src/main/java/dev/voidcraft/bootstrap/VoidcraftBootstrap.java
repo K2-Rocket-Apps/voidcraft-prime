@@ -4795,6 +4795,21 @@ public final class VoidcraftBootstrap implements ModInitializer {
             SlowTickLog.fromProperty(LoggerFactory.getLogger("voidcraft/slow-tick")::info);
     private final ProfileSession profiles = new ProfileSession(System::nanoTime);
     private final WorkLedger timing = profiles.work();
+    /** The tick overlay's ship names: each engine label, read only when a frame is published (ADR-0141 D4). */
+    private final dev.voidcraft.diagnostics.profile.ShipLabels profileLabels =
+            new dev.voidcraft.diagnostics.profile.ShipLabels() {
+                @Override
+                public String slug(dev.voidcraft.model.ship.ShipHandle ship) {
+                    RuntimeState active = runtime;
+                    return active == null ? "" : active.ships().nameOf(ship.ship()).orElse("");
+                }
+
+                @Override
+                public java.util.Collection<String> scenarios() {
+                    ScenarioManager manager = scenarioManager;
+                    return manager == null ? java.util.List.of() : manager.names();
+                }
+            };
 
     private void startTick(MinecraftServer server) {
         if (slowTicks == null) {
@@ -5238,7 +5253,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
                         tickCost.map(dev.voidcraft.bootstrap.match.ServerTickCost::cpuNanos).orElse(-1L));
             }
             tickCost.ifPresent(cost -> profiles.end(cost.wallNanos(), cost.cpuNanos(), cost.gcMillis(),
-                    id -> profileServer.allowed(server, id), profileServer.aggregate(),
+                    id -> profileServer.allowed(server, id), profileServer.aggregate(), profileLabels,
                     (id, frame) -> profileServer.send(server, id, frame)));
         }
     }

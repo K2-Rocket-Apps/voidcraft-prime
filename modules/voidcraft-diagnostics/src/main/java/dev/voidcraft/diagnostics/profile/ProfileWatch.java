@@ -1,6 +1,6 @@
 package dev.voidcraft.diagnostics.profile;
 
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.contract.profile.ProfileView;
 import dev.voidcraft.contract.profile.ProfileRequest;
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +23,7 @@ public final class ProfileWatch {
     }
 
     public Decision decide(UUID id, ProfileRequest ask, boolean operator, boolean aggregate, long now) {
-        if (ask.view() == ProfilePage.OFF) {
+        if (ask.view() == ProfileView.OFF) {
             cancel(id);
             return Decision.ACCEPT;
         }

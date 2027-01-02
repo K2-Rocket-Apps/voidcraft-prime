@@ -2,6 +2,7 @@ package dev.voidcraft.diagnostics.profile;
 
 import dev.voidcraft.contract.profile.ProfileFrame;
 import dev.voidcraft.contract.profile.ProfileRequest;
+import dev.voidcraft.contract.profile.TickOverview;
 import dev.voidcraft.contract.profile.TickSummary;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,6 +57,16 @@ public final class ProfileSession {
 
     public void end(long nanos, long cpuNanos, long gcMillis, Predicate<UUID> operator, boolean aggregate,
             BiConsumer<UUID, ProfileFrame> send) {
+        end(nanos, cpuNanos, gcMillis, operator, aggregate, ShipLabels.NONE, send);
+    }
+
+    /**
+     * Closes one server tick and, once a second, publishes a frame to every subscriber.
+     *
+     * @param labels ship names, read only when a frame is published and only for ships it lists
+     */
+    public void end(long nanos, long cpuNanos, long gcMillis, Predicate<UUID> operator, boolean aggregate,
+            ShipLabels labels, BiConsumer<UUID, ProfileFrame> send) {
         if (!started) {
             return;
         }
@@ -79,7 +90,7 @@ public final class ProfileSession {
         last = now;
         sequence++;
         try {
-            publish(now, operator, aggregate, send);
+            publish(now, operator, aggregate, labels, send);
         } finally {
             sum = peak = peakTick = count = late = 0;
             if (work.ticks() != 0) {
@@ -92,7 +103,7 @@ public final class ProfileSession {
         }
     }
 
-    private void publish(long now, Predicate<UUID> operator, boolean aggregate,
+    private void publish(long now, Predicate<UUID> operator, boolean aggregate, ShipLabels labels,
             BiConsumer<UUID, ProfileFrame> send) {
         var receivers = watch.players();
         if (receivers.isEmpty()) {
@@ -102,6 +113,7 @@ public final class ProfileSession {
         var interval = new ProfileFrame.Interval(count, TickHistory.micros(sum / count),
                 TickHistory.micros(peak), peakTick, late);
         var pages = new java.util.HashMap<ProfileRequest, ProfileFrame>();
+        var names = new CachedLabels(labels);
         for (var id : receivers) {
             try {
                 if (watch.expired(id, now)) {
@@ -113,8 +125,8 @@ public final class ProfileSession {
                 ProfileFrame frame = ask.map(r -> r.forRequest(0)).map(request ->
                         pages.computeIfAbsent(request, key -> {
                     var page = key.detailed() && work.ticks() != 0
-                            ? Optional.of(work.page(key.view(), key.selector(), key.page()))
-                            : Optional.<dev.voidcraft.contract.profile.WorkDetail>empty();
+                            ? Optional.of(work.overview(key.focus(), key.focusId(), names))
+                            : Optional.<TickOverview>empty();
                     return new ProfileFrame(sequence, (now - origin) / 1_000_000, summary, page, false,
                             generation, intervalMillis, 0, interval);
                 })).orElse(ProfileFrame.DENIED);
@@ -123,6 +135,30 @@ public final class ProfileSession {
                 // An unavailable connection or permission provider must not abort the server tick.
                 remove(id);
             }
+        }
+    }
+
+    /** One publication's labels: each ship's asked of the engine once, however many frames list her. */
+    private static final class CachedLabels implements ShipLabels {
+        private final ShipLabels source;
+        private final java.util.Map<dev.voidcraft.model.ship.ShipHandle, String> slugs = new java.util.HashMap<>();
+        private java.util.Collection<String> scenarios;
+
+        CachedLabels(ShipLabels source) {
+            this.source = source;
+        }
+
+        @Override
+        public String slug(dev.voidcraft.model.ship.ShipHandle ship) {
+            return slugs.computeIfAbsent(ship, source::slug);
+        }
+
+        @Override
+        public java.util.Collection<String> scenarios() {
+            if (scenarios == null) {
+                scenarios = source.scenarios();
+            }
+            return scenarios;
         }
     }
 
