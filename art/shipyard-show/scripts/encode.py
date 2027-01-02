@@ -32,7 +32,7 @@ def main():
     assert not missing, f'{len(missing)} frames missing, first {missing[:5]}'
     big.mkdir(parents=True, exist_ok=True)
     sharp = ('-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-threads', '4', '-b:a', '256k')
-    light = ('-vf', 'scale=1280:720', '-c:v', 'libx264', '-preset', 'slow', '-crf', '31', '-threads', '4', '-b:a', '96k')
+    light = ('-vf', 'scale=1280:720', '-c:v', 'libx264', '-preset', 'medium', '-crf', '35', '-threads', '4', '-b:a', '96k')
     jobs = [(big / '00-full-show.mp4', 0, total, sharp), (small, 0, total, light)]
     jobs += [(big / f'{i + 1:02}-{key}.mp4', round(tl.START[key] * FPS), round(tl.LENGTH[key] * FPS), sharp) for i, key in enumerate(tl.KEYS)]
     with ThreadPoolExecutor(3) as pool:

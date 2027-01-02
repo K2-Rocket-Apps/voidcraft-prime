@@ -81,7 +81,7 @@ def words(text, size, paint, name, place, turn=(math.pi / 2, 0, 0), parent=None)
     curve = bpy.data.curves.new(name, 'FONT')
     curve.font = bpy.data.fonts.load(str(font), check_existing=True)
     curve.body, curve.size, curve.align_x, curve.align_y = text, size, 'CENTER', 'CENTER'
-    curve.extrude, curve.space_character, curve.resolution_u = 0.02, 1.12, 3
+    curve.extrude, curve.space_character, curve.resolution_u = min(0.02, size * 0.03), 1.12, 3
     curve.materials.append(paint)
     thing = bpy.data.objects.new(name, curve)
     bpy.context.scene.collection.objects.link(thing)
@@ -312,6 +312,9 @@ def cliff(p):
     face = -212 - np.clip((np.abs(x) - 70) / 40, 0, 1) * 55 - 7 * rough * (np.abs(x) > 72)
     rise = np.clip((y - face) / (13 + 5 * rough), 0, 1)
     tall = np.rint(rise ** 0.6 * (64 + 20 * rough) + np.clip(rough * 3, 0, 4) * (np.abs(x) > 40) + rng.uniform(-.7, .7, x.shape)).astype(int)
+    # Slope away at the sides and the back, so the block of rock never shows a sheer cut edge.
+    edge = np.clip(np.minimum((168 - np.abs(x)) / 60, (-142 - y) / 50), 0, 1)
+    tall = np.rint(tall * edge ** 0.8 - 2 * (edge <= 0)).astype(int)
     inside = (np.abs(x) < 73) & (y > -212)
     tall[inside] = np.maximum(tall[inside], 40 + np.rint(3 * np.abs(rough[inside])).astype(int))
     tall[(np.abs(x) < 38) & (y < -210) & (y > -272)] = -1

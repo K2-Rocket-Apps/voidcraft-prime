@@ -77,8 +77,10 @@ Things to know before wiring:
 
 ## Known gaps
 
-- The preview videos were rendered before the drone bay's roof hatch was modelled, so there is a 3 by 3 hole there. The
-  stills have it. Its nine blocks have no model file because the game draws them in code.
+- The video is an Eevee preview, made to judge the arms, timing and layout. The stills are Cycles. A full Cycles film is
+  one command (`--traced`) once the show is approved.
+- The drone bay's roof hatch is modelled by hand, because the game draws those nine blocks in code. The overhead shots
+  were rendered again with it; the side views were not.
 - Small arms make their system modules appear in the claw. There is no parts rack yet.
 - The 30 frame beams are only for looks. They are not ship blocks, and they vanish when the hull is closed.
 
@@ -91,7 +93,7 @@ Blender 5.3, and Python with numpy, scipy, Pillow and soundfile. `<hull>` is a b
 python scripts/ship_blocks.py <hull> <repo> <minecraft client jar> <cache> <work>/endeavour
 python scripts/schedule.py <work>/endeavour.json <work>/plan.json
 blender -b --factory-startup -P scripts/show.py -- <work>/endeavour <work>/plan.json <frames>
-blender -b --factory-startup -P scripts/show.py -- <work>/endeavour <work>/plan.json <stills> --cycles 128 --at 5
+blender -b --factory-startup -P scripts/show.py -- <work>/endeavour <work>/plan.json <stills> --traced 128 --at 5
 blender -b --factory-startup -P scripts/export_game.py -- <work>/endeavour <work>/plan.json game
 blender -b --factory-startup -P scripts/save_blend.py -- <work>/endeavour <work>/plan.json blend local
 python scripts/sound.py <CC0 packs> <repo> <work>/plan.json audio

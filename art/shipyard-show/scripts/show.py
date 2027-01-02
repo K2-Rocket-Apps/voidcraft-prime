@@ -81,7 +81,7 @@ class Show:
         self.camera = bpy.data.objects.new('camera', bpy.data.cameras.new('camera'))
         scene.link(self.camera)
         bpy.context.scene.camera, self.camera.data.clip_end = self.camera, 1200
-        self.timer = yard.words('', 0.030, kit.glow('timer', (0.75, 0.92, 1.0), 2.5), 'timer', (0, -0.235, -1.2), (0, 0, 0), self.camera)
+        self.timer = yard.words('', 0.045, kit.glow('timer', (0.75, 0.92, 1.0), 2.0), 'timer', (0, -0.36, -1.2), (0, 0, 0), self.camera)
         self.work = [(o, o.data.energy) for o in bpy.data.objects if o.name.startswith('work_')]
         self.sun, self.moon = yard.lamp('sun', 'SUN', (0, 0, 90), 0, (1, 0.80, 0.58), look=(25, 60, 50), angle=0.01), bpy.data.objects['moon']
 
@@ -102,6 +102,15 @@ class Show:
             for y in (-0.3, 0.3):
                 build.box((centre[0], middle[1] + y * wide[1], centre[2] + 0.03), (wide[0] / 2 - 0.3, 0.12, top), 'dark', 0.02)
         build.finish('drone_bay_hatch', q['thing'])
+
+    def around(self):
+        """Centre and radii of a shield bubble that clears every corner of this ship by 5%."""
+        points = kit.to_blender(self.ship.data['quads'].reshape(-1, 3))
+        low, high = points.min(0), points.max(0)
+        middle, radii = (low + high) / 2, (high - low) / 2 * np.array([1.4, 1.2, 1.8])
+        radii *= 1.05 * np.linalg.norm((points - middle) / radii, axis=1).max()
+        print('shield radii', np.round(radii, 1).tolist())
+        return middle.tolist(), radii.tolist()
 
     def girder(self, i, q):
         a, b = (Vector(kit.to_blender(np.subtract(e, q['grip'])).tolist()) for e in q['beam'])
@@ -316,7 +325,7 @@ class Show:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1)
         self.bubble = bpy.context.object
         self.bubble.data.materials.append(bubble)
-        self.bubble.parent, self.bubble.location, self.bubble.scale = self.root, (0, -2.5, 4.5), (15.6, 27.5, 7.6)
+        self.bubble.parent, self.bubble.location, self.bubble.scale = self.root, *self.around()
         bpy.ops.object.shade_smooth()
 
     # ---------------------------------------------------------------- one frame
@@ -556,11 +565,11 @@ def main():
     parser.add_argument('--to', dest='last', type=int, default=round(tl.TOTAL * RATE) - 1)
     parser.add_argument('--at', type=float, nargs='*')
     parser.add_argument('--size', type=int, default=1080)
-    parser.add_argument('--cycles', type=int, help='render with Cycles at this many samples instead of Eevee')
+    parser.add_argument('--traced', type=int, help='render with Cycles at this many samples instead of Eevee')
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     wide = args.size * 16 // 9
-    scene = kit.renderer(wide, args.size, args.cycles, RATE) if args.cycles else kit.preview(wide, args.size, 8, RATE)
+    scene = kit.renderer(wide, args.size, args.traced, RATE) if args.traced else kit.preview(wide, args.size, 8, RATE)
     kit.bloom()
     begun = time.time()
     show = Show(args.stem, args.plan)
