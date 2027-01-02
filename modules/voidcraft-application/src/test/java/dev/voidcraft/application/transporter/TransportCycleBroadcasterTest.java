@@ -38,7 +38,9 @@ class TransportCycleBroadcasterTest {
 
     private final Map<ShipKey, WorldPoint> positions = new HashMap<>();
     private final List<Sent> sent = new ArrayList<>();
+    private final Map<ShipKey, Long> engineIds = new HashMap<>(Map.of(HOME, 901L, AWAY, 902L));
     private final TransportCycleBroadcaster broadcaster = new TransportCycleBroadcaster(new Directory(), new State(),
+            ship -> java.util.Optional.ofNullable(engineIds.get(ship)),
             (dimension, anchors, radius, event) -> sent.add(new Sent(dimension, anchors, radius, event)));
     private final TransportOperationId operation = new TransportOperationId(new UUID(1, 2), 3);
 
@@ -56,10 +58,10 @@ class TransportCycleBroadcasterTest {
         assertEquals(SPACE, start.dimension());
         assertEquals(0, start.event().sequenceTick());
         assertEquals(TransportCycleBroadcaster.AUDIENCE_METRES, start.radius());
-        assertEquals(new WorldPoint(102.5, 61, 2.5), start.event().legs().get(0).from().orElseThrow());
-        assertEquals(new WorldPoint(144.5, 59, 0.5), start.event().legs().get(0).to().orElseThrow());
-        assertEquals(List.of(start.event().legs().get(0).from().orElseThrow(),
-                start.event().legs().get(0).to().orElseThrow()), start.anchors());
+        assertEquals(new WorldPoint(102.5, 61, 2.5), start.event().legs().get(0).from().orElseThrow().at());
+        assertEquals(new WorldPoint(144.5, 59, 0.5), start.event().legs().get(0).to().orElseThrow().at());
+        assertEquals(List.of(start.event().legs().get(0).from().orElseThrow().at(),
+                start.event().legs().get(0).to().orElseThrow().at()), start.anchors());
 
         broadcaster.tick(1_001);
         assertEquals(1, sent.size(), "odd ticks send nothing");
@@ -69,7 +71,7 @@ class TransportCycleBroadcasterTest {
         Sent update = sent.get(1);
         assertEquals(TransportCycleEvent.Kind.UPDATE, update.event().kind());
         assertEquals(2, update.event().sequenceTick());
-        assertEquals(new WorldPoint(154.5, 59, 0.5), update.event().legs().get(0).to().orElseThrow(),
+        assertEquals(new WorldPoint(154.5, 59, 0.5), update.event().legs().get(0).to().orElseThrow().at(),
                 "the destination follows the moving deck");
 
         broadcaster.committed(operation, List.of(CREW), 1_032);
@@ -128,6 +130,65 @@ class TransportCycleBroadcasterTest {
                 HOME, new ModelPoint(8, 5, 12))), 10);
         broadcaster.tick(10 + TransportCycleBroadcaster.STALE_TICKS + 1);
         assertEquals(0, broadcaster.activeCount());
+    }
+
+    @Test
+    void aShipEndNamesHerByTheEngineIdAndHerDeckAWorldEndNamesNone() {
+        positions.put(HOME, new WorldPoint(100, 64, 0));
+        DimensionKey space = SPACE;
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW,
+                new dev.voidcraft.model.transporter.TransportAnchor.Ship(HOME, new ModelPoint(10.5, 5, 10.5)),
+                new dev.voidcraft.model.transporter.TransportAnchor.World(space, new WorldPoint(130.5, 64, 4.5)))),
+                1_000);
+        TransportCycleEvent.Leg leg = sent.get(0).event().legs().get(0);
+        TransportCycleEvent.End from = leg.from().orElseThrow();
+        assertEquals(new TransportCycleEvent.Deck(901L, 10.5, 5, 10.5), from.deck().orElseThrow(),
+                "the engine's id and the feet in her own model space");
+        assertEquals(new WorldPoint(102.5, 61, 2.5), from.at());
+        assertEquals(java.util.Optional.empty(), leg.to().orElseThrow().deck(), "the open world has no deck");
+        assertEquals(new WorldPoint(130.5, 64, 4.5), leg.to().orElseThrow().at());
+
+        positions.put(HOME, new WorldPoint(110, 66, 0));
+        broadcaster.tick(1_002);
+        TransportCycleEvent.End moved = sent.get(1).event().legs().get(0).from().orElseThrow();
+        assertEquals(new WorldPoint(112.5, 63, 2.5), moved.at(), "a moving ship's place follows her");
+        assertEquals(new TransportCycleEvent.Deck(901L, 10.5, 5, 10.5), moved.deck().orElseThrow(),
+                "and the deck does not move on her");
+    }
+
+    @Test
+    void aShipTheEngineCannotNameIsSentByHerPlaceAlone() {
+        positions.put(HOME, new WorldPoint(100, 64, 0));
+        engineIds.remove(HOME);
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10);
+        TransportCycleEvent.Leg leg = sent.get(0).event().legs().get(0);
+        assertEquals(java.util.Optional.empty(), leg.from().orElseThrow().deck());
+        assertEquals(new WorldPoint(100, 61, 0), leg.from().orElseThrow().at());
+    }
+
+    @Test
+    void everyEventAfterTheCommitSaysTheMoveWasMade() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10);
+        broadcaster.tick(12);
+        broadcaster.committed(operation, List.of(CREW), 42);
+        broadcaster.tick(50);
+        broadcaster.ended(operation, true, 60);
+        List<Boolean> committed = sent.stream().map(each -> each.event().committed()).toList();
+        assertEquals(List.of(false, false, true, true, true), committed,
+                "START, UPDATE, COMMIT, the UPDATE a late joiner first hears, COMPLETE");
+        assertEquals(40, sent.get(3).event().sequenceTick());
+    }
+
+    @Test
+    void anAbortIsNeverCommitted() {
+        positions.put(HOME, new WorldPoint(0, 64, 0));
+        broadcaster.started(operation, List.of(new TransportCycleListener.Leg(CREW, HOME, new ModelPoint(8, 5, 8),
+                HOME, new ModelPoint(8, 5, 12))), 10);
+        broadcaster.ended(operation, false, 20);
+        assertEquals(false, sent.get(sent.size() - 1).event().committed());
     }
 
     private record Sent(DimensionKey dimension, List<WorldPoint> anchors, double radius, TransportCycleEvent event) {

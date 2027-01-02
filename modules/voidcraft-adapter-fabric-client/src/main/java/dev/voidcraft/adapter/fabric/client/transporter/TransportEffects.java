@@ -190,7 +190,7 @@ public final class TransportEffects {
                 effect.committed = true;
                 if (level != null) {
                     for (TransportCycleEvent.Leg leg : effect.legs) {
-                        leg.from().ifPresent(at -> play(level, CombatCue.TRANSPORTER_TRANSFER, at));
+                        play(level, CombatCue.TRANSPORTER_TRANSFER, leg.from());
                     }
                 }
             }
@@ -202,7 +202,7 @@ public final class TransportEffects {
             case ABORT -> {
                 if (!effect.ended && level != null && !effect.committed) {
                     for (TransportCycleEvent.Leg leg : effect.legs) {
-                        leg.from().ifPresent(at -> play(level, CombatCue.TRANSPORTER_ABORT, at));
+                        play(level, CombatCue.TRANSPORTER_ABORT, leg.from());
                     }
                 }
                 effect.ended = true;
@@ -251,7 +251,7 @@ public final class TransportEffects {
                 for (TransportCycleEvent.Leg leg : effect.legs) {
                     boolean atDestination = cue == CombatCue.TRANSPORTER_MATERIALIZE
                             || cue == CombatCue.TRANSPORTER_COMPLETE;
-                    (atDestination ? leg.to() : leg.from()).ifPresent(at -> play(level, cue, at));
+                    play(level, cue, atDestination ? leg.to() : leg.from());
                 }
             }
             effect.lastCueTick = tick;
@@ -362,6 +362,10 @@ public final class TransportEffects {
         };
     }
 
+    private static void play(ClientLevel level, CombatCue cue, Optional<TransportCycleEvent.End> end) {
+        end.ifPresent(at -> play(level, cue, at.at()));
+    }
+
     private static void play(ClientLevel level, CombatCue cue, WorldPoint at) {
         CombatAudio.personal(cue, 1.0, 1.0f, AccessibilityHolder.get())
                 .ifPresent(play -> CombatAudioClient.play(level, play, at.x(), at.y(), at.z()));
@@ -405,7 +409,7 @@ public final class TransportEffects {
                 double anchor = TransportEffectTimeline.anchor(tick, effect.committed, effect.ended);
                 double angle = TransportEffectTimeline.ribbonAngle(tick, reducedMotion);
                 for (TransportCycleEvent.Leg leg : effect.legs) {
-                    leg.from().ifPresent(at -> {
+                    leg.from().map(TransportCycleEvent.End::at).ifPresent(at -> {
                         column(buffer, pose, camera, at, source, rgb);
                         edges(buffer, pose, camera, at, source, rgb);
                         if (ribbons > 0) {
@@ -413,7 +417,7 @@ public final class TransportEffects {
                         }
                         ring(buffer, pose, camera, at, ring, Math.min(1.0, source + 0.25 * gain), broken, rgb);
                     });
-                    leg.to().ifPresent(at -> {
+                    leg.to().map(TransportCycleEvent.End::at).ifPresent(at -> {
                         column(buffer, pose, camera, at, destination, rgb);
                         edges(buffer, pose, camera, at, destination, rgb);
                         disc(buffer, pose, camera, at, anchor * brightness, rgb);
@@ -684,7 +688,7 @@ public final class TransportEffects {
         private WorldPoint from(UUID passenger) {
             for (TransportCycleEvent.Leg leg : legs) {
                 if (leg.passenger().equals(passenger)) {
-                    return leg.from().orElse(null);
+                    return leg.from().map(TransportCycleEvent.End::at).orElse(null);
                 }
             }
             return null;
@@ -693,7 +697,7 @@ public final class TransportEffects {
         private WorldPoint to(UUID passenger) {
             for (TransportCycleEvent.Leg leg : legs) {
                 if (leg.passenger().equals(passenger)) {
-                    return leg.to().orElse(null);
+                    return leg.to().map(TransportCycleEvent.End::at).orElse(null);
                 }
             }
             return null;
@@ -702,11 +706,11 @@ public final class TransportEffects {
         private double distanceSquared(Vec3 eye) {
             double best = Double.MAX_VALUE;
             for (TransportCycleEvent.Leg leg : legs) {
-                for (Optional<WorldPoint> end : List.of(leg.from(), leg.to())) {
+                for (Optional<TransportCycleEvent.End> end : List.of(leg.from(), leg.to())) {
                     if (end.isPresent()) {
-                        double dx = end.get().x() - eye.x;
-                        double dy = end.get().y() - eye.y;
-                        double dz = end.get().z() - eye.z;
+                        double dx = end.get().at().x() - eye.x;
+                        double dy = end.get().at().y() - eye.y;
+                        double dz = end.get().at().z() - eye.z;
                         best = Math.min(best, dx * dx + dy * dy + dz * dz);
                     }
                 }
