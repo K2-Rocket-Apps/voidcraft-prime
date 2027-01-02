@@ -33,6 +33,8 @@ import org.lwjgl.glfw.GLFW;
 final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleMenu> implements FocusSurface {
 
     private static final long BOOT_MS = 700;
+    /** How long a newly told refusal glows. */
+    private static final long REFUSED_MS = 700;
 
     private final TractorConsoleSource source;
     private final TractorConsoleDesk desk = new TractorConsoleDesk();
@@ -40,6 +42,9 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
     private final long opened = Util.getMillis();
     private HoloLayout window;
     private TractorConsoleView view = TractorConsoleView.NO_SIGNAL;
+    /** The newest refusal this page has shown, and when it was told. */
+    private int refusal = -1;
+    private long refused = opened - REFUSED_MS;
 
     TractorHoloScreen(OperationsConsoleMenu menu, Inventory inventory, TractorConsoleSource source) {
         super(menu, inventory, TractorConsoleWords.say("title"));
@@ -74,6 +79,10 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
         window = HoloLayout.of(glass.getWidth(), glass.getHeight(), glass.getGuiScale());
         TractorConsoleLayout at = TractorConsoleLayout.of(window);
         view = desk.arrange(source.view(desk.group(), desk.emitter()), at.tilesShown());
+        if (view.refusal().isPresent() && view.refusalCount() != refusal) {
+            refusal = view.refusalCount();
+            refused = Util.getMillis();
+        }
         graphics.fill(0, 0, width, height, 0xFF02070D);
         graphics.flush();
         if (desk.full() && picture(graphics, new Box(0, 0, window.width(), window.height()))) {
@@ -90,7 +99,9 @@ final class TractorHoloScreen extends AbstractContainerScreen<OperationsConsoleM
         try {
             pen.alpha = config.motionReduced() ? 1.0 : Math.min(1.0, (now - opened) / (double) BOOT_MS);
             HoloInk ink = HoloInk.of(pen);
-            TractorHoloPage.draw(ink, window, view, (now - opened) / 1000.0, config.motionReduced(), x, y);
+            double flash = Math.max(0.0, 1.0 - (now - refused) / (double) REFUSED_MS);
+            TractorHoloPage.draw(ink, window, view, (now - opened) / 1000.0, flash * flash, config.motionReduced(),
+                    x, y);
             ShipAlertPresentation.Row alert = newestAlert(config);
             if (alert != null) {
                 TractorHoloPage.alert(ink, window, ShipAlertDrawing.rowText(alert), alert.colorArgb() & 0xFFFFFF);

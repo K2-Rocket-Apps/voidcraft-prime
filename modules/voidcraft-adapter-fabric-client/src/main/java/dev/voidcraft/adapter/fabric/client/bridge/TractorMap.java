@@ -117,14 +117,14 @@ final class TractorMap {
         ink.hair(x, y, fan[2 * steps + 2], fan[2 * steps + 3], TractorEmitterIcon.BLUE, cone.picked() ? 0.3 : 0.1);
     }
 
-    /** A dashed line to the ship that is picked and not held: blue if an emitter reaches her, amber if none. */
+    /** A dashed line to the ship that is picked and not held: in the colour of whether an emitter reaches her. */
     private static void aim(HoloInk ink, double ax, double ay, double[] to, int reaching) {
         double length = Math.hypot(to[0] - ax, to[1] - ay);
         for (double at = 8.0; at + 3.0 < length - 8.0; at += 6.0) {
             double u = at / length;
             double v = (at + 3.0) / length;
             ink.hair(ax + (to[0] - ax) * u, ay + (to[1] - ay) * u, ax + (to[0] - ax) * v, ay + (to[1] - ay) * v,
-                    reaching == 0 ? HoloPen.AMBER : TractorEmitterIcon.BLUE, 0.8);
+                    TractorAimCard.colour(reaching), 0.8);
         }
     }
 

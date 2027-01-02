@@ -92,12 +92,13 @@ final class TractorHoloPage {
 
     /**
      * @param t the clock, seconds
+     * @param flash 1 when a refusal was just told, falling to 0
      * @param calm whether the page holds still
      * @param mouseX where the mouse is, units
      * @param mouseY where it is
      */
-    static void draw(HoloInk ink, HoloLayout window, TractorConsoleView view, double t, boolean calm, double mouseX,
-            double mouseY) {
+    static void draw(HoloInk ink, HoloLayout window, TractorConsoleView view, double t, double flash, boolean calm,
+            double mouseX, double mouseY) {
         TractorConsoleLayout at = TractorConsoleLayout.of(window);
         double now = calm ? 0.0 : t;
         ink.normal();
@@ -117,7 +118,7 @@ final class TractorHoloPage {
                     HoloPen.DIM, Align.CENTRE, Size.TEXT);
         } else {
             groups(ink, at, view, now, calm, mouseX, mouseY);
-            card(ink, at.card(), view);
+            card(ink, at.card(), view, calm ? 0.0 : flash);
             tiles(ink, at, view, now, calm, mouseX, mouseY);
         }
         for (Key key : Key.values()) {
@@ -272,12 +273,12 @@ final class TractorHoloPage {
 
     // ------------------------------------------------------------------------------------------ the picked group
 
-    private static void card(HoloInk ink, Box box, TractorConsoleView view) {
+    private static void card(HoloInk ink, Box box, TractorConsoleView view, double flash) {
         Group group = view.pickedGroup().orElse(null);
         double x = box.x() + 8;
         double right = box.right() - 8;
         if (group == null && view.aimedAt().isPresent()) {
-            TractorAimCard.draw(ink, box, view, view.aimedAt().get());
+            TractorAimCard.draw(ink, box, view, view.aimedAt().get(), flash);
             return;
         }
         if (group == null) {
@@ -289,8 +290,8 @@ final class TractorHoloPage {
         ink.text(status, right, box.y() + 6, colour(group.status()), Align.RIGHT, Size.TEXT);
         double room = right - ink.width(status, Size.TEXT) - 8 - x;
         ink.text(ink.fit(group.target(), room, Size.TEXT), x, box.y() + 6, HoloPen.WHITE, Align.LEFT, Size.TEXT);
-        if (view.refusal().isPresent()) {
-            TractorAimCard.refused(ink, x, box.y() + 16, right - x, view.refusal().get(), Size.CAPTION);
+        if (view.refusal().isPresent() && view.refusalIsForPicked()) {
+            TractorAimCard.refused(ink, x, box.y() + 16, right - x, view.refusal().get(), Size.CAPTION, flash);
         } else {
             ink.text(TractorConsoleWords.linked(group), x, box.y() + 18, HoloPen.INK, Align.LEFT, Size.CAPTION);
             Component news = view.cameIn().isPresent() ? TractorConsoleWords.cameIn(view.cameIn().getAsInt())

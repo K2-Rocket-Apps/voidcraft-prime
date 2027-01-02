@@ -102,6 +102,17 @@ final class TractorConsoleSamples {
                 v.watching(), v.replay(), Optional.of(Component.literal(name)), reaching, refusal);
     }
 
+    /** The same page while the picked group holds another ship than the seat's designation. */
+    static TractorConsoleView otherHeld() {
+        TractorConsoleView v = towLine();
+        List<Group> groups = v.groups().stream().map(g -> new Group(g.number(), g.target(), g.mode(), g.linked(),
+                g.total(), g.force(), g.need(), g.strain(), g.heat(), g.status(), g.seconds(), g.members(), false))
+                .toList();
+        return new TractorConsoleView(v.level(), groups, v.group(), v.tiles(), v.tile(), v.page(), v.blips(),
+                v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(), v.lit(), v.signal(),
+                v.watching(), v.replay());
+    }
+
     /** A ship with emitters that hold no one. */
     static TractorConsoleView idle() {
         TractorConsoleView v = towLine();

@@ -23,7 +23,7 @@ class TractorHoloPageTest {
 
     private static InkRecorder draw(HoloLayout window, TractorConsoleView view, boolean calm) {
         InkRecorder ink = new InkRecorder(window.unit());
-        TractorHoloPage.draw(ink, window, view, 12.34, calm, -1, -1);
+        TractorHoloPage.draw(ink, window, view, 12.34, 0.0, calm, -1, -1);
         return ink;
     }
 
@@ -104,7 +104,7 @@ class TractorHoloPageTest {
         HoloLayout window = TractorConsoleLayoutTest.window(new int[] {1920, 1080, 3});
         List<List<String>> frames = Stream.of(1.0, 1.37, 9.9).map(t -> {
             InkRecorder ink = new InkRecorder(3);
-            TractorHoloPage.draw(ink, window, TractorConsoleSamples.towLine(), t, true, -1, -1);
+            TractorHoloPage.draw(ink, window, TractorConsoleSamples.towLine(), t, t, true, -1, -1);
             return ink.shapes;
         }).toList();
         assertEquals(frames.get(0), frames.get(1));
@@ -195,6 +195,18 @@ class TractorHoloPageTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    @DisplayName("a refusal is never written beside another ship that is held")
+    void refusalIsNotAnotherShips() {
+        HoloLayout window = TractorConsoleLayoutTest.window(new int[] {1920, 1080, 3});
+        for (Component refusal : refusals()) {
+            TractorConsoleView view = TractorConsoleSamples.aimed(TractorConsoleSamples.otherHeld(), "#88", 2,
+                    Optional.of(refusal));
+            assertTrue(draw(window, view, false).words.stream().noneMatch(
+                    w -> w.text().equals(EnglishWords.of(refusal))), EnglishWords.of(refusal));
         }
     }
 
