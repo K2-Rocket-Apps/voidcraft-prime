@@ -29,6 +29,11 @@ public interface DevScenarioControl {
         }
 
         @Override
+        public List<String> tractorFilms() {
+            return List.of("no scenarios are available on this server");
+        }
+
+        @Override
         public List<String> start(String id, DimensionKey dimension, WorldPoint origin, float yaw,
                 Optional<UUID> player, OptionalInt size) {
             throw new DevCommandException("no scenarios are available on this server");
@@ -120,6 +125,9 @@ public interface DevScenarioControl {
 
     /** @return every scenario's name */
     List<String> names();
+
+    /** @return the tractor films' lines to type, for {@code scenario tractor} alone */
+    List<String> tractorFilms();
 
     /**
      * @param id the scenario

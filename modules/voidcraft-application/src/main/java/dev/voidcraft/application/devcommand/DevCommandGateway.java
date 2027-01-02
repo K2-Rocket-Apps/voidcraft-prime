@@ -551,6 +551,13 @@ public interface DevCommandGateway {
     List<String> scenarioNames();
 
     /**
+     * The tractor films' lines to type, answered to {@code scenario tractor} with no film named.
+     *
+     * @return the lines
+     */
+    List<String> scenarioTractorFilms();
+
+    /**
      * Starts a developer scenario: it surveys an empty arena nearby, builds and crews its ships,
      * and fights its engagement through the production systems, announcing each beat.
      *
