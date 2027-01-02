@@ -258,6 +258,8 @@ final class ShipSchematicView implements AutoCloseable {
     private final List<int[]> tags = new ArrayList<>();
     /** How large the labels on the ship are written, against the game's own font: 1 is the font's own size. */
     private double ink = 1.0;
+    /** Whether the pinned alerts may take two fifths of the stage a side, so the longest is written whole. */
+    private boolean roomy;
 
     /** How much of the stage's top the console keeps for its own words, GUI pixels. */
     private int head;
@@ -1921,12 +1923,13 @@ final class ShipSchematicView implements AutoCloseable {
 
     /**
      * Writes the labels on the ship at a size of the console's own, for one that keeps its size when the game's GUI
-     * scale changes.
+     * scale changes, and gives the pinned alerts room for the longest of them.
      *
      * @param size the size against the game's font, 1 for the font's own
      */
     void writeLabelsAt(double size) {
         ink = size;
+        roomy = true;
     }
 
     /**
@@ -1979,7 +1982,7 @@ final class ShipSchematicView implements AutoCloseable {
         int bottom = Math.min(stage.bottom() - 4, frame.scene().reserveTop() - 2);
         List<CalloutLayout.Placed> placed = CalloutLayout.place(anchors, stage.x() + stage.width() / 2.0,
                 stage.y() + 4 + head, bottom, row);
-        int maxWidth = Math.max(60, Math.min(150, stage.width() / 3));
+        int maxWidth = roomy ? Math.max(60, stage.width() * 2 / 5) : Math.max(60, Math.min(150, stage.width() / 3));
         List<CalloutBox> boxes = new ArrayList<>();
         for (CalloutLayout.Placed place : placed) {
             SystemsDisplayCallouts.Callout callout = callouts.get(place.index());
