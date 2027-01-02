@@ -3,10 +3,8 @@ package dev.voidcraft.adapter.fabric.client.tractor.look;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
 import dev.voidcraft.adapter.fabric.client.tractor.TractorBeamClientState;
-import java.util.List;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -19,8 +17,6 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
  */
 public final class EmitterRenderer<T extends BlockEntity> implements BlockEntityRenderer<T> {
 
-    /** The end of each class's block name, by class; the standard one has none. */
-    private static final List<String> GRADES = List.of("_light", "", "_capital", "_supercapital", "_strategic");
     private static final int SEEN_FROM = 256;
 
     /** What the server says of an emitter now. */
@@ -43,12 +39,8 @@ public final class EmitterRenderer<T extends BlockEntity> implements BlockEntity
             return;
         }
         EmitterViews.see(emitter.getLevel(), emitter.getBlockPos(), state.getValue(BlockStateProperties.FACING),
-                grade(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath()), watch.told(emitter, partialTick),
-                poses, TractorBeamClientState.seconds(partialTick), AccessibilityHolder.get().flashReduced());
-    }
-
-    static int grade(String block) {
-        return Math.max(0, GRADES.indexOf(block.replaceFirst("^tractor_emitter", "")));
+                watch.told(emitter, partialTick), poses, TractorBeamClientState.seconds(partialTick),
+                AccessibilityHolder.get().flashReduced());
     }
 
     @Override
@@ -56,7 +48,7 @@ public final class EmitterRenderer<T extends BlockEntity> implements BlockEntity
         return SEEN_FROM;
     }
 
-    /** It is wider than its block. */
+    /** Its light reaches out of its block. */
     @Override
     public boolean shouldRenderOffScreen(T emitter) {
         return true;

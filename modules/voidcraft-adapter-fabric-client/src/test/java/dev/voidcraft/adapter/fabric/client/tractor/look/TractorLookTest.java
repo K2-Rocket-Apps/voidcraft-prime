@@ -11,6 +11,8 @@ import dev.voidcraft.model.tractor.TractorBeamPhase;
 import dev.voidcraft.model.tractor.TractorBeamSample;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;
+import java.util.Optional;
+import org.joml.Vector3d;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -76,5 +78,19 @@ class TractorLookTest {
         double left = BeamFilm.pieces(TractorMode.HOLD, 0.6, 0.0, false, 0.0).get(0).power();
         assertEquals(held * 1.3, left, 1e-9);
         assertEquals(1.3, BeamFilm.pieces(TractorMode.HOLD, 30.0, 0.0, false, 0.0).get(0).power(), 1e-6);
+    }
+
+    /**
+     * A beam whose emitter's metal is not drawn in this view (it is over 256 m off, or its block not in a drawn
+     * section) was still sized for the 4 blocks a standard emitter used to be drawn: up to four times as wide as the
+     * same beam a moment later, when the emitter came into the view.
+     */
+    @Test
+    void anEmitterNotDrawnInThisViewIsAsWideAsOneThatIs() {
+        EmitterViews.Root drawn = new EmitterViews.Root(new Vector3d(), 0.3, EmitterRoom.WIDTH);
+        assertEquals(EmitterRoom.WIDTH, TractorLook.emitterWidth(Optional.of(drawn)));
+        assertEquals(EmitterRoom.WIDTH, TractorLook.emitterWidth(Optional.empty()), "not drawn in this view");
+        assertEquals(BeamFilm.Width.of(TractorLook.emitterWidth(Optional.of(drawn)) / 4.0, 90.0, 60.0),
+                BeamFilm.Width.of(TractorLook.emitterWidth(Optional.empty()) / 4.0, 90.0, 60.0));
     }
 }
