@@ -175,6 +175,18 @@ public record CaptainHoloLayout(HoloLayout window, double gui, double dot, boole
                 Math.max(0, (int) Math.round(box.bottom() * gui) - y));
     }
 
+    /**
+     * How large the labels pinned to the ship are written, against the game's own font. They take whole pixels where
+     * the lettering around them is two pixels to a dot or more, a little smaller than it, so the longest still fits
+     * beside her; on a smaller window they are the lettering's own size.
+     *
+     * @return the size, 1 for the font's own
+     */
+    public double labels() {
+        double pixels = dot * window.unit();
+        return (pixels < 2.0 ? pixels : Math.floor(pixels + 0.02)) * gui / window.unit();
+    }
+
     /** @return the glass a page without the ship stands on: the Viewer's controls and the crew's roster */
     public Box desk() {
         int gap = u(dot, 3);

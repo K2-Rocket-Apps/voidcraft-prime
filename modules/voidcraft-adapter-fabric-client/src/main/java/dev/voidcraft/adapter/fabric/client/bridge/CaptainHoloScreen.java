@@ -131,7 +131,7 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         }
         shipLaid = page().hologram();
         // The labels on the ship keep the console's own size, as the chips and the card around her do.
-        schematic().writeLabelsAt(holo.dot() * holo.gui());
+        schematic().writeLabelsAt(holo.labels());
         return holo.display(shipLaid);
     }
 
