@@ -213,12 +213,14 @@ class TractorConsoleFeedTest {
         assertEquals(Role.CALLED, tile.role());
         assertEquals(90, tile.heat());
         assertFalse(tile.stayArmed());
-        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.tractor.fault.overstrained")),
-                tile.fault());
+        assertEquals(Optional.empty(), tile.fault(), "over, now that it charges again");
 
         Inputs noSamples = new Inputs(in.readiness(), List.of(), List.of(), Map.of(), Map.of(), Optional.empty(), 0);
         assertEquals(TractorEmitterPhase.COLD, TractorConsoleFeed.view(noSamples, OptionalInt.empty(),
                 OptionalInt.empty()).tiles().get(0).phase(), "without samples the report's own cycle");
+        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.tractor.fault.overstrained")),
+                TractorConsoleFeed.view(noSamples, OptionalInt.empty(), OptionalInt.empty()).tiles().get(0).fault(),
+                "an idle one says why it last let go");
     }
 
     @Test

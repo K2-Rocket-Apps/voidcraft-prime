@@ -7,7 +7,6 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Role;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Status;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
-import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorMode;
 import java.util.List;
 import java.util.Locale;
@@ -123,17 +122,7 @@ final class TractorConsoleWords {
             heat = dotted(role(tile.role()), heat);
         }
         Component first = dotted(say("emitter", tile.number()), state(tile));
-        // Why it last let go is over once it works again.
-        return tile.fault().isPresent() && !works(tile.phase()) ? List.of(first, heat, tile.fault().get())
-                : List.of(first, heat);
-    }
-
-    /** @return whether it is on its way to a hull or has one */
-    private static boolean works(TractorEmitterPhase phase) {
-        return switch (phase) {
-            case BOOTING, CHARGING, LATCHING, HOLDING -> true;
-            case OFFLINE, COLD, READY, WARM, CLOSING, TRIPPED, NO_POWER -> false;
-        };
+        return tile.fault().isPresent() ? List.of(first, heat, tile.fault().get()) : List.of(first, heat);
     }
 
     private static Component dotted(Component one, Component other) {

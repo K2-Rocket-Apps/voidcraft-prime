@@ -129,11 +129,23 @@ record TractorConsoleView(Level level, List<Group> groups, int group, List<Tile>
      * @param role what it is to its group
      * @param stayArmed its Stay armed switch
      * @param autoRelatch its Auto re-latch switch
-     * @param fault why it last let go or refused
+     * @param fault why it last let go or refused; over, and so not held, once it works again
      */
     record Tile(int number, int grade, TractorEmitterPhase phase, double progress, double seconds, boolean quick,
             boolean again, TractorMode mode, int strain, int heat, Role role, boolean stayArmed, boolean autoRelatch,
             Optional<Component> fault) {
+
+        Tile {
+            fault = works(phase) ? Optional.empty() : fault;
+        }
+
+        /** @return whether it is on its way to a hull or has one */
+        private static boolean works(TractorEmitterPhase phase) {
+            return switch (phase) {
+                case BOOTING, CHARGING, LATCHING, HOLDING -> true;
+                case OFFLINE, COLD, READY, WARM, CLOSING, TRIPPED, NO_POWER -> false;
+            };
+        }
     }
 
     /**

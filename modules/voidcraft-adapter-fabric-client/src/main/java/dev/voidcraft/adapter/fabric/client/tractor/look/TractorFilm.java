@@ -181,9 +181,7 @@ final class TractorFilm {
                     instead = Angle.FILM;
                 }
                 last = view(scene, shot, side, cut.age());
-                if (instead == Angle.FILM && !shows.test(last)) {
-                    instead = TractorShots.nearer(scene, shows);
-                }
+                instead = TractorShots.instead(instead, last, scene, shows, view -> sees(level, view));
                 if (instead != Angle.FILM) {
                     last = TractorShots.view(instead, scene);
                 }
