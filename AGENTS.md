@@ -170,9 +170,10 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
   (`SHIP_ENGINE_OUTSIDE_BINDING`, `SHIP_ENGINE_NAMESPACE`), and `ShipEngineBindingTest` and
   `ShipEngineBindingBytecodeTest` in `build-tools` prove they bite.
 
-- **Server tick profiler**. See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
+- **Server tick profiler and overlay** (`/vctps`). See [in-game controls, timing boundaries and access](docs/tps-profiler.md)
   and [the fleet benchmark and client smoke](verification/tps-profiler/README.md). Extend the
-  existing P0-P10 work markers when adding a new tick subsystem.
+  existing P0-P10 work markers when adding a new tick subsystem: a new `TickWork` also needs a place in
+  `SystemFamily` and a readable name, `voidcraft.tps.work.<name>`, in `en_us.json`.
 
 - **Repair drone navigation** (#803): [the runtime contract and live matrix](docs/drone-navigation.md) describes
   bounded planning, shape/world collision, retained jobs, traffic and console diagnostics. Use

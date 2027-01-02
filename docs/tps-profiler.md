@@ -1,41 +1,60 @@
-# In-game server tick diagnostics
+# The performance overlay
 
-Use this while flying to spot a slow tick, check which system used time, and compare ship costs.
-The display starts hidden on each connection. No external profiler or developer flag is needed.
+See what the server spends each tick on while you play: how much is Minecraft, how much is each Voidcraft system
+(power, ship collisions, sensors and every other one), and how much each ship costs, in milliseconds. A tick has
+50 ms. When the server needs longer than that, the game slows down.
 
-| Control | Result |
+Turn it on with `/vctps on`. It stays on for the next session until you turn it off.
+
+| Command | What it does |
 | --- | --- |
-| `/vctps on`, `/vctps off` | Show the saved layout or close the subscription. |
-| `/vctps status`, `/vctps graph` | Show the latest status or switch on the expanded display. |
-| `/vctps edit` | Drag the panel, snap near an edge, nudge with arrows or choose a corner. Change size, opacity, row count, span and compact mode. Apply saves the preview. Escape cancels. |
-| `/vctps` or `/vctps details` | Open the non-pausing dashboard. Switch between TPS, systems, ships and phases. Select a system to rank ships, or a ship to rank systems. Hover for call counts, active ticks and phases. |
-| `/vcadmin tps status` | Print a server-side reading and the public setting. |
-| `/vcadmin tps systems`, `ships`, `phases`, `ship <id>` | Open the corresponding dashboard. Testers with only the debug grant use `/vcprofile` and the same subcommands. |
+| `/vctps on`, `off`, `toggle` | Show or hide the overlay. |
+| `/vctps edit` | Arrange the overlay (below). |
+| `/vctps` | Open the dashboard (below). `/vctps details` is the same. |
+| `/vctps show <part>`, `hide <part>` | One part on or off: `rate`, `budget`, `graph`, `systems`, `ships`, `stats`. |
+| `/vctps reset` | Back to the first layout. |
+| `/vctps status` | One line in chat. |
+| `/vcadmin tps systems`, `ships`, `phases`, `ship <id>` | Open the dashboard there. `/vcadmin tps status` prints the server's own reading. Testers with only the debug grant use `/vcprofile` and the same words. |
 
-Both performance keys in Controls start unbound. F1 hides the gameplay HUD. Display preferences
-are versioned in `config/voidcraft-tps.txt` on the client. No server identities or samples persist.
-On invalid settings the client falls back to compact mode at the top right.
+Two keys in Controls, both unbound at first, show or hide the overlay and edit it. F1 hides it with the rest of the
+HUD, and it makes way for the F3 screen.
 
-## Reading a spike
+## What the overlay shows
 
-- The cyan series shows actual completed ticks per second. The header also gives 5 and 60 s
-  rates. Each uses monotonic elapsed time, including a tick that crosses the window boundary.
-  A stall lowers TPS. A catch-up burst can exceed 20. The clock still counts server ticks if
-  the simulation solves less frequently. The details show solves and server ticks separately.
-- Gold shows mean work milliseconds for the interval, with a 50 ms guide. Orange marks its
-  peak tick, green the selected work. The scale tops out at 100 ms. The summary reports the
-  exact interval peak, server-relative tick number and count exceeding 50 ms. Header MSPT is
-  the last completed tick. Quantiles and max are exact over the most recent minute, capped
-  at 1,200 samples. System rows show mean and peak ms per tick, followed by the fraction of
-  the nominal 50 ms budget. Hover for the fraction of the measured wall time.
-- Display spans of 10, 60 and 300 s use server timestamps. Missing intervals leave gaps.
-  Freeze holds the current page and chart together. Changing views or requesting a different
-  server page starts a fresh history. A stale feed is flagged after 3 s. Expiry at 12 s or
-  loss of permission clears even a frozen view.
-- A ship number is an opaque profiler alias. It follows the same ship incarnation through
-  consecutive active intervals. A reactivated or replaced ship may receive a different number.
-  Ships includes up to 256 tracked vessels, 12 rows per network page, plus overflow time.
-  Systems that did no work still appear. Page forward to see quieter systems.
+| Part | What it is |
+| --- | --- |
+| TPS and tick time | Ticks in the last second, and how long one takes. White is healthy. Amber is under 19 TPS or over 40 ms, red under 15 TPS or over 50 ms. |
+| Tick budget | The 50 ms as one bar: green is Minecraft, blue is Voidcraft, the rest is free. Under it, each in ms and as a percent of the tick. Minecraft includes Valkyrien Skies and other mods. |
+| Tick graph | One bar per tick, newest at the right, in the same two colours. A tick over 50 ms has a red cap. When there are more ticks than room, each bar is the worst of its group, so a spike always shows. |
+| Systems | The costliest systems. Pinned ones come first. "Everything else" is the Voidcraft time not listed, so the list adds up to the blue line. |
+| Ships | The costliest ships by name, and what each spends most on. |
+| Details | Typical tick, the slowest 5%, the worst, how many took over 50 ms, CPU time and Java cleanup, over the last minute. |
+
+Figures are averaged over about three seconds so they can be read. The graph is never averaged.
+
+## Arranging it
+
+`/vctps edit` shows the real overlay over the game. Drag it anywhere. It snaps to the edges and to the middle of the
+screen. Pull a corner or scroll over it to size it. The arrow keys move it one pixel, ten with Shift. The card beside
+it switches each part on or off and sets how many systems and ships are listed, how many seconds the graph holds, how
+dark the background is (down to none), whether values are ms, a percent of the tick or both, and whether systems are
+listed one by one or in groups. Changes show at once. Done keeps them. Escape puts everything back.
+
+The layout is saved on the client in `config/voidcraft-tps.txt`. A layout from the earlier version keeps its place,
+size and background. A file that cannot be read is ignored, and the first layout is used.
+
+## The dashboard
+
+`/vctps` opens the whole tick on one page. The game keeps running behind it.
+
+- **Systems** lists groups at the left and systems at the right, idle ones too. Click a system to see which ships it
+  ran for. Hover for how often it runs. Click the pin beside a system to keep it on the overlay at all times.
+- **Ships** lists the ships. Click one to see every system that ran for her.
+- **Phases** lists the steps of one tick in the order they run.
+- Point at the graph to read one tick. **Freeze** holds the page while you look.
+
+A system's own time can be more than its ships' together: work that serves every ship at once is listed as "Not for one
+ship".
 
 ## Access and limits
 
