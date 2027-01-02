@@ -812,7 +812,7 @@ as before, proved by warp's own tests. `WarpShots` and the warp shaders are not 
 1. **Time.** The film speeds up the reel six times, the push about three and the docking six. The game's real
    speeds are 2 m/s and 1 m/s, and the movie runs on the real rules. So the reel starts under the shot before it
    and the camera cuts across the dull middle. The movie is longer than 69 s, and nobody's ship moves faster than it can.
-2. **Emitter size.** In the film the Graviton is 4 blocks wide. In the game an emitter is one block. See question 1.
+2. **Emitter size.** In the film the Graviton is 4 blocks wide. In the game an emitter is one block, and is drawn so.
 3. **Warp arrival.** She can't really drop out of warp 47 m from another ship. She is placed there first, unseen,
    and the arrival picture plays over her: the same net and trail the warp movie uses.
 4. **The sky.** The game's own stars and planets, not the film's painted ones.
@@ -843,8 +843,7 @@ Steps 1 to 4 need only part one's state packet, so they can start beside the ser
 
 ### P10. Questions for him (default if he doesn't mind)
 
-1. **How big should the emitter look?** Default: a standard one is 4 blocks wide like the film when the hull round it
-   is flat and free, and shrinks to fit when it isn't. It still takes one block. Light 2, capital 5, supercapital 6,
-   strategic 7.
+1. **How big should the emitter look?** Answered 2 Jan: exactly its one block, every class, every ship. Sized by class and by the
+   free hull round them, emitters of one ship came out 1 to 7 blocks wide and covered her.
 2. **Replace the three old tractor sounds with the page's?** Default: yes.
 3. **Film music in the `=` movie?** Answered 30 Dec: no music, only the sound effects, all of them copied.
