@@ -152,11 +152,6 @@ final class LightTable implements AutoCloseable {
         return BridgeGlass.blend(accentRgb, alarmRgb, alarm * breath);
     }
 
-    /** Lets the next ship rise again: the console was opened anew, or stands another ship on the table. */
-    void clearTable() {
-        risenFrom = Double.NaN;
-    }
-
     /**
      * Starts a frame, inside {@link HologramRenderer#begin}.
      *
@@ -511,7 +506,9 @@ final class LightTable implements AutoCloseable {
             }
         }
         float[] projected = camera.projection();
-        shader.safeGetUniform("Style").set(pixel, accessibility.motionReduced() ? 0.0f : 1.0f,
+        // A collapsed face's cells switch hard on and off, so reduced flashing holds the whole bubble steady too.
+        boolean steady = accessibility.motionReduced() || accessibility.flashReduced();
+        shader.safeGetUniform("Style").set(pixel, steady ? 0.0f : 1.0f,
                 (float) (seconds % 3600.0), (float) (0.10 + 0.34 * weight));
         shader.safeGetUniform("Eye").set(eye);
         shader.safeGetUniform("Orbit").set(orbit);

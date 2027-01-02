@@ -81,8 +81,22 @@ final class CaptainHoloPage {
      * @param name the station
      * @param value what it reports
      * @param state how that stands
+     * @param crew who is at it, in words
+     * @param seat how the seat stands
      */
-    record Station(Component name, Component value, ConsoleState state) {
+    record Station(Component name, Component value, ConsoleState state, Component crew, Seat seat) {
+    }
+
+    /** A station's seat, as the mark before its name shows it. */
+    enum Seat {
+        /** Someone is at it: a solid mark. */
+        TAKEN,
+        /** Someone's seat there is suspended: a solid mark in the warning colour. */
+        SUSPENDED,
+        /** Nobody is: a hollow one. */
+        EMPTY,
+        /** Not known here: none. */
+        UNKNOWN
     }
 
     /**
@@ -486,7 +500,7 @@ final class CaptainHoloPage {
                 return;
             }
             heading(Component.translatable("voidcraft.captain.holo.stations"));
-            double tall = Math.max(13, Math.min(18, (bottom - y) / k / stations.size() - 2));
+            double tall = Math.max(13, Math.min(22, (bottom - y) / k / stations.size() - 2));
             for (Station station : stations) {
                 if (!room(tall * k)) {
                     continue;
@@ -496,8 +510,21 @@ final class CaptainHoloPage {
                     int edge = station.state() == ConsoleState.NORMAL ? 0x2F7F9C : rgb;
                     g.paint(x, y, width, tall * k, 4, edge, 0x123140, 0x081722, .96, .55, .8);
                     String name = plain(station.name()).toUpperCase(Locale.ROOT);
-                    double used = (BridgeGlass.length(name) + 10) * k;
-                    g.text(name, x + 5 * k, y + tall * .5 * k, width * .6, PALE_GOLD);
+                    double used = (BridgeGlass.length(name) + 17) * k;
+                    // The seat's own word goes under the name where the plate is tall enough for both.
+                    boolean both = tall >= 20;
+                    double middle = y + tall * (both ? .34 : .5) * k;
+                    int mark = station.seat() == Seat.SUSPENDED ? stateRgb(ConsoleState.WARNING) : PALE_GOLD;
+                    if (station.seat() == Seat.EMPTY) {
+                        g.p.ring(x + 7 * k, middle, 2 * k, BridgeGlass.DIM, .9, .7 * k);
+                    } else if (station.seat() != Seat.UNKNOWN) {
+                        g.fill(x + 5 * k, middle - 2 * k, 4 * k, 4 * k, mark, 1);
+                    }
+                    g.text(name, x + 12 * k, middle, width * .6, PALE_GOLD);
+                    if (both) {
+                        g.print(plain(station.crew()), x + 12 * k, y + tall * .74 * k, width * .5, .8,
+                                station.seat() == Seat.SUSPENDED ? mark : BridgeGlass.DIM, 0);
+                    }
                     g.right(plain(station.value()), x + width - 5 * k, y + tall * .5 * k,
                             Math.max(20 * k, width - used - 5 * k), rgb);
                 });
@@ -608,6 +635,22 @@ final class CaptainHoloPage {
                         live.test(key));
             }
         });
+    }
+
+    /**
+     * @param lines how many lines
+     * @return how much of the stage's foot they take, dots
+     */
+    static double footDots(int lines) {
+        return lines == 0 ? 0 : 2 + lines * 10;
+    }
+
+    /**
+     * @param lines how many lines
+     * @return how much of its head they take, dots
+     */
+    static double headDots(int lines) {
+        return lines == 0 ? 0 : 2 + lines * 14;
     }
 
     /**

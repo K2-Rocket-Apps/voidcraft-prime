@@ -21,6 +21,7 @@ import dev.voidcraft.client.schematic.CaptainPage;
 import dev.voidcraft.client.schematic.CaptainStationReport;
 import dev.voidcraft.client.schematic.SensorFitReport;
 import dev.voidcraft.client.schematic.SystemsDisplayChips;
+import dev.voidcraft.client.schematic.StageFooter;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout.Rect;
 import dev.voidcraft.client.schematic.SystemsDisplayLayout;
 import dev.voidcraft.client.schematic.SystemsDisplayMode;
@@ -149,16 +150,6 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
     @Override
     void placeDroneKey(HoloButton key) {
         addWidget(key);
-    }
-
-    /** @return where everything goes, in the holo consoles' units */
-    CaptainHoloLayout holo() {
-        return holo;
-    }
-
-    /** @return whether the full view is on; it shows only on the pages with the ship */
-    boolean fullView() {
-        return full;
     }
 
     // ------------------------------------------------------------------------------------------ the foot row
@@ -463,13 +454,34 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         List<CaptainHoloPage.Station> stations = new ArrayList<>();
         for (CaptainStationReport.Row row : stationReport().rows()) {
             stations.add(new CaptainHoloPage.Station(Component.translatable(row.nameKey()),
-                    TacticalConsolePanel.componentOf(row.value()), row.state()));
+                    TacticalConsolePanel.componentOf(row.value()), row.state(),
+                    Component.translatable(row.crew().key()), switch (row.crew()) {
+                        case AT_CONTROLS, MANNED -> CaptainHoloPage.Seat.TAKEN;
+                        case SUSPENDED -> CaptainHoloPage.Seat.SUSPENDED;
+                        case UNMANNED -> CaptainHoloPage.Seat.EMPTY;
+                        case NOT_LISTED, NO_REPORT -> CaptainHoloPage.Seat.UNKNOWN;
+                    }));
         }
         return stations;
     }
 
+    /** The ship's labels and pinned alerts keep clear of what this console itself writes on the stage. */
+    @Override
+    Footer footer(int cutDeck) {
+        Footer footer = super.footer(cutDeck);
+        double dot = holo.dot() * holo.gui();
+        Rect stage = holo.display(shipLaid).stage();
+        schematic().keepTop((int) Math.ceil(CaptainHoloPage.headDots(environmentLines().size()) * dot));
+        int top = stage.bottom() - (int) Math.ceil(CaptainHoloPage.footDots(footLines(footer).size()) * dot);
+        return new Footer(footer.note(), footer.deck(), footer.hint(), new StageFooter(footer.placed().lines(), top));
+    }
+
     @Override
     void drawFooter(GuiGraphics graphics, Footer footer) {
+        look.stageFoot(footLines(footer));
+    }
+
+    private static List<CaptainHoloPage.Line> footLines(Footer footer) {
         List<CaptainHoloPage.Line> lines = new ArrayList<>();
         if (footer.hint() != null && footer.note() == null && footer.deck() == null) {
             lines.add(new CaptainHoloPage.Line(Component.translatable("voidcraft.captain.holo.hint"), BridgeGlass.DIM));
@@ -480,7 +492,7 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
         if (footer.deck() != null) {
             lines.add(new CaptainHoloPage.Line(footer.deck(), CaptainHoloPage.GOLD));
         }
-        look.stageFoot(lines);
+        return lines;
     }
 
     @Override
@@ -535,7 +547,17 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
 
     @Override
     void drawEnvironmentLines(GuiGraphics graphics) {
+        List<CaptainHoloPage.Line> lines = environmentLines();
+        if (!lines.isEmpty()) {
+            look.stageHead(lines);
+        }
+    }
+
+    private List<CaptainHoloPage.Line> environmentLines() {
         List<CaptainHoloPage.Line> lines = new ArrayList<>();
+        if (!page().hologram()) {
+            return lines;
+        }
         WarpVisuals warp = WarpClient.visuals();
         if (warp.strip(System.nanoTime())) {
             lines.add(new CaptainHoloPage.Line(
@@ -550,8 +572,6 @@ class CaptainHoloScreen extends CaptainConsoleScreen {
                                 line.severity() >= 3 ? 0xFF4040 : line.severity() >= 1 ? 0xFFB000 : WARP_RGB));
                     }
                 }));
-        if (!lines.isEmpty() && page().hologram()) {
-            look.stageHead(lines);
-        }
+        return lines;
     }
 }

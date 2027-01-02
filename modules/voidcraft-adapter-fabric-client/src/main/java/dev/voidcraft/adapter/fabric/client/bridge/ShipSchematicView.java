@@ -258,6 +258,9 @@ final class ShipSchematicView implements AutoCloseable {
     private final List<int[]> tags = new ArrayList<>();
     /** How large the labels on the ship are written, against the game's own font: 1 is the font's own size. */
     private double ink = 1.0;
+
+    /** How much of the stage's top the console keeps for its own words, GUI pixels. */
+    private int head;
     private final double[][] scratch = new double[SCRATCH_SLOTS][3];
     private final double[][] capCorners = new double[4][3];
     private final double[] capFacing = new double[4];
@@ -409,6 +412,9 @@ final class ShipSchematicView implements AutoCloseable {
         pruneFlashes(scene.seconds());
         if (scene.reserveTop() < stage.bottom()) {
             tags.add(new int[] {stage.x(), scene.reserveTop(), stage.right(), stage.bottom()});
+        }
+        if (head > 0) {
+            tags.add(new int[] {stage.x(), stage.y(), stage.right(), stage.y() + head});
         }
 
         graphics.enableScissor(viewport.x(), viewport.y(), viewport.right(), viewport.bottom());
@@ -1923,6 +1929,15 @@ final class ShipSchematicView implements AutoCloseable {
         ink = size;
     }
 
+    /**
+     * Keeps the top of the stage clear of the ship's labels and pinned alerts, for a console that writes there.
+     *
+     * @param pixels how much of it, GUI pixels, 0 for none
+     */
+    void keepTop(int pixels) {
+        head = Math.max(0, pixels);
+    }
+
     /** @return that many of the font's own pixels at the size the labels are written */
     private int inked(int pixels) {
         return (int) Math.ceil(pixels * ink);
@@ -1963,7 +1978,7 @@ final class ShipSchematicView implements AutoCloseable {
         int row = inked(12);
         int bottom = Math.min(stage.bottom() - 4, frame.scene().reserveTop() - 2);
         List<CalloutLayout.Placed> placed = CalloutLayout.place(anchors, stage.x() + stage.width() / 2.0,
-                stage.y() + 4, bottom, row);
+                stage.y() + 4 + head, bottom, row);
         int maxWidth = Math.max(60, Math.min(150, stage.width() / 3));
         List<CalloutBox> boxes = new ArrayList<>();
         for (CalloutLayout.Placed place : placed) {
