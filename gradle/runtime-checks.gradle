@@ -81,6 +81,12 @@ tasks.matching { it.name == "runServer" || it.name == "runClient" }.configureEac
         if (!tacticalLayout.isEmpty()) {
             it.jvmArgs("-Dvoidcraft.tactical.layout=" + tacticalLayout)
         }
+        // `-Dvoidcraft.captain.layout=holo` opens the Captain's second console in place of the Master Systems
+        // Display (CaptainLayoutMode), so a run can start on it without pressing H.
+        String captainLayout = System.getProperty("voidcraft.captain.layout", "").trim()
+        if (!captainLayout.isEmpty()) {
+            it.jvmArgs("-Dvoidcraft.captain.layout=" + captainLayout)
+        }
         // Tractor v2: `-Dvoidcraft.tractor.layout=classic` opens ADR-0119's Operations screen in place of the Tractor
         // console, for one release, for anything that still clicks the old screen by position.
         String tractorLayout = System.getProperty("voidcraft.tractor.layout", "").trim()

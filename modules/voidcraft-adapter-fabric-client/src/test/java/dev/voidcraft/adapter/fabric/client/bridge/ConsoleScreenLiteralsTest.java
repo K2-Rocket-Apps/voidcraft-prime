@@ -59,6 +59,9 @@ class ConsoleScreenLiteralsTest {
                     + "/bridge/ScienceConsoleScreen.java",
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
                     + "/bridge/CaptainConsoleScreen.java",
+            // The Captain's second console, which draws the same display in the holo consoles' look.
+            "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
+                    + "/bridge/CaptainHoloScreen.java",
             // ADR-0061's whole-ship systems display: the view that draws the schematic, and the pure
             // presentation it and the Captain's screen draw from.
             "modules/voidcraft-adapter-fabric-client/src/main/java/dev/voidcraft/adapter/fabric/client"
