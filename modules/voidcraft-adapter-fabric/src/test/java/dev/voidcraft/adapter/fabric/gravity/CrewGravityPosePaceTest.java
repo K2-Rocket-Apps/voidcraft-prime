@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.gravity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.voidcraft.model.space.ModelPoint;
@@ -50,6 +51,50 @@ class CrewGravityPosePaceTest {
         pace.reset();
         assertTrue(pace.due(new CrewGravityPosePacket.Pose(7L, new ModelPoint(1, 130, 4), 1), 600, 66, 40_000, 3),
                 "after a release the first report goes at once");
+    }
+
+    @Test
+    void aClickIsToldTheCurrentPoseAtOnceBetweenTheKeptReports() {
+        // chasestage follow-up, 2027-01-01: a click the tick after a kept report, and the tick after that, is each told
+        // the pose at once, not when the keep comes round.
+        CrewGravityPosePacket.Pace pace = new CrewGravityPosePacket.Pace();
+        assertTrue(pace.due(pose(4, 0), 600, 66, 40_000, 0));
+        assertTrue(pace.dueBeforeAction(pose(4, 0), 600, 66, 40_000, 1));
+        assertTrue(pace.dueBeforeAction(pose(4, 0), 600, 66, 40_000, 2));
+        assertFalse(pace.due(pose(4, 0), 600, 66, 40_000, 2), "the click's report is this tick's report");
+    }
+
+    @Test
+    void holdingAButtonIsToldOnceATickAtMost() {
+        // Held use or breaking a block sends a packet most ticks, some ticks two; never more than one report a tick.
+        CrewGravityPosePacket.Pace pace = new CrewGravityPosePacket.Pace();
+        int sent = 0;
+        for (int t = 0; t < 60; t++) {
+            for (int press = 0; press < 3; press++) {
+                sent += pace.dueBeforeAction(pose(4, 0), 600, 66, 40_000, t) ? 1 : 0;
+            }
+            sent += pace.due(pose(4, 0), 600, 66, 40_000, t) ? 1 : 0;
+        }
+        assertEquals(60, sent);
+    }
+
+    @Test
+    void walkingWhileHoldingAButtonIsStillOnceATick() {
+        CrewGravityPosePacket.Pace pace = new CrewGravityPosePacket.Pace();
+        int sent = 0;
+        for (int t = 0; t < 60; t++) {
+            sent += pace.dueBeforeAction(pose(t * 0.1, 0), 600, 66, 40_000, t) ? 1 : 0;
+            sent += pace.due(pose(t * 0.1 + 0.05, 0), 600, 66, 40_000, t) ? 1 : 0;
+        }
+        assertEquals(60, sent);
+    }
+
+    @Test
+    void aServerMoveIsToldAtOnceEvenInATickAlreadyReported() {
+        CrewGravityPosePacket.Pace pace = new CrewGravityPosePacket.Pace();
+        assertTrue(pace.dueBeforeAction(pose(4, 0), 600, 66, 40_000, 5));
+        assertTrue(pace.due(pose(4, 1), 600, 66, 40_000, 5), "the move count is the server's, and it changed");
+        assertFalse(pace.dueBeforeAction(pose(4, 1), 600, 66, 40_000, 5));
     }
 
     @Test

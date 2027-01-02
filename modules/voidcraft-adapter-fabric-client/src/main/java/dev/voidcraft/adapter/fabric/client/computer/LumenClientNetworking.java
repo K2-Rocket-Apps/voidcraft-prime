@@ -74,6 +74,8 @@ final class LumenClientNetworking {
         buf.writeByteArray(bytes);
         if (request instanceof LumenRequest.Call call) {
             dev.voidcraft.adapter.fabric.client.seat.FighterFlightInput.computerOrder(call.tool());
+            // The server picks the console a held player attends by their reach: their feet go just ahead.
+            dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient.beforeAction();
         }
         ClientPlayNetworking.send(LumenChannels.REQUEST, buf);
         return true;
