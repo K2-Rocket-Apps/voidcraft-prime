@@ -11,7 +11,7 @@ writes what was measured to `summary.txt`.
 `RINGS`, `ROOKIE`, `VETERAN`, `ACE` or `WAVES`.
 
 It copies the tour into the client's sources for the run and takes it out again. Run nothing else under Gradle
-meanwhile. Needs Xvfb, ffmpeg and `python-xlib`; Linux only (the mod itself has nothing that depends on the system).
+meanwhile. Needs Xvfb, ffmpeg and the X11 and XTest libraries; Linux only (the mod itself has nothing that depends on the system).
 
 What it proves: she can be seated, flown and fought in every style; the drawn flight stays with the server's (`told`
 beside `speed`); how far the real hull is from where she is drawn (`hullOff`). What it does not: the frame rate. The
