@@ -2,7 +2,7 @@ package dev.voidcraft.diagnostics.profile;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.contract.profile.ProfileView;
 import dev.voidcraft.contract.profile.ProfileRequest;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 class ProfileWatchTest {
     private final ProfileWatch watchers = new ProfileWatch();
     private final UUID id = new UUID(12, 54);
-    private final ProfileRequest detail = new ProfileRequest(ProfilePage.SYSTEMS, 0, 0);
-    private final ProfileRequest summary = new ProfileRequest(ProfilePage.SUMMARY, 0, 0);
+    private final ProfileRequest detail = ProfileRequest.of(ProfileView.OVERVIEW);
+    private final ProfileRequest summary = ProfileRequest.of(ProfileView.SUMMARY);
 
     @Test
     void permissionsAreCheckedAtSubscribeAndDeliveryAndNothingSurvivesRevocation() {
@@ -42,7 +42,7 @@ class ProfileWatchTest {
     @Test
     void togglingAndDenialDoNotBypassTheRequestLimit() {
         assertTrue(watchers.request(id, detail, true, true, 0));
-        assertTrue(watchers.request(id, ProfileRequest.of(ProfilePage.OFF), true, true, 1));
+        assertTrue(watchers.request(id, ProfileRequest.of(ProfileView.OFF), true, true, 1));
         assertFalse(watchers.request(id, detail, true, true, 2));
         assertFalse(watchers.request(id, detail, false, true, 1_000_000_000L));
         assertFalse(watchers.request(id, detail, true, true, 1_000_000_001L));

@@ -3,6 +3,7 @@ package dev.voidcraft.adapter.vs.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.voidcraft.adapter.vs.VsDepartureWatch;
+import dev.voidcraft.adapter.vs.profile.VsServerWork;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,10 +29,15 @@ abstract class VsDepartureWatchMixin {
         if (tasks.isEmpty() || !VsDepartureWatch.any()) {
             return tasks;
         }
-        SortedSet<VsiChunkUnwatchTask> now = new TreeSet<>(tasks);
-        // One that has been deleted is told of only once, so she is never held.
-        now.removeIf(task -> VsDepartureWatch.holds(task.getShip().getId())
-                && world.getAllShips().getById(task.getShip().getId()) != null);
-        return now;
+        VsServerWork.voidcraftEnter();
+        try {
+            SortedSet<VsiChunkUnwatchTask> now = new TreeSet<>(tasks);
+            // One that has been deleted is told of only once, so she is never held.
+            now.removeIf(task -> VsDepartureWatch.holds(task.getShip().getId())
+                    && world.getAllShips().getById(task.getShip().getId()) != null);
+            return now;
+        } finally {
+            VsServerWork.voidcraftLeave();
+        }
     }
 }

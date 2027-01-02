@@ -3,10 +3,12 @@ package dev.voidcraft.bootstrap.engine.vs;
 import dev.voidcraft.adapter.vs.AssemblerAttribution;
 import dev.voidcraft.adapter.vs.VsServerSettings;
 import dev.voidcraft.adapter.vs.VsShipAdapter;
+import dev.voidcraft.adapter.vs.profile.VsServerWork;
 import dev.voidcraft.bootstrap.engine.AssemblyWatch;
 import dev.voidcraft.bootstrap.engine.ShipEngine;
 import dev.voidcraft.bootstrap.engine.ShipLoadDistances;
 import dev.voidcraft.bootstrap.engine.ShipWorld;
+import dev.voidcraft.model.profile.EngineProbe;
 import java.io.InputStream;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +28,11 @@ public final class VsShipEngine implements ShipEngine {
     @Override
     public ShipWorld attachTo(MinecraftServer server, boolean worldResidency, boolean flightProbe) {
         return new VsShipWorld(server, VsShipAdapter.attachTo(server, worldResidency, flightProbe));
+    }
+
+    @Override
+    public void profile(EngineProbe probe) {
+        VsServerWork.observe(probe);
     }
 
     @Override

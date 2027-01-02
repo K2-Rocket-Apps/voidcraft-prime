@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs;
 
 import dev.voidcraft.adapter.vs.mixin.ServerLevelEntityGetterAccessor;
+import dev.voidcraft.adapter.vs.profile.VsServerWork;
 import dev.voidcraft.domain.bridge.ShipPhysicsBridge;
 import dev.voidcraft.domain.collision.CollisionStepRing;
 import dev.voidcraft.domain.atmosphere.DecompressionEntityPort;
@@ -549,10 +550,23 @@ public final class VsShipAdapter {
         // stopRuntime already applies to BridgeStationBridge and DevCommandBridge.
         adapter.physTickRegistration = ValkyrienSkies.api().getPhysTickEvent().on((event, handler) ->
                 adapter.onPhysicsTick(event.getWorld(), event.getDelta()));
-        adapter.shipLoadRegistration = ValkyrienSkies.api().getShipLoadEvent().on((event, handler) ->
-                adapter.protectLoadedCapital(event.getShip()));
-        adapter.shipFrameRegistration = ValkyrienSkies.api().getTickEndEvent().on((event, handler) ->
-                adapter.protectCapitalFrames(event.getWorld()));
+        // Both run inside the engine's own tick work on the server thread; the tick overlay counts them as Voidcraft's.
+        adapter.shipLoadRegistration = ValkyrienSkies.api().getShipLoadEvent().on((event, handler) -> {
+            VsServerWork.voidcraftEnter();
+            try {
+                adapter.protectLoadedCapital(event.getShip());
+            } finally {
+                VsServerWork.voidcraftLeave();
+            }
+        });
+        adapter.shipFrameRegistration = ValkyrienSkies.api().getTickEndEvent().on((event, handler) -> {
+            VsServerWork.voidcraftEnter();
+            try {
+                adapter.protectCapitalFrames(event.getWorld());
+            } finally {
+                VsServerWork.voidcraftLeave();
+            }
+        });
         ServerLifecycleEvents.SERVER_STOPPING.register(stoppingServer -> {
             if (stoppingServer == server) {
                 ACTIVE_BY_SERVER.remove(server);

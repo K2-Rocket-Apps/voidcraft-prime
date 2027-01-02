@@ -63,29 +63,23 @@ VOIDCRAFT_TPS_BENCH=1 ./gradlew :test --tests '*ProfileAttributionTest' --rerun-
 
 On Windows, run `.\verification\tps-profiler\smoke.ps1` from the repository root. This compiles
 a separate client-only fixture, creates an isolated world with developer commands solely to stage
-a four-vessel fleet, hides its window and captures a public graph, settings preview, authorized
-systems, ships, one ship, a selected system and revoked access. Inspect the PNGs in the reported
-run directory. The marker means all seven captures completed. Visual inspection remains separate.
+a four-vessel fleet and hides its window. It drives the overlay, its editor and the dashboard as a
+viewer would, checks what they do and takes fifteen pictures. A failed check is kept until the end,
+so one run shows every problem. `tps-pass.txt` in the run directory means every check passed and
+every picture was taken. Looking at the pictures in its `screenshots` directory remains separate.
 The fixture is absent from the shipped mod.
 
-### Integrated smoke result
+| Pictures | What they show | What is checked |
+| --- | --- | --- |
+| 01 | The overlay without access: the dial, the graph and why there is no more | No system or ship is sent |
+| 02, 03 | The overlay with access at GUI scales 2 and 3 | The systems add up to Voidcraft's time and the parts to the tick, every ship has a name, the costliest system is first, VS2's time is measured |
+| 04, 05, 14 | The editor, also at GUI scale 4 (which a 1280 by 800 window caps at 3) | Dragging, sizing and the switches act at once, Escape restores, Done saves to disk |
+| 06, 07, 08 | Single systems instead of groups, no background, and only the dial with its shares | |
+| 09 to 13 | The dashboard: systems, one group and one system of it, ships, steps, and a small window | As many ships are listed as are loaded, and no name twice |
+| 15 | After the grant is removed | Systems and ships are cleared |
 
-The Windows integrated-client run completed all seven captures on Minecraft 1.20.1. The
-first empty-world trial established the aggregate and permission paths. A subsequent attempt
-exposed the ship picker, so the fixture now names its flagship explicitly. The final run staged
-`/voidcraftdev scenario fleet ship endeavour 3`. Observations from separate live samples follow.
-
-| Capture | Observed |
-| --- | --- |
-| graph, editor | TPS and MSPT with a compact graph footprint, draggable settings preview and no unused detail rows |
-| systems | Four ships and timed systems, including a 10.761 ms propulsion peak |
-| ships | Four ranked rows with 3.46 ms measured ship time in total, top row 2.140 ms |
-| single-ship | Ship 1 listed sensors first, followed by power and transporter |
-| selected-system | Selecting sensors ranked all four ships, 0.24 ms in the selected system including shared work |
-| revoked | Removing the debug grant cleared the graph and all rows and showed access denied |
-
-The integrated test uses one local player and real server permission callbacks, first denied,
-then granted and then revoked. It does not exercise two simultaneous dedicated-server clients.
+The test uses one local player and real server permission callbacks, first denied, then granted and
+then revoked. It does not exercise two simultaneous dedicated-server clients.
 
 ## Fleet cost
 

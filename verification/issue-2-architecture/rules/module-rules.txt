@@ -298,20 +298,28 @@ permit voidcraft-adapter-vs        org.valkyrienskies.core.impl.config.VSCoreCon
 # from the jar's mixin configs and name neither class). They go when Valkyrien Skies goes, with the shortcut.
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixin.feature.tick_ship_chunks.MixinChunkMap
 permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixin.server.world.MixinChunkMap
+# The tick overlay (docs/tps-profiler.md, "Measurement boundary"): VsTickWeaver marks the calls to Valkyrien Skies 2's
+# four server-tick hooks, which Mixin merged into MinecraftServer and ServerLevel and tagged with these two mixins'
+# names (VsTickWeaving compares them as strings and loads neither). VsTickWeavingTest pins the hooks against 2.4.11, and
+# EngineTickMarksRegistrationTest the real weave. They go when Valkyrien Skies goes.
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixin.server.MixinMinecraftServer
+permit voidcraft-adapter-vs        org.valkyrienskies.mod.mixin.server.world.MixinServerLevel
 # A VS type may never appear in an adapter's public or protected signature: a
 # raw VS object returned to a caller moves VS operations outside the adapter
 # without any module naming a VS package.
 signature-forbid * org.valkyrienskies         VS_IN_PUBLIC_SIGNATURE
 # The composition root may build on the ship engine's adapter, but only one small package of it may know which engine
 # that is. Every other class there asks dev.voidcraft.bootstrap.engine for its ships, so another engine is a second
-# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The three
-# mixin configs are here because the mod ships the adapter's mixins from this module's resources. The second and third
-# are not required, each holding the adapter's mixins that may fail to apply beside another mod: the unload pace, and
-# the spawn check's shortcut and its invoker.
+# binding rather than an edit to every hook. The first prefix covers the adapter's client half too. The four
+# mixin configs are here because the mod ships the adapter's mixins from this module's resources. The last three
+# are not required, each holding the adapter's mixins that may fail to apply beside another mod: the unload pace,
+# the spawn check's shortcut and its invoker, and the tick overlay's marks round the engine's server-tick hooks (the
+# config names the adapter's plugin that places them).
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.unload-pace.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.spawn-check.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
+confine voidcraft-bootstrap dev.voidcraft.adapter.vs src/main/resources/voidcraft.engine-tick.mixins.json SHIP_ENGINE_OUTSIDE_BINDING
 # Only the selector class names the binding, and the binding's own classes name each other.
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.ShipEngines SHIP_ENGINE_OUTSIDE_BINDING
 confine voidcraft-bootstrap dev.voidcraft.bootstrap.engine.vs dev.voidcraft.bootstrap.engine.vs SHIP_ENGINE_OUTSIDE_BINDING

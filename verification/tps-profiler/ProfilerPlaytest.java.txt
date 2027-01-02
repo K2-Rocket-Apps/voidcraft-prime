@@ -1,9 +1,14 @@
 package dev.voidcraft.adapter.fabric.client.profile;
 
 import dev.voidcraft.adapter.fabric.match.ServerAdminCommands;
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.client.profile.OverlayPart;
+import dev.voidcraft.client.profile.OverlaySettings;
+import dev.voidcraft.client.profile.OverlayUnits;
+import dev.voidcraft.client.profile.TickBoard;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -25,8 +30,30 @@ import org.lwjgl.glfw.GLFW;
 /** This entrypoint is compiled only into a separate test mod in the disposable run directory. */
 public final class ProfilerPlaytest implements ClientModInitializer {
     private static final String WORLD = System.getProperty("voidcraft.profiler.world");
-    private int ticks, state, pictures;
-    private volatile boolean allowed, staged;
+
+    @FunctionalInterface
+    private interface Act {
+        void run(Minecraft client) throws Exception;
+    }
+
+    @FunctionalInterface
+    private interface Check {
+        boolean holds(Minecraft client) throws Exception;
+    }
+
+    private record Step(String name, int after, int limit, Check ready, Act act) { }
+
+    private final List<Step> steps = new ArrayList<>();
+    private final List<String> failed = new ArrayList<>();
+    private ProfileHud hud;
+    /** The layout when the editor was opened. */
+    private OverlaySettings before;
+    private int ticks;
+    private int at;
+    private int pictures;
+    private int wanted;
+    private volatile boolean allowed;
+    private volatile boolean staged;
 
     @Override
     public void onInitializeClient() {
@@ -38,14 +65,29 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         });
         ServerAdminCommands.PERMISSION_CHECK.register((source, node) ->
                 node.equals("voidcraft.debug.tps") ? (allowed ? TriState.TRUE : TriState.FALSE) : TriState.DEFAULT);
+        script();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             try {
                 advance(client);
-            } catch (Exception problem) {
+            } catch (Exception | AssertionError problem) {
                 problem.printStackTrace();
                 client.stop();
             }
         });
+    }
+
+    private void step(String name, int wait, int limit, Check ready, Act act) {
+        steps.add(new Step(name, wait, limit, ready, act));
+    }
+
+    private void then(String name, int wait, Act act) {
+        step(name, wait, wait + 400, client -> true, act);
+    }
+
+    private void shot(String name, int wait) {
+        wanted++;
+        then("shot " + name, wait, client -> Screenshot.grab(client.gameDirectory, name + ".png",
+                client.getMainRenderTarget(), message -> client.execute(() -> pictures++)));
     }
 
     private static void command(Minecraft client, String command) throws Exception {
@@ -53,21 +95,211 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                 (FabricClientCommandSource) client.player.connection.getSuggestionsProvider());
     }
 
-    private void shot(Minecraft client, String name) {
-        Screenshot.grab(client.gameDirectory, name + ".png", client.getMainRenderTarget(), message ->
-                client.execute(() -> pictures++));
-        state++;
-        ticks = 0;
-        System.out.println("PROFILER_SMOKE " + state + " " + name);
+    /** A failed check is kept until the end, so that one run shows every problem and every picture. */
+    private void check(boolean holds, String what) {
+        if (!holds) {
+            failed.add(what);
+        }
+        System.out.println("PROFILER_SMOKE " + (holds ? "PASS " : "FAIL ") + what);
+    }
+
+    private ProfileHud hud() {
+        return hud;
+    }
+
+    private static void scale(Minecraft client, int gui) {
+        client.options.guiScale().set(gui);
+        client.resizeDisplay();
+    }
+
+    /** Presses, drags and lets go as a hand would, in the screen's own GUI pixels. */
+    private static void drag(Minecraft client, double fromX, double fromY, double toX, double toY) {
+        client.screen.mouseClicked(fromX, fromY, 0);
+        for (int i = 1; i <= 8; i++) {
+            client.screen.mouseDragged(fromX + (toX - fromX) * i / 8, fromY + (toY - fromY) * i / 8, 0,
+                    (toX - fromX) / 8, (toY - fromY) / 8);
+        }
+        client.screen.mouseReleased(toX, toY, 0);
+    }
+
+    private static void press(Minecraft client, String label) {
+        for (var child : client.screen.children()) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget
+                    && widget.getMessage().getString().equals(label)) {
+                client.screen.mouseClicked(widget.getX() + 4, widget.getY() + 4, 0);
+                if (client.screen != null) {
+                    client.screen.mouseReleased(widget.getX() + 4, widget.getY() + 4, 0);
+                }
+                return;
+            }
+        }
+        throw new AssertionError("PROFILER_SMOKE FAIL no control named " + label);
+    }
+
+    private void script() {
+        then("find the overlay", 45, client -> command(client, "vctps edit"));
+        then("no access: overlay on", 5, client -> {
+            hud = ((OverlayEditor) client.screen).owner;
+            client.screen.onClose();
+            check(!hud().settings().on(), "the overlay starts hidden, and Escape leaves it hidden");
+            command(client, "vctps on");
+        });
+        step("limited feed", 140, 900, client -> hud().board().limited() && hud().board().summary().isPresent(),
+                client -> check(hud().board().overview().isEmpty(), "a viewer without access is sent no systems"));
+        shot("01-no-access", 40);
+        then("fleet", 5, client -> {
+            allowed = true;
+            client.player.connection.sendCommand("voidcraftdev scenario fleet ship endeavour 3");
+        });
+        step("staged", 20, 9000, client -> staged, client -> command(client, "vctps on"));
+        step("full feed", 60, 1200, client -> hud().board().shipCount() >= 4 && !hud().board().limited(), client -> {
+            var board = hud().board();
+            var budget = board.budget().orElseThrow();
+            double systems = board.allSystems().stream().mapToDouble(TickBoard.Line::ms).sum();
+            check(Math.abs(systems - budget.voidcraftMs()) < 0.05 + budget.voidcraftMs() * 0.02,
+                    "every system together is Voidcraft's time: " + systems + " of " + budget.voidcraftMs());
+            check(Math.abs(budget.minecraftMs() + budget.skiesMs() + budget.voidcraftMs() + budget.otherMs()
+                    - budget.totalMs()) < 0.05, "Minecraft, VS2, Voidcraft and the rest are the whole tick");
+            check(board.ships(4).stream().noneMatch(ship -> ship.name().isBlank()), "every ship has a name: "
+                    + board.ships(4).stream().map(TickBoard.ShipLine::name).toList());
+        });
+        then("settled", 200, client -> {
+            var board = hud().board();
+            var budget = board.budget().orElseThrow();
+            var all = board.allSystems();
+            System.out.println("PROFILER_SMOKE budget " + budget);
+            for (var line : all.subList(0, 24)) {
+                System.out.printf("PROFILER_SMOKE system %-26s %7.3f ms, worst %7.3f%n", line.work(), line.ms(),
+                        line.peakMs());
+            }
+            boolean sorted = true;
+            for (int i = 0; i < all.size(); i++) {
+                for (int j = i + 1; j < all.size(); j++) {
+                    sorted &= all.get(j).ms() <= all.get(i).ms() * 1.25 + 0.03;
+                }
+            }
+            check(sorted, "the costliest systems are at the top");
+            check(budget.skiesMs() > 0.01, "VS2's own time is measured: " + budget.skiesMs() + " ms");
+            check(budget.otherMs() < 0.25 * (budget.voidcraftMs() + budget.otherMs()),
+                    "nearly all of Voidcraft's time has a system's name on it");
+        });
+        shot("02-overlay", 20);
+        then("gui 3", 1, client -> scale(client, 3));
+        shot("03-overlay-gui3", 20);
+        then("gui 2", 1, client -> {
+            scale(client, 2);
+            before = hud().settings();
+            command(client, "vctps edit");
+        });
+        shot("04-editor", 30);
+        then("drag", 2, client -> {
+            var view = OverlayPainter.view(hud());
+            double f = view.factor();
+            // Left of the middle and a third of the way down: clear of every place it would snap to.
+            int down = (view.screenHeight() - view.box().height()) / 3;
+            drag(client, (view.box().x() + 40) * f, (view.box().y() + 5) * f, 70 * f, (down + 5) * f);
+            var moved = OverlayPainter.view(hud()).box();
+            check(Math.abs(moved.x() - 30) <= 1 && Math.abs(moved.y() - down) <= 1, "the overlay goes where it is "
+                    + "dragged: " + moved + " for 30, " + down);
+            press(client, "Details");
+            press(client, "ms");
+            check(hud().settings().shows(OverlayPart.STATS) && hud().settings().units() == OverlayUnits.MS,
+                    "the editor's switches change the overlay at once");
+        });
+        shot("05-editor-moved", 30);
+        then("corner", 2, client -> {
+            var view = OverlayPainter.view(hud());
+            var box = view.box();
+            double f = view.factor();
+            drag(client, (box.x() + box.width()) * f, (box.y() + box.height()) * f,
+                    (box.x() + box.width() * 1.25) * f, (box.y() + box.height() * 1.25) * f);
+            check(hud().settings().scale() > 1.15, "a corner sizes the overlay: " + hud().settings().scale());
+            client.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
+            check(client.screen == null && hud().settings().equals(before), "Escape puts everything back: "
+                    + hud().settings().save());
+            command(client, "vctps edit");
+        });
+        then("keep", 10, client -> {
+            var view = OverlayPainter.view(hud());
+            double f = view.factor();
+            drag(client, (view.box().x() + 40) * f, (view.box().y() + 5) * f, 44 * f, 9 * f);
+            press(client, "Group systems");
+            press(client, "Done");
+            check(client.screen == null && !hud().settings().families(), "Done keeps the change");
+            check(Files.readString(client.gameDirectory.toPath().resolve("config/voidcraft-tps.txt")).strip()
+                    .equals(hud().settings().save().strip()), "and it is on disk");
+        });
+        shot("06-overlay-single-systems", 60);
+        then("bare", 2, client -> {
+            hud().save(hud().settings().opacity(0).at(1.0, 0.5));
+            client.options.hideGui = false;
+        });
+        shot("07-overlay-no-background", 20);
+        then("minimal", 2, client -> hud().save(hud().settings().opacity(70).toggle(OverlayPart.GRAPH)
+                .toggle(OverlayPart.SYSTEMS).toggle(OverlayPart.SHIPS).at(1.0, 0.0)));
+        shot("08-overlay-small", 20);
+        then("dashboard", 2, client -> {
+            hud().save(hud().settings().toggle(OverlayPart.GRAPH).toggle(OverlayPart.SYSTEMS)
+                    .toggle(OverlayPart.SHIPS));
+            client.player.connection.sendCommand("vcprofile systems");
+        });
+        step("dashboard open", 60, 400, client -> client.screen instanceof ProfileDashboard, client -> { });
+        shot("09-dashboard-systems", 60);
+        then("pick the costliest group", 2, client -> client.screen.keyPressed(GLFW.GLFW_KEY_RIGHT, 0, 0));
+        then("pick its second system", 10, client -> {
+            var page = (ProfileDashboard) client.screen;
+            page.mouseClicked(page.first.x + 60, page.first.y + page.first.row * 1.5, 0);
+        });
+        shot("10-dashboard-one-system", 60);
+        then("ships", 2, client -> client.player.connection.sendCommand("vcprofile ships"));
+        then("ships settled", 90, client -> {
+            var ships = hud().board().ships(Integer.MAX_VALUE).stream().map(TickBoard.ShipLine::name).toList();
+            check(ships.size() == hud().board().shipCount() && ships.stream().distinct().count() == ships.size(),
+                    "as many ships are listed as are loaded, and no name twice: " + ships);
+        });
+        shot("11-dashboard-ships", 5);
+        then("phases", 2, client -> client.player.connection.sendCommand("vcprofile phases"));
+        shot("12-dashboard-phases", 60);
+        then("small window", 2, client -> {
+            scale(client, 4);
+            client.player.connection.sendCommand("vcprofile systems");
+        });
+        shot("13-dashboard-gui4", 60);
+        then("editor small", 2, client -> {
+            client.screen.onClose();
+            command(client, "vctps edit");
+        });
+        shot("14-editor-gui4", 30);
+        then("revoke", 2, client -> {
+            client.screen.onClose();
+            scale(client, 2);
+            allowed = false;
+        });
+        step("revoked", 40, 400, client -> hud().board().limited(), client -> check(
+                hud().board().overview().isEmpty() && hud().board().ships(4).isEmpty(),
+                "losing access clears the systems and ships"));
+        shot("15-revoked", 60);
+        step("done", 20, 400, client -> pictures == wanted, client -> {
+            client.player.connection.sendCommand("voidcraftdev scenario stop");
+            if (failed.isEmpty()) {
+                Files.writeString(client.gameDirectory.toPath().resolve("tps-pass.txt"),
+                        "Every check passed and " + pictures + " pictures were taken.");
+            } else {
+                System.out.println("PROFILER_SMOKE FAIL " + failed.size() + " checks: " + failed);
+            }
+            client.stop();
+        });
     }
 
     private void advance(Minecraft client) throws Exception {
-        if (++ticks > (state == 4 ? 9000 : 1800)) {
-            throw new IOException("Timeout at phase " + state);
-        }
+        ticks++;
         var game = client.gameDirectory.toPath().toAbsolutePath().normalize();
-        if (state == 0) {
-            if (!(client.screen instanceof TitleScreen)) {
+        if (at == 0) {
+            if (ticks > 2400) {
+                throw new IOException("No title screen");
+            }
+            // The title screen is there before the shaders are: a world drawn while they still load crashes the game.
+            if (!(client.screen instanceof TitleScreen) || client.getOverlay() != null) {
                 return;
             }
             if (!WORLD.matches("profiler-[a-f0-9]{12}") || !game.endsWith(WORLD)
@@ -81,89 +313,22 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                     new WorldOptions(153L, false, false),
                     registries -> registries.registryOrThrow(Registries.WORLD_PRESET)
                             .getOrThrow(WorldPresets.FLAT).createWorldDimensions());
-            state++;
+            at = 1;
             ticks = 0;
             return;
         }
-        if (client.player == null || ticks < 45) {
+        if (client.player == null || at > steps.size()) {
             return;
         }
-        switch (state) {
-            case 1 -> {
-                if (client.screen == null) {
-                    command(client, "vctps graph");
-                    state++;
-                    ticks = 0;
-                }
-            }
-            case 2 -> {
-                if (ticks >= 140) {
-                    shot(client, "graph");
-                    command(client, "vctps edit");
-                }
-            }
-            case 3 -> {
-                if (client.screen instanceof ProfileScreen editor) {
-                    editor.keyPressed(GLFW.GLFW_KEY_LEFT, 0, 0);
-                    shot(client, "editor");
-                    editor.onClose();
-                    allowed = true;
-                    client.player.connection.sendCommand("voidcraftdev scenario fleet ship endeavour 3");
-                }
-            }
-            case 4 -> {
-                if (staged) {
-                    client.player.connection.sendCommand("vcprofile systems");
-                    state++;
-                    ticks = 0;
-                }
-            }
-            case 5 -> {
-                if (ready(client, ProfilePage.SYSTEMS)) {
-                    shot(client, "systems");
-                    client.player.connection.sendCommand("vcprofile ships");
-                }
-            }
-            case 6 -> {
-                if (ready(client, ProfilePage.SHIPS)) {
-                    shot(client, "ships");
-                    client.screen.mouseClicked(35, 157, 0);
-                }
-            }
-            case 7 -> {
-                if (ready(client, ProfilePage.SHIP)) {
-                    shot(client, "single-ship");
-                    client.screen.mouseClicked(35, 157, 0);
-                }
-            }
-            case 8 -> {
-                if (ready(client, ProfilePage.SYSTEM)) {
-                    shot(client, "selected-system");
-                    allowed = false;
-                }
-            }
-            case 9 -> {
-                if (ticks > 110 && client.screen instanceof ProfileScreen screen && screen.detail() == null) {
-                    shot(client, "revoked");
-                    client.player.connection.sendCommand("voidcraftdev scenario stop");
-                }
-            }
-            case 10 -> {
-                if (pictures == 7) {
-                    Files.writeString(game.resolve("tps-pass.txt"), "Captured seven frames for inspection.");
-                    client.stop();
-                }
-            }
-            default -> throw new IllegalStateException();
+        Step step = steps.get(at - 1);
+        if (ticks > step.limit()) {
+            throw new IOException("PROFILER_SMOKE FAIL timed out at " + step.name());
         }
-    }
-
-    private boolean ready(Minecraft client, ProfilePage page) {
-        if (ticks <= 100 || !(client.screen instanceof ProfileScreen screen)) {
-            return false;
+        if (ticks >= step.after() && step.ready().holds(client)) {
+            System.out.println("PROFILER_SMOKE " + step.name());
+            step.act().run(client);
+            at++;
+            ticks = 0;
         }
-        var detail = screen.detail();
-        return detail != null && detail.shipCount() >= 4 && detail.view() == page && !detail.rows().isEmpty()
-                && detail.rows().get(0).peakUs() > 0;
     }
 }

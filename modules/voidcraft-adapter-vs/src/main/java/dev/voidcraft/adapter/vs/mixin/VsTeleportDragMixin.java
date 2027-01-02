@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.vs.mixin;
 
 import dev.voidcraft.adapter.vs.VsEntityDragging;
+import dev.voidcraft.adapter.vs.profile.VsServerWork;
 import java.util.Locale;
 import java.util.OptionalDouble;
 import net.minecraft.world.entity.Entity;
@@ -32,6 +33,16 @@ abstract class VsTeleportDragMixin {
 
     @Inject(method = "dragEntitiesWithShips(Ljava/lang/Iterable;Z)V", at = @At("HEAD"), remap = false)
     private void voidcraft$noTeleportDrags(Iterable<Entity> entities, boolean preTick, CallbackInfo callback) {
+        VsServerWork.voidcraftEnter();
+        try {
+            voidcraft$forgetTeleports(entities);
+        } finally {
+            VsServerWork.voidcraftLeave();
+        }
+    }
+
+    @Unique
+    private static void voidcraft$forgetTeleports(Iterable<Entity> entities) {
         for (Entity entity : entities) {
             Long ship = entity instanceof Player ? voidcraft$shipOf(entity) : null;
             int since = ship == null ? 0 : voidcraft$ticksSince(entity);

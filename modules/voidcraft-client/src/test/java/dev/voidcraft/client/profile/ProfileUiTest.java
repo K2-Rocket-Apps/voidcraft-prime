@@ -7,36 +7,45 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+/**
+ * The client glue needs a running Minecraft client, so this checks what it is wired to. Its decisions are tested
+ * where they live: {@link SubscriptionPlanTest}, {@link TickBoardTest} and {@link OverlaySettingsTest}.
+ */
 class ProfileUiTest {
     private static final Path ROOT = Path.of("modules/voidcraft-adapter-fabric-client/src/main/java/dev/"
             + "voidcraft/adapter/fabric/client");
 
     @Test
-    void bothUnboundKeysAndTheClientCommandAreRegisteredAndTheDisplayUsesLiveData() throws Exception {
+    void theHudIsRegisteredWithBothUnboundKeysItsCommandsAndTheVersionTwoChannels() throws Exception {
         assertTrue(Files.readString(ROOT.resolve("VoidcraftClientBootstrap.java")).contains("ProfileHud.register"));
         String hud = Files.readString(ROOT.resolve("profile/ProfileHud.java"));
-        for (String feature : List.of("InputConstants.UNKNOWN.getValue()",
-                "ClientCommandRegistrationCallback", "vctps",
-                "HudRenderCallback", "ClientPlayConnectionEvents.DISCONNECT", "ProfileWire.request",
-                "ProfileWire.frame", "ClientPlayNetworking.canSend", "hideGui", "ProfileDisplay.parse",
-                "ATOMIC_MOVE", "getConfigDir", "history.clear()", "ProfilePage.OFF")) {
+        for (String feature : List.of("InputConstants.UNKNOWN.getValue()", "key(\"toggle\")", "key(\"edit\")",
+                "ClientCommandRegistrationCallback", "\"vctps\"", "\"on\"", "\"off\"", "\"toggle\"", "\"edit\"",
+                "\"status\"", "\"reset\"", "\"show\"", "\"hide\"", "\"details\"", "\"graph\"",
+                "\"tps_v2\"", "\"tps_open_v2\"", "ProfileWire.encode", "ProfileWire.frame", "ProfileWire.open",
+                "ClientPlayNetworking.canSend", "HudRenderCallback", "ClientPlayConnectionEvents.DISCONNECT",
+                "hideGui", "renderDebug", "OverlaySettings.parse", "ATOMIC_MOVE", "getConfigDir",
+                "OverlayPainter.draw(g, this)", "new OverlayEditor(this)", "new ProfileDashboard(this, tab)",
+                "plan.refused", "board.limited(true)", "board.follow", "board.expect")) {
             assertTrue(hud.contains(feature), feature);
         }
-        String editor = Files.readString(ROOT.resolve("profile/ProfileScreen.java"));
-        for (String feature : List.of("mouseDragged", ".nudge(", ".anchor(", ".nextScale(", ".nextAlpha(", ".rows(",
-                ".span(", ".compact(", ".freeze()", "ProfilePage.SHIP", "ProfilePage.SYSTEM", "setTooltip")) {
-            assertTrue(editor.contains(feature), feature);
+        for (String gone : List.of("tps_v1", "ProfilePage", "WorkDetail", "ProfileDisplay", "ProfileHistory",
+                "ProfileChart", "ProfileScreen")) {
+            assertFalse(hud.contains(gone), gone);
         }
-        String chart = Files.readString(ROOT.resolve("profile/ProfileChart.java"));
-        for (String metric : List.of("t.one()", "t.five()", "t.minute()", "t.latest()", "t.p50()", "t.p95()",
-                "t.p99()", "t.late()", "t.max()", "selectionUs()", "peakUs()", "outsideUs()", "otherUs()")) {
-            assertTrue(chart.contains(metric), metric);
+        for (String file : List.of("ProfileChart.java", "ProfileScreen.java")) {
+            assertFalse(Files.exists(ROOT.resolve("profile").resolve(file)), file);
         }
     }
 
     @Test
-    void cancellingEditWhileDisabledRestoresDisabledState() throws Exception {
-        String editor = Files.readString(ROOT.resolve("profile/ProfileScreen.java"));
-        assertTrue(editor.contains("restoreOff") && editor.contains("ProfilePage.OFF"));
+    void theDrawingCodesEntryPointsExist() throws Exception {
+        assertTrue(Files.readString(ROOT.resolve("profile/OverlayPainter.java"))
+                .contains("static void draw(GuiGraphics g, ProfileHud owner)"));
+        assertTrue(Files.readString(ROOT.resolve("profile/OverlayEditor.java"))
+                .contains("OverlayEditor(ProfileHud owner)"));
+        String dashboard = Files.readString(ROOT.resolve("profile/ProfileDashboard.java"));
+        assertTrue(dashboard.contains("ProfileDashboard(ProfileHud owner, Tab tab)"));
+        assertTrue(dashboard.contains("SYSTEMS") && dashboard.contains("SHIPS") && dashboard.contains("PHASES"));
     }
 }
