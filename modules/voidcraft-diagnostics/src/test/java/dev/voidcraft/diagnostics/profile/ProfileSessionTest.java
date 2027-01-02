@@ -3,7 +3,8 @@ package dev.voidcraft.diagnostics.profile;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.voidcraft.contract.profile.ProfileFrame;
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.contract.profile.FocusKind;
+import dev.voidcraft.contract.profile.ProfileView;
 import dev.voidcraft.contract.profile.ProfileRequest;
 import dev.voidcraft.model.profile.TickWork;
 import java.util.ArrayList;
@@ -32,7 +33,7 @@ class ProfileSessionTest {
 
     @Test
     void intervalRetainsMidWindowSpikeAndItsTickEvenIfTheLastTickIsFast() {
-        var request = ProfileRequest.of(ProfilePage.SUMMARY).forRequest(42);
+        var request = ProfileRequest.of(ProfileView.SUMMARY).forRequest(42);
         service.watch(op, request, true, true);
         for (int i = 0; i < 5; i++) {
             service.start();
@@ -54,7 +55,7 @@ class ProfileSessionTest {
 
     @Test
     void oneFramePerSecondRechecksGrantAndStopsAfterDisconnect() {
-        assertTrue(service.watch(op, ProfileRequest.of(ProfilePage.SYSTEMS), true, true));
+        assertTrue(service.watch(op, ProfileRequest.of(ProfileView.OVERVIEW), true, true));
         run(21);
         assertEquals(1, frames.size());
         var frame = frames.get(0);
@@ -63,21 +64,21 @@ class ProfileSessionTest {
         assertEquals(frame, dev.voidcraft.contract.profile.ProfileWire.frame(
                 dev.voidcraft.contract.profile.ProfileWire.encode(frame)).orElseThrow());
         assertEquals(20, frames.get(0).summary().five(), .01);
-        assertEquals(3000, frames.get(0).detail().orElseThrow().rows().get(0).meanUs());
+        assertEquals(3000, frames.get(0).overview().orElseThrow().systems().get(0).meanUs());
         detail = false;
         run(20);
         assertEquals(ProfileFrame.DENIED, frames.get(1));
         run(20);
         assertEquals(2, frames.size());
-        assertTrue(service.watch(op, ProfileRequest.of(ProfilePage.SUMMARY), false, true));
+        assertTrue(service.watch(op, ProfileRequest.of(ProfileView.SUMMARY), false, true));
         run(20);
-        assertTrue(frames.get(2).detail().isEmpty());
+        assertTrue(frames.get(2).overview().isEmpty());
         service.remove(op);
         run(20);
         assertEquals(3, frames.size());
         service.reset();
         assertEquals(0, service.summary().samples());
-        assertTrue(service.watch(op, ProfileRequest.of(ProfilePage.SUMMARY), true, true));
+        assertTrue(service.watch(op, ProfileRequest.of(ProfileView.SUMMARY), true, true));
         run(21);
         assertNotEquals(frame.generation(), frames.get(3).generation());
     }
@@ -85,7 +86,7 @@ class ProfileSessionTest {
     @Test
     void recipientsSharePagesAndAnUnreachablePlayerCannotBreakPublication() {
         var peers = java.util.List.of(op, UUID.randomUUID(), UUID.randomUUID());
-        peers.forEach(p -> service.watch(p, ProfileRequest.of(ProfilePage.SYSTEMS), true, true));
+        peers.forEach(p -> service.watch(p, ProfileRequest.of(ProfileView.OVERVIEW), true, true));
         run(20);
         service.start();
         service.end(0, -1, 0, p -> true, true, (p, frame) -> {
@@ -95,13 +96,13 @@ class ProfileSessionTest {
             frames.add(frame);
         });
         assertEquals(2, frames.size());
-        assertSame(frames.get(0).detail().orElseThrow(), frames.get(1).detail().orElseThrow());
+        assertSame(frames.get(0).overview().orElseThrow(), frames.get(1).overview().orElseThrow());
         assertEquals(0, service.work().ticks());
     }
 
     @Test
     void sleepingIntegratedServerLetsAUserRenewWithoutAFalseDenial() {
-        var ask = ProfileRequest.of(ProfilePage.SUMMARY);
+        var ask = ProfileRequest.of(ProfileView.SUMMARY);
         assertTrue(service.watch(op, ask, true, true));
         run(21);
         time.addAndGet(19_000_000_000L);
@@ -111,5 +112,35 @@ class ProfileSessionTest {
         run(21);
         assertEquals(2, frames.size());
         assertFalse(frames.get(1).denied());
+    }
+
+    @Test
+    void summaryCarriesNoShipSystemOrCountAndFocusedFramesAreComputedOncePerFocus() {
+        var peer = UUID.randomUUID();
+        var third = UUID.randomUUID();
+        service.watch(op, ProfileRequest.of(ProfileView.SUMMARY), false, true);
+        service.watch(peer, ProfileRequest.focus(FocusKind.SYSTEM, TickWork.DAMAGE.ordinal()), true, true);
+        service.watch(third, ProfileRequest.focus(FocusKind.SYSTEM, TickWork.DAMAGE.ordinal()), true, true);
+        var sent = new java.util.HashMap<UUID, ProfileFrame>();
+        var names = new ArrayList<String>();
+        for (int i = 0; i < 21; i++) {
+            service.start();
+            service.work().next(7, TickWork.DAMAGE, new dev.voidcraft.model.ship.ShipHandle(
+                    new dev.voidcraft.model.ship.ShipKey(3), dev.voidcraft.model.ship.ShipEpoch.INITIAL));
+            time.addAndGet(3_000_000);
+            service.work().outside();
+            time.addAndGet(5_000_000);
+            service.end(8_000_000, -1, 0, id -> !id.equals(op), true, ship -> {
+                names.add("asked");
+                return "voidcraft-spawn-1-endeavour";
+            }, sent::put);
+            time.addAndGet(42_000_000);
+        }
+        assertTrue(sent.get(op).overview().isEmpty());
+        var focus = sent.get(peer).overview().orElseThrow().focus().orElseThrow();
+        assertEquals(FocusKind.SYSTEM, focus.kind());
+        assertEquals("Endeavour", focus.ships().get(0).name());
+        assertSame(sent.get(peer).overview().orElseThrow(), sent.get(third).overview().orElseThrow());
+        assertEquals(1, names.size(), "one publication asks the engine once per ship");
     }
 }
