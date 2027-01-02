@@ -10,6 +10,7 @@ import dev.voidcraft.model.space.ModelPoint;
 import dev.voidcraft.model.space.WorldPoint;
 import dev.voidcraft.model.space.WorldVector;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -131,11 +132,13 @@ public final class TractorLive {
             }
             return;
         }
-        Optional<TractorShots.View> view = FILM.frame(level, TractorLook.lives(), now, Angle.FILM,
-                AccessibilityHolder.get().motionReduced());
         double limit = client.options.getEffectiveRenderDistance() * 16.0 * LOADED;
-        shows = view.isPresent() && client.player.position().distanceTo(new Vec3(view.get().eye().x,
-                view.get().eye().y, view.get().eye().z)) < limit;
+        Vec3 here = client.player.position();
+        Predicate<TractorShots.View> loaded = view -> here.distanceToSqr(view.eye().x, view.eye().y, view.eye().z)
+                < limit * limit;
+        Optional<TractorShots.View> view = FILM.frame(level, TractorLook.lives(), now, Angle.FILM,
+                AccessibilityHolder.get().motionReduced(), loaded);
+        shows = view.filter(loaded).isPresent();
         if (shows) {
             ViewscreenRenderer.submitSeatView(pose(view.get()), width, height, view.get().fov());
         } else {

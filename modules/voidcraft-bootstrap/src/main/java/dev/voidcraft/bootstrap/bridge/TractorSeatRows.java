@@ -6,6 +6,7 @@ import dev.voidcraft.contract.tactical.TractorShipReadiness;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.tractor.TractorAutoLevel;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorTuning;
 import dev.voidcraft.model.station.SessionKey;
@@ -103,7 +104,8 @@ final class TractorSeatRows {
         }
         Map<BlockCell, TractorEmitterSample> samples = samplesByShip.computeIfAbsent(ship, this::samplesOf);
         TractorShipReadiness strip = TractorReadinessRows.stripOf(cycles.levelOf(ship), cycles.catchesOf(ship),
-                groupsByShip.computeIfAbsent(ship, cycles::groupsOf), identify);
+                groupsByShip.computeIfAbsent(ship, cycles::groupsOf), identify)
+                .withRefusal(cycles.refusalOf(ship, seat.key()));
         return TractorReadinessRows.of(aboard, identify, aim.atDesignation(seat.key(), ship, seat.role()),
                 TacticalReadinessProjection.MAXIMUM_TRACTORS, cell -> Optional.ofNullable(samples.get(cell)), strip);
     }
@@ -156,6 +158,15 @@ final class TractorSeatRows {
          */
         default List<TractorViews.Group> groupsOf(ShipKey ship) {
             return List.of();
+        }
+
+        /**
+         * @param ship the seat's ship
+         * @param seat the seat
+         * @return why the seat's newest order at its designation was refused, while that is told (readiness v8)
+         */
+        default Optional<TractorOrderRefusal> refusalOf(ShipKey ship, SessionKey seat) {
+            return Optional.empty();
         }
     }
 

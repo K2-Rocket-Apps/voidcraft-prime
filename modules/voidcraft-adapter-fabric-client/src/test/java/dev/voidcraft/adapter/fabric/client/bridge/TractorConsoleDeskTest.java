@@ -10,6 +10,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Key;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Tile;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
+import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.glfw.GLFW;
@@ -235,7 +237,13 @@ class TractorConsoleDeskTest {
         }
         assertEquals(List.of("T1 · STRAIN 14/20", "LEAD · TOW · HEAT 640 / 1000"), tip(new Hit.Emitter(0), view));
         TractorConsoleView wide = TractorConsoleSamples.widest();
-        assertTrue(tip(new Hit.Emitter(0), wide).contains("The line of sight was blocked"));
+        for (int i = 0; i < wide.tiles().size(); i++) {
+            TractorEmitterPhase phase = wide.tiles().get(i).phase();
+            boolean works = phase.beamOut() || phase == TractorEmitterPhase.BOOTING
+                    || phase == TractorEmitterPhase.CHARGING;
+            assertEquals(!works, tip(new Hit.Emitter(i), wide).contains("The line of sight was blocked"),
+                    "why it last let go is not said of a beam that works: " + phase);
+        }
         assertEquals(List.of("T9 · COLD", "HEAT 0 / 1000"), tip(new Hit.Emitter(8), view));
         assertEquals(List.of("Kestrel", "446 m · HOSTILE"), tip(new Hit.Ship(2), view));
     }
@@ -253,6 +261,11 @@ class TractorConsoleDeskTest {
                 EnglishWords.of(TractorConsoleWords.narration(seen())));
         assertEquals("No ship held. Pick a target and a mode.",
                 EnglishWords.of(TractorConsoleWords.narration(TractorConsoleSamples.quiet())));
+        assertEquals("Target #2. 1 of 10 emitters reach.", EnglishWords.of(TractorConsoleWords.narration(
+                TractorConsoleSamples.aimed(TractorConsoleSamples.idle(), "#2", 1, Optional.empty()))));
+        assertEquals("No emitter faces her. Turn the ship.", EnglishWords.of(TractorConsoleWords.narration(
+                TractorConsoleSamples.aimed(seen(), "#2", 0, Optional.of(Component.translatable(
+                        "voidcraft.tactical.tractor.order.out_of_arc"))))));
         assertEquals("NO SIGNAL", EnglishWords.of(TractorConsoleWords.narration(TractorConsoleView.NO_SIGNAL)));
     }
 }

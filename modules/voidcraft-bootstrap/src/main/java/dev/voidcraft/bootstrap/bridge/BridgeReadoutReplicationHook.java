@@ -28,14 +28,17 @@ import dev.voidcraft.domain.tractor.TractorSystem;
 import dev.voidcraft.domain.tractor.TractorViews;
 import dev.voidcraft.model.actor.ActorKey;
 import dev.voidcraft.model.actor.ActorKeys;
+import dev.voidcraft.model.sensor.ObserverId;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.ModelPoint;
+import dev.voidcraft.model.station.SessionKey;
 import dev.voidcraft.model.station.SessionState;
 import dev.voidcraft.model.station.StationSession;
 import dev.voidcraft.model.time.TickStamp;
 import dev.voidcraft.model.tractor.TractorAutoLevel;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.replication.bridge.BridgeReadoutCoordinator;
 import dev.voidcraft.replication.bridge.BridgeReadoutEntitlements;
 import dev.voidcraft.replication.bridge.BridgeReadoutSources;
@@ -215,7 +218,7 @@ public final class BridgeReadoutReplicationHook {
         // The tractor rows read each ship's emitters and open seats once for this whole publish.
         TractorSeatRows tractorRows = tractors == null ? null
                 : new TractorSeatRows(tractors::emittersOf, stations::sessionsOf, seatContacts, tractorAim,
-                        cyclesOf(tractors, tick));
+                        cyclesOf(tractors, handles, tick));
         published += readiness.publish(components, allocation::last, frame, tick, new ReadinessSink(),
                 sentScience::contains, (ship, observer) -> targetOf(ship, observer, tick),
                 (ship, observer) -> tractorRows == null
@@ -358,7 +361,8 @@ public final class BridgeReadoutReplicationHook {
      * One seat's own target: the open session this observer holds at this station on this ship, and
      * {@link SeatAim}'s answer for it. Called only for a pair the readiness interval gate admitted.
      */
-    private static TractorSeatRows.ShipCycles cyclesOf(TractorSystem tractors, TickStamp tick) {
+    private static TractorSeatRows.ShipCycles cyclesOf(TractorSystem tractors, Map<ShipKey, ShipHandle> handles,
+            TickStamp tick) {
         return new TractorSeatRows.ShipCycles() {
             @Override
             public List<TractorEmitterSample> samplesOf(ShipKey ship) {
@@ -378,6 +382,13 @@ public final class BridgeReadoutReplicationHook {
             @Override
             public List<TractorViews.Group> groupsOf(ShipKey ship) {
                 return tractors.groupsOf(ship, tick);
+            }
+
+            @Override
+            public Optional<TractorOrderRefusal> refusalOf(ShipKey ship, SessionKey seat) {
+                ShipHandle handle = handles.get(ship);
+                return handle == null ? Optional.empty()
+                        : tractors.orderRefusalOf(new ObserverId(seat.session()), handle, tick);
             }
         };
     }

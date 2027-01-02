@@ -225,8 +225,8 @@ public final class TractorCamera {
         if (!KEEPER.isOpen() || level == null) {
             return Optional.empty();
         }
-        return FILM.frame(level, TractorLook.lives(), seconds(), angle, AccessibilityHolder.get().motionReduced())
-                .map(TractorCamera::pose);
+        return FILM.frame(level, TractorLook.lives(), seconds(), angle, AccessibilityHolder.get().motionReduced(),
+                view -> true).map(TractorCamera::pose);
     }
 
     static ChaseCamera.Pose pose(TractorShots.View view) {

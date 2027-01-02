@@ -30,6 +30,49 @@ class TractorShotsTest {
         assertEquals(z, found.z, 0.6, () -> found.toString());
     }
 
+    /** The console's small picture can only be taken near its player, who may sit 200 m from the emitter. */
+    @Test
+    void aShotTooFarOffIsTakenFromTheNearestViewThatCanBe() {
+        Vector3d player = new Vector3d(0.0, 60.0, 100.0);
+        for (double limit : new double[] {170.0, 190.0, 260.0}) {
+            java.util.function.Predicate<TractorShots.View> shows = view -> view.eye().distance(player) < limit;
+            TractorShots.Angle angle = TractorShots.nearer(film(), shows);
+            assertEquals(TractorShots.Angle.EMITTER, angle, "by the emitter, " + limit);
+            assertTrue(shows.test(TractorShots.view(angle, film())));
+        }
+        assertEquals(TractorShots.Angle.FILM, TractorShots.nearer(film(), view -> false), "none can be shown");
+        TractorShots.View side = TractorShots.view(TractorShots.Angle.SIDE, film());
+        assertEquals(TractorShots.Angle.SIDE, TractorShots.nearer(film(), view -> view.eye().equals(side.eye())));
+    }
+
+    private static java.util.function.Predicate<TractorShots.View> only(TractorShots.Angle... angles) {
+        return view -> java.util.Arrays.stream(angles)
+                .anyMatch(angle -> TractorShots.view(angle, film()).eye().equals(view.eye()));
+    }
+
+    @Test
+    void aViewTakenInAShotsPlaceIsKeptWhileItCanBeShownAndNoLonger() {
+        TractorShots.View shot = TractorShots.view(TractorShots.Shot.TOW, film(), 0.0);
+        java.util.function.Predicate<TractorShots.View> sees = view -> true;
+        assertEquals(TractorShots.Angle.FILM,
+                TractorShots.instead(TractorShots.Angle.FILM, shot, film(), view -> true, sees), "the shot itself");
+        assertEquals(TractorShots.Angle.SIDE, TractorShots.instead(TractorShots.Angle.SIDE, shot, film(),
+                only(TractorShots.Angle.EMITTER, TractorShots.Angle.SIDE), sees), "kept, though another comes first");
+        assertEquals(TractorShots.Angle.ABOVE, TractorShots.instead(TractorShots.Angle.SIDE, shot, film(),
+                only(TractorShots.Angle.ABOVE), sees), "the ships drew apart and it went out of reach");
+    }
+
+    @Test
+    void aFreeViewIsTakenBeforeOneWithAHullBeforeIt() {
+        TractorShots.View shot = TractorShots.view(TractorShots.Shot.TOW, film(), 0.0);
+        java.util.function.Predicate<TractorShots.View> shows =
+                only(TractorShots.Angle.EMITTER, TractorShots.Angle.ABOVE);
+        assertEquals(TractorShots.Angle.ABOVE, TractorShots.instead(TractorShots.Angle.FILM, shot, film(), shows,
+                only(TractorShots.Angle.ABOVE, TractorShots.Angle.SIDE)));
+        assertEquals(TractorShots.Angle.EMITTER, TractorShots.instead(TractorShots.Angle.FILM, shot, film(), shows,
+                view -> false), "a wall is better than no picture");
+    }
+
     @Test
     void itChargesCloseByTheEmitterAsTheFilmDoes() {
         TractorShots.View start = TractorShots.view(TractorShots.Shot.CHARGE, film(), 0.0);

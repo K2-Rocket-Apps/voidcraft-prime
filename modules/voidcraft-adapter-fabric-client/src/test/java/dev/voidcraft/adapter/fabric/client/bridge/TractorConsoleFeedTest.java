@@ -17,6 +17,7 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleFeed.Heard;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleFeed.Inputs;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleFeed.Place;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Group;
+import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Key;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Relation;
@@ -43,6 +44,7 @@ import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorEmitterSwitch;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorTuning;
 import java.util.ArrayList;
 import java.util.List;
@@ -211,12 +213,14 @@ class TractorConsoleFeedTest {
         assertEquals(Role.CALLED, tile.role());
         assertEquals(90, tile.heat());
         assertFalse(tile.stayArmed());
-        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.tractor.fault.overstrained")),
-                tile.fault());
+        assertEquals(Optional.empty(), tile.fault(), "over, now that it charges again");
 
         Inputs noSamples = new Inputs(in.readiness(), List.of(), List.of(), Map.of(), Map.of(), Optional.empty(), 0);
         assertEquals(TractorEmitterPhase.COLD, TractorConsoleFeed.view(noSamples, OptionalInt.empty(),
                 OptionalInt.empty()).tiles().get(0).phase(), "without samples the report's own cycle");
+        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.tractor.fault.overstrained")),
+                TractorConsoleFeed.view(noSamples, OptionalInt.empty(), OptionalInt.empty()).tiles().get(0).fault(),
+                "an idle one says why it last let go");
     }
 
     @Test
@@ -421,5 +425,193 @@ class TractorConsoleFeedTest {
                 press(in, Key.WEAKER, OptionalInt.empty(), OptionalInt.of(2), 5).ids(), "from the last page it wraps");
         assertEquals(List.of(OperationsGroupButtons.shipSwitchId(TractorEmitterSwitch.ARM, true)),
                 press(in, Key.ARM, OptionalInt.empty(), OptionalInt.empty(), 0).ids(), "nothing picked: every one");
+    }
+
+    /** Two free emitters, T1 facing her bow and T2 her stern, and a designated hull {@code ahead} m off her bow. */
+    private static Inputs aimedAhead(double ahead, List<Emitter> emitters, TractorShipReadiness strip) {
+        List<TractorEmitterReadiness> rows = List.of(idle(1, cycle(TractorEmitterPhase.COLD, 0, 0, 0)),
+                idle(2, cycle(TractorEmitterPhase.COLD, 0, 0, 0)));
+        return new Inputs(Optional.of(report(rows, strip)), emitters,
+                List.of(contact(7L, 0.0, ahead, IffRelation.NEUTRAL, true)), Map.of(), Map.of(), Optional.empty(), 0);
+    }
+
+    private static Emitter placed(int slot, int facingZ) {
+        TractorEmitterSample sample = sample(slot, TractorEmitterPhase.COLD, TractorMode.RELEASE, 0, 0, 0, 0);
+        return new Emitter(Optional.of(sample), 0.0, 0.0,
+                Optional.of(TractorConsoleFeed.emitterPlace(sample.cell(), 0, 0, facingZ, 0.5, 0.5, 0.5)));
+    }
+
+    @Test
+    @DisplayName("the Aeternum bug: the view names her, counts the emitters that reach her, and says why not")
+    void aimedReachingAndRefusal() {
+        TractorShipReadiness told = TractorShipReadiness.NONE.withRefusal(Optional.of(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 155, 96)));
+        TractorConsoleView near = TractorConsoleFeed.view(aimedAhead(50.0, List.of(placed(1, 1), placed(2, -1)),
+                told), OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(Optional.of(Component.translatable("voidcraft.tactical.holo.token", 7L)), near.aimedAt());
+        assertEquals(1, near.reaching(), "T1 faces her; T2 faces away");
+        assertEquals("Too far: 155 m, reach 96 m", EnglishWords.of(near.refusal().orElseThrow()));
+
+        TractorConsoleView far = TractorConsoleFeed.view(aimedAhead(TractorTuning.STANDARD.rangeMetres() + 20.0,
+                List.of(placed(1, 1), placed(2, -1)), TractorShipReadiness.NONE), OptionalInt.empty(),
+                OptionalInt.empty());
+        assertEquals(0, far.reaching(), "beyond every reach");
+        assertEquals(Optional.empty(), far.refusal(), "no refusal told, none shown");
+
+        TractorConsoleView blind = TractorConsoleFeed.view(aimedAhead(50.0, List.of(), TractorShipReadiness.NONE),
+                OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(-1, blind.reaching(), "no emitter's place known: it cannot tell");
+        TractorConsoleView none = TractorConsoleFeed.view(towLine(), OptionalInt.empty(), OptionalInt.empty());
+        assertTrue(none.aimedAt().isPresent());
+        assertEquals(-1, TractorConsoleView.NO_SIGNAL.reaching());
+        assertEquals(Optional.empty(), TractorConsoleView.NO_SIGNAL.aimedAt());
+    }
+
+    @Test
+    @DisplayName("more emitters than the report's rows: her samples still join the rows, so cones are drawn")
+    void moreSamplesThanRowsStillJoin() {
+        List<Emitter> three = List.of(placed(1, 1), placed(2, -1), placed(3, 1));
+        TractorConsoleView view = TractorConsoleFeed.view(aimedAhead(50.0, three, TractorShipReadiness.NONE),
+                OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(2, view.cones().size(), "one cone a row");
+        assertEquals(1, view.reaching());
+    }
+
+    @Test
+    @DisplayName("every refusal a seat is told has short English words")
+    void everyRefusalHasWords() {
+        for (TractorOrderRefusal.Reason reason : TractorOrderRefusal.Reason.values()) {
+            String words = EnglishWords.of(TractorConsoleFeed.refusalWords(new TractorOrderRefusal(reason,
+                    reason == TractorOrderRefusal.Reason.OUT_OF_RANGE ? 155 : 0,
+                    reason == TractorOrderRefusal.Reason.OUT_OF_RANGE ? 96 : 0)));
+            assertTrue(!words.isBlank() && words.length() <= 40, reason + ": " + words);
+        }
+        assertEquals("No emitter faces her. Turn the ship.", EnglishWords.of(TractorConsoleFeed.refusalWords(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_ARC, 0, 0))));
+        assertEquals("Too far for our beams", EnglishWords.of(TractorConsoleFeed.refusalWords(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 0, 0))));
+    }
+
+    /**
+     * The Strake held by group 3, which this seat does not designate, and the Halcyon, which it does and nobody holds,
+     * 50 m off her bow. Its last order on the Halcyon was refused.
+     */
+    private static Inputs designatedUnheld() {
+        int leadFlags = TractorEmitterSample.LEAD;
+        List<TractorEmitterReadiness> rows = List.of(
+                holding(1, TractorMode.TOW, 7L, false, 300, 46, cycle(TractorEmitterPhase.HOLDING, leadFlags, 3, 300)),
+                idle(2, cycle(TractorEmitterPhase.READY, 0, 0, 0)));
+        TractorShipReadiness strip = new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(),
+                List.of(new TractorGroupReadiness(3, FireTargetRelation.OTHER_CONTACT,
+                        Optional.of(new ContactToken(7L)), 900, 800, 0)),
+                Optional.of(new TractorOrderRefusal(TractorOrderRefusal.Reason.SHIELDED, 0, 0)));
+        List<Emitter> emitters = List.of(
+                seen(sample(1, TractorEmitterPhase.HOLDING, TractorMode.TOW, 3, leadFlags, 6, 300), 1.0, 0.0),
+                placed(2, 1));
+        List<Contact> contacts = List.of(contact(7L, -180, 260, IffRelation.NEUTRAL, false),
+                contact(9L, 0.0, 50.0, IffRelation.NEUTRAL, true));
+        return new Inputs(Optional.of(report(rows, strip)), emitters, contacts, Map.of(cell(1), STRAKE), Map.of(),
+                Optional.empty(), 100);
+    }
+
+    @Test
+    @DisplayName("a designation no group holds: no group is picked, and a mode key asks for her as the server does")
+    void anUnheldDesignationPicksNoGroup() {
+        Inputs in = designatedUnheld();
+        TractorConsoleView view = TractorConsoleFeed.view(in, OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(-1, view.group(), "not the Strake's group: the seat has the Halcyon in mind");
+        TractorConsoleDesk desk = new TractorConsoleDesk();
+        TractorConsoleView arranged = desk.arrange(view, 4);
+        Order pull = desk.take(new Hit.Pressed(Key.PULL), arranged, 4).orElseThrow();
+        assertEquals(List.of(OperationsGroupButtons.groupId(TractorMode.PULL)),
+                TractorConsoleFeed.presses(pull, arranged, in, 0).ids(), "the group key: the server's designation");
+        assertTrue(arranged.live().contains(Key.RELEASE), "Release on her ends what reaches for her");
+        Order release = desk.take(new Hit.Pressed(Key.RELEASE), arranged, 4).orElseThrow();
+        assertEquals(List.of(OperationsGroupButtons.groupId(TractorMode.RELEASE)),
+                TractorConsoleFeed.presses(release, arranged, in, 0).ids());
+        assertTrue(arranged.live().contains(Key.RELEASE_ALL), "the Strake can still be let go: Release all");
+
+        TractorConsoleView byHand = TractorConsoleFeed.view(in, OptionalInt.of(3), OptionalInt.empty());
+        assertEquals(0, byHand.group(), "a group picked by hand stays shown");
+        assertFalse(byHand.pickedGroup().orElseThrow().designated());
+        assertTrue(byHand.live().contains(Key.RELEASE), "and its own Release lets the Strake go");
+    }
+
+    @Test
+    @DisplayName("the refusal is about her: beside no group, or the group on her; not beside another hull's")
+    void theRefusalIsForTheDesignation() {
+        Inputs in = designatedUnheld();
+        assertTrue(TractorConsoleFeed.view(in, OptionalInt.empty(), OptionalInt.empty()).refusalIsForPicked());
+        assertFalse(TractorConsoleFeed.view(in, OptionalInt.of(3), OptionalInt.empty()).refusalIsForPicked(),
+                "the Strake's group, picked by hand, was not refused anything");
+        TractorConsoleView held = TractorConsoleFeed.view(towLine(), OptionalInt.empty(), OptionalInt.empty());
+        assertTrue(held.pickedGroup().orElseThrow().designated());
+        assertTrue(held.refusalIsForPicked(), "the group on her designation");
+    }
+
+    @Test
+    @DisplayName("N OF M: N leaves out what the server would not send; M counts the emitters past the report's rows")
+    void reachCountsWhatTheServerWouldSend() {
+        TractorEmitterPhase[] phases = {TractorEmitterPhase.COLD, TractorEmitterPhase.COLD, TractorEmitterPhase.OFFLINE,
+            TractorEmitterPhase.TRIPPED, TractorEmitterPhase.NO_POWER, TractorEmitterPhase.HOLDING,
+            TractorEmitterPhase.WARM, TractorEmitterPhase.CHARGING, TractorEmitterPhase.COLD, TractorEmitterPhase.COLD,
+            TractorEmitterPhase.COLD, TractorEmitterPhase.COLD};
+        List<TractorEmitterReadiness> rows = new ArrayList<>();
+        List<Emitter> emitters = new ArrayList<>();
+        for (int slot = 1; slot <= phases.length; slot++) {
+            TractorCycleReadiness cycle = cycle(phases[slot - 1], 0, 0, 0);
+            rows.add(switch (slot) {
+                case 2 -> new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, false, false, Optional.empty(),
+                        1000, PowerFeed.IDLE, ThermalAlarmLevel.NOMINAL, FireTargetRelation.NONE, Optional.empty(), 0,
+                        0, Optional.empty(), true, 0, false, cycle);
+                case 6 -> holding(slot, TractorMode.HOLD, 5L, false, 100, 0, cycle);
+                case 8 -> new TractorEmitterReadiness(slot, ComponentGrade.STANDARD, true, true, Optional.empty(),
+                        1000, PowerFeed.FED, ThermalAlarmLevel.NOMINAL, FireTargetRelation.NONE,
+                        Optional.empty(), 0, 0, Optional.empty(), false, 0, false, cycle);
+                default -> idle(slot, cycle);
+            });
+            TractorEmitterSample sample = sample(slot, phases[slot - 1], TractorMode.RELEASE, 0, 0, 0, 0);
+            emitters.add(new Emitter(Optional.of(sample), 0.0, 0.0,
+                    Optional.of(TractorConsoleFeed.emitterPlace(sample.cell(), 0, 0, 1, 0.5, 0.5, 0.5))));
+        }
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(rows, 8, 0,
+                TractorShipReadiness.NONE);
+        Inputs in = new Inputs(Optional.of(report), emitters, List.of(contact(9L, 0.0, 50.0, IffRelation.NEUTRAL,
+                true)), Map.of(), Map.of(), Optional.empty(), 0);
+        TractorConsoleView view = TractorConsoleFeed.view(in, OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(6, view.reaching(),
+                "T1, T7 (warm) and T9 to T12; not broken, off, tripped, unfed, holding another or on its way");
+        assertEquals(20, view.emitters(), "twelve rows and eight more the report counted");
+    }
+
+    @Test
+    @DisplayName("a refusal given again is told as new: its count")
+    void theRefusalsCount() {
+        TractorShipReadiness first = TractorShipReadiness.NONE.withRefusal(Optional.of(
+                new TractorOrderRefusal(TractorOrderRefusal.Reason.SHIELDED, 0, 0, 4)));
+        TractorConsoleView view = TractorConsoleFeed.view(aimedAhead(50.0, List.of(placed(1, 1)), first),
+                OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(4, view.refusalCount());
+    }
+
+    @Test
+    @DisplayName("a seat that lost its designation while a beam holds: Release goes to the beam, not the group key")
+    void releaseWithoutADesignation() {
+        int leadFlags = TractorEmitterSample.LEAD;
+        TractorCycleReadiness cycle = cycle(TractorEmitterPhase.HOLDING, leadFlags, 3, 300);
+        List<TractorEmitterReadiness> rows = List.of(new TractorEmitterReadiness(1, ComponentGrade.STANDARD, true,
+                false, Optional.of(TractorMode.HOLD), 600, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 40, 300, Optional.empty(), false, 0, false, cycle));
+        List<Emitter> emitters = List.of(
+                seen(sample(1, TractorEmitterPhase.HOLDING, TractorMode.HOLD, 3, leadFlags, 6, 300), 1.0, 0.0));
+        Inputs in = new Inputs(Optional.of(report(rows, TractorShipReadiness.NONE)), emitters, List.of(), Map.of(),
+                Map.of(), Optional.empty(), 100);
+        TractorConsoleView view = TractorConsoleFeed.view(in, OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(0, view.group(), "no designation: the first group is shown");
+        assertFalse(view.pickedGroup().orElseThrow().designated(), "a hull the seat cannot name is not hers");
+        assertTrue(view.live().contains(Key.RELEASE));
+        assertEquals(List.of(TacticalTractorButtons.id(1, TacticalTractorButtons.Key.RELEASE)),
+                press(in, Key.RELEASE, OptionalInt.of(3), OptionalInt.empty(), 0).ids(),
+                "the group key would ask for a designation the seat has not got");
     }
 }

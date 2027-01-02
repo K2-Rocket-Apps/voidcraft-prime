@@ -17,6 +17,7 @@ import dev.voidcraft.model.tractor.TractorEmitterPhase;
 import dev.voidcraft.model.tractor.TractorEmitterSample;
 import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorShipSettings;
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -379,6 +380,8 @@ class TacticalReadinessCodecTest {
             (byte) (TractorFaultCode.CATCH_CONSENT.ordinal() + 1), 1, 2, 3, 4, 5, 6, 7, 8,
             // version 7: no group rows
             0,
+            // version 8: no refusal
+            0,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected),
                 java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, cycle, encoded.length)));
@@ -525,6 +528,8 @@ class TacticalReadinessCodecTest {
             1, 2, 3, 4, 5, 6, 7, 8,
             9, (byte) FireTargetRelation.UNIDENTIFIED.ordinal(), 0, (byte) 0x98, (byte) 0x96, (byte) 0x80, 0, 0, 0, 0,
             0,
+            // version 8: no refusal
+            0,
         };
         assertEquals(java.util.HexFormat.of().formatHex(expected),
                 java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, strip, encoded.length)));
@@ -552,6 +557,40 @@ class TacticalReadinessCodecTest {
                 List.of(TacticalReadinessFixtures.idleTractor(1)), 0, 0,
                 new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(blind)));
         assertEquals(groupsOnly, codec.decode(codec.encode(groupsOnly)));
+    }
+
+    @Test
+    @DisplayName("version 8: the strip ends with the seat's refusal: reason + 1, then metres and reach when it has one")
+    void theSeatsRefusalEndsTheStrip() {
+        TractorOrderRefusal far = new TractorOrderRefusal(TractorOrderRefusal.Reason.OUT_OF_RANGE, 155, 96, 201);
+        TacticalReadinessProjection report = TacticalReadinessProjection.unarmed().withTractors(
+                List.of(TacticalReadinessFixtures.idleTractor(1)), 0, 0,
+                new TractorShipReadiness(TractorAutoLevel.AUTO_GROUP, List.of(), List.of(), Optional.of(far)));
+        byte[] encoded = codec.encode(report);
+        assertEquals(report, codec.decode(encoded));
+        int strip = FIRST_TRACTOR_ROW + TacticalReadinessCodec.TRACTOR_ROW_BYTES
+                + TacticalReadinessCodec.TRACTOR_CYCLE_BYTES;
+        byte[] expected = {
+            (byte) TractorAutoLevel.AUTO_GROUP.ordinal(), 0, 0,
+            (byte) (TractorOrderRefusal.Reason.OUT_OF_RANGE.ordinal() + 1), 0, (byte) 155, 0, 96, (byte) 201,
+        };
+        assertEquals(java.util.HexFormat.of().formatHex(expected),
+                java.util.HexFormat.of().formatHex(Arrays.copyOfRange(encoded, strip, encoded.length)));
+        assertEquals(TacticalReadinessCodec.TRACTOR_STRIP_BYTES + TacticalReadinessCodec.TRACTOR_REFUSAL_BYTES,
+                encoded.length - strip);
+
+        byte[] unknown = encoded.clone();
+        unknown[strip + 3] = (byte) (TractorOrderRefusal.Reason.values().length + 1);
+        assertThrows(MalformedTacticalReadinessException.class, () -> codec.decode(unknown), "no such reason");
+        assertThrows(MalformedTacticalReadinessException.class,
+                () -> codec.decode(Arrays.copyOf(encoded, encoded.length - 1)), "the count cut short");
+
+        // A refusal alone carries the section: a cold ship's seat is told why its order died.
+        TacticalReadinessProjection cold = TacticalReadinessProjection.unarmed().withTractors(
+                List.of(TacticalReadinessFixtures.idleTractor(1)), 0, 0,
+                TractorShipReadiness.NONE.withRefusal(Optional.of(new TractorOrderRefusal(
+                        TractorOrderRefusal.Reason.OUT_OF_ARC, 0, 0))));
+        assertEquals(cold, codec.decode(codec.encode(cold)));
     }
 
     @Test

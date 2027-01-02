@@ -173,7 +173,12 @@ final class WarpFilm {
                 return;
             }
             if (wanted.startsWith("key ")) {
-                boolean taken = over != null && over.keyPressed(Integer.parseInt(wanted.substring(4)), 0, 0);
+                int code = Integer.parseInt(wanted.substring(4));
+                boolean taken = over != null && over.keyPressed(code, 0, 0);
+                if (over != null) {
+                    // Let go again, as a finger does: a screen may take a key only once while it is held.
+                    over.keyReleased(code, 0, 0);
+                }
                 LOGGER.info("WARP-FILM screen {}: {}", wanted, taken ? "taken" : "none");
                 return;
             }

@@ -1,5 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.tractor.look;
 
+import java.util.List;
+import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -278,6 +280,41 @@ final class TractorShots {
             }
             case BOTH -> view(s.off(s.middle(), 0, 13, 74, e), s.off(s.middle(), 0, -4, 8, e), 0, 56);
         };
+    }
+
+    /** The fixed views to take in place of a shot that can't be shown, in this order. */
+    private static final List<Angle> NEARER = List.of(Angle.EMITTER, Angle.SIDE, Angle.ABOVE, Angle.FRONT,
+            Angle.BEHIND);
+
+    /**
+     * @param shows whether a camera can be shown from where it is
+     * @return the first fixed view that can be, {@link Angle#FILM} when none can
+     */
+    static Angle nearer(Scene s, Predicate<View> shows) {
+        for (Angle each : NEARER) {
+            if (shows.test(view(each, s))) {
+                return each;
+            }
+        }
+        return Angle.FILM;
+    }
+
+    /**
+     * What a shot is taken from in this frame when it can't be shown itself. A view once taken is kept, so that the
+     * picture does not jump, for as long as it can be shown.
+     *
+     * @param taken what the last frame was taken from, {@link Angle#FILM} for the shot itself
+     * @param film the shot itself in this frame
+     * @param shows whether a camera can be shown from where it is
+     * @param sees whether nothing stands before it; asked only when a view is chosen
+     * @return the view to take, {@link Angle#FILM} for the shot itself
+     */
+    static Angle instead(Angle taken, View film, Scene s, Predicate<View> shows, Predicate<View> sees) {
+        if (shows.test(taken == Angle.FILM ? film : view(taken, s))) {
+            return taken;
+        }
+        Angle free = nearer(s, shows.and(sees));
+        return free != Angle.FILM ? free : nearer(s, shows);
     }
 
     private static View view(Vector3d eye, Vector3d at, double roll, double fov) {

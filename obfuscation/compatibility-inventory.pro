@@ -413,6 +413,7 @@
 -keepclassmembernames class dev.voidcraft.model.space.BlockRegion { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.space.Rotation { <fields>; <methods>; }
 -keepclassmembernames class dev.voidcraft.model.time.TickStamp { <fields>; <methods>; }
+-keepclassmembernames class dev.voidcraft.model.tractor.TractorOrderRefusal { <fields>; <methods>; }
 
 # 6. Voidcraft screens and container menus: the Bug Recorder records their simple names and
 # replay matches them, including against a recording made on an unprotected build.

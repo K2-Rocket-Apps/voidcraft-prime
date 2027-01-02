@@ -92,12 +92,13 @@ final class TractorHoloPage {
 
     /**
      * @param t the clock, seconds
+     * @param flash 1 when a refusal was just told, falling to 0
      * @param calm whether the page holds still
      * @param mouseX where the mouse is, units
      * @param mouseY where it is
      */
-    static void draw(HoloInk ink, HoloLayout window, TractorConsoleView view, double t, boolean calm, double mouseX,
-            double mouseY) {
+    static void draw(HoloInk ink, HoloLayout window, TractorConsoleView view, double t, double flash, boolean calm,
+            double mouseX, double mouseY) {
         TractorConsoleLayout at = TractorConsoleLayout.of(window);
         double now = calm ? 0.0 : t;
         ink.normal();
@@ -117,7 +118,7 @@ final class TractorHoloPage {
                     HoloPen.DIM, Align.CENTRE, Size.TEXT);
         } else {
             groups(ink, at, view, now, calm, mouseX, mouseY);
-            card(ink, at.card(), view);
+            card(ink, at.card(), view, calm ? 0.0 : flash);
             tiles(ink, at, view, now, calm, mouseX, mouseY);
         }
         for (Key key : Key.values()) {
@@ -187,10 +188,9 @@ final class TractorHoloPage {
             ink.hair(corners[i], corners[i + 1], corners[i] + corners[i + 2] * 10, corners[i + 1], HoloPen.CYAN, 0.8);
             ink.hair(corners[i], corners[i + 1], corners[i], corners[i + 1] + corners[i + 3] * 10, HoloPen.CYAN, 0.8);
         }
-        if (!view.watching()) {
-            ink.text(TractorConsoleWords.say("nothing"), screen.x() + screen.w() / 2.0,
-                    screen.y() + screen.h() / 2.0 - 4, HoloPen.DIM, Align.CENTRE, Size.KEY);
-        }
+        // The picture, when there is one, is laid over it.
+        ink.text(TractorConsoleWords.say(view.watching() ? "no_picture" : "nothing"),
+                screen.x() + screen.w() / 2.0, screen.y() + screen.h() / 2.0 - 4, HoloPen.DIM, Align.CENTRE, Size.KEY);
     }
 
     // ------------------------------------------------------------------------------------------ groups
@@ -272,10 +272,14 @@ final class TractorHoloPage {
 
     // ------------------------------------------------------------------------------------------ the picked group
 
-    private static void card(HoloInk ink, Box box, TractorConsoleView view) {
+    private static void card(HoloInk ink, Box box, TractorConsoleView view, double flash) {
         Group group = view.pickedGroup().orElse(null);
         double x = box.x() + 8;
         double right = box.right() - 8;
+        if (group == null && view.aimedAt().isPresent()) {
+            TractorAimCard.draw(ink, box, view, view.aimedAt().get(), flash);
+            return;
+        }
         if (group == null) {
             ink.text(TractorConsoleWords.say("pick"), box.x() + box.w() / 2.0, box.y() + box.h() / 2.0 - 4,
                     HoloPen.DIM, Align.CENTRE, Size.KEY);
@@ -285,11 +289,15 @@ final class TractorHoloPage {
         ink.text(status, right, box.y() + 6, colour(group.status()), Align.RIGHT, Size.TEXT);
         double room = right - ink.width(status, Size.TEXT) - 8 - x;
         ink.text(ink.fit(group.target(), room, Size.TEXT), x, box.y() + 6, HoloPen.WHITE, Align.LEFT, Size.TEXT);
-        ink.text(TractorConsoleWords.linked(group), x, box.y() + 18, HoloPen.INK, Align.LEFT, Size.CAPTION);
-        Component news = view.cameIn().isPresent() ? TractorConsoleWords.cameIn(view.cameIn().getAsInt())
-                : view.pickedTile().flatMap(Tile::fault).orElse(Component.empty());
-        ink.text(news, right, box.y() + 18, view.cameIn().isPresent() ? HoloPen.GREEN : HoloPen.AMBER, Align.RIGHT,
-                Size.CAPTION);
+        if (view.refusal().isPresent() && view.refusalIsForPicked()) {
+            TractorAimCard.refused(ink, x, box.y() + 16, right - x, view.refusal().get(), Size.CAPTION, flash);
+        } else {
+            ink.text(TractorConsoleWords.linked(group), x, box.y() + 18, HoloPen.INK, Align.LEFT, Size.CAPTION);
+            Component news = view.cameIn().isPresent() ? TractorConsoleWords.cameIn(view.cameIn().getAsInt())
+                    : view.pickedTile().flatMap(Tile::fault).orElse(Component.empty());
+            ink.text(news, right, box.y() + 18, view.cameIn().isPresent() ? HoloPen.GREEN : HoloPen.AMBER,
+                    Align.RIGHT, Size.CAPTION);
+        }
         double most = Math.max(1.0, Math.max(group.force(), group.need()) * 1.15);
         double enough = group.need() / most;
         gauge(ink, box, 31, "force", TractorConsoleWords.force(group.force(), group.need()), group.force() / most,

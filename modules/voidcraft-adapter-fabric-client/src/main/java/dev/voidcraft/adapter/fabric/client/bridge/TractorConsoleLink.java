@@ -199,8 +199,8 @@ final class TractorConsoleLink implements TractorConsoleSource {
         for (TractorEmitterStates.View view : views) {
             BlockCell cell = view.sample().cell();
             Optional<Place> place = centre == null ? Optional.empty() : facing(level, cell)
-                    .map(face -> TractorConsoleFeed.emitterPlace(cell, face.getStepX(), face.getStepZ(), centre[0],
-                            centre[2]));
+                    .map(face -> TractorConsoleFeed.emitterPlace(cell, face.getStepX(), face.getStepY(),
+                            face.getStepZ(), centre[0], centre[1], centre[2]));
             emitters.add(new Emitter(Optional.of(view.sample()), view.progress(tick, partial),
                     view.remainingSeconds(tick, partial), place));
         }

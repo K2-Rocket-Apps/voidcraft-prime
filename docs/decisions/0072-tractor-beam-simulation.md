@@ -547,6 +547,53 @@ off by strain (`OVERSTRAINED`) calls at least one helper, even when the load is 
 one beam has just shown it cannot hold her. `TractorGroupIntegrationTest.helpCalledAfterTheSnapIsNotTheLeadItself`
 is the proof.
 
+## Amendment, 1 January 2027: the lead is an emitter that bears, and the seat is told why
+
+The owner's game (ff956e073): aboard the USS Aeternum, at Auto group, he designated an Endeavour about 155 m astern
+and pressed Pull. Nothing happened and nothing said why. `requestGroup` chose the group's lead by `leadRank` alone
+(phase, heat, key), with no geometry. The Aeternum's lowest-keyed emitter, at model (-53, 33, 9), faces west, so P7
+refused it `OUT_OF_ARC` on its own row, and every press chose it again. `AeternumTractorLeadTest` builds her real
+hull and fit-out and was red on exactly that: three presses, three `T1 OUT_OF_ARC`.
+
+- **The lead bears on her.** `chooseLead` ranks by `leadRank` only the free emitters that bear on the aim point now
+  (in reach and inside the engage cone). It uses `bearing`, the one geometry that `resolveEngage`, a group's
+  `candidates` (call for help, standby, rotation, auto catch) and the lead's choice now share. An idle ship has no
+  view bound at P3, so the choice reads the pinned view the last bind saw.
+- **A blocked lead hands the order on.** A lead refused for where it stands (out of range or arc, its own hull,
+  another hull or nothing of her on its line) gives the same order to the next emitter that bears and has not been
+  tried. Each emitter is tried at most once, so an order never hops for ever. The order is for the hull it was given
+  for: a changed designation ends it, and so do Release and a new order from the same seat. Another seat's order
+  stands. When none can bear, the order is refused at P3 by the most useful reason: an emitter that bears but cannot
+  go says why, then out of arc, then out of range, then why none works.
+- **The seat is told.** A refused order was a `StationFault` at stage 10, which no player sees, or a lamp on one
+  row. `orderRefusalOf` keeps, for each seat, the reason its newest order on its designation was refused. That covers
+  P3 refusals (a designation with no lock among them), the end of a lead's walk, and a Manual order every emitter
+  stood by for. It clears when an order reaches an emitter that takes it, when any beam of her ship latches on that
+  hull (whoever ordered it), when the seat gives a new order or designates another hull, and after
+  `TractorOrderRefusal.SHOWN_TICKS` (200). Out of range carries the nearest emitter's distance and reach, measured
+  when the order was refused. Each refusal told carries a count (`TractorOrderRefusal.count`, one byte that wraps),
+  so the same refusal given again is new to the page. `TractorOrderRefusal.Reason` is its own enum because
+  `TractorFaultCode`'s five wire bits are full. It rides only on the Operations seat's readiness strip (Tactical
+  readiness v8, one byte, or six with a reason), so Tactical's channel stays the same size. The console shows it only
+  beside no group or the group on the designation (`TractorConsoleView.refusalIsForPicked`), and with a designation
+  no group holds it picks no group, so its keys ask for her. `TractorGroupLeadTest`, `TractorSeatRefusalTest` and
+  `TractorConsoleFeedTest` are the proofs.
+- **Letting go needs no lock.** Only an engage spends the seat's guiding lock (D8). A Release of the group on her
+  takes the hull the seat designates whether or not it holds a lock (`TractorDesignations.designatedHull`); with no
+  designation the group key has nothing to let go and is applied, not refused, and a beam on a hull the seat does
+  not designate is let go by its own key or Release all, which never ask for one. A Release is never told to the
+  seat as a refused order. The console sends a group's Release as the group key only when the group is on the
+  designation; a group whose beams hold a hull the seat knows otherwise, or cannot name, is let go beam by beam.
+  `TractorSeatRefusalTest`, `TractorAuthorityTest` and `TractorConsoleFeedTest` are the proofs.
+
+Forces, reach, cones, timing, power, heat, protection and consent are unchanged. Manual already sent every emitter in
+position, so it did not have this fault.
+
+Whether an order given before the lock is made should wait for the lock, rather than being refused `NO_LOCK`, is a
+game rule and was not changed. The seat is now told "No lock on her yet". A call for help or an auto catch whose
+emitter's line is blocked still drops that emitter without a word. The auto catch then calls the same first candidate
+again a second later, so with two that bear and the first blocked it never catches. That is reported, not changed.
+
 ## Consequences and limits
 
 - Valkyrien Skies does not integrate motion with no player connected, so a headless smoke proves the
