@@ -151,6 +151,15 @@ The GitHub issue is the unit of ownership. A valid implementation issue contains
 - See [`docs/server-operations.md`](docs/server-operations.md) for the alpha server config, boot checks,
   `/vcadmin`, and match health records.
 
+## Skills
+
+- [`.claude/skills/`](.claude/skills/README.md) holds reusable how-to guides for work that comes up again in this
+  repository. Claude Code loads them by itself; every other agent looks at the list there and reads the matching
+  `SKILL.md` before starting. The first is
+  [copying a movie into the game](.claude/skills/copying-a-movie-into-the-game/SKILL.md): how an artifact page's look,
+  camera, motion and sounds are brought into Minecraft. When you work out a method that others will need again, add a
+  skill there in the same pull request.
+
 ## Developer tooling
 
 - **One ship engine binding** ([`modules/voidcraft-bootstrap/README.md`](modules/voidcraft-bootstrap/README.md)): in
