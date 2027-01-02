@@ -46,6 +46,7 @@ public interface DamageOutcomeObserver {
      * @param shield the struck face's committed impact, present when the request met a shield face
      * @param fault the terminal refusal, present exactly when the request did not commit
      * @param tick the tick it ended in
+     * @param nextSequence server sequence of the continuation holding the entire exit share, or zero
      * @param carriedTo where in her own space what a torpedo or missile had left struck her hull, when it collapsed
      *     the face it met and was carried through it (ADR-0108 Amendment 2); present only with a committed plan
      */
@@ -55,9 +56,40 @@ public interface DamageOutcomeObserver {
             Optional<ShieldImpactOutcome> shield,
             Optional<DamageFaultCode> fault,
             TickStamp tick,
+            long nextSequence,
             Optional<ModelPoint> carriedTo) {
 
+        public DamageOutcome(QueuedDamage queued, Optional<DamagePlan> plan, Optional<ShieldImpactOutcome> shield,
+                Optional<DamageFaultCode> fault, TickStamp tick) {
+            this(queued, plan, shield, fault, tick, 0, Optional.empty());
+        }
+
+        /** An outcome that handed nothing on to a continued ray and was not carried through a face. */
+        public DamageOutcome(QueuedDamage queued, Optional<DamagePlan> plan, Optional<ShieldImpactOutcome> shield,
+                Optional<DamageFaultCode> fault, TickStamp tick, long nextSequence) {
+            this(queued, plan, shield, fault, tick, nextSequence, Optional.empty());
+        }
+
+        /** An outcome that handed nothing on to a continued ray (ADR-0108 Amendment 2's carry is a blast). */
+        public DamageOutcome(QueuedDamage queued, Optional<DamagePlan> plan, Optional<ShieldImpactOutcome> shield,
+                Optional<DamageFaultCode> fault, TickStamp tick, Optional<ModelPoint> carriedTo) {
+            this(queued, plan, shield, fault, tick, 0, carriedTo);
+        }
+
+        /** Amount already handed to the next part of this ray. */
+        public int forwarded() {
+            return nextSequence == 0 ? 0 : plan.orElseThrow().energy().leftoverExit();
+        }
+
+        public int availableExit() {
+            return plan.map(p -> p.energy().leftoverExit()).orElse(0) - forwarded();
+        }
+
         public DamageOutcome {
+            if (nextSequence < 0 || nextSequence > 0
+                    && (plan.isEmpty() || plan.orElseThrow().energy().leftoverExit() == 0)) {
+                throw new IllegalArgumentException("forwarded energy exceeds the exit share");
+            }
             Objects.requireNonNull(queued, "queued");
             Objects.requireNonNull(plan, "plan");
             Objects.requireNonNull(shield, "shield");
@@ -70,16 +102,6 @@ public interface DamageOutcomeObserver {
             if (carriedTo.isPresent() && plan.isEmpty()) {
                 throw new IllegalArgumentException("only a committed plan can have carried a round to the hull");
             }
-        }
-
-        /** An outcome of a request that was not carried through a face. */
-        public DamageOutcome(
-                QueuedDamage queued,
-                Optional<DamagePlan> plan,
-                Optional<ShieldImpactOutcome> shield,
-                Optional<DamageFaultCode> fault,
-                TickStamp tick) {
-            this(queued, plan, shield, fault, tick, Optional.empty());
         }
 
         /** @return whether the request's plan committed */

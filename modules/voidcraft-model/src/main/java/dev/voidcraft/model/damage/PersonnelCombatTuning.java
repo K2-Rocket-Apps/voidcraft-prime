@@ -61,6 +61,12 @@ public final class PersonnelCombatTuning {
         return eu >= Integer.MAX_VALUE ? Integer.MAX_VALUE : Math.max(health > 0.0 ? 1 : 0, (int) eu);
     }
 
+    /** Round the original projectile once. Prior field payments are already whole EU. */
+    public static int remainingProjectileEnergy(double damage, int paidEu) {
+        if (paidEu < 0) throw new IllegalArgumentException("Negative field payment");
+        return Math.max(0, energyFor(damage) - paidEu);
+    }
+
     /**
      * A body's stun threshold.
      *

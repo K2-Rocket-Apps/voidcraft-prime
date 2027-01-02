@@ -1,0 +1,17 @@
+holders,combat,channel,max_mean_Bps,max_p95_Bps,max_1s_bytes,max_mean_packets_per_s
+1,False,aegis,464.8,464,464,4.01
+1,False,voidcraft,464.8,464,464,4.01
+1,True,aegis,463.64,464,464,4.0
+1,True,voidcraft,463.64,464,464,4.0
+10,False,aegis,1148.0,1148,1148,13.0
+10,False,voidcraft,1148.0,1148,1148,13.0
+10,True,aegis,1283.72,1832,1832,14.78
+10,True,voidcraft,1283.72,1832,1832,14.78
+25,False,aegis,2273.36,2288,2288,27.77
+25,False,voidcraft,2273.36,2288,2288,27.77
+25,True,aegis,2671.91,4112,4460,33.05
+25,True,voidcraft,2671.91,4112,4460,33.05
+50,False,aegis,4143.34,4188,4188,52.38
+50,False,voidcraft,4143.34,4188,4188,52.38
+50,True,aegis,4970.95,7912,7912,63.3
+50,True,voidcraft,4970.95,7912,7912,63.3

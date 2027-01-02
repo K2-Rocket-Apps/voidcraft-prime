@@ -218,19 +218,21 @@ public final class PersonalWeaponSystem {
         List<EntityImpactPort.BodyHit> bodies = entities.bodiesOn(dimension, from, to, shot.setting().effect(),
                 Optional.of(shot.shooter()), shot.provenance());
         BodyInterception.Result shared = BodyInterception.distribute(
-                energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry);
-        for (BodyInterception.Share share : shared.shares()) {
-            if (shot.probe()) {
-                continue;
-            }
-            entities.strike(dimension, share.body().id(), share.absorbed(), shot.setting().effect(), from,
-                    shot.provenance(), false);
-        }
-        int bodiesStruck = shared.shares().size();
-        Optional<WorldPoint> first = shared.shares().stream().findFirst()
+                energy, bodies.stream().map(EntityImpactPort.BodyHit::body).toList(), stopEntry, share -> {
+                    if (shot.probe()) return true;
+                    boolean paid = entities.commit(dimension, share, shot.setting().effect(), from,
+                            shot.provenance(), false, shot.annihilator());
+                    return paid;
+                });
+        int bodiesStruck = (int) shared.shares().stream().filter(s -> s.body().field().isEmpty()).count();
+        Optional<WorldPoint> first = shared.shares().stream()
+                .filter(s -> s.body().field().isEmpty()).findFirst()
                 .map(share -> along(from, to, share.body().entry()));
         if (shared.stopped()) {
-            return new PersonalShotOutcome(shot, PersonalShotOutcome.End.PERSONNEL, along(from, to,
+            var last = shared.shares().get(shared.shares().size() - 1);
+            var end = last.body().field().isPresent() ? PersonalShotOutcome.End.SHIELD
+                    : PersonalShotOutcome.End.PERSONNEL;
+            return new PersonalShotOutcome(shot, end, along(from, to,
                     shared.stoppedAt()), bodiesStruck, Optional.empty(), false, first);
         }
         energy = shared.remaining();
@@ -259,7 +261,7 @@ public final class PersonalWeaponSystem {
                     bodiesStruck, Optional.of(contact.ship().ship().value()), submitted, first);
         }
         return new PersonalShotOutcome(shot, PersonalShotOutcome.End.MISS, to, bodiesStruck, Optional.empty(), false,
-                first);
+                first, energy);
     }
 
     private boolean submit(PersonalShotRequest shot, ShipHandle ship, WorldPoint impact, int energy, double entry) {
@@ -280,7 +282,8 @@ public final class PersonalWeaponSystem {
                 energy, PERSONAL_FREQUENCY_DECI_GHZ, DamageKind.RAY, DamageIngress.PRIMARY, 0, travel,
                 PersonnelCauses.of(shot.setting().key(), shot.family().name().toLowerCase(java.util.Locale.ROOT)),
                 damage.mintRequestSequence(ship), shot.provenance())
-                .withShieldSource(ShieldHitSource.PHASER);
+                .withShieldSource(ShieldHitSource.PHASER)
+                .withRayEntry(shot.origin().plus(shot.direction().scaled(shot.shot().rangeMetres() * entry)));
         DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
         return result.isAvailable();
     }

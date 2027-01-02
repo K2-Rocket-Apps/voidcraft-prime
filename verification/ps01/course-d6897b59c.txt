@@ -1,0 +1,13 @@
+[11:29:43] [Server thread/INFO] (Minecraft) AegisPilot has the following entity data: [{Slot: 0b, id: "minecraft:iron_ingot", Count: 1b}, {Slot: 1b, id: "minecraft:gold_ingot", Count: 1b}, {Slot: 2b, id: "minecraft:iron_ingot", Count: 1b}, {Slot: 3b, id: "minecraft:diamond", Count: 1b}, {Slot: 4b, id: "minecraft:amethyst_shard", Count: 1b}, {Slot: 5b, id: "minecraft:diamond", Count: 1b}, {Slot: 6b, id: "minecraft:iron_ingot", Count: 1b}, {Slot: 7b, id: "minecraft:redstone_block", Count: 1b}, {Slot: 8b, id: "minecraft:iron_ingot", Count: 1b}]
+[11:29:47] [Server thread/INFO] (Minecraft) AegisPilot has the following entity data: [{Slot: -106b, id: "voidcraft:personal_shield_projector", Count: 1b, tag: {voidcraft_aegis: {id: [I; -621799067, -1547156804, -1969987269, 8874849]}}}]
+[11:30:24] [Server thread/INFO] (Minecraft) AegisPilot has the following entity data: [{Slot: 0b, id: "voidcraft:phaser_pistol", Count: 1b}, {Slot: 1b, id: "voidcraft:phaser_power_pack", Count: 1b, tag: {voidcraft_cell: {milli: 0L}}}, {Slot: 2b, id: "minecraft:iron_ingot", Count: 3b}, {Slot: -106b, id: "voidcraft:personal_shield_projector", Count: 1b, tag: {voidcraft_aegis: {heat: 0, charge: 205000, field: 60000, regen: 3576L, lock: 0L, id: [I; -621799067, -1547156804, -1969987269, 8874849], time: 3760L, hot: 0b}}}]
+client 411 ACTIVE STANDING sprint=false ground=true water=false (0.5, 96.0, 0.5980000033676625)
+client 429 ACTIVE CROUCHING sprint=false ground=true water=false (0.5, 96.0, 4.167067830501376)
+client 456 ACTIVE STANDING sprint=true ground=true water=false (0.5, 96.0, 6.6271538144684685)
+client 459 ACTIVE STANDING sprint=true ground=false water=false (0.5, 96.41999998688698, 7.642183294698573)
+client 498 ACTIVE SWIMMING sprint=true ground=false water=true (0.5, 94.25560863284443, 15.40836237794033)
+observer 411 ACTIVE STANDING sprint=false ground=true water=false (0.5, 96.0, 0.5831705729166666)
+observer 429 ACTIVE CROUCHING sprint=false ground=true water=false (0.5, 96.0, 3.8517252604166665)
+observer 456 ACTIVE STANDING sprint=true ground=true water=false (0.5, 96.0, 6.627197265625)
+observer 459 ACTIVE STANDING sprint=true ground=false water=false (0.5, 96.41999998688698, 7.642183294698573)
+observer 498 ACTIVE SWIMMING sprint=true ground=false water=true (0.5, 94.29662349161951, 15.169839824995712)

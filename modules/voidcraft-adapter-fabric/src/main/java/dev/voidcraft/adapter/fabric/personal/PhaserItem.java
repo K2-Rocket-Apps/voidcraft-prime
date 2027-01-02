@@ -14,6 +14,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -37,6 +39,22 @@ public final class PhaserItem extends Item implements FabricItem {
     private static volatile Consumer<InteractionHand> settingsOpener = hand -> { };
 
     private final PersonalWeaponFamily family;
+
+    /** Resolve the same physical hand on the server, in the sight and on a remote avatar. */
+    public static InteractionHand firingHand(LivingEntity player) {
+        return player.getMainHandItem().getItem() instanceof ProjectorItem
+                && player.getOffhandItem().getItem() instanceof PhaserItem gun
+                && gun.family() == PersonalWeaponFamily.PISTOL ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+    }
+
+    public static ItemStack weapon(LivingEntity player) {
+        return player.getItemInHand(firingHand(player));
+    }
+
+    public static HumanoidArm firingArm(LivingEntity player) {
+        var main = player.getMainArm();
+        return firingHand(player) == InteractionHand.MAIN_HAND ? main : main.getOpposite();
+    }
 
     /**
      * @param family pistol or rifle

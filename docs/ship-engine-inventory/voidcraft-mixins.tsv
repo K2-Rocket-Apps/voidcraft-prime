@@ -65,9 +65,13 @@ dev.voidcraft.adapter.fabric.client.mixin.RebuildTaskAppearanceMixin	client	Chun
 dev.voidcraft.adapter.fabric.client.mixin.ReceivingLevelScreenTransitionMixin	client	ReceivingLevelScreen	no	keep	-	How space and the trip into it look
 dev.voidcraft.adapter.fabric.client.mixin.RenderChunkRegionAppearanceMixin	client	RenderChunkRegion	partly	keep	3	Draws a block's chosen look; new ship drawing must ask for it too
 dev.voidcraft.adapter.fabric.client.mixin.RenderSystemAccessor	client	RenderSystem	no	keep	-	Viewscreen's second view of the world
+dev.voidcraft.adapter.fabric.damage.mixin.ArrowShieldMixin	both	AbstractArrow	no	keep	-	Sweeps incoming arrows against personal fields and carries unpaid damage through vanilla rounding
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionAccessor	both	Explosion	no	keep	-	Gives a blast and a moving TNT their shield contact
 dev.voidcraft.adapter.fabric.damage.mixin.ExplosionFinalizeMixin	both	Explosion	partly	keep	4	Keeps a match arena's blocks safe from a blast and hands every blast to shields and hulls; the engine tells it which ships are near, instead of hull blocks in the blast's list
+dev.voidcraft.adapter.fabric.damage.mixin.PlayerShieldMixin	both	Player	no	keep	-	Applies permitted physical damage to an equipped personal field before armour
 dev.voidcraft.adapter.fabric.damage.mixin.PrimedTntTickMixin	both	PrimedTnt	no	keep	-	Gives a blast and a moving TNT their shield contact
+dev.voidcraft.adapter.fabric.damage.mixin.ProjectorEquipmentMixin	both	LivingEntity	no	keep	-	Avoids rebroadcasting private meter changes to every observer of the same handheld projector
+dev.voidcraft.adapter.fabric.damage.mixin.TridentShieldMixin	both	ThrownTrident	no	keep	-	Uses the same field sweep as arrows and preserves loyalty and pickup.
 dev.voidcraft.adapter.fabric.gravity.mixin.LivingEntityPlanetGravityMixin	both	LivingEntity	no	keep	-	Gravity on Luna and Mars for living things
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerGravityMixin	both	ServerGamePacketListenerImpl	partly	keep	3	Tells held crew when the server moves them; loses its Valkyrien Skies teleport case
 dev.voidcraft.adapter.fabric.gravity.mixin.ServerGamePacketListenerPlacementMixin	both	ServerGamePacketListenerImpl	partly	keep	3	A player just put aboard a moved ship is not swept through her hull; reads the new engine's ship frame then

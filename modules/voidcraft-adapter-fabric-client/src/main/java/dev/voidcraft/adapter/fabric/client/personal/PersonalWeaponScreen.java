@@ -45,7 +45,7 @@ public final class PersonalWeaponScreen extends Screen implements FocusSurface {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         Minecraft client = Minecraft.getInstance();
-        ItemStack stack = client.player == null ? ItemStack.EMPTY : client.player.getMainHandItem();
+        ItemStack stack = client.player == null ? ItemStack.EMPTY : PhaserItem.weapon(client.player);
         if (!(stack.getItem() instanceof PhaserItem phaser) || client.level == null) {
             onClose();
             return;
@@ -134,7 +134,7 @@ public final class PersonalWeaponScreen extends Screen implements FocusSurface {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         Minecraft client = Minecraft.getInstance();
-        ItemStack stack = client.player == null ? ItemStack.EMPTY : client.player.getMainHandItem();
+        ItemStack stack = client.player == null ? ItemStack.EMPTY : PhaserItem.weapon(client.player);
         if (button == 0 && stack.getItem() instanceof PhaserItem phaser) {
             int left = (width - WIDTH) / 2;
             int top = (height - HEIGHT) / 2;
@@ -166,7 +166,7 @@ public final class PersonalWeaponScreen extends Screen implements FocusSurface {
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
         Minecraft client = Minecraft.getInstance();
-        ItemStack stack = client.player == null ? ItemStack.EMPTY : client.player.getMainHandItem();
+        ItemStack stack = client.player == null ? ItemStack.EMPTY : PhaserItem.weapon(client.player);
         if (key >= GLFW.GLFW_KEY_1 && key <= GLFW.GLFW_KEY_9 && stack.getItem() instanceof PhaserItem phaser) {
             List<PersonalFireSetting> settings = phaser.tuning().settings();
             int index = key - GLFW.GLFW_KEY_1;

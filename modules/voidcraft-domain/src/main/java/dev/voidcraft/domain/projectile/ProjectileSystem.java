@@ -154,6 +154,11 @@ public final class ProjectileSystem implements ShipLifecycleListener {
     private long carryNanos;
     private final FlakBurstResolver flakBursts;
 
+    /** Shares the same personnel contact port with hitscan and queued hull damage. */
+    public void useEntities(dev.voidcraft.model.weapon.EntityImpactPort port) {
+        flakBursts.useEntities(port, fields);
+    }
+
     /**
      * @param projectiles the live world-space projectile set
      * @param lockQuality the authoritative guidance-quality input
@@ -952,11 +957,12 @@ public final class ProjectileSystem implements ShipLifecycleListener {
                 terrain.isPresent(), ownerEligible, causeRef(shell.key()));
         results.addAll(resolution.results());
         if (terrain.isPresent() && resolution.terrainEnergy() > 0) {
-            worldBlocks.explode(dimension, terrain.orElseThrow(), shell.tuning().warhead().blastRadiusCells(),
+            worldBlocks.explodeTerrainShare(dimension, terrain.orElseThrow(),
+                    shell.tuning().warhead().blastRadiusCells(),
                     resolution.terrainEnergy(), shell.provenance());
         }
         boolean shipHit = resolution.hits().stream().anyMatch(hit -> !hit.terrain());
-        if (shipHit) {
+        if (shipHit || resolution.personnelEnergy() > 0) {
             notifyImpact(new ProjectileImpactEvent(shell.key(), dimension, centre, tick));
         } else if (terrain.isPresent()) {
             notifyImpact(new ProjectileImpactEvent(shell.key(), dimension, centre, tick, true));

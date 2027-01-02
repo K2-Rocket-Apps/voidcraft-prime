@@ -9,6 +9,7 @@ import dev.voidcraft.model.space.BlockRegion;
 import dev.voidcraft.model.space.ModelPoint;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
@@ -31,6 +32,8 @@ final class TractorFilm {
     private double told = Double.NEGATIVE_INFINITY;
     private Shot shot;
     private Side side = Side.FILM;
+    /** The fixed view this shot is taken from, or the film's own camera. */
+    private Angle instead = Angle.FILM;
     private TractorShots.View last;
     private TractorReel.Now cut;
     private final TractorBreak trouble = new TractorBreak();
@@ -151,9 +154,12 @@ final class TractorFilm {
      * @param now the clock, seconds
      * @param angle the film's own cut, or one of its fixed views
      * @param calm held still and level
+     * @param shows whether a camera can be shown from where it is; a shot of the film that can't be is taken from a
+     *     fixed view that can, to its end
      * @return this frame's camera; the last one while a ship is gone for a frame, nothing before the first
      */
-    Optional<TractorShots.View> frame(ClientLevel level, List<Life> lives, double now, Angle angle, boolean calm) {
+    Optional<TractorShots.View> frame(ClientLevel level, List<Life> lives, double now, Angle angle, boolean calm,
+            Predicate<TractorShots.View> shows) {
         Pair pair = TractorCameraKeeper.pair(lives, track.source(), track.target());
         if (pair != null) {
             follow(pair);
@@ -172,8 +178,13 @@ final class TractorFilm {
                 if (cut.shot() != shot) {
                     shot = cut.shot();
                     side = clear(level, scene, shot);
+                    instead = Angle.FILM;
                 }
                 last = view(scene, shot, side, cut.age());
+                instead = TractorShots.instead(instead, last, scene, shows, view -> sees(level, view));
+                if (instead != Angle.FILM) {
+                    last = TractorShots.view(instead, scene);
+                }
             }
         }
         if (last == null) {

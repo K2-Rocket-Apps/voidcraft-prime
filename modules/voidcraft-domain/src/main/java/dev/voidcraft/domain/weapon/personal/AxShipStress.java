@@ -32,6 +32,7 @@ import java.util.function.Consumer;
 final class AxShipStress implements DamageOutcomeObserver {
     private record Key(ShipHandle ship, long sequence) { }
     private record Job(PersonalShotRequest shot, ShipHandle ship, ModelPoint origin, ModelPoint contact,
+            ModelPoint entry,
             ModelVector direction, int travel, List<BlastShell> bands, int index, int step, int remaining,
             long expires) {
         AxProfile profile() {
@@ -43,7 +44,21 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
     }
 
-    private record Pending(Job job, int spend) { }
+    /** O(1) running report across the settled segments of one physical ray. */
+    private static final class Pending {
+        final Job job;
+        final int spend;
+        ModelPoint wound;
+        ModelPoint last;
+        int damaged, removed, shield, field, armor, components, depth;
+        boolean disconnected, collapsed, truncated;
+
+        Pending(Job job, int spend) {
+            this.job = job;
+            this.spend = spend;
+            last = job.contact;
+        }
+    }
     private final DamageEngine engine;
     private final ArrayDeque<Job> waiting = new ArrayDeque<>();
     private final Map<Key, Pending> pending = new HashMap<>();
@@ -111,7 +126,9 @@ final class AxShipStress implements DamageOutcomeObserver {
         };
         int reach = (int) Math.ceil(shot.shot().rangeMetres() * (1 - Math.max(0, entry)));
         int travel = Math.min(p.depth(), Math.max(1, Math.min(reach, p.cellsPerTick() / paths)));
-        var job = new Job(shot, ship, f.toModel(shot.origin()), f.toModel(impact), f.toModel(shot.direction()),
+        var job = new Job(shot, ship, f.toModel(shot.origin()), f.toModel(impact),
+                f.toModel(shot.origin().plus(shot.direction().scaled(shot.shot().rangeMetres() * entry))),
+                f.toModel(shot.direction()),
                 travel, bands, 0, 1, eu, clock + (bands.isEmpty() ? 40 : 600));
         if (offer(job)) {
             return true;
@@ -171,10 +188,12 @@ final class AxShipStress implements DamageOutcomeObserver {
                 job.blast() ? DamageKind.BLAST : DamageKind.RAY, DamageIngress.PRIMARY,
                 job.blast() ? radius(p) : 0,
                 job.blast() ? 0 : job.travel,
-                (p.multiplier() == AxProfile.max(1) ? "ax07/max/" : "ax07/") + p.mode() + "/"
+                (job.shot.probe() ? "ax07/probe/" : p.multiplier() == AxProfile.max(1) ? "ax07/max/" : "ax07/")
+                        + p.mode() + "/"
                         + job.shot.sequence(), seq,
                 job.shot.provenance(), job.blast() ? Optional.of(contact) : Optional.empty(),
                 job.blast() ? Optional.of(job.bands.get(job.index)) : Optional.empty());
+        if (!job.blast()) request = request.withRayEntry(f.toWorld(job.entry));
         if (!engine.submit(DamageOrigin.SERVER, request).isAvailable()) {
             return false;
         }
@@ -189,7 +208,7 @@ final class AxShipStress implements DamageOutcomeObserver {
     }
 
     private void continueBlast(Job job, int index, int step, int energy) {
-        waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.direction, 0,
+        waiting.addLast(new Job(job.shot, job.ship, job.origin, job.contact, job.entry, job.direction, 0,
                 job.bands, index, step, energy, job.expires));
     }
 
@@ -208,9 +227,7 @@ final class AxShipStress implements DamageOutcomeObserver {
         }
         ShipFrame f = frame.orElseThrow();
         var first = f.toWorld(job.contact);
-        var last = first;
-        int removed = 0;
-        int depth = 0;
+
         if (plan != null) {
             warm.putIfAbsent(job.ship, clock);
             for (var change : plan.integrityChanges()) {
@@ -218,19 +235,32 @@ final class AxShipStress implements DamageOutcomeObserver {
                 var point = new ModelPoint(cell.x() + .5, cell.y() + .5, cell.z() + .5);
                 int d = (int) Math.ceil(Math.sqrt(Math.pow(point.x() - job.contact.x(), 2)
                         + Math.pow(point.y() - job.contact.y(), 2) + Math.pow(point.z() - job.contact.z(), 2)));
-                if (d >= depth) {
-                    last = f.toWorld(point);
-                    depth = d;
+                if (match.wound == null) match.wound = point;
+                if (d >= match.depth) {
+                    match.last = point;
+                    match.depth = d;
                 }
             }
-            removed = (int) plan.mutations().stream().filter(BlockMutation.RemoveBlock.class::isInstance).count();
+            match.removed += (int) plan.mutations().stream()
+                    .filter(BlockMutation.RemoveBlock.class::isInstance).count();
+            match.damaged += plan.integrityChanges().size();
+            match.shield += plan.energy().shieldAbsorbed();
+            match.field += plan.energy().fieldAbsorbed();
+            match.armor += plan.energy().armorSpent();
+            match.components += plan.componentStrikes().size();
+            match.disconnected |= plan.split().verdict() == PartitionVerdict.DISCONNECTED;
+            match.collapsed |= outcome.shield().map(s -> s.collapsedThisImpact()).orElse(false);
+            match.truncated |= plan.truncated();
+            if (outcome.nextSequence() != 0) {
+                pending.put(new Key(request.ship(), outcome.nextSequence()), match);
+                return;
+            }
             if (!job.blast() && !job.shot.probe() && job.profile().multiplier() == AxProfile.max(1)
-                    && removed > 0 && plan.energy().leftoverExit() > 0 && radius(job.profile()) > 0) {
+                    && match.removed > 0 && outcome.availableExit() > 0 && radius(job.profile()) > 0) {
                 // Use the first actual wound, not the shield's contact point or the shooter's later aim.
-                var entry = plan.integrityChanges().get(0).cell();
-                var center = new ModelPoint(entry.x() + .5, entry.y() + .5, entry.z() + .5);
-                waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, job.direction, 0,
-                        bands(radius(job.profile())), 0, 1, plan.energy().leftoverExit(), clock + 600));
+                var center = match.wound;
+                waiting.addFirst(new Job(job.shot, job.ship, job.origin, center, center, job.direction, 0,
+                        bands(radius(job.profile())), 0, 1, outcome.availableExit(), clock + 600));
             } else if (job.blast() && job.index + job.step < job.bands.size() && job.remaining > match.spend) {
                 int left = job.remaining - match.spend;
                 // After a confirmed core hit, interleave two disjoint sets of bands. They share
@@ -246,13 +276,9 @@ final class AxShipStress implements DamageOutcomeObserver {
             }
         }
         observer.accept(new AxReport(job.shot.shooter(), job.shot.dimension(), job.ship.ship().value(),
-                job.profile(), first, last,
-                plan == null ? 0 : plan.integrityChanges().size(), removed,
-                plan == null ? 0 : plan.energy().shieldAbsorbed(), plan == null ? 0 : plan.energy().fieldAbsorbed(),
-                plan == null ? 0 : plan.energy().armorSpent(), plan == null ? 0 : plan.componentStrikes().size(),
-                plan != null && plan.split().verdict() == PartitionVerdict.DISCONNECTED,
-                outcome.shield().map(s -> s.collapsedThisImpact()).orElse(false),
-                plan != null && !job.blast() && !plan.truncated() && removed > 1 && plan.energy().leftoverExit() > 0,
-                plan == null, waiting.size() + engine.state().queuedTotal(), depth));
+                job.profile(), first, f.toWorld(match.last), match.damaged, match.removed,
+                match.shield, match.field, match.armor, match.components, match.disconnected, match.collapsed,
+                plan != null && !job.blast() && !match.truncated && match.removed > 1 && outcome.availableExit() > 0,
+                plan == null, waiting.size() + engine.state().queuedTotal(), match.depth));
     }
 }

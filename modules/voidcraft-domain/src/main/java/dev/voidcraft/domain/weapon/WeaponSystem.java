@@ -837,6 +837,12 @@ public final class WeaponSystem {
                     fire.provenance())
                     // What struck, for the shield's presentation only (ADR-0063, 2026-12-28).
                     .withShieldSource(ShieldHitSource.of(extension.kind()));
+            // Hull-only simulations have no personnel sweep and use the original cell anchor.
+            // When the adapter is installed, every ray continues along its physical line,
+            // including misses and shots whose only candidate is screened by a bulkhead.
+            if (entities != EntityImpactPort.none()) {
+                request = request.withRayEntry(frame.toWorld(endpointModel));
+            }
             DamageResult<QueuedDamage> result = damage.submit(DamageOrigin.SERVER, request);
             submitted.add(result);
             notifyShot(new WeaponShotObserver.Shot(
@@ -865,17 +871,17 @@ public final class WeaponSystem {
         if (hits.isEmpty()) {
             return none;
         }
-        BodyInterception.Result result = BodyInterception.distribute(
-                energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(), cutoff);
-        for (BodyInterception.Share share : result.shares()) {
-            try {
-                entities.strike(dimension, share.body().id(), share.absorbed(), PersonnelEffect.LETHAL, from,
-                        provenance, true);
-            } catch (RuntimeException failed) {
-                recordEntityFailure();
-            }
-        }
-        return result;
+        return BodyInterception.distribute(energy, hits.stream().map(EntityImpactPort.BodyHit::body).toList(),
+                cutoff, share -> {
+                    try {
+                        boolean paid = entities.commit(dimension, share, PersonnelEffect.LETHAL, from,
+                                provenance, true, false);
+                        return paid;
+                    } catch (RuntimeException failed) {
+                        recordEntityFailure();
+                        return false;
+                    }
+                });
     }
 
     private void recordEntityFailure() {

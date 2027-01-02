@@ -16,7 +16,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ClientPacketListener.class)
 public abstract class ClientPacketListenerBugRecorderMixin {
 
-    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At("HEAD"))
+    // #1108. HEAD hooks can send a nested pose packet. Tag the click after its pose
+    // so the server associates each action with the packet that actually follows it.
+    @Inject(method = "send(Lnet/minecraft/network/protocol/Packet;)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/network/Connection;send(Lnet/minecraft/network/protocol/Packet;)V"))
     private void voidcraft$recordWhatLeaves(Packet<?> packet, CallbackInfo callback) {
         if (BugRecorderClient.recording()) {
             BugRecorderClient.outgoing(packet);

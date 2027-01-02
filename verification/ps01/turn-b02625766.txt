@@ -1,0 +1,32 @@
+[06:43:16] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.53, 202.96, -908912.09) heading -0.0 pitch +0.13 roll +0.00 deg (up.y 1.0000) | v (+0.002, +0.015, +8.544) m/s | omega ship (pitch -0.0005, yaw +0.0000, roll +0.0000) rad/s | mass 2516200 kg
+[06:43:35] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.50, 203.26, -908743.50) heading -0.2 pitch +0.63 roll +0.01 deg (up.y 0.9999) | v (+0.002, +0.028, +8.501) m/s | omega ship (pitch +0.0030, yaw +0.0249, roll -0.0001) rad/s | mass 2517200 kg
+[06:43:36] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.50, 203.28, -908737.74) heading -2.7 pitch +0.39 roll -0.01 deg (up.y 1.0000) | v (-0.001, +0.048, +8.365) m/s | omega ship (pitch +0.0078, yaw +0.1032, roll -0.0000) rad/s | mass 2517200 kg
+[06:43:37] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.50, 203.32, -908731.93) heading -8.4 pitch +0.09 roll -0.03 deg (up.y 1.0000) | v (+0.019, +0.038, +8.222) m/s | omega ship (pitch +0.0062, yaw +0.1791, roll +0.0003) rad/s | mass 2517200 kg
+[06:43:37] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=54000 cell=222650 heat=12 state=DAMAGED at=WorldPoint[x=-1207999.7860110682, y=202.08828776740503, z=-908733.9779757828]
+[06:43:37] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.42, 203.34, -908726.24) heading -16.5 pitch -0.09 roll -0.01 deg (up.y 1.0000) | v (+0.247, +0.021, +8.028) m/s | omega ship (pitch +0.0024, yaw +0.2196, roll +0.0004) rad/s | mass 2517200 kg
+[06:43:38] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=6 remaining=48000 cell=221550 heat=12 state=DAMAGED at=WorldPoint[x=-1208000.2248134117, y=202.1077307630257, z=-908725.119670375]
+[06:43:38] [Server thread/INFO] (Minecraft) 9 pose: at (-1207999.14, 203.35, -908720.84) heading -25.5 pitch -0.12 roll +0.02 deg (up.y 1.0000) | v (+0.571, +0.012, +7.759) m/s | omega ship (pitch -0.0004, yaw +0.2363, roll +0.0003) rad/s | mass 2517200 kg
+[06:43:39] [Server thread/INFO] (Minecraft) 9 pose: at (-1207998.65, 203.35, -908715.53) heading -35.1 pitch -0.07 roll +0.05 deg (up.y 1.0000) | v (+0.848, +0.012, +7.437) m/s | omega ship (pitch -0.0013, yaw +0.2436, roll +0.0002) rad/s | mass 2518200 kg
+[06:43:40] [Server thread/INFO] (Minecraft) 9 pose: at (-1207997.98, 203.36, -908710.44) heading -45.0 pitch -0.02 roll +0.06 deg (up.y 1.0000) | v (+1.063, +0.012, +7.074) m/s | omega ship (pitch -0.0011, yaw +0.2466, roll -0.0001) rad/s | mass 2518200 kg
+[06:43:40] [Server thread/INFO] (Minecraft) 9 pose: at (-1207997.18, 203.37, -908705.62) heading -54.9 pitch +0.02 roll +0.05 deg (up.y 1.0000) | v (+1.210, +0.013, +6.683) m/s | omega ship (pitch -0.0003, yaw +0.2480, roll -0.0002) rad/s | mass 2518200 kg
+[06:43:41] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=30 remaining=18000 cell=218600 heat=60 state=DAMAGED at=WorldPoint[x=-1207998.9679455503, y=202.09892023836196, z=-908702.9199139375]
+[06:43:41] [Server thread/INFO] (Minecraft) 9 pose: at (-1207996.30, 203.38, -908701.09) heading -64.9 pitch +0.03 roll +0.04 deg (up.y 1.0000) | v (+1.287, +0.014, +6.277) m/s | omega ship (pitch +0.0003, yaw +0.2486, roll -0.0001) rad/s | mass 2518200 kg
+[06:43:42] [Server thread/INFO] (Minecraft) 9 pose: at (-1207995.33, 203.39, -908696.56) heading -75.5 pitch +0.02 roll +0.03 deg (up.y 1.0000) | v (+1.299, +0.013, +5.822) m/s | omega ship (pitch +0.0005, yaw +0.2488, roll +0.0001) rad/s | mass 2518200 kg
+[06:43:42] [Server thread/INFO] (Minecraft) 9 pose: at (-1207994.45, 203.40, -908692.73) heading -85.3 pitch +0.01 roll +0.03 deg (up.y 1.0000) | v (+1.252, +0.013, +5.415) m/s | omega ship (pitch +0.0004, yaw +0.2489, roll +0.0002) rad/s | mass 2518200 kg
+[06:43:42] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=18 remaining=0 cell=217000 heat=64 state=COLLAPSED at=WorldPoint[x=-1207997.335387075, y=202.12244383289774, z=-908692.6461986827]
+[06:43:43] [Server thread/INFO] (Minecraft) 9 pose: at (-1207993.57, 203.41, -908688.92) heading -95.7 pitch +0.00 roll +0.04 deg (up.y 1.0000) | v (+1.147, +0.012, +4.959) m/s | omega ship (pitch +0.0002, yaw +0.2488, roll +0.0000) rad/s | mass 2518200 kg
+[06:43:52] [Server thread/INFO] (Minecraft) 9 pose: at (-1207984.01, 203.53, -908647.14) heading 134.7 pitch +0.09 roll +0.07 deg (up.y 1.0000) | v (+1.049, +0.014, +4.586) m/s | omega ship (pitch +0.0001, yaw +0.2490, roll +0.0002) rad/s | mass 2518200 kg
+[06:43:16] [Server thread/INFO] (moving-endeavour) MOVING STAGED AegisPilot at ModelPoint[x=-2.86699515E7, y=130.01, z=1.22900465E7]
+[06:43:16] [Server thread/INFO] (moving-endeavour) MOVING STAGED AegisLens at ModelPoint[x=-2.86699515E7, y=130.01, z=1.22900525E7]
+[06:43:22] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=126 served=4 wanted=6 milli=50500 last=50000
+[06:43:22] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=127 served=4 wanted=6 milli=51000 last=50000
+[06:43:29] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=260 served=0 wanted=6 milli=112500 last=50000
+[06:43:38] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=440 served=0 wanted=6 milli=112500 last=50000
+[06:43:39] [Server thread/INFO] (Minecraft) [STDOUT]: PS_RACK t=470 served=6 wanted=6 milli=122500 last=60000
+[06:43:42] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took 12 EU (LETHAL, handheld): health 20.0 -> 13.8
+WEARER 315 ACTIVE 60/60 EU    CELL 222/300    HEAT 0/100 HP 20.0
+WEARER 345 DAMAGED 48/60 EU    CELL 221/300    HEAT 6/100 HP 20.0
+WEARER 395 DAMAGED 18/60 EU    CELL 218/300    HEAT 60/100 HP 20.0
+WEARER 430 COLLAPSED 0/60 EU    CELL 217/300    HEAT 64/100 HP 13.779201
+WEARER 510 COLLAPSED 0/60 EU    CELL 217/300    HEAT 0/100 HP 16.945866
+WEARER 615 RECHARGING 16/60 EU    CELL 197/300    HEAT 0/100 HP 18.112532

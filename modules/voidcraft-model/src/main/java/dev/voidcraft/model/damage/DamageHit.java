@@ -30,7 +30,7 @@ import java.util.Optional;
  * @param fieldAbsorbCap the most a hull field takes after the shield (ADR-0148): a polarized hull
  *     section's charge or a breach field's integrity, planned before the walk
  * @param bodies living bodies on a ray's walk, sampled when the hit resolved (ADR-0149); each body's entry is its
- *     distance along the walk as a share of {@code maxTravelCells}. Always empty for a blast.
+ *     distance along the walk as a share of {@code maxTravelCells}. For a weapon blast the measure is the blast radius.
  * @param blastShell the one band of a blast's ball this hit samples; empty is the whole ball
  */
 public record DamageHit(
@@ -56,9 +56,7 @@ public record DamageHit(
             throw new IllegalArgumentException("CONTACT requires the server contact-plan ingress");
         }
         bodies = List.copyOf(Objects.requireNonNull(bodies, "bodies"));
-        if (Objects.requireNonNull(kind, "kind").enumeratesVolume() && !bodies.isEmpty()) {
-            throw new IllegalArgumentException("a blast carries no bodies on a walk");
-        }
+        Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(ship, "ship");
         Objects.requireNonNull(impact, "impact");
         Objects.requireNonNull(incoming, "incoming");

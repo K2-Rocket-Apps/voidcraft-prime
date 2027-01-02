@@ -1,5 +1,9 @@
 package dev.voidcraft.domain.projectile;
 
+import java.util.UUID;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.PersonnelEffect;
+import dev.voidcraft.model.weapon.EntityImpactPort;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -315,6 +319,7 @@ class FlakProjectileTest {
         assertEquals(FlakFuseTrigger.CONTACT_WORLD, bursts.get(0).trigger());
         assertEquals(1, terrain.energies.size());
         assertEquals(150, terrain.energies.get(0));
+        assertEquals(1, terrain.preallocated);
         assertTrue(bursts.get(0).hits().get(0).terrain());
         assertTrue(impacts.get(0).worldBlock());
     }
@@ -337,6 +342,53 @@ class FlakProjectileTest {
                 ProjectileTuning.launchedBy(MunitionKind.FLAK, ComponentGrade.STANDARD));
     }
 
+    private EntityImpactPort exposed = EntityImpactPort.none();
+
+    @Test
+    void aTimedBurstSharesOneShellWithAnExposedEvaFieldAndItsWearer() {
+        var tuning = ProjectileTuning.flak(ComponentGrade.LIGHT, 40);
+        int energy = tuning.warhead().energy();
+        var debits = new ArrayList<Integer>();
+        exposed = new EntityImpactPort() {
+            @Override
+            public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                    PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+                return List.of();
+            }
+
+            @Override
+            public List<BodyHit> splash(DimensionKey dim, WorldPoint centre, double radius,
+                    Optional<DamageProvenance> provenance) {
+                WorldPoint wearer = centre.plus(new WorldVector(1, 0, 0));
+                var field = new BodyInterception.Contact(new UUID(1, 2), centre);
+                return List.of(new BodyHit(new BodyInterception.Body(5, .1, 1, Optional.of(field)), centre, wearer),
+                        new BodyHit(new BodyInterception.Body(5, .2, energy), wearer));
+            }
+
+            @Override
+            public boolean strike(DimensionKey dim, long id, int eu, PersonnelEffect effect, WorldPoint from,
+                    Optional<DamageProvenance> provenance, boolean shipBeam) {
+                throw new AssertionError("Must resolve the field before the wearer");
+            }
+
+            @Override
+            public boolean commit(DimensionKey dim, BodyInterception.Share share, PersonnelEffect effect,
+                    WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+                assertEquals(5, share.body().id());
+                debits.add(share.absorbed());
+                return true;
+            }
+        };
+        spawn(tuning, new WorldPoint(0, 0.5, 500.5), 0, 0L);
+        for (long t = 1; t <= 4; t++) assertTrue(tick(t).isEmpty());
+        var flak = dev.voidcraft.model.weapon.FlakTuning.of(ComponentGrade.LIGHT);
+        int share = dev.voidcraft.model.weapon.FlakTuning.shares(energy,
+                new double[] {flak.weight(.1 * flak.burstRadiusCells())})[0];
+        assertEquals(List.of(1, share - 1), debits);
+        assertEquals(1, impacts.size());
+        assertTrue(misses.isEmpty());
+    }
+
     private void spawn(ProjectileTuning tuning, WorldPoint start, int travelled, long spawnedAt) {
         double speed = tuning.propulsion().maxSpeedMetresPerTick();
         projectiles.spawn(DIMENSION, new ProjectileState(
@@ -349,6 +401,7 @@ class FlakProjectileTest {
     private List<?> tick(long value) {
         system = new ProjectileSystem(projectiles, guidance, world, world, world,
                 damage, world, ShieldFieldLookup.none(), terrain);
+        system.useEntities(exposed);
         system.addEffectHook(new ProjectileEffectHook() {
             @Override
             public void onImpact(ProjectileImpactEvent event) {
@@ -398,6 +451,15 @@ class FlakProjectileTest {
         @Override
         public boolean breakBlock(DimensionKey dimension, Hit hit, Optional<DamageProvenance> provenance) {
             throw new AssertionError("a flak shell must not use an energy weapon's breakBlock");
+        }
+
+        private int preallocated;
+
+        @Override
+        public void explodeTerrainShare(DimensionKey dimension, Hit hit, int blastRadiusCells, int energy,
+                Optional<DamageProvenance> provenance) {
+            preallocated++;
+            explode(dimension, hit, blastRadiusCells, energy, provenance);
         }
 
         @Override

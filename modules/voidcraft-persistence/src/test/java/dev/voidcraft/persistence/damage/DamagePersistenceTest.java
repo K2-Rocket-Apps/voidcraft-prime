@@ -113,7 +113,8 @@ class DamagePersistenceTest {
             // The shot was accepted as sequence 11, so the watermark is 11 and the next attempt 12.
             DamageStateSnapshot queued = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
                     12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
-                            new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
+                            new ModelPoint(0.5, 2.5, 3.5), shot.incoming().map(direction ->
+                                    new dev.voidcraft.model.space.ModelVector(1, 0, 0)), Optional.empty(), 1L, 0)));
             byte[] bytes = codec.encode(queued);
             assertEquals(8, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
             DamageStateSnapshot restored = codec.decode(bytes);
@@ -128,10 +129,11 @@ class DamagePersistenceTest {
 
     /**
      * ADR-0108 Amendment 2: a queued torpedo keeps where its path met the hull behind the face it struck, in the
-     * world and in the ship's own space, across a restart. Only a queue that holds one is written at schema 9.
+     * world and in the ship's own space, across a restart. Only a queue that holds one is written at schema 11:
+     * schemas 9 and 10 are ADR-0149's ray entry, split-blast crew and remaining ray contacts, and stay as they were.
      */
     @Test
-    void aQueuedTorpedoKeepsItsCarryCentreAcrossARestartAtSchemaNine() {
+    void aQueuedTorpedoKeepsItsCarryCentreAcrossARestartAtSchemaEleven() {
         DamageCodec codec = new DamageCodec();
         DamageRequest torpedo = new DamageRequest(
                 HANDLE, 13L, new WorldPoint(12, 20, 30), new WorldPoint(0, 20, 30), Optional.empty(), 2000, 400,
@@ -149,15 +151,142 @@ class DamagePersistenceTest {
                         new ModelPoint(0, 20, 30), Optional.empty(), Optional.empty(), 1L, 0, Optional.empty(),
                         Optional.of(new ModelPoint(17.5, 20.5, 30.5)))));
         byte[] bytes = codec.encode(queued);
-        assertEquals(9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+        assertEquals(11, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
         DamageStateSnapshot restored = codec.decode(bytes);
         assertEquals(queued, restored);
         assertEquals(Optional.of(new WorldPoint(17.5, 20.5, 30.5)), restored.queued().get(0).request().carryCentre());
         assertEquals(Optional.of(new ModelPoint(17.5, 20.5, 30.5)), restored.queued().get(0).localCarryCentre());
         assertArrayEquals(bytes, codec.encode(restored));
-        // The same body read as schema 8 has bytes left over: refused, never silently misread.
+        // The same body read as schema 10 or 8 has bytes left over: refused, never silently misread.
         byte[] body = java.util.Arrays.copyOfRange(bytes, Long.BYTES + Integer.BYTES, bytes.length);
+        assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(10, body)));
         assertThrows(CorruptDamageDataException.class, () -> codec.decode(DamageCodec.frame(8, body)));
+
+        // A carried torpedo beside a continued ray: one file at 11 holds both, each field where it belongs.
+        DamageRequest continuation = new DamageRequest(HANDLE, 13L, new WorldPoint(10, 20, 30),
+                new WorldPoint(0, 20, 30), Optional.of(new WorldVector(1, 0, 0)), 6, 400,
+                DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX, 0, 1, "test:ray", 12L);
+        DamageStateSnapshot both = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 3L,
+                13L, 12L, 0L, List.of(), List.of(queued.queued().get(0), new QueuedDamage(2L, continuation,
+                        new ModelPoint(10, 20, 30), new ModelPoint(0, 20, 30),
+                        Optional.of(new ModelVector(1, 0, 0)), Optional.empty(), 1L, 0)));
+        byte[] mixed = codec.encode(both);
+        assertEquals(11, java.nio.ByteBuffer.wrap(mixed).getInt(Long.BYTES));
+        assertEquals(both, codec.decode(mixed));
+        assertArrayEquals(mixed, codec.encode(codec.decode(mixed)));
+    }
+
+    /**
+     * Golden bytes of schemas 9 and 10 as the build before the carry centre writes them (develop at Aegis PS-01,
+     * 0a3107f4a), laid out field by field here rather than by the codec: a file that build saved still reads to the
+     * same queue, and a queue that holds no carry is still written to exactly those bytes, so the two builds can read
+     * each other's files whenever no torpedo carry is queued.
+     */
+    @Test
+    void schemaNineAndTenFilesFromBeforeTheCarryReadAndWriteByteForByte() throws IOException {
+        java.util.UUID low = new java.util.UUID(0, 11);
+        java.util.UUID high = new java.util.UUID(2, 9);
+        // Schema 9: a ray with its physical entry, and a split blast naming two of her crew.
+        ByteArrayOutputStream nine = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(nine)) {
+            writeSnapshotHeader(out, 2);
+            writeGoldenRequest(out, 1L, DamageKind.RAY, DamageIngress.PRIMARY, Optional.of(new WorldVector(1, 0, 0)),
+                    0, 8, "test:ray", 11L);
+            out.writeBoolean(true); // ray entry
+            writePoint(out, 9.75, 20, 30);
+            out.writeBoolean(false); // blast crew
+            writeGoldenQueueTail(out, true);
+            writeGoldenRequest(out, 2L, DamageKind.BLAST, DamageIngress.PRIMARY, Optional.empty(), 3, 0,
+                    "test:blast", 12L);
+            out.writeBoolean(false); // ray entry
+            out.writeBoolean(true); // blast crew, in UUID order
+            out.writeByte(2);
+            out.writeLong(low.getMostSignificantBits());
+            out.writeLong(low.getLeastSignificantBits());
+            out.writeLong(high.getMostSignificantBits());
+            out.writeLong(high.getLeastSignificantBits());
+            writeGoldenQueueTail(out, false);
+        }
+        byte[] nineFile = DamageCodec.frame(9, nine.toByteArray());
+        DamageCodec codec = new DamageCodec();
+        DamageStateSnapshot fromNine = codec.decode(nineFile);
+        DamageRequest ray = fromNine.queued().get(0).request();
+        assertEquals(Optional.of(new WorldPoint(9.75, 20, 30)), ray.rayEntry());
+        assertEquals(dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT, ray.rayContactsLeft());
+        DamageRequest split = fromNine.queued().get(1).request();
+        assertEquals(Optional.of(java.util.Set.of(low, high)), split.blastCrew());
+        for (QueuedDamage queued : fromNine.queued()) {
+            assertEquals(Optional.empty(), queued.request().carryCentre());
+            assertEquals(Optional.empty(), queued.localCarryCentre());
+        }
+        assertArrayEquals(nineFile, codec.encode(fromNine), "schema 9 is written as that build wrote it");
+
+        // Schema 10: a continued ray with three contacts left.
+        ByteArrayOutputStream ten = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(ten)) {
+            writeSnapshotHeader(out, 1);
+            writeGoldenRequest(out, 1L, DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX,
+                    Optional.of(new WorldVector(1, 0, 0)), 0, 1, "test:ray", 11L);
+            out.writeBoolean(false); // ray entry
+            out.writeBoolean(false); // blast crew
+            out.writeByte(3); // contacts left
+            writeGoldenQueueTail(out, true);
+        }
+        byte[] tenFile = DamageCodec.frame(10, ten.toByteArray());
+        DamageStateSnapshot fromTen = codec.decode(tenFile);
+        assertEquals(3, fromTen.queued().get(0).request().rayContactsLeft());
+        assertEquals(Optional.empty(), fromTen.queued().get(0).request().carryCentre());
+        assertArrayEquals(tenFile, codec.encode(fromTen), "schema 10 is written as that build wrote it");
+    }
+
+    private static void writeSnapshotHeader(DataOutputStream out, int queueSize) throws IOException {
+        out.writeLong(SHIP.value());
+        out.writeLong(1L); // generation
+        out.writeLong(queueSize + 1L); // next queue id
+        out.writeLong(13L); // next attempt
+        out.writeLong(10L + queueSize); // last accepted
+        out.writeLong(0L); // last committed
+        out.writeInt(0); // integrity
+        out.writeInt(queueSize); // queue
+    }
+
+    /** One queued request's fields through its shield source, as schemas 8 to 10 lay them out. */
+    private static void writeGoldenRequest(DataOutputStream out, long id, DamageKind kind, DamageIngress ingress,
+            Optional<WorldVector> incoming, int radius, int range, String cause, long sequence) throws IOException {
+        out.writeLong(id);
+        out.writeLong(SHIP.value());
+        out.writeLong(HANDLE.epoch().value());
+        out.writeLong(13L); // frame
+        writePoint(out, 10, 20, 30); // impact
+        writePoint(out, 0, 20, 30); // origin
+        out.writeBoolean(incoming.isPresent());
+        if (incoming.isPresent()) {
+            writePoint(out, incoming.get().x(), incoming.get().y(), incoming.get().z());
+        }
+        out.writeInt(25); out.writeInt(400); // energy, frequency
+        out.writeInt(kind.ordinal());
+        out.writeInt(ingress.ordinal());
+        out.writeInt(radius); out.writeInt(range);
+        out.writeUTF(cause);
+        out.writeLong(sequence);
+        out.writeBoolean(false); // provenance
+        out.writeBoolean(false); // blast centre
+        out.writeBoolean(false); // blast shell
+        out.writeByte(dev.voidcraft.model.shield.ShieldHitSource.OTHER.wireId());
+    }
+
+    /** The queue entry's own fields after its request, as schemas 6 to 10 lay them out. */
+    private static void writeGoldenQueueTail(DataOutputStream out, boolean incoming) throws IOException {
+        writePoint(out, 1.5, 2.5, 3.5); // local impact
+        writePoint(out, 0.5, 2.5, 3.5); // local origin
+        out.writeBoolean(incoming);
+        if (incoming) {
+            writePoint(out, 1, 0, 0);
+        }
+        out.writeBoolean(false); // internal cell
+        out.writeLong(1L); // eligible tick
+        out.writeInt(0); // attempts
+        out.writeBoolean(false); // local blast centre
     }
 
     private static DamageStateSnapshot readWithVersionSixGate(byte[] bytes) {
@@ -167,6 +296,29 @@ class DamagePersistenceTest {
             throw new UnsupportedDamageSchemaException("unsupported damage schema " + version);
         }
         return new DamageCodec().decode(bytes);
+    }
+
+    @Test
+    void queuedInterceptionFactsSurviveWithoutReusingRuntimeEntityIds() {
+        var impact = new WorldPoint(10, 20, 30);
+        var origin = new WorldPoint(0, 20, 30);
+        var blast = new DamageRequest(HANDLE, 13L, impact, origin, Optional.empty(), 25, 400,
+                DamageKind.BLAST, DamageIngress.PRIMARY, 3, 0, "test:blast", 11L);
+        var continuation = new DamageRequest(HANDLE, 13L, impact, origin,
+                Optional.of(new dev.voidcraft.model.space.WorldVector(1, 0, 0)), 6, 400,
+                DamageKind.RAY, DamageIngress.INTERNAL_RAY_SUFFIX, 0, 1, "test:ray", 11L);
+        for (var shot : List.of(continuation, externalRequest(11L).withRayEntry(new WorldPoint(9.75, 20, 30)),
+                blast.withBlastCrew(java.util.Set.of()), blast.withBlastCrew(java.util.Set.of(
+                        new java.util.UUID(2, 9), new java.util.UUID(0, 11))))) {
+            var queue = new DamageStateSnapshot(DamageStateSnapshot.SCHEMA_VERSION, SHIP, 1L, 2L,
+                    12L, 11L, 0L, List.of(), List.of(new QueuedDamage(1L, shot, new ModelPoint(1.5, 2.5, 3.5),
+                            new ModelPoint(0.5, 2.5, 3.5), Optional.empty(), Optional.empty(), 1L, 0)));
+            var codec = new DamageCodec();
+            var bytes = codec.encode(queue);
+            assertEquals(shot == continuation ? 10 : 9, java.nio.ByteBuffer.wrap(bytes).getInt(Long.BYTES));
+            assertEquals(queue, codec.decode(bytes));
+            assertArrayEquals(bytes, codec.encode(codec.decode(bytes)));
+        }
     }
 
     @Test

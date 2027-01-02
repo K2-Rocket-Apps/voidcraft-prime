@@ -162,6 +162,40 @@ class PersonalWeaponSystemTest {
     }
 
     @Test
+    void maximumRayCrossesCrewAndReportsBothWallsOnceBeforeOpeningTheBreach() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        blocks.placeSolid(new BlockCell(9, 0, 0));
+        var system = system();
+        var reports = new ArrayList<dev.voidcraft.model.personal.AxReport>();
+        system.observeAx(reports::add, () -> 1);
+        var crew = new Bodies(5, 6) {
+            @Override
+            public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                    PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+                if (from.x() >= 5 || to.x() <= 5) return List.of();
+                double entry = (5 - from.x()) / (to.x() - from.x());
+                var body = new BodyInterception.Body(4L, entry, 6);
+                return List.of(new BodyHit(body, new WorldPoint(5, .5, .5)));
+            }
+        };
+        damage.useEntities(crew);
+        var maximum = dev.voidcraft.model.personal.AxProfile.developer(0);
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).stress(maximum, false));
+        assertTrue(system.resolve().get(0).submitted());
+        damage.resolveQueued();
+        damage.commitResolved();
+        assertEquals(List.of(6), ((Bodies) crew).struck);
+        assertEquals(1, reports.size());
+        assertEquals(2, reports.get(0).destroyed());
+        assertTrue(reports.get(0).through());
+        assertTrue(reports.get(0).depth() >= 6);
+        shields.bindActiveFrames(ports, ports, new TickStamp(2L));
+        damage.beginTick(new TickStamp(2L));
+        system.resolve();
+        assertTrue(submitted.stream().anyMatch(r -> r.kind() == dev.voidcraft.model.damage.DamageKind.BLAST));
+    }
+
+    @Test
     void stressIsBoundedAndOnlyChangesShipContact() {
         var maximum = dev.voidcraft.model.personal.AxProfile.preset(3, 0);
         assertEquals(25, maximum.cellsPerTick());
@@ -326,8 +360,107 @@ class PersonalWeaponSystemTest {
         }
     }
 
+    @Test
+    void projectorGrazeCarriesExactlyTheRemainderOntoTheHull() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(16, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM));
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.HULL, result.end());
+        assertTrue(result.firstBody().isEmpty());
+        assertEquals(List.of(16), hits);
+        assertEquals(6, submitted.get(0).energy());
+    }
+
+    @Test
+    void projectorBehindThePlateIsUntouched() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(60, hits, 5.5));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.STUN));
+        assertEquals(PersonalShotOutcome.End.HULL, system.resolve().get(0).end());
+        assertTrue(hits.isEmpty());
+        assertEquals(8, submitted.get(0).energy());
+    }
+
+    @Test
+    void projectorStopsStunWithoutPersonnelHit() {
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(60, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.STUN));
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.SHIELD, result.end());
+        assertEquals(0, result.bodies());
+        assertEquals(List.of(8), hits);
+        assertTrue(result.firstBody().isEmpty());
+        assertTrue(submitted.isEmpty());
+    }
+
+    @Test
+    void grazeOnAFreeSegmentCannotRefillTheNextSweep() {
+        var system = system();
+        var hits = new ArrayList<Integer>();
+        system.useEntities(new Field(16, hits));
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM).playerAx());
+        var result = system.resolve().get(0);
+        assertEquals(PersonalShotOutcome.End.MISS, result.end());
+        assertEquals(6, result.continuationEu());
+        assertEquals(List.of(16), hits);
+    }
+
+    @Test
+    void refusedCommitPassesTheFullEnergyToThePlate() {
+        blocks.placeSolid(new BlockCell(3, 0, 0));
+        var system = system();
+        system.useEntities(new Field(60, new ArrayList<>()) {
+            @Override
+            public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+                    WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+                return false;
+            }
+        });
+        system.submit(shot(PersonalWeaponFamily.RIFLE, PersonalFireSetting.MAXIMUM));
+        assertEquals(PersonalShotOutcome.End.HULL, system.resolve().get(0).end());
+        assertEquals(22, submitted.get(0).energy());
+    }
+
+    private static class Field extends Bodies {
+        private final List<Integer> paid;
+
+        Field(int available, List<Integer> paid) {
+            this(available, paid, .5);
+        }
+
+        Field(int available, List<Integer> paid, double at) {
+            super(at, available);
+            this.paid = paid;
+        }
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to, PersonnelEffect effect,
+                Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+            var hit = super.bodiesOn(dimension, from, to, effect, shooter, provenance).get(0);
+            var body = hit.body();
+            var field = new BodyInterception.Contact(new UUID(1, 3), hit.point());
+            return List.of(new BodyHit(new BodyInterception.Body(body.id(), body.entry(), body.capacity(),
+                    Optional.of(field)), hit.point()));
+        }
+
+        @Override
+        public boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+                WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+            assertTrue(share.body().field().isPresent());
+            paid.add(share.absorbed());
+            return true;
+        }
+    }
+
     /** One body on the +X line at a fixed entry. */
-    private static final class Bodies implements EntityImpactPort {
+    private static class Bodies implements EntityImpactPort {
         private final double x;
         private final int capacity;
         private final List<Integer> struck = new ArrayList<>();

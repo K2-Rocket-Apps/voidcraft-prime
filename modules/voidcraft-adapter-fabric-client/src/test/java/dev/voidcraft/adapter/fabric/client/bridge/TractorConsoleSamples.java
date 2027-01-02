@@ -94,4 +94,30 @@ final class TractorConsoleSamples {
                 OptionalInt.empty(), OptionalInt.empty(), EnumSet.noneOf(Key.class), EnumSet.noneOf(Key.class), true,
                 false, false);
     }
+
+    /** The same page with a ship picked, and what there is to say of her. */
+    static TractorConsoleView aimed(TractorConsoleView v, String name, int reaching, Optional<Component> refusal) {
+        return new TractorConsoleView(v.level(), v.groups(), v.group(), v.tiles(), v.tile(), v.page(), v.blips(),
+                v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(), v.lit(), v.signal(),
+                v.watching(), v.replay(), Optional.of(Component.literal(name)), reaching, refusal);
+    }
+
+    /** The same page while the picked group holds another ship than the seat's designation. */
+    static TractorConsoleView otherHeld() {
+        TractorConsoleView v = towLine();
+        List<Group> groups = v.groups().stream().map(g -> new Group(g.number(), g.target(), g.mode(), g.linked(),
+                g.total(), g.force(), g.need(), g.strain(), g.heat(), g.status(), g.seconds(), g.members(), false))
+                .toList();
+        return new TractorConsoleView(v.level(), groups, v.group(), v.tiles(), v.tile(), v.page(), v.blips(),
+                v.cones(), v.mapRange(), v.strength(), v.length(), v.cameIn(), v.live(), v.lit(), v.signal(),
+                v.watching(), v.replay());
+    }
+
+    /** A ship with emitters that hold no one. */
+    static TractorConsoleView idle() {
+        TractorConsoleView v = towLine();
+        return new TractorConsoleView(v.level(), List.of(), -1, v.tiles(), -1, 0, v.blips(), v.cones(), v.mapRange(),
+                v.strength(), OptionalInt.empty(), OptionalInt.empty(), v.live(), EnumSet.noneOf(Key.class), true,
+                false, false);
+    }
 }

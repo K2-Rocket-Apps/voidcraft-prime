@@ -125,6 +125,8 @@ public final class ArmoryRackBlockEntity extends BlockEntity implements Containe
                 PersonalWeaponTuning tuning = phaser.tuning();
                 PersonalWeaponState before = PersonalWeaponStacks.read(stack, tuning, now);
                 PersonalWeaponStacks.write(stack, PersonalEnergyMath.chargeCell(before, tuning, offered, now));
+            } else if (stack.getItem() instanceof ProjectorItem) {
+                ProjectorItem.charge(stack, offered, now);
             } else if (stack.getItem() instanceof EnergyCellItem cell) {
                 PersonalWeaponTuning tuning = PersonalWeaponTuning.forFamily(cell.family());
                 PersonalWeaponStacks.setCellCharge(stack, Math.min(tuning.cellCapacityMilli(),
@@ -172,6 +174,9 @@ public final class ArmoryRackBlockEntity extends BlockEntity implements Containe
             PersonalWeaponState state = PersonalWeaponStacks.read(stack, tuning, now);
             return state.cellInstalled() && state.cellMilli() < tuning.cellCapacityMilli();
         }
+        if (stack.getItem() instanceof ProjectorItem) {
+            return ProjectorItem.needsCharge(stack, now);
+        }
         if (stack.getItem() instanceof EnergyCellItem cell) {
             PersonalWeaponTuning tuning = PersonalWeaponTuning.forFamily(cell.family());
             return PersonalWeaponStacks.cellCharge(stack, tuning) < tuning.cellCapacityMilli();
@@ -187,7 +192,8 @@ public final class ArmoryRackBlockEntity extends BlockEntity implements Containe
      * @return true for anything a rack holds: a phaser, a cell, or a transporter communicator (plan section 5.10)
      */
     public static boolean accepts(ItemStack stack) {
-        return stack.getItem() instanceof PhaserItem || stack.getItem() instanceof EnergyCellItem
+        return stack.getItem() instanceof ProjectorItem
+                || stack.getItem() instanceof PhaserItem || stack.getItem() instanceof EnergyCellItem
                 || stack.getItem() instanceof dev.voidcraft.adapter.fabric.transporter.CommunicatorItem;
     }
 

@@ -1,0 +1,45 @@
+// Test launcher only. Find the real registered mount and put the two test
+// players in front of its bore. No damage requests or firing state injected.
+String battery = System.getProperty("ps.mount","beam");
+boolean warhead = java.util.Set.of("nullstar","flak","launcher").contains(battery);
+var bootstrap = FabricLoader.getInstance().getEntrypoints("main", ModInitializer.class).stream()
+        .filter(VoidcraftBootstrap.class::isInstance).findFirst().orElseThrow();
+var runtimeField = VoidcraftBootstrap.class.getDeclaredField("runtime");
+runtimeField.setAccessible(true);
+var runtime = runtimeField.get(bootstrap);
+var getRegistry = runtime.getClass().getDeclaredMethod("registry");
+getRegistry.setAccessible(true);
+var registry = (dev.voidcraft.domain.component.ComponentRegistry)getRegistry.invoke(runtime);
+var type = switch (battery) {
+    case "nullstar" -> dev.voidcraft.domain.weapon.WeaponTypes.NULLSTAR_MOUNT;
+    case "array" -> dev.voidcraft.domain.weapon.WeaponTypes.PHASER_ARRAY;
+    case "spinal" -> dev.voidcraft.domain.weapon.WeaponTypes.SPINAL_MOUNT;
+    case "flak" -> dev.voidcraft.domain.weapon.WeaponTypes.FLAK_MOUNT;
+    case "launcher" -> dev.voidcraft.domain.launcher.LauncherTypes.LAUNCHER_MOUNT;
+    case "beam" -> dev.voidcraft.domain.weapon.WeaponTypes.BEAM_MOUNT;
+    default -> throw new IllegalArgumentException(battery);
+};
+var mount = registry.recordsOf(key).stream().filter(r -> r.typeId().equals(type)).findFirst().orElseThrow();
+var axis = frame.toWorld(mount.placement().forward());
+var centre = frame.toWorld(mount.placement().cell().centreInModel());
+var shot = centre.plus(axis.scaled(82));
+boolean target = player.getScoreboardName().equals("AegisPilot");
+var view = new net.minecraft.world.phys.Vec3(axis.x(), axis.y(), axis.z()).normalize();
+var side = Math.abs(view.y)>.95 ? new net.minecraft.world.phys.Vec3(1,0,0)
+        : view.cross(new net.minecraft.world.phys.Vec3(0,1,0)).normalize();
+var point = new net.minecraft.world.phys.Vec3(shot.x(),shot.y(),shot.z());
+var at = target ? point : point.add(side.scale(5.8)).add(view.scale(2.3)).add(0,.6,0);
+var aim = target ? view.scale(-1) : point.subtract(at).normalize();
+float yaw = (float)Math.toDegrees(Math.atan2(-aim.x,aim.z));
+float pitch = (float)-Math.toDegrees(Math.asin(aim.y));
+player.connection.teleport(at.x,at.y-.95,at.z,yaw,pitch);
+if (target && warhead) {
+    var wall=net.minecraft.core.BlockPos.containing(point.add(view.scale(battery.equals("flak") ? 2.0 : 3.0)));
+    var level=player.serverLevel();
+    for (var pos:net.minecraft.core.BlockPos.betweenClosed(wall.offset(-1,-1,-1),wall.offset(1,1,1))) {
+        level.setBlockAndUpdate(pos,net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+    }
+}
+System.out.println("PS_MOUNT "+mount.key().value()+" type="+type+" src="+centre+" aim="+axis+" target="+at);
+System.out.println("MOVING STAGED "+player.getScoreboardName()+" at "+at);
+return 1;

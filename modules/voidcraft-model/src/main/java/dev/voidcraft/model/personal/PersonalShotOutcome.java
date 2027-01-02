@@ -22,7 +22,13 @@ public record PersonalShotOutcome(
         int bodies,
         Optional<Long> shipEngineId,
         boolean submitted,
-        Optional<WorldPoint> firstBody) {
+        Optional<WorldPoint> firstBody,
+        int continuationEu) {
+
+    public PersonalShotOutcome(PersonalShotRequest request, End end, WorldPoint endpoint, int bodies,
+            Optional<Long> shipEngineId, boolean submitted, Optional<WorldPoint> firstBody) {
+        this(request, end, endpoint, bodies, shipEngineId, submitted, firstBody, 0);
+    }
 
     public PersonalShotOutcome(PersonalShotRequest request, End end, WorldPoint endpoint, int bodies,
             Optional<Long> shipEngineId, boolean submitted) {
@@ -73,6 +79,9 @@ public record PersonalShotOutcome(
         Objects.requireNonNull(endpoint, "endpoint");
         Objects.requireNonNull(firstBody, "firstBody");
         Objects.requireNonNull(shipEngineId, "shipEngineId");
+        if (continuationEu < 0 || continuationEu > request.shot().energyEu()) {
+            throw new IllegalArgumentException("Invalid remaining shot energy");
+        }
         if (bodies < 0) {
             throw new IllegalArgumentException("bodies must not be negative");
         }

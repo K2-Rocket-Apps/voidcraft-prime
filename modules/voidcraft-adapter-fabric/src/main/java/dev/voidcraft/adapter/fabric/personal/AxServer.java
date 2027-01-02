@@ -216,6 +216,8 @@ final class AxServer {
         // Player beams enter normal personal combat. Only a projectile needs native blast geometry.
         if (sweep.developer || sweep.mode == AxMode.SUPER_TORPEDO) {
             request = request.stress(sweep.settings, sweep.probe);
+        } else {
+            request = request.playerAx();
         }
         if (PersonalWeaponServer.submitAx(request)) {
             IN_FLIGHT.put(request.sequence(), sweep);
@@ -241,8 +243,10 @@ final class AxServer {
             boolean hit = outcome.hit() || outcome.bodies() > 0;
             double remaining = ray.remaining - outcome.request().shot().rangeMetres();
             send(p, ray.mode, AxEvent.Kind.FLIGHT, ray.origin, end, ray.id, hit, ray.settings);
-            if (!hit && remaining > 0 && end.distanceToSqr(ray.origin) > 0.00001) {
-                NEXT.add(new Sweep(ray.owner, ray.dimension, ray.mode, end, ray.aim, ray.profile, remaining, ray.id,
+            if (!hit && outcome.continuationEu() > 0 && remaining > 0 && end.distanceToSqr(ray.origin) > .00001) {
+                var rest = new PersonalShotProfile(outcome.continuationEu(), ray.profile.cycleTicks(),
+                        ray.profile.heatPerShot(), ray.profile.rangeMetres());
+                NEXT.add(new Sweep(ray.owner, ray.dimension, ray.mode, end, ray.aim, rest, remaining, ray.id,
                         ray.settings, false, ray.developer));
             } else {
                 send(p, ray.mode, AxEvent.Kind.IMPACT, ray.origin, end, ray.id, hit, ray.settings);

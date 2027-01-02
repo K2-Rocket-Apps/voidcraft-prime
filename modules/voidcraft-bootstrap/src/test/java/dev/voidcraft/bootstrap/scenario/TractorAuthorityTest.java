@@ -313,6 +313,17 @@ class TractorAuthorityTest {
         CommandAcknowledgement engaged = press(harness, source, seat, StationRoles.TACTICAL, press);
         assertEquals(CommandStatus.APPLIED, engaged.status(), engaged.toString());
         assertEquals(held, latch(harness, source).target());
+
+        // Her lock lapses while the beam holds her: an engage is refused for it, but she is still the hull a
+        // Release of the group on her lets go.
+        ObserverId observer = new ObserverId(seat.session());
+        harness.lockRegistry.remove(observer, held);
+        TractorDesignations production = TractorDesignations.of(
+                harness.knowledge, harness.targetDesignations, harness.targetSolutions, harness.lockRegistry);
+        assertEquals(Optional.of(TractorFaultCode.NO_LOCK),
+                production.resolve(observer, harness.world.handleOf(source), harness.tick()).refusal());
+        assertEquals(Optional.of(held),
+                production.designatedHull(observer, harness.world.handleOf(source), harness.tick()));
     }
 
     // ------------------------------------------------------------------ building

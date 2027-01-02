@@ -1,0 +1,6 @@
+[20:42:50] [Server thread/INFO] (Minecraft) [STDOUT]: PS_MOUNT 208 type=voidcraft:weapon/beam_mount src=WorldPoint[x=-1207999.5, y=104.5, z=-908925.5] aim=WorldVector[x=0.0, y=0.0, z=1.0] target=(-1207999.5, 104.5, -908843.5)
+[20:42:50] [Server thread/INFO] (Minecraft) [STDOUT]: PS_MOUNT 208 type=voidcraft:weapon/beam_mount src=WorldPoint[x=-1207999.5, y=104.5, z=-908925.5] aim=WorldVector[x=0.0, y=0.0, z=1.0] target=(-1208005.3, 105.1, -908841.2)
+[20:42:50] [Server thread/INFO] (Minecraft) AegisPilot has the following entity data: 20.0f
+[20:43:10] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#208 on ship#1 was APPLIED by the station command pipeline on tick 4251
+[20:43:11] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=60 remaining=0 cell=221750 heat=100 state=OVERHEATED at=WorldPoint[x=-1207999.5, y=104.5, z=-908844.429112866]
+[20:43:11] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took 36 EU (LETHAL, ship beam): health 20.0 -> 0.0 killed

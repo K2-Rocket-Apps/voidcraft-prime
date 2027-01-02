@@ -1,0 +1,16 @@
+{
+  "vertex": "aegis:field",
+  "fragment": "aegis:field",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "Depth"
+    },
+    {
+      "name": "Scene"
+    }
+  ],
+  "uniforms": []
+}

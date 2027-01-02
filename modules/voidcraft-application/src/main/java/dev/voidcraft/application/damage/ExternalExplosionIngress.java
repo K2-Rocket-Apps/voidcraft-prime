@@ -113,10 +113,53 @@ public final class ExternalExplosionIngress {
     }
 
     /** Native energy and attacker of an armed round that detonated at a world block. */
-    public record BlastOverride(int energy, Optional<DamageProvenance> provenance) {
+    public record BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid,
+            boolean hullsAllocated, Map<ShipKey, java.util.Set<java.util.UUID>> crew) {
+        public BlastOverride(int energy, Optional<DamageProvenance> provenance, int paid, boolean hullsAllocated) {
+            this(energy, provenance, paid, hullsAllocated, Map.of());
+        }
+
+        public BlastOverride(int energy, Optional<DamageProvenance> provenance) {
+            this(energy, provenance, 0, false);
+        }
+
+        public int remaining() {
+            return energy - paid;
+        }
+
+        public BlastOverride spend(int amount) {
+            if (amount < 0 || amount > remaining()) throw new IllegalArgumentException("Unfunded blast");
+            return new BlastOverride(energy, provenance, paid + amount, hullsAllocated, crew);
+        }
+
+        /** Vanilla adds one HP even at zero exposure. A native budget only funds physical exposure. */
+        public int exposed(double distance, double radius, double visible) {
+            if (!(radius > 0) || distance < 0 || !(visible > 0) || distance >= 2 * radius) return 0;
+            double impact = (1 - distance / (2 * radius)) * Math.min(1, visible);
+            return offered(impact * (impact + 1) / 2);
+        }
+
+        public int offered(double fraction) {
+            if (!Double.isFinite(fraction) || fraction <= 0) return 0;
+            return Math.min(remaining(), (int) Math.ceil(energy * Math.min(1, fraction)));
+        }
+
+        /** Record the only ship eligible to spend on this player. Free players are paid immediately. */
+        public BlastOverride screen(ShipKey ship, java.util.UUID player) {
+            if (hullsAllocated) return this;
+            var owners = new java.util.HashMap<>(crew);
+            var ids = new java.util.HashSet<>(owners.getOrDefault(ship, java.util.Set.of()));
+            if (ids.size() >= dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT) return this;
+            ids.add(player);
+            owners.put(ship, java.util.Set.copyOf(ids));
+            return new BlastOverride(energy, provenance, paid, false, owners);
+        }
+
         public BlastOverride {
+            crew = crew.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                    Map.Entry::getKey, entry -> java.util.Set.copyOf(entry.getValue())));
             Objects.requireNonNull(provenance, "provenance");
-            if (energy < 1 || energy > MaterialProfile.MAX_ENERGY) {
+            if (energy < 1 || energy > MaterialProfile.MAX_ENERGY || paid < 0 || paid > energy) {
                 throw new IllegalArgumentException("blast energy is outside the damage limit");
             }
         }
@@ -143,6 +186,11 @@ public final class ExternalExplosionIngress {
         this.blocks = Objects.requireNonNull(blocks, "blocks");
         this.damage = Objects.requireNonNull(damage, "damage");
         this.fields = Objects.requireNonNull(fields, "fields");
+    }
+
+    /** Native warheads reach a hull's occupants through its queued blast, never a second direct exposure. */
+    public Optional<ShipKey> vesselBetween(DimensionKey dimension, WorldPoint from, WorldPoint to) {
+        return ShipSegmentSweep.blastBarrier(locator, state, blocks, fields, dimension, from, to);
     }
 
     /**
@@ -253,12 +301,15 @@ public final class ExternalExplosionIngress {
         // Every ship-owned entry leaves the list, empty cells included: the engine would also put
         // fire into them, and none of it may reach a hull except through the damage pipeline.
         Map<ShipKey, ShipTargets> targets = new java.util.TreeMap<>(SHIP_ORDER);
+        // A pre-split terrain share must still remove ship cells from the vanilla destruction list.
+        boolean hullsAllocated = blastOverride.filter(BlastOverride::hullsAllocated).isPresent();
         int listed = affectedStoredBlocks.size();
         affectedStoredBlocks.removeIf(placement -> {
             Optional<ShipBlockSite> owned = locator.shipOwningPlacedBlock(dimension, placement);
             if (owned.isEmpty()) {
                 return false;
             }
+            if (hullsAllocated) return true;
             ShipBlockSite site = owned.get();
             ShipTargets target = targets.computeIfAbsent(
                     site.ship().ship(), ignored -> new ShipTargets(site.ship(), origin, state));
@@ -270,6 +321,9 @@ public final class ExternalExplosionIngress {
             return true;
         });
         int protectedBlocks = listed - affectedStoredBlocks.size();
+        if (hullsAllocated) {
+            return new IngressResult(protectedBlocks, 0, 0, 0, blastOverride.orElseThrow().remaining());
+        }
 
         if (source != SourceKind.OTHER) {
             sampleNearbyDirectBlastHull(dimension, origin, radius, targets);
@@ -280,10 +334,16 @@ public final class ExternalExplosionIngress {
         int refused = 0;
         int unoccupied = 0;
         int blastRadius = radiusCells(radius);
-        int energy = blastOverride.map(BlastOverride::energy).orElseGet(() -> energy(radius));
+        int energy = blastOverride.map(BlastOverride::remaining).orElseGet(() -> energy(radius));
         Optional<DamageProvenance> provenance = source == SourceKind.WORLD_WARHEAD
                 ? blastOverride.orElseThrow().provenance()
                 : Optional.of(DamageProvenance.environment());
+        // A native projectile has one budget. Vanilla TNT retains its per-ship balance.
+        int participants = blastOverride.isEmpty() ? 0 : (int) targets.values().stream()
+                .filter(t -> t.frame().isPresent() && (t.nearestOccupied() != null || t.shellImpact() != null))
+                .filter(t -> !alreadyCharged.equals(Optional.of(t.ship().ship())))
+                .filter(t -> damage.boundFrameVersion(t.ship()).isPresent()).count();
+        int left = energy;
         for (ShipTargets target : targets.values()) {
             if (alreadyCharged.equals(Optional.of(target.ship().ship()))) {
                 continue;
@@ -297,6 +357,12 @@ public final class ExternalExplosionIngress {
                 unoccupied++;
                 continue;
             }
+            int allocated = energy;
+            if (blastOverride.isPresent()) {
+                if (left == 0 || participants == 0) break;
+                allocated = 1 + (left - 1) / participants--;
+                left -= allocated;
+            }
             WorldPoint impact = target.nearestOccupied() == null
                     ? target.shellImpact()
                     : target.frame().orElseThrow().toWorld(target.nearestOccupied().centreInModel());
@@ -306,16 +372,20 @@ public final class ExternalExplosionIngress {
                     impact,
                     origin,
                     Optional.empty(),
-                    energy,
+                    allocated,
                     ShieldFrequencyTuning.MIN_FREQUENCY_DECI_GHZ,
                     DamageKind.BLAST,
                     source == SourceKind.PRIMED_TNT ? DamageIngress.PRIMED_TNT : DamageIngress.PRIMARY,
                     blastRadius,
                     0,
-                    "minecraft:explosion",
+                    blastOverride.isPresent() ? "voidcraft:terrain_warhead" : "minecraft:explosion",
                     damage.mintRequestSequence(target.ship()),
                     provenance,
                     source == SourceKind.OTHER ? Optional.empty() : Optional.of(origin));
+            if (blastOverride.isPresent()) {
+                request = request.withBlastCrew(blastOverride.get().crew().getOrDefault(
+                        target.ship().ship(), java.util.Set.of()));
+            }
             if (damage.submit(DamageOrigin.SERVER, request).isAvailable()) {
                 submitted++;
             } else {

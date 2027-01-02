@@ -45,7 +45,10 @@ public final class PhaserMesh {
     private final Level full;
     private final Level reduced;
 
-    private PhaserMesh(Level full, Level reduced) {
+    private final Level distant;
+
+    private PhaserMesh(Level full, Level reduced, Level distant) {
+        this.distant = distant;
         this.full = full;
         this.reduced = reduced;
     }
@@ -58,6 +61,11 @@ public final class PhaserMesh {
     /** @return the level drawn small: in an inventory, on the ground, in a frame */
     public Level reduced() {
         return reduced;
+    }
+
+    /** A third distance mesh when supplied. Existing two-level equipment retains the reduced mesh. */
+    public Level distant() {
+        return distant;
     }
 
     /**
@@ -85,13 +93,14 @@ public final class PhaserMesh {
             }
             Level first = level(in);
             Level second = levels > 1 ? level(in) : first;
-            for (int i = 2; i < levels; i++) {
+            Level distant = levels > 2 ? level(in) : second;
+            for (int i = 3; i < levels; i++) {
                 level(in);
             }
             if (in.hasRemaining()) {
                 throw new IOException("VMSH has " + in.remaining() + " trailing bytes");
             }
-            return new PhaserMesh(first, second);
+            return new PhaserMesh(first, second, distant);
         } catch (BufferUnderflowException truncated) {
             throw new IOException("VMSH mesh is truncated", truncated);
         }

@@ -99,6 +99,25 @@ public final class DamageState {
             Optional<ModelPoint> localBlastCentre,
             Optional<ModelPoint> localCarryCentre,
             TickStamp now) {
+        if (request.ingress() == DamageIngress.INTERNAL_RAY_SUFFIX) {
+            return DamageResult.unavailable(
+                    DamageFault.of(DamageFaultCode.INTERNAL_INGRESS_FORBIDDEN, request.ship()));
+        }
+        return admit(request, localImpact, localOrigin, localIncoming, localBlastCentre, localCarryCentre, now);
+    }
+
+    /** Replaces a retired queue entry. The suffix enters the ordinary FIFO and all admission budgets. */
+    DamageResult<QueuedDamage> continueRay(DamageRequest request, ModelPoint localImpact,
+            ModelPoint localOrigin, ModelVector heading, TickStamp now) {
+        if (request.ingress() != DamageIngress.INTERNAL_RAY_SUFFIX) {
+            throw new IllegalArgumentException("expected a ray continuation");
+        }
+        return admit(request, localImpact, localOrigin, Optional.of(heading), Optional.empty(), Optional.empty(), now);
+    }
+
+    private DamageResult<QueuedDamage> admit(DamageRequest request, ModelPoint localImpact, ModelPoint localOrigin,
+            Optional<ModelVector> localIncoming, Optional<ModelPoint> localBlastCentre,
+            Optional<ModelPoint> localCarryCentre, TickStamp now) {
         Objects.requireNonNull(localBlastCentre, "localBlastCentre");
         Objects.requireNonNull(localCarryCentre, "localCarryCentre");
         Objects.requireNonNull(request, "request");

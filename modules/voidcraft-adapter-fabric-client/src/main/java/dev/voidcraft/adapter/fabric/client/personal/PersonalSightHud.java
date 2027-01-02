@@ -282,7 +282,7 @@ public final class PersonalSightHud {
         int dim = HoloChrome.argb(alpha * 3 / 4, SCOPE);
         String rangeText = Double.isNaN(range) ? "RNG ---" : String.format(Locale.ROOT, "RNG %.1f m", range);
         graphics.drawString(font, rangeText, x, y, text, false);
-        ItemStack stack = player.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(player);
         if (stack.getItem() instanceof PhaserItem phaser) {
             PersonalWeaponTuning tuning = phaser.tuning();
             long now = client.level.getGameTime();

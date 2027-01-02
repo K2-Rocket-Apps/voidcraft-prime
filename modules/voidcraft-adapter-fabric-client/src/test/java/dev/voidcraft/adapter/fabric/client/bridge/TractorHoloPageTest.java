@@ -8,7 +8,10 @@ import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Key;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorConsoleView.Level;
 import dev.voidcraft.adapter.fabric.client.bridge.TractorHoloPage.Hit;
 import dev.voidcraft.client.tactical.holo.HoloLayout;
+import dev.voidcraft.model.tractor.TractorOrderRefusal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
@@ -20,7 +23,7 @@ class TractorHoloPageTest {
 
     private static InkRecorder draw(HoloLayout window, TractorConsoleView view, boolean calm) {
         InkRecorder ink = new InkRecorder(window.unit());
-        TractorHoloPage.draw(ink, window, view, 12.34, calm, -1, -1);
+        TractorHoloPage.draw(ink, window, view, 12.34, 0.0, calm, -1, -1);
         return ink;
     }
 
@@ -101,7 +104,7 @@ class TractorHoloPageTest {
         HoloLayout window = TractorConsoleLayoutTest.window(new int[] {1920, 1080, 3});
         List<List<String>> frames = Stream.of(1.0, 1.37, 9.9).map(t -> {
             InkRecorder ink = new InkRecorder(3);
-            TractorHoloPage.draw(ink, window, TractorConsoleSamples.towLine(), t, true, -1, -1);
+            TractorHoloPage.draw(ink, window, TractorConsoleSamples.towLine(), t, t, true, -1, -1);
             return ink.shapes;
         }).toList();
         assertEquals(frames.get(0), frames.get(1));
@@ -157,6 +160,81 @@ class TractorHoloPageTest {
         assertEquals(Optional.of(new Hit.Ship(0)), TractorHoloPage.at(window, view, x - 180 * scale,
                 y - 260 * scale));
         assertEquals(Optional.empty(), TractorHoloPage.at(window, view, x + 180 * scale, y + 260 * scale));
+    }
+
+    /** Every reason an order can be refused for, as the console says it, the numbers at their longest. */
+    private static List<Component> refusals() {
+        List<Component> all = new ArrayList<>();
+        for (TractorOrderRefusal.Reason reason : TractorOrderRefusal.Reason.values()) {
+            all.add(Component.translatable("voidcraft.tactical.tractor.order."
+                    + reason.name().toLowerCase(Locale.ROOT), 88_888, 8_888));
+        }
+        all.add(Component.translatable("voidcraft.tactical.tractor.order.out_of_range.unmeasured"));
+        return all;
+    }
+
+    @Test
+    @DisplayName("why an order was refused is on the page whole, in every window, whether or not a ship is held")
+    void refusalsAreWhole() {
+        for (int[] size : TractorConsoleLayoutTest.WINDOWS) {
+            HoloLayout window = TractorConsoleLayoutTest.window(size);
+            HoloLayout.Box card = TractorConsoleLayout.of(window).card();
+            for (TractorConsoleView base : List.of(TractorConsoleSamples.idle(), TractorConsoleSamples.towLine(),
+                    TractorConsoleSamples.widest())) {
+                for (Component refusal : refusals()) {
+                    InkRecorder ink = draw(window, TractorConsoleSamples.aimed(base, "#88", 0,
+                            Optional.of(refusal)), false);
+                    String said = EnglishWords.of(refusal);
+                    List<InkRecorder.Word> found = ink.words.stream().filter(w -> w.text().equals(said)).toList();
+                    assertEquals(1, found.size(), said + " in " + window);
+                    InkRecorder.Word word = found.get(0);
+                    assertTrue(word.x() >= card.x() && word.x() + word.w() <= card.right() && word.y() >= card.y()
+                            && word.y() + word.h() <= card.bottom(), word + " leaves the card of " + window);
+                    for (InkRecorder.Word other : ink.words) {
+                        assertTrue(other == word || !word.overlaps(other), word + " over " + other + " in " + window);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("a refusal is never written beside another ship that is held")
+    void refusalIsNotAnotherShips() {
+        HoloLayout window = TractorConsoleLayoutTest.window(new int[] {1920, 1080, 3});
+        for (Component refusal : refusals()) {
+            TractorConsoleView view = TractorConsoleSamples.aimed(TractorConsoleSamples.otherHeld(), "#88", 2,
+                    Optional.of(refusal));
+            assertTrue(draw(window, view, false).words.stream().noneMatch(
+                    w -> w.text().equals(EnglishWords.of(refusal))), EnglishWords.of(refusal));
+        }
+    }
+
+    @Test
+    @DisplayName("with no ship held the card says who is picked and how many emitters reach her")
+    void saysWhoIsPicked() {
+        for (int[] size : TractorConsoleLayoutTest.WINDOWS) {
+            HoloLayout window = TractorConsoleLayoutTest.window(size);
+            for (int reaching : new int[] {-1, 0, 1, 10}) {
+                InkRecorder ink = draw(window, TractorConsoleSamples.aimed(TractorConsoleSamples.idle(), "#2",
+                        reaching, Optional.empty()), false);
+                List<String> words = ink.words.stream().map(InkRecorder.Word::text).toList();
+                assertTrue(words.contains("#2"), words.toString());
+                assertFalse(words.contains("Pick a target on the map"), "she is picked already");
+                assertEquals(reaching == 0, words.contains("NO EMITTER REACHES HER"), words.toString());
+                assertEquals(reaching > 0, words.contains(reaching + " OF 10 REACH HER"), words.toString());
+                assertEquals(List.of(), ink.cut, "cut short in " + window);
+                for (int a = 0; a < ink.words.size(); a++) {
+                    for (int b = a + 1; b < ink.words.size(); b++) {
+                        assertFalse(ink.words.get(a).overlaps(ink.words.get(b)), ink.words.get(a) + " over "
+                                + ink.words.get(b) + " in " + window);
+                    }
+                }
+            }
+        }
+        List<String> none = draw(TractorConsoleLayoutTest.window(new int[] {1920, 1080, 3}),
+                TractorConsoleSamples.idle(), false).words.stream().map(InkRecorder.Word::text).toList();
+        assertTrue(none.contains("Pick a target on the map"), none.toString());
     }
 
     private static Optional<Hit> hit(HoloLayout window, TractorConsoleView view, HoloLayout.Box box) {

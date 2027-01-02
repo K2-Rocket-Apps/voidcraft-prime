@@ -22,7 +22,9 @@ fire results go to the seat. Nothing joins them to the press that caused them, a
 
 ### D1. Record at the client's one door, as stable identifiers
 
-The client half records where actions leave: a mixin at the head of `ClientPacketListener.send`. A console press is a
+The client records actions inside `ClientPacketListener.send`, immediately before the call to
+`Connection.send` (#1108). A held player can send a pose packet from a method-entry hook before
+a click. Tagging the click after that nested send keeps each tag next to its own packet. A console press is a
 `ServerboundContainerButtonClickPacket` (container id and button id, the same id the console's own code switches
 on), a console opened is a `ServerboundUseItemOnPacket` (its exact hit, with the player's position and look), and
 every other Voidcraft input is a `voidcraft:` payload or a command. Recording the packet rather than the widget means

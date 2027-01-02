@@ -92,4 +92,24 @@ class TractorEmitterPublisherTest {
         assertEquals(0, publisher.publish(Set.of(SHIP), 0L, ship -> live.get(ship), (ship, samples) -> false));
         assertEquals(1, publish(publisher, Set.of(SHIP), 1L));
     }
+
+    @Test
+    @DisplayName("a cold ship an Operations seat watches is sent at once and refreshed, so its console keeps its cones")
+    void aWatchedColdShipIsRefreshed() {
+        TractorEmitterPublisher publisher = new TractorEmitterPublisher();
+        live.put(SHIP, List.of(TractorEmitterSample.cold(CELL, 1)));
+        java.util.function.LongFunction<Integer> watched = tick -> publisher.publish(Set.of(), Set.of(SHIP), tick,
+                ship -> live.getOrDefault(ship, List.of()), (ship, samples) -> {
+                    sent.add(samples);
+                    return true;
+                });
+        assertEquals(1, watched.apply(0L), "the tractor system tracks nothing of hers, but a seat is watching");
+        assertEquals(0, watched.apply(TractorWire.EMITTER_REFRESH_TICKS - 1L));
+        assertEquals(1, watched.apply(TractorWire.EMITTER_REFRESH_TICKS),
+                "refreshed well inside the client's " + TractorWire.EMITTER_STALE_TICKS + " ticks");
+        assertTrue(TractorWire.EMITTER_REFRESH_TICKS < TractorWire.EMITTER_STALE_TICKS);
+        assertEquals(0, publish(publisher, Set.of(), 2L * TractorWire.EMITTER_REFRESH_TICKS),
+                "unwatched and cold: nothing to fold, so nothing more is sent");
+        assertEquals(0, publisher.trackedShips());
+    }
 }

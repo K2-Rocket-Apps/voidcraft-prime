@@ -1,5 +1,10 @@
 package dev.voidcraft.domain.projectile;
 
+import dev.voidcraft.domain.ship.ShieldFieldLookup;
+import dev.voidcraft.domain.ship.ShipSegmentSweep;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.PersonnelEffect;
 import dev.voidcraft.model.shield.ShieldHitSource;
 import dev.voidcraft.domain.damage.DamageEngine;
 import dev.voidcraft.domain.ship.ShipBlockPort;
@@ -70,6 +75,13 @@ final class FlakBurstResolver {
     private final DamageEngine damage;
     private final int attackerFrequency;
     private long cellsSampled;
+    private EntityImpactPort people = EntityImpactPort.none();
+    private ShieldFieldLookup fields;
+
+    void useEntities(EntityImpactPort port, ShieldFieldLookup lookup) {
+        people = Objects.requireNonNull(port, "port");
+        fields = Objects.requireNonNull(lookup, "lookup");
+    }
 
     FlakBurstResolver(ShipLocatorPort locator, ShipStatePort shipState, ShipBlockPort blocks, DamageEngine damage,
             int attackerFrequency) {
@@ -102,7 +114,8 @@ final class FlakBurstResolver {
      * @param hits the event view of every participant, including a terrain share
      * @param terrainEnergy the energy the world-block share was given; 0 when there was none
      */
-    record Resolution(List<DamageResult<QueuedDamage>> results, List<FlakBurstEvent.Hit> hits, int terrainEnergy) {
+    record Resolution(List<DamageResult<QueuedDamage>> results, List<FlakBurstEvent.Hit> hits,
+            int terrainEnergy, int personnelEnergy) {
     }
 
     /** One participant before shares are cut. */
@@ -165,10 +178,35 @@ final class FlakBurstResolver {
         if (terrain) {
             chosen.add(new Participant(Optional.empty(), centre, 0.0, true));
         }
-        if (chosen.isEmpty()) {
-            return new Resolution(List.of(), List.of(), 0);
+        // Ground bursts already pass the terrain share through Minecraft exposure.
+        // Hull crews participate in their vessel's damage plan. Group a free target's
+        // surface and body together so they cannot draw two shares of one shell.
+        var free = new java.util.LinkedHashMap<Long, List<EntityImpactPort.BodyHit>>();
+        var screened = new java.util.HashMap<dev.voidcraft.model.ship.ShipKey, java.util.Set<java.util.UUID>>();
+        if (people != EntityImpactPort.none()) {
+            var barriers = new java.util.HashMap<Long, Optional<dev.voidcraft.model.ship.ShipKey>>();
+            for (var hit : people.splash(dimension, centre, tuning.burstRadiusCells(), shell.provenance())) {
+                long id = hit.body().id();
+                var barrier = barriers.computeIfAbsent(id, ignored -> ShipSegmentSweep.blastBarrier(
+                        locator, shipState, blocks, fields, dimension, centre, hit.ownerPoint()));
+                if (barrier.isPresent()) {
+                    var ids = screened.computeIfAbsent(barrier.get(), ignored -> new java.util.HashSet<>());
+                    people.persistentActor(dimension, id).ifPresent(ids::add);
+                    continue;
+                }
+                if (terrain || !free.containsKey(id)
+                        && chosen.size() + free.size() >= FlakTuning.MAX_BURST_TARGETS) continue;
+                free.computeIfAbsent(id, ignored -> new ArrayList<>()).add(hit);
+            }
         }
-        double[] weights = new double[chosen.size()];
+        if (chosen.isEmpty() && free.isEmpty()) {
+            return new Resolution(List.of(), List.of(), 0, 0);
+        }
+        double[] weights = new double[chosen.size() + free.size()];
+        int slot = chosen.size();
+        for (var group : free.values()) {
+            weights[slot++] = tuning.weight(group.get(0).body().entry() * tuning.burstRadiusCells());
+        }
         for (int i = 0; i < chosen.size(); i++) {
             weights[i] = chosen.get(i).direct() ? 1.0 : tuning.weight(chosen.get(i).distance());
         }
@@ -213,12 +251,23 @@ final class FlakBurstResolver {
                     damage.mintRequestSequence(handle),
                     shell.provenance(),
                     blastCentre)
-                    .withShieldSource(ShieldHitSource.FLAK);
+                    .withShieldSource(ShieldHitSource.FLAK)
+                    .withBlastCrew(screened.getOrDefault(handle.ship(), java.util.Set.of()));
             results.add(damage.submit(DamageOrigin.SERVER, request));
             hits.add(new FlakBurstEvent.Hit(Optional.of(handle.ship()), participant.anchor(), shares[i],
                     participant.direct(), false));
         }
-        return new Resolution(List.copyOf(results), List.copyOf(hits), terrainEnergy);
+        int paid = 0;
+        slot = chosen.size();
+        for (var group : free.values()) {
+            int share = shares[slot++];
+            if (share <= 0) continue;
+            var result = BodyInterception.distribute(share, group.stream()
+                    .map(EntityImpactPort.BodyHit::body).toList(), 1.0, contact -> people.commit(dimension,
+                            contact, PersonnelEffect.LETHAL, centre, shell.provenance(), true, false));
+            paid += share - result.remaining();
+        }
+        return new Resolution(List.copyOf(results), List.copyOf(hits), terrainEnergy, paid);
     }
 
     /**

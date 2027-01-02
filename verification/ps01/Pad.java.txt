@@ -1,0 +1,26 @@
+var extent = ships.blocks().extentOf(handle).orElseThrow();
+var world = player.serverLevel();
+net.minecraft.core.BlockPos console = null;
+var lo = extent.min();
+var hi = extent.max();
+outer: for (int y = lo.y(); y <= hi.y(); y++) {
+    for (int x = lo.x(); x <= hi.x(); x++) {
+        for (int z = lo.z(); z <= hi.z(); z++) {
+            var pos = new net.minecraft.core.BlockPos(x,y,z);
+            if (!world.hasChunkAt(pos)) continue;
+            var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(world.getBlockState(pos).getBlock());
+            if (id.toString().equals("voidcraft:transporter_console")) {
+                console = pos;
+                break outer;
+            }
+        }
+    }
+}
+if (console==null) throw new IllegalStateException("no loaded transporter console");
+var bow = frame.toWorld(new ModelPoint(console.getX()-4,console.getY()+2,console.getZ()+33));
+System.out.println("PS_CONSOLE "+console.getX()+" "+console.getY()+" "+console.getZ()
+        +" BOW "+Math.round(bow.x())+" "+Math.round(bow.y())+" "+Math.round(bow.z()));
+if (feet.y < -5) return 1;
+if (feet.y==0) feet = new net.minecraft.world.phys.Vec3(console.getX()+.5,
+        console.getY()+.01, console.getZ()+(player.getScoreboardName().equals("AegisPilot") ? 1.5 : 3.5));
+ModelPoint local = new ModelPoint(feet.x, feet.y, feet.z);

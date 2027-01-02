@@ -78,6 +78,11 @@ import dev.voidcraft.model.topology.InvalidationTopic;
 import dev.voidcraft.model.topology.InvalidationSource;
 import dev.voidcraft.model.topology.TopologyInvalidation;
 import java.util.ArrayList;
+import dev.voidcraft.model.damage.BodyInterception;
+import dev.voidcraft.model.damage.PersonnelEffect;
+import dev.voidcraft.model.weapon.EntityImpactPort;
+import dev.voidcraft.model.space.DimensionKey;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.List;
 import java.util.OptionalLong;
@@ -527,6 +532,61 @@ class DamageEngineIntegrationTest {
         assertEquals(Optional.empty(), held.get(0).carriedTo(), "a face that holds carries nothing");
         assertEquals(1, skin.size());
         assertEquals(Optional.empty(), skin.get(0).carriedTo(), "no hull point behind the skin carries nothing");
+    }
+
+    /**
+     * A torpedo that collapses the face carries what is left to the hull (ADR-0108 Amendment 2), and a PS-01 field
+     * worn on that deck is a radial contact of that blast like any other (ADR-0195): sampled round the blast's own
+     * centre, the hull cell, and paid only out of what got past the ship's face, never out of the round's full energy.
+     * The wearer's field takes its whole-EU capacity once, debited and published once, after the hull commit. A face
+     * that holds, or a collapse with no hull point behind the skin, leaves the blast at the skin, off her hull, and
+     * the same wearer is not reached.
+     */
+    @Test
+    void aCarriedTorpedoMeetsAPersonalFieldOnTheDeckOnlyWithWhatGotPastTheFace() {
+        Fixture carried = fixture(ProtectionPolicy.ALLOW_ALL);
+        carried.raiseDorsalShield(500);
+        FieldPort wearer = new FieldPort();
+        carried.engine().useEntities(wearer);
+        List<DamageOutcomeObserver.DamageOutcome> outcomes = new ArrayList<>();
+        carried.engine().addOutcomeObserver(outcomes::add);
+        carried.engine().submit(DamageOrigin.SERVER, torpedo(carried, dorsalPathOnto(carried), 2_000, 1L)
+                .withCarryCentre(middlePoint(carried))).orElseThrow();
+        carried.resolveAndCommit();
+
+        assertEquals(List.of(middlePoint(carried)), wearer.splashCentres, "the field is sought round the hull cell");
+        assertEquals(16, wearer.spent, "the field took its capacity, once");
+        assertEquals(1, wearer.published);
+        assertEquals(0, wearer.rolledBack);
+        dev.voidcraft.model.damage.EnergyAccount energy = carried.engine().pipeline(carried.ship()).orElseThrow()
+                .lastCommit().orElseThrow().plan().energy();
+        assertEquals(2_000, energy.incoming());
+        assertEquals(500, energy.shieldAbsorbed(), "the ship's face took what it held");
+        assertEquals(1_500, energy.residual(), "and the field was paid out of the rest: " + energy);
+        assertEquals(16, energy.personnelAbsorbed(), "inside the residual, not beside it");
+        assertFalse(sampleMiddle(carried), "what was left after the field still broke the plate");
+        assertEquals(1, outcomes.size());
+        assertEquals(Optional.of(centre(MIDDLE)), outcomes.get(0).carriedTo());
+        assertEquals(0L, outcomes.get(0).nextSequence(), "a blast hands nothing on to a continued ray");
+
+        Fixture holding = fixture(ProtectionPolicy.ALLOW_ALL);
+        holding.raiseDorsalShield(10_000);
+        FieldPort held = new FieldPort();
+        holding.engine().useEntities(held);
+        holding.engine().submit(DamageOrigin.SERVER, torpedo(holding, dorsalPathOnto(holding), 2_000, 1L)
+                .withCarryCentre(middlePoint(holding))).orElseThrow();
+        holding.resolveAndCommit();
+        assertEquals(0, held.spent, "a face that holds keeps the round off the wearer");
+        assertEquals(0, held.published);
+
+        Fixture bare = fixture(ProtectionPolicy.ALLOW_ALL);
+        bare.raiseDorsalShield(500);
+        FieldPort skin = new FieldPort();
+        bare.engine().useEntities(skin);
+        bare.engine().submit(DamageOrigin.SERVER, torpedo(bare, dorsalPathOnto(bare), 2_000, 1L)).orElseThrow();
+        bare.resolveAndCommit();
+        assertEquals(0, skin.spent, "a blast at the skin, off her hull, does not reach the wearer on her deck");
+        assertEquals(0, skin.published);
     }
 
     /** The same round without a hull point behind the face: what is left is spent at the skin, out of reach. */
@@ -1209,6 +1269,364 @@ class DamageEngineIntegrationTest {
                 + " allocP95=" + allocated[(int) (BENCHMARK_MEASURED * 0.95)] + "B"
                 + " maxShipApiSamples=" + maximumSamples
                 + " chunkLoads=0");
+    }
+
+    @Test
+    void personalFieldDebitsOnceOnlyAfterTheEnclosingHullCommits() {
+        Fixture fixture = fixture(ProtectionPolicy.ALLOW_ALL);
+        fixture.registerTargetComponent();
+        var port = new FieldPort();
+        fixture.engine().useEntities(port);
+        AtomicBoolean first = new AtomicBoolean(true);
+        fixture.registry().addListener(event -> {
+            if (first.getAndSet(false)) throw new IllegalStateException("interrupted component");
+        });
+        var base = fixture.request(100, DamageKind.RAY, 0, 1L);
+        var heading = fixture.world().frameOf(fixture.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence());
+        fixture.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        fixture.engine().resolveQueued();
+        assertTrue(port.queries > 0);
+        assertEquals(0, port.spent);
+        assertThrows(IllegalStateException.class, fixture.engine()::commitResolved);
+        assertEquals(0, port.spent);
+        assertEquals(1, port.rolledBack);
+        assertEquals(0, port.published);
+        assertTrue(fixture.sampleTarget().solid());
+        fixture.nextTick();
+        fixture.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+        assertFalse(fixture.sampleTarget().solid());
+        assertFalse(fixture.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        fixture.resolveAndCommit();
+        assertEquals(16, port.spent);
+    }
+
+    @Test
+    void rejectedFieldReservationDefersDamageAndPublishesNothing() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.refuse = true;
+        f.engine().useEntities(port);
+        var request = f.request(100, DamageKind.RAY, 0, 1L);
+        var heading = f.world().frameOf(f.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(request.ship(), request.frameVersion(), request.impact(), request.origin(),
+                Optional.of(heading), request.energy(), request.attackerFrequencyDeciGhz(), request.kind(),
+                request.ingress(), 0, 1, request.causeRef(), request.sequence());
+        var before = f.totalShieldCharge();
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertTrue(f.sampleTarget().solid());
+        assertEquals(before, f.totalShieldCharge());
+        assertEquals(0, port.published);
+        assertEquals(0, port.spent);
+        assertEquals(1, f.engine().state().queuedCount(f.ship()));
+        port.refuse = false;
+        f.nextTick();
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
+    @Test
+    void radialContactsBelongToTheWearerAndIgnorePresentationMetadata() {
+        for (var source : List.of(dev.voidcraft.model.shield.ShieldHitSource.OTHER,
+                dev.voidcraft.model.shield.ShieldHitSource.FLAK)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var port = new FieldPort();
+            f.engine().useEntities(port);
+            var blast = f.request(500, DamageKind.BLAST, 2, 1L).withShieldSource(source);
+            f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+            f.resolveAndCommit();
+            assertEquals(1, port.published);
+            assertEquals(16, port.spent);
+        }
+    }
+
+    @Test
+    void crewRayBeginsAtThePhysicalCrossingEvenWithAnInsetMutationAnchor() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var base = f.request(100, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(.125, .5, 0)));
+        var request = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 3, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, request).orElseThrow();
+        f.engine().resolveQueued();
+        assertEquals(start, port.start);
+        assertEquals(0, port.spent);
+    }
+
+    @Test
+    void fieldInFrontOfTheFirstOccupiedCellWinsEvenWhenTheVoxelAnchorIsInsideIt() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var outcomes = new java.util.ArrayList<dev.voidcraft.model.damage.EnergyAccount>();
+        f.engine().addCommitObserver((plan, tick) -> outcomes.add(plan.energy()));
+        var base = f.request(16, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(1, outcomes.get(0).shieldAbsorbed());
+        assertEquals(15, port.spent);
+        assertEquals(15, outcomes.get(0).personnelAbsorbed());
+        assertEquals(0, outcomes.get(0).toughnessSpent());
+        assertTrue(f.sampleTarget().solid());
+    }
+
+    @Test
+    void externallyPaidBlastCannotSpendOnTheSameFieldFromAHullPlan() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        f.engine().useEntities(port);
+        var blast = f.request(500, DamageKind.BLAST, 2, 1L).withBlastCrew(java.util.Set.of(new UUID(0, 102)));
+        f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(0, port.spent);
+        assertEquals(0, port.published);
+        assertFalse(f.sampleTarget().solid());
+    }
+
+    @Test
+    void lateBodyRefusalReturnsOnlyItsShareAndNeverReplaysTheCommittedField() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.bodyRefuses = true;
+        f.engine().useEntities(port);
+        var seen = new java.util.ArrayList<dev.voidcraft.model.damage.EnergyAccount>();
+        f.engine().addCommitObserver((plan, tick) -> seen.add(plan.energy()));
+        var base = f.request(100, DamageKind.RAY, 0, 1L);
+        var heading = f.world().frameOf(f.ship()).toWorld(new ModelVector(0, -1, 0));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence());
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(6, port.offered);
+        assertEquals(1, f.engine().personnelFailures());
+        assertEquals(1, seen.size());
+        assertEquals(16, seen.get(0).personnelAbsorbed());
+        assertTrue(seen.get(0).leftoverExit() >= 6);
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
+    @Test
+    void lateBodyRefusalContinuesIntoTheFirstUntouchedSolidWithoutReplayingThePrefix() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.bodyRefuses = true;
+        f.engine().useEntities(port);
+        var seen = new java.util.ArrayList<dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome>();
+        f.engine().addOutcomeObserver(seen::add);
+        var base = f.request(23, DamageKind.RAY, 0, 1L);
+        var frame = f.world().frameOf(f.ship());
+        var heading = frame.toWorld(new ModelVector(0, -1, 0));
+        var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+        var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+        f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(6, port.offered);
+        assertEquals(6, seen.get(0).forwarded());
+        assertEquals(0, seen.get(0).availableExit());
+        assertEquals(2, seen.size()); // spare capacity drains the suffix in the same P8 round
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, ray).isAvailable());
+        f.nextTick();
+        f.resolveAndCommit();
+        assertEquals(2, seen.size());
+        var tail = seen.get(1);
+        assertEquals(DamageIngress.INTERNAL_RAY_SUFFIX, tail.queued().request().ingress());
+        assertFalse(f.engine().submit(DamageOrigin.SERVER, tail.queued().request()).isAvailable());
+        var energy = tail.plan().orElseThrow().energy();
+        assertEquals(6, energy.incoming());
+        assertEquals(0, energy.shieldAbsorbed());
+        assertEquals(0, energy.personnelAbsorbed());
+        assertEquals(6, energy.armorSpent() + energy.toughnessSpent() + energy.stopped());
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+        assertEquals(0, f.engine().state().queuedCount(f.ship()));
+    }
+
+    @Test
+    void partialAndConsecutiveRefusalsReachTheWallAsOnePacket() {
+        for (int refusals : List.of(1, 2)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var port = new FieldPort();
+            port.bodyRefuses = true;
+            port.extraBody = refusals == 2;
+            f.engine().useEntities(port);
+            var seen = new java.util.ArrayList<dev.voidcraft.domain.damage.DamageOutcomeObserver.DamageOutcome>();
+            f.engine().addOutcomeObserver(seen::add);
+            var base = f.request(27, DamageKind.RAY, 0, 1L);
+            var frame = f.world().frameOf(f.ship());
+            var heading = frame.toWorld(new ModelVector(0, -1, 0));
+            var start = base.impact().plus(frame.toWorld(new ModelVector(0, 1, 0)));
+            var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                    Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                    base.ingress(), 0, 1, base.causeRef(), base.sequence()).withRayEntry(start);
+            f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+            f.resolveAndCommit();
+            for (int i = 0; i < 3 && f.engine().state().queuedCount(f.ship()) > 0; i++) {
+                f.nextTick();
+                f.resolveAndCommit();
+            }
+            assertEquals(refusals, f.engine().personnelFailures());
+            assertEquals(1 + refusals, seen.size());
+            assertEquals(dev.voidcraft.model.damage.PersonnelCombatTuning.MAX_BODIES_PER_SHOT - 1 - refusals,
+                    seen.get(refusals).queued().request().rayContactsLeft());
+            for (int i = 0; i < refusals; i++) {
+                assertEquals(10, seen.get(i).forwarded());
+                assertEquals(0, seen.get(i).availableExit());
+            }
+            var finalEnergy = seen.get(refusals).plan().orElseThrow().energy();
+            assertEquals(10, finalEnergy.incoming());
+            assertEquals(10, finalEnergy.armorSpent() + finalEnergy.toughnessSpent() + finalEnergy.stopped());
+            assertEquals(16, port.spent);
+            assertEquals(1, port.published);
+        }
+    }
+
+    @Test
+    void explicitlyScreenedWearerBeyondTheRoofReceivesTheShipsResidual() {
+        var f = fixture(ProtectionPolicy.ALLOW_ALL);
+        var port = new FieldPort();
+        port.aboveRoof = true;
+        f.engine().useEntities(port);
+        var blast = f.request(500, DamageKind.BLAST, 2, 1L).withBlastCrew(java.util.Set.of(new UUID(0, 101)));
+        f.engine().submit(DamageOrigin.SERVER, blast).orElseThrow();
+        f.resolveAndCommit();
+        assertEquals(16, port.spent);
+        assertEquals(1, port.published);
+    }
+
+    @Test
+    void refusalReachesASecondWearerAcrossTheCorridorWithOrWithoutAFarWall() {
+        for (boolean wall : List.of(true, false)) {
+            var f = fixture(ProtectionPolicy.ALLOW_ALL);
+            var frame = f.world().frameOf(f.ship());
+            for (int x = 0; x < (wall ? 9 : 10); x++) {
+                f.world().authorBlockChange(f.ship(), new BlockMutation.RemoveBlock(TARGET.offset(x, 0, 0)));
+            }
+            var port = new FieldPort();
+            port.bodyRefuses = true;
+            port.corridor = frame;
+            f.engine().useEntities(port);
+            var base = f.request(11, DamageKind.RAY, 0, 1L);
+            var heading = frame.toWorld(new ModelVector(1, 0, 0));
+            var ray = new DamageRequest(base.ship(), base.frameVersion(), base.impact(), base.origin(),
+                    Optional.of(heading), base.energy(), base.attackerFrequencyDeciGhz(), base.kind(),
+                    base.ingress(), 0, 10, base.causeRef(), base.sequence());
+            f.engine().submit(DamageOrigin.SERVER, ray).orElseThrow();
+            f.resolveAndCommit();
+            assertEquals(6, port.offered);
+            assertEquals(10, port.spent, "corridor wall " + wall);
+            assertEquals(1, port.published);
+            assertEquals(0, f.engine().state().queuedCount(f.ship()));
+        }
+    }
+
+    private static final class FieldPort implements EntityImpactPort {
+        private dev.voidcraft.model.space.ShipFrame corridor;
+        private boolean extraBody;
+        private boolean aboveRoof;
+        @Override
+        public Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
+            return Optional.of(new UUID(0, bodyId));
+        }
+
+        private boolean bodyRefuses;
+        private final List<WorldPoint> splashCentres = new ArrayList<>();
+        private int offered;
+        private WorldPoint start;
+        private boolean refuse;
+
+        @Override
+        public List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
+                Optional<DamageProvenance> provenance) {
+            splashCentres.add(centre);
+            var point = new WorldPoint(centre.x(), centre.y() + radius, centre.z());
+            var contact = new BodyInterception.Contact(new UUID(1, 2), point);
+            return List.of(new BodyHit(new BodyInterception.Body(101, .25, 16, Optional.of(contact)), point,
+                    aboveRoof ? point : centre));
+        }
+
+        private int queries;
+        private int spent;
+        private int rolledBack;
+        private int published;
+
+        @Override
+        public List<BodyHit> bodiesOn(DimensionKey dimension, WorldPoint from, WorldPoint to,
+                PersonnelEffect effect, Optional<UUID> shooter, Optional<DamageProvenance> provenance) {
+            queries++;
+            start = from;
+            if (corridor != null) {
+                double a = corridor.toModel(from).x();
+                double b = corridor.toModel(to).x();
+                var hits = new java.util.ArrayList<BodyHit>();
+                if (a < 2 && b >= 2) hits.add(new BodyHit(new BodyInterception.Body(101, (2 - a) / (b - a), 6), to));
+                if (a < 6 && b >= 6) {
+                    var contact = new BodyInterception.Contact(new UUID(1, 2), to);
+                    hits.add(new BodyHit(new BodyInterception.Body(102, (6 - a) / (b - a), 16,
+                            Optional.of(contact)), to));
+                }
+                return hits;
+            }
+            if (bodyRefuses && spent > 0) {
+                if (extraBody && queries == 2) return List.of(new BodyHit(new BodyInterception.Body(102, .02, 6), to));
+                return List.of();
+            }
+            var contact = new BodyInterception.Contact(new UUID(1, 2), to);
+            var field = new BodyHit(new BodyInterception.Body(101, .10, 16, Optional.of(contact)), to);
+            return bodyRefuses ? List.of(field, new BodyHit(new BodyInterception.Body(101, .15, 6), to))
+                    : List.of(field);
+        }
+
+        @Override
+        public boolean valid(DimensionKey dimension, BodyInterception.Share share) {
+            return share.body().field().isPresent() ? spent == 0 : bodyRefuses;
+        }
+
+        @Override
+        public Optional<FieldDebit> reserve(DimensionKey dimension, BodyInterception.Share share, boolean heavy) {
+            if (refuse || !valid(dimension, share)) return Optional.empty();
+            spent += share.absorbed();
+            return Optional.of(new FieldDebit() {
+                @Override public void rollback() {
+                    spent -= share.absorbed();
+                    rolledBack++;
+                }
+
+                @Override public void publish() {
+                    published++;
+                }
+            });
+        }
+
+        @Override
+        public boolean strike(DimensionKey dimension, long id, int energy, PersonnelEffect effect,
+                WorldPoint from, Optional<DamageProvenance> provenance, boolean shipBeam) {
+            if (!bodyRefuses) throw new AssertionError("Unexpected body strike");
+            offered += energy;
+            return false;
+        }
     }
 
     private static Fixture fixture(ProtectionPolicy protection) {
