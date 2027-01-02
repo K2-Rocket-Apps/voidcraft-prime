@@ -42,7 +42,7 @@ def wait_for(pattern, seconds, after=0):
         if re.search(pattern, text):
             return text
         if re.search(r"BUILD FAILED|RIG FAILED|Game crashed", text):
-            sys.exit(text[-4000:])
+            sys.exit("\n".join(re.findall(r".*(?:error:|FAILED|crashed).*(?:\n.*){0,3}", text)[:12]))
         time.sleep(0.4)
     sys.exit(f"nothing said {pattern!r} in {seconds} s:\n" + log()[-3000:])
 
@@ -69,7 +69,7 @@ def start():
         "onboardAccessibility:false", "pauseOnLostFocus:false", "renderDistance:6", "narrator:0",
         "soundCategory_master:0.0", "tutorialStep:none", "fov:0.0"]) + "\n", "utf-8")
     install(True)
-    environment = dict(os.environ, JAVA_TOOL_OPTIONS="-Dvoidcraft.devCommands=true")
+    environment = dict(os.environ, JAVA_TOOL_OPTIONS="-Dvoidcraft.devCommands=true -Dvoidcraft.bridgeDiagnostics=true")
     gradle = str(ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew"))
     with LOG.open("w") as out:
         client = subprocess.Popen([gradle, "runClient", "--console=plain",

@@ -215,7 +215,7 @@ public final class TransporterBeamRig {
     /** Tells the client what a server would: the events of one transport, one tick of it. */
     private static void tell(Minecraft client) {
         boolean cutNow = cutAt >= 0 && told == cutAt;
-        TransportCycleEvent.Kind kind = told == 0 ? TransportCycleEvent.Kind.ENERGIZE
+        TransportCycleEvent.Kind kind = told == 0 ? TransportCycleEvent.Kind.START
                 : cutNow ? TransportCycleEvent.Kind.ABORT
                 : told == 32 ? TransportCycleEvent.Kind.COMMIT
                 : told == 60 ? TransportCycleEvent.Kind.COMPLETE : TransportCycleEvent.Kind.UPDATE;
@@ -290,7 +290,8 @@ public final class TransporterBeamRig {
      * there, -1 to run on; {@code look EMERGENCY}; {@code pairs 4}; {@code open 7} no emitter; {@code veil on}; {@code cam x
      * y z yaw pitch}; {@code shot name}; {@code cost 200}; {@code reload}; {@code wait ticks}; {@code cmd …};
      * {@code say …}; {@code off}; {@code event who tick}: a whole transport of {@code rig} or of {@code self} by the server's
-     * events, cut off at a tick or -1; {@code until tick}: waits for that tick of it; {@code set FULL 100 flash motion
+     * events, cut off at a tick or -1; {@code person THIRD_PERSON_BACK}: the camera; {@code fail}: as if a shader had
+     * failed, until the next {@code reload}; {@code until tick}: waits for that tick of it; {@code set FULL 100 flash motion
      * safe}: the Transporter settings, the last three {@code true} to reduce or make safe.
      */
     private static void run(Minecraft client, String line) {
@@ -354,6 +355,8 @@ public final class TransporterBeamRig {
                     TransporterVisualSettings.Intensity.valueOf(words[1]), Boolean.parseBoolean(words[3]),
                     Boolean.parseBoolean(words[4]), Integer.parseInt(words[2]), true, Boolean.parseBoolean(words[5])));
             case "fps" -> client.options.framerateLimit().set(Integer.parseInt(words[1]));
+            case "person" -> client.options.setCameraType(net.minecraft.client.CameraType.valueOf(words[1]));
+            case "fail" -> TransporterShaders.failed(new IllegalStateException("the rig asked for the plain beam"));
             default -> LOG.warn("RIG does not know {}", line);
         }
     }
@@ -380,7 +383,7 @@ public final class TransporterBeamRig {
     /** A transporter room: pads in two rows, an emitter three cells over each, dark walls with a few lamps. */
     private static void build(Minecraft client) {
         for (String each : List.of("gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
-                "gamerule doMobSpawning false", "gamerule sendCommandFeedback false", "time set midnight",
+                "gamerule doMobSpawning false", "time set midnight",
                 "gamemode spectator",
                 "fill -9 -60 -11 9 -54 9 minecraft:gray_concrete hollow",
                 "fill -8 -60 -10 8 -60 8 minecraft:polished_andesite",
