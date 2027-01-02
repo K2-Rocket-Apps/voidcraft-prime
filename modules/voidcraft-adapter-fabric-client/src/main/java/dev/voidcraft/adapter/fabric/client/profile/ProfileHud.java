@@ -1,12 +1,17 @@
 package dev.voidcraft.adapter.fabric.client.profile;
 
+import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommandManager.literal;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import dev.voidcraft.client.profile.ProfileDisplay;
-import dev.voidcraft.client.profile.ProfileHistory;
-import dev.voidcraft.contract.profile.ProfilePage;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import dev.voidcraft.client.profile.OverlayPart;
+import dev.voidcraft.client.profile.OverlaySettings;
+import dev.voidcraft.client.profile.SubscriptionPlan;
+import dev.voidcraft.client.profile.TickBoard;
+import dev.voidcraft.contract.profile.FocusKind;
 import dev.voidcraft.contract.profile.ProfileRequest;
+import dev.voidcraft.contract.profile.ProfileView;
 import dev.voidcraft.contract.profile.ProfileWire;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -26,32 +31,42 @@ import net.minecraft.Util;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
-/** Client-thread subscriptions. No world, role, measurement or enabled state is written to disk. */
+/**
+ * The tick overlay's client glue: subscriptions, commands, keys and the saved layout. What is drawn is
+ * {@link OverlayPainter}, {@link OverlayEditor} and {@link ProfileDashboard}; they read everything from here.
+ *
+ * <p>Only {@link OverlaySettings} is written to disk (whether the overlay is on, where it is and what it shows);
+ * no server, world, ship name or measurement is.
+ */
 public final class ProfileHud {
-    private static final ResourceLocation DATA = new ResourceLocation("voidcraft", "tps_v1");
-    private static final ResourceLocation OPEN = new ResourceLocation("voidcraft", "tps_open_v1");
+    static final ResourceLocation DATA = new ResourceLocation("voidcraft", "tps_v2");
+    static final ResourceLocation OPEN = new ResourceLocation("voidcraft", "tps_open_v2");
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("voidcraft-tps.txt");
     private static final String CATEGORY = "key.categories.voidcraft.performance";
-    final ProfileHistory history = new ProfileHistory();
-    ProfileDisplay settings = ProfileDisplay.DEFAULT;
-    ProfileRequest request = ProfileRequest.of(ProfilePage.OFF);
+    private final TickBoard board = new TickBoard();
+    private final SubscriptionPlan plan = new SubscriptionPlan();
+    private OverlaySettings settings = OverlaySettings.DEFAULT;
+    private OverlaySettings preview;
+    private ProfileRequest request = ProfileRequest.of(ProfileView.OFF);
     private final KeyMapping toggle = key("toggle");
     private final KeyMapping edit = key("edit");
     private ClientLevel world;
     private long renewal, lastSend;
     private int requestId;
-    private String pending;
+    private boolean held;
+    private Runnable pending;
 
     private ProfileHud() {
         try {
-            if (Files.isRegularFile(FILE) && Files.size(FILE) < 256) {
-                settings = ProfileDisplay.parse(Files.readString(FILE));
+            if (Files.isRegularFile(FILE) && Files.size(FILE) < 4096) {
+                settings = OverlaySettings.parse(Files.readString(FILE));
             }
         } catch (IOException ignored) {
-            settings = ProfileDisplay.DEFAULT;
+            settings = OverlaySettings.DEFAULT;
         }
     }
 
@@ -64,6 +79,76 @@ public final class ProfileHud {
         new ProfileHud().listen();
     }
 
+    // ----- what the drawing code reads -----
+
+    /** @return the layout being shown: the preview while one is open, otherwise the saved one */
+    public OverlaySettings settings() {
+        return preview != null ? preview : settings;
+    }
+
+    /**
+     * Writes a layout and shows it; ends any preview.
+     *
+     * @return false when the file could not be written (the layout is still shown for this session)
+     */
+    public boolean save(OverlaySettings change) {
+        preview = null;
+        settings = change;
+        Path tmp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(FILE.getParent());
+            Files.writeString(tmp, change.save());
+            try {
+                Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
+    /** Shows a layout without writing it; {@code null} ends the preview and shows the saved layout again. */
+    public void preview(OverlaySettings shown) {
+        preview = shown;
+    }
+
+    public TickBoard board() {
+        return board;
+    }
+
+    /** @return what the overlay should say about its data */
+    public TickBoard.State state() {
+        Minecraft client = Minecraft.getInstance();
+        if (client.getConnection() == null || !wanted()) {
+            return TickBoard.State.OFF;
+        }
+        if (!ClientPlayNetworking.canSend(DATA)) {
+            return TickBoard.State.UNSUPPORTED;
+        }
+        if (client.isPaused()) {
+            return TickBoard.State.PAUSED;
+        }
+        return board.state(Util.getMillis());
+    }
+
+    /** Selects a ship (by profiler alias) or a system (by {@code TickWork} ordinal) for a closer look. */
+    public void focus(FocusKind kind, int id) {
+        plan.focus(kind, id);
+    }
+
+    /** Keeps the subscription while a screen that needs data is open, even though the overlay is off. */
+    public void hold(boolean needed) {
+        held = needed;
+    }
+
+    // ----- wiring -----
+
+    private boolean wanted() {
+        return settings().on() || held;
+    }
+
     private void listen() {
         ClientPlayNetworking.registerGlobalReceiver(DATA, (client, handler, buf, sender) -> {
             if (buf.readableBytes() > ProfileWire.MAX) {
@@ -72,29 +157,38 @@ public final class ProfileHud {
             byte[] data = new byte[buf.readableBytes()];
             buf.readBytes(data);
             ProfileWire.frame(data).ifPresent(frame -> client.execute(() -> {
-                if (handler != client.getConnection() || request.view() == ProfilePage.OFF) {
+                if (handler != client.getConnection() || request.view() == ProfileView.OFF
+                        || frame.requestId() != request.requestId()) {
                     return;
                 }
-                if (frame.detail().isPresent()) {
-                    var page = frame.detail().orElseThrow();
-                    if (page.view() != request.view() || page.selector() != request.selector()
-                            || page.page() != Math.min(request.page(), page.pages() - 1)) {
-                        return;
-                    }
+                long now = Util.getMillis();
+                if (frame.denied() && request.detailed()) {
+                    // Refused the operator view: fall back to the public one by itself, and say so.
+                    plan.refused(now);
+                    board.limited(true);
+                    lastSend = renewal = 0;
+                    return;
                 }
-                history.accept(frame, Util.getMillis());
+                if (request.detailed() && !frame.denied()) {
+                    plan.granted();
+                    board.limited(false);
+                }
+                board.accept(frame, now);
             }));
         });
         ClientPlayNetworking.registerGlobalReceiver(OPEN, (client, handler, buf, sender) -> {
-            if (buf.readableBytes() != 11) {
+            if (buf.readableBytes() > ProfileWire.REQUEST_MAX) {
                 return;
             }
-            byte[] data = new byte[11];
+            byte[] data = new byte[buf.readableBytes()];
             buf.readBytes(data);
-            ProfileWire.request(data).filter(ProfileRequest::detailed).ifPresent(ask -> client.execute(() -> {
+            ProfileWire.open(data).ifPresent(open -> client.execute(() -> {
                 if (client.getConnection() == handler) {
-                    select(ask);
-                    pending = "details";
+                    if (open.focus() != FocusKind.NONE) {
+                        focus(open.focus(), open.focusId());
+                    }
+                    var tab = ProfileDashboard.Tab.valueOf(open.tab().name());
+                    pending = () -> dashboard(tab);
                 }
             }));
         });
@@ -103,44 +197,119 @@ public final class ProfileHud {
             world = null;
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> {
-            var root = literal("vctps").executes(c -> schedule("details"));
-            for (String verb : new String[] {"on", "off", "status", "edit", "details", "graph"}) {
-                root.then(literal(verb).executes(c -> schedule(verb)));
+            var root = literal("vctps").executes(c -> schedule(() -> dashboard(ProfileDashboard.Tab.SYSTEMS)));
+            root.then(literal("details").executes(c -> schedule(() -> dashboard(ProfileDashboard.Tab.SYSTEMS))));
+            root.then(literal("on").executes(c -> schedule(() -> turn(true))));
+            root.then(literal("off").executes(c -> schedule(() -> turn(false))));
+            root.then(literal("toggle").executes(c -> schedule(() -> turn(!settings.on()))));
+            root.then(literal("edit").executes(c -> schedule(this::editor)));
+            root.then(literal("status").executes(c -> schedule(this::status)));
+            root.then(literal("reset").executes(c -> schedule(() -> apply(OverlaySettings.DEFAULT.on(settings.on())))));
+            root.then(literal("graph").executes(c -> schedule(() -> apply(settings.show(OverlayPart.GRAPH, true)
+                    .on(true)))));
+            for (String verb : new String[] {"show", "hide"}) {
+                root.then(literal(verb).then(argument("part", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(partNames(), b))
+                        .executes(c -> {
+                            var part = part(StringArgumentType.getString(c, "part"));
+                            if (part == null) {
+                                c.getSource().sendError(Component.translatable("voidcraft.tps.part.unknown"));
+                                return 0;
+                            }
+                            boolean shown = verb.equals("show");
+                            return schedule(() -> apply(settings.show(part, shown).on(settings.on() || shown)));
+                        })));
             }
             dispatcher.register(root);
         });
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudRenderCallback.EVENT.register((g, delta) -> {
             var client = Minecraft.getInstance();
-            if (!client.options.hideGui && !(client.screen instanceof ProfileScreen)
-                    && request.view() != ProfilePage.OFF && client.level != null) {
-                ProfileChart.hud(g, this, settings);
+            if (!client.options.hideGui && !client.options.renderDebug && settings().on() && client.level != null
+                    && !(client.screen instanceof OverlayEditor) && !(client.screen instanceof ProfileDashboard)) {
+                OverlayPainter.draw(g, this);
             }
         });
     }
 
-    private void reset() {
-        request = ProfileRequest.of(ProfilePage.OFF);
-        pending = null;
-        lastSend = renewal = 0;
-        history.clear();
+    private static java.util.List<String> partNames() {
+        var names = new java.util.ArrayList<String>();
+        for (var part : OverlayPart.values()) {
+            names.add(part.name().toLowerCase(Locale.ROOT));
+        }
+        return names;
     }
 
-    private int schedule(String action) {
+    static OverlayPart part(String name) {
+        for (var part : OverlayPart.values()) {
+            if (part.name().equalsIgnoreCase(name)) {
+                return part;
+            }
+        }
+        return null;
+    }
+
+    private int schedule(Runnable action) {
         pending = action;
         return 1;
     }
 
-    void select(ProfileRequest ask) {
-        request = ask.forRequest(++requestId);
-        history.expect(requestId);
-        renewal = 0;
-        if (ask.view() == ProfilePage.OFF) {
-            send();
+    private void turn(boolean on) {
+        if (on) {
+            plan.retryNow();
+        }
+        apply(settings.on(on));
+    }
+
+    private void apply(OverlaySettings change) {
+        var player = Minecraft.getInstance().player;
+        if (!save(change) && player != null) {
+            player.displayClientMessage(Component.translatable("voidcraft.tps.failed"), false);
         }
     }
 
-    private void send() {
+    private void editor() {
+        plan.retryNow();
+        Minecraft.getInstance().setScreen(new OverlayEditor(this));
+    }
+
+    private void dashboard(ProfileDashboard.Tab tab) {
+        plan.retryNow();
+        Minecraft.getInstance().setScreen(new ProfileDashboard(this, tab));
+    }
+
+    private void status() {
+        var player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        var state = state();
+        var line = Component.translatable("voidcraft.tps." + state.name().toLowerCase(Locale.ROOT)).copy();
+        board.summary().ifPresent(t -> line.append(String.format(Locale.ROOT,
+                "  TPS %.2f / %.2f / %.2f  MSPT %.2f  p95 %.2f", t.one(), t.five(), t.minute(), t.latest() / 1000.,
+                t.p95() / 1000.)));
+        if (board.limited()) {
+            line.append("  ").append(Component.translatable("voidcraft.tps.limited"));
+        }
+        player.displayClientMessage(line, false);
+    }
+
+    private void reset() {
+        request = ProfileRequest.of(ProfileView.OFF);
+        pending = null;
+        held = false;
+        lastSend = renewal = 0;
+        plan.reset();
+        board.clear();
+    }
+
+    private void send(ProfileRequest next, boolean continuing) {
+        request = next.forRequest(++requestId);
+        if (continuing) {
+            board.follow(requestId);
+        } else {
+            board.expect(requestId);
+        }
         if (Minecraft.getInstance().getConnection() != null && ClientPlayNetworking.canSend(DATA)) {
             var packet = PacketByteBufs.create();
             packet.writeBytes(ProfileWire.encode(request));
@@ -153,8 +322,8 @@ public final class ProfileHud {
     private void tick(Minecraft client) {
         if (world != client.level) {
             if (world != null) {
-                if (client.getConnection() != null) {
-                    select(ProfileRequest.of(ProfilePage.OFF));
+                if (client.getConnection() != null && request.view() != ProfileView.OFF) {
+                    send(ProfileRequest.of(ProfileView.OFF), false);
                 }
                 reset();
             }
@@ -164,71 +333,36 @@ public final class ProfileHud {
             return;
         }
         while (toggle.consumeClick()) {
-            schedule(request.view() == ProfilePage.OFF ? "on" : "off");
+            schedule(() -> turn(!settings.on()));
         }
         while (edit.consumeClick()) {
-            schedule("edit");
+            schedule(this::editor);
         }
         if (pending != null) {
-            String action = pending;
+            Runnable action = pending;
             pending = null;
-            if (action.equals("off")) {
-                select(ProfileRequest.of(ProfilePage.OFF));
-                return;
-            }
-            if (action.equals("on") || request.view() == ProfilePage.OFF && !action.equals("edit")) {
-                select(ProfileRequest.of(ProfilePage.SUMMARY));
-            }
-            if (action.equals("edit") || action.equals("details")) {
-                client.setScreen(new ProfileScreen(this, action.equals("edit")));
-            } else if (action.equals("status")) {
-                client.player.displayClientMessage(Component.literal(status() + " " + ProfileChart.rate(this)), false);
-            } else if (action.equals("graph")) {
-                save(settings.compact(false));
-            }
+            action.run();
         }
         long now = Util.getMillis();
-        var current = history.state(now);
-        if (request.view() != ProfilePage.OFF && current != ProfileHistory.State.DENIED
-                && now >= renewal && now - lastSend >= 150 && ClientPlayNetworking.canSend(DATA)) {
-            send();
+        var next = plan.next(wanted(), now);
+        boolean changed = !same(next, request);
+        if (changed && next.view() == ProfileView.OFF) {
+            send(next, false);
+            return;
+        }
+        if (next.view() == ProfileView.OFF || board.state(now) == TickBoard.State.DENIED && !changed
+                || !ClientPlayNetworking.canSend(DATA) || now - lastSend < 150) {
+            return;
+        }
+        if (changed) {
+            // Switching between the public and operator views, or changing the focus, keeps what is shown.
+            send(next, request.view() != ProfileView.OFF);
+        } else if (now >= renewal) {
+            send(next, true);
         }
     }
 
-    int availableRows() {
-        var current = history.latest();
-        return current == null ? 0 : current.detail().map(d -> d.rows().size()).orElse(0);
-    }
-
-    String status() {
-        Minecraft client = Minecraft.getInstance();
-        String state;
-        if (client.getConnection() == null) {
-            state = "disconnected";
-        } else if (!ClientPlayNetworking.canSend(DATA)) {
-            state = "unsupported";
-        } else if (client.isPaused()) {
-            state = "paused";
-        } else {
-            state = history.state(Util.getMillis()).name().toLowerCase(Locale.ROOT);
-        }
-        return Component.translatable("voidcraft.tps." + state).getString();
-    }
-
-    boolean save(ProfileDisplay change) {
-        Path tmp = FILE.resolveSibling(FILE.getFileName() + ".tmp");
-        try {
-            Files.createDirectories(FILE.getParent());
-            Files.writeString(tmp, change.save());
-            try {
-                Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(tmp, FILE, StandardCopyOption.REPLACE_EXISTING);
-            }
-            settings = change;
-            return true;
-        } catch (IOException error) {
-            return false;
-        }
+    private static boolean same(ProfileRequest a, ProfileRequest b) {
+        return a.view() == b.view() && a.focus() == b.focus() && a.focusId() == b.focusId();
     }
 }
