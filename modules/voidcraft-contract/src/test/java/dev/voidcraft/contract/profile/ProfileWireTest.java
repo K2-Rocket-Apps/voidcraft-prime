@@ -31,6 +31,7 @@ class ProfileWireTest {
         assertEquals(82, TickWork.FAR_HULLS.ordinal());
         assertEquals(83, TickWork.REMOTE_TERRAIN.ordinal());
         assertEquals(84, TickWork.FAR_HULL_GALLERY.ordinal());
+        assertEquals(85, TickWork.ECONOMY.ordinal());
         int highest = TickWork.values().length - 1;
         var request = new ProfileRequest(ProfilePage.SYSTEM, highest, 0);
         assertEquals(request, ProfileWire.request(ProfileWire.encode(request)).orElseThrow());

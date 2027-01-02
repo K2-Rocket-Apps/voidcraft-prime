@@ -25,7 +25,6 @@ import java.util.Properties;
 import java.util.Set;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.MinecraftServer;
@@ -89,13 +88,7 @@ public final class EconomyHost {
                 host.sendPricesToAll();
             }
         });
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            EconomyHost host = running;
-            if (host != null && server.getTickCount() % EXPIRY_PERIOD_TICKS == 0) {
-                host.desk.expireListings();
-            }
-        });
-        EconomyPricePacket.listen(EconomyHost::desk);
+        EconomyPricePacket.listen();
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             EconomyHost host = running;
             if (host != null) {
@@ -103,6 +96,20 @@ public final class EconomyHost {
                 host.sendPrices(handler.player);
             }
         });
+    }
+
+    /**
+     * The economy's work in a server tick (P3, {@code TickWork.ECONOMY}): prices to the clients that just registered
+     * the price channel, and the listings that ran out, once a second.
+     *
+     * @param server the server
+     */
+    public static void tick(MinecraftServer server) {
+        EconomyPricePacket.sendWaiting(server, desk());
+        EconomyHost host = running;
+        if (host != null && server.getTickCount() % EXPIRY_PERIOD_TICKS == 0) {
+            host.desk.expireListings();
+        }
     }
 
     /** @return the world's desk, empty while no world is open or the economy is switched off */

@@ -9,12 +9,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Optional;
-import java.util.function.Supplier;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.S2CPlayChannelEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -32,6 +31,8 @@ public final class EconomyPricePacket {
     /** The longest item id. */
     public static final int MAX_ID = 256;
 
+    private static final Set<UUID> WAITING = ConcurrentHashMap.newKeySet();
+
     /**
      * @param units price per item in price-table units, only items the server buys
      * @param overPermille what an item pays past the daily allowance, in permille
@@ -46,31 +47,36 @@ public final class EconomyPricePacket {
     }
 
     /**
-     * Sends the prices to each client once it says it listens on the channel, which can be after it joined. Fabric
-     * reports the channels while it is still building the connection, before anything can be sent, so the send is
-     * queued for the end of the tick.
-     *
-     * @param desks the world's desk, empty while none is open
+     * Notes each client that says it listens on the channel, which can be after it joined, so that {@link
+     * #sendWaiting} sends it the prices. Fabric reports the channels while it is still building the connection,
+     * before anything can be sent, so the send waits for the server tick. Call once at init.
      */
-    public static void listen(Supplier<Optional<EconomyDesk>> desks) {
-        Set<UUID> waiting = ConcurrentHashMap.newKeySet();
+    public static void listen() {
         S2CPlayChannelEvents.REGISTER.register((handler, sender, server, channels) -> {
             if (channels.contains(CHANNEL)) {
-                waiting.add(handler.player.getUUID());
+                WAITING.add(handler.player.getUUID());
             }
         });
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (waiting.isEmpty()) {
-                return;
+    }
+
+    /**
+     * Sends the prices to every client that registered the channel since the last call. Call on the server thread,
+     * once a tick.
+     *
+     * @param server the server
+     * @param desk the world's desk, empty while none is open (the waiting clients are then forgotten)
+     */
+    public static void sendWaiting(MinecraftServer server, Optional<EconomyDesk> desk) {
+        if (WAITING.isEmpty()) {
+            return;
+        }
+        for (UUID id : List.copyOf(WAITING)) {
+            WAITING.remove(id);
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null && desk.isPresent()) {
+                send(player, desk.get());
             }
-            for (UUID id : List.copyOf(waiting)) {
-                ServerPlayer player = server.getPlayerList().getPlayer(id);
-                waiting.remove(id);
-                if (player != null) {
-                    desks.get().ifPresent(desk -> send(player, desk));
-                }
-            }
-        });
+        }
     }
 
     /** Sends a desk's prices to one player, when their client listens on the channel. */

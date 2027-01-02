@@ -86,5 +86,6 @@ public enum TickWork {
     DIAGNOSTICS,
     FAR_HULLS,
     REMOTE_TERRAIN,
-    FAR_HULL_GALLERY
+    FAR_HULL_GALLERY,
+    ECONOMY
 }
