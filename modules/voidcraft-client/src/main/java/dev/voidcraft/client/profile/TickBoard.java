@@ -275,7 +275,7 @@ public final class TickBoard {
         return a > b * 1.2 + .02;
     }
 
-    /** Keeps each key's place unless a neighbour below is clearly above it; new keys come in from the bottom, sorted. */
+    /** Keeps each key's place unless a neighbour below is clearly above it; new keys arrive from the bottom, sorted. */
     private static <K> void order(List<K> order, java.util.Set<K> present, ToDoubleFunction<K> value) {
         order.retainAll(present);
         var arriving = new ArrayList<K>();
