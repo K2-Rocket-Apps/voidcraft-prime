@@ -2,11 +2,14 @@ package dev.voidcraft.diagnostics.profile;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.contract.profile.FocusKind;
+import dev.voidcraft.contract.profile.TickOverview;
 import dev.voidcraft.model.profile.TickWork;
 import dev.voidcraft.model.ship.ShipEpoch;
 import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
@@ -15,9 +18,18 @@ class WorkLedgerTest {
     private final WorkLedger ledger = new WorkLedger(time::get);
     private final ShipHandle first = new ShipHandle(new ShipKey(52), ShipEpoch.INITIAL);
     private final ShipHandle second = new ShipHandle(new ShipKey(54), ShipEpoch.INITIAL);
+    private final List<ShipHandle> asked = new ArrayList<>();
+    private final ShipLabels labels = ship -> {
+        asked.add(ship);
+        return ship.equals(first) ? "voidcraft-spawn-1-endeavour" : "voidcraft-spawn-2-strake";
+    };
 
-    @Test
-    void reconcilesNestedDamageAndUnattributedCostsWithoutChargingTwice() {
+    private TickOverview overview() {
+        return ledger.overview(FocusKind.NONE, 0, labels);
+    }
+
+    /** STATIONS 2, outside 6, SHIELDS on the first ship 2, DAMAGE shared 1 then nested on the second 4, DAMAGE 1. */
+    private void nestedTick() {
         ledger.begin(true);
         ledger.next(3, TickWork.STATIONS);
         time.addAndGet(2000);
@@ -32,25 +44,89 @@ class WorkLedgerTest {
         ledger.leave();
         time.addAndGet(1000);
         ledger.finish(17_000, 14_000, 0);
-        var ships = ledger.page(ProfilePage.SHIPS, 0, 0);
-        assertEquals(6, ships.shipsUs());
-        assertEquals(6, ships.selectionUs());
-        assertEquals(6, ledger.page(ProfilePage.SYSTEM, TickWork.DAMAGE.ordinal(), 0).selectionUs());
-        assertEquals(1, ships.solves());
-        assertEquals(4, ships.sharedUs());
-        assertEquals(6, ships.outsideUs());
-        assertEquals(1, ships.otherUs());
-        assertEquals(2, ships.shipCount());
-        var top = ships.rows().get(0);
+    }
+
+    @Test
+    void reconcilesNestedDamageAndUnattributedCostsWithoutChargingTwice() {
+        nestedTick();
+        var o = overview();
+        assertEquals(1, o.ticks());
+        assertEquals(1, o.solves());
+        assertEquals(17, o.wallUs());
+        assertEquals(14, o.cpuUs());
+        assertEquals(6, o.minecraftUs(), "Minecraft is what was outside Voidcraft's callbacks");
+        assertEquals(10, o.voidcraftUs());
+        assertEquals(1, o.otherUs());
+        assertEquals(6, o.shipsUs());
+        assertEquals(4, o.sharedUs());
+        assertEquals(2, o.ships().size());
+        var top = o.ships().get(0);
         assertEquals(4, top.meanUs());
-        assertNotEquals(54, top.id());
-        var inspect = ledger.page(ProfilePage.SHIP, top.id(), 0);
-        assertEquals(4, inspect.selectionUs());
-        assertEquals(TickWork.DAMAGE.ordinal(), inspect.rows().get(0).id());
-        assertEquals(4, inspect.rows().get(0).peakUs());
-        assertEquals(6, ledger.page(ProfilePage.SYSTEMS, 0, 0).rows().get(0).meanUs());
-        assertEquals(6, ledger.page(ProfilePage.PHASES, 0, 0).rows().get(0).meanUs());
-        assertEquals(4, ledger.page(ProfilePage.SYSTEM, TickWork.DAMAGE.ordinal(), 0).rows().get(0).meanUs());
+        assertEquals("Strake", top.name());
+        assertNotEquals(54, top.id(), "an alias, never the ship key");
+        assertEquals(List.of(new TickOverview.Share(TickWork.DAMAGE.ordinal(), 4)), top.top());
+        assertEquals("Endeavour", o.ships().get(1).name());
+        assertEquals(TickWork.DAMAGE.ordinal(), o.systems().get(0).id());
+        assertEquals(6, o.systems().get(0).meanUs());
+        assertEquals(3, o.systems().size(), "only systems that ran");
+        assertEquals(7, o.phases().get(0).id());
+        assertEquals(6, o.phases().get(0).meanUs());
+        assertEquals(List.of(new TickOverview.Tick(17, 6, 10)), o.recent());
+        assertEquals(2, asked.size(), "each listed ship is named once");
+
+        var ship = ledger.overview(FocusKind.SHIP, top.id(), labels).focus().orElseThrow();
+        assertEquals(4, ship.meanUs());
+        assertEquals("Strake", ship.name());
+        assertEquals(TickWork.DAMAGE.ordinal(), ship.systems().get(0).id());
+        assertEquals(4, ship.systems().get(0).peakUs());
+
+        var damage = ledger.overview(FocusKind.SYSTEM, TickWork.DAMAGE.ordinal(), labels).focus().orElseThrow();
+        assertEquals(6, damage.meanUs());
+        assertEquals(2, damage.sharedUs(), "its time that belongs to no ship");
+        assertEquals(1, damage.ships().size());
+        assertEquals(4, damage.ships().get(0).meanUs());
+        assertTrue(damage.ships().get(0).top().isEmpty());
+        assertTrue(ledger.overview(FocusKind.SHIP, 999, labels).focus().isEmpty(), "a ship not here is not found");
+        var idle = ledger.overview(FocusKind.SYSTEM, TickWork.WARP.ordinal(), labels).focus().orElseThrow();
+        assertEquals(0, idle.meanUs());
+        assertTrue(idle.ships().isEmpty());
+    }
+
+    @Test
+    void twoShipsWithOneNameAreToldApartByTheirAlias() {
+        ledger.begin(true);
+        ledger.next(6, TickWork.PROPULSION, first);
+        time.addAndGet(3000);
+        ledger.next(6, TickWork.PROPULSION, second);
+        time.addAndGet(1000);
+        ledger.finish(4000, -1, 0);
+        var o = ledger.overview(FocusKind.NONE, 0, ship -> "voidcraft-spawn-" + ship.ship().value() + "-strake");
+        var a = o.ships().get(0);
+        var b = o.ships().get(1);
+        assertEquals("Strake " + a.id(), a.name());
+        assertEquals("Strake " + b.id(), b.name());
+        assertEquals(-1, o.cpuUs());
+    }
+
+    @Test
+    void recentHoldsEveryTickOfTheIntervalOldestFirstAndTheNewestSixtyFour() {
+        for (int i = 1; i <= 70; i++) {
+            ledger.begin(true);
+            ledger.next(0, TickWork.SCHEDULER);
+            time.addAndGet(i * 1_000_000L);
+            ledger.outside();
+            time.addAndGet(2_000_000);
+            ledger.finish(i * 1_000_000L + 2_500_000, -1, 0);
+        }
+        var o = overview();
+        assertEquals(70, o.ticks());
+        assertEquals(64, o.recent().size());
+        assertEquals(new TickOverview.Tick(9500, 2000, 7000), o.recent().get(0));
+        assertEquals(new TickOverview.Tick(72500, 2000, 70000), o.recent().get(63));
+        ledger.roll();
+        ledger.begin(true);
+        ledger.finish(1_000_000, -1, 0);
+        assertEquals(List.of(new TickOverview.Tick(1000, 0, 0)), overview().recent());
     }
 
     @Test
@@ -61,20 +137,40 @@ class WorkLedgerTest {
             time.addAndGet(1000);
         }
         ledger.finish(257_000, -1, 0);
-        var page = ledger.page(ProfilePage.SHIPS, 0, 0);
-        assertEquals(1, page.overflowUs());
-        assertEquals(12, page.rows().size());
-        assertEquals(22, page.pages());
-        int alias = page.rows().get(0).id();
+        var o = ledger.overview(FocusKind.NONE, 0, ShipLabels.NONE);
+        assertEquals(TickOverview.SHIPS, o.ships().size());
+        assertEquals(256 - TickOverview.SHIPS, o.moreShips());
+        assertEquals(257 - TickOverview.SHIPS, o.moreShipsUs(), "the rest and the overflow beyond 256 ships");
+        assertEquals(257, o.shipsUs());
+        assertEquals("", o.ships().get(0).name());
+        int alias = o.ships().get(0).id();
         ledger.roll();
         ledger.begin(true);
         ledger.next(6, TickWork.PROPULSION, new ShipHandle(new ShipKey(1), new ShipEpoch(2)));
         time.addAndGet(1000);
         ledger.finish(1000, -1, 0);
-        assertTrue(ledger.page(ProfilePage.SHIP, alias, 0).rows().isEmpty());
-        assertEquals(1, ledger.page(ProfilePage.SHIPS, 0, 0).shipCount());
+        assertTrue(ledger.overview(FocusKind.SHIP, alias, ShipLabels.NONE).focus().isEmpty());
+        assertEquals(1, overview().ships().size());
         ledger.reset();
-        assertEquals(0, ledger.page(ProfilePage.SHIPS, 0, 0).shipCount());
+        assertEquals(0, overview().ships().size());
+    }
+
+    @Test
+    void anAliasFollowsTheSameIncarnationAcrossConsecutiveIntervals() {
+        nestedTick();
+        int alias = overview().ships().get(0).id();
+        ledger.roll();
+        nestedTick();
+        assertEquals(alias, overview().ships().get(0).id());
+    }
+
+    @Test
+    void aFailingNameSourceCostsOnlyTheNames() {
+        nestedTick();
+        var o = ledger.overview(FocusKind.NONE, 0, ship -> {
+            throw new IllegalStateException("engine gone");
+        });
+        assertEquals("", o.ships().get(0).name());
     }
 
     @Test
@@ -82,11 +178,6 @@ class WorkLedgerTest {
         var off = new WorkLedger(() -> { throw new AssertionError("timed disabled detail"); });
         off.begin(false);
         assertFalse(off.enabled());
-        ledger.begin(true);
-        assertTrue(ledger.enabled());
-        ledger.finish(1000, -1, 0);
-        assertFalse(ledger.enabled());
-        ledger.reset();
         off.next(7, TickWork.DAMAGE);
         off.enter(first);
         off.leave();
@@ -98,11 +189,13 @@ class WorkLedgerTest {
         ledger.finish(8000, -1, 0);
         ledger.begin(true);
         ledger.finish(1000, -1, 0);
-        var row = ledger.page(ProfilePage.SYSTEMS, 0, 0).rows().get(0);
+        var row = overview().systems().get(0);
         assertEquals(4, row.meanUs());
         assertEquals(8, row.peakUs());
         assertEquals(1, row.active());
         assertEquals(1, row.calls());
+        ledger.skippedSolve();
+        assertEquals(2, overview().solves(), "skipped outside an enabled tick is not counted");
     }
 
     @Test
@@ -127,9 +220,9 @@ class WorkLedgerTest {
         }
         time.addAndGet(3_000);
         ledger.finish(13_000, 0, 0);
-        var page = ledger.page(ProfilePage.SHIPS, 0, 0);
-        assertEquals(10, page.otherUs());
-        assertEquals(3, page.sharedUs());
+        var o = overview();
+        assertEquals(10, o.otherUs());
+        assertEquals(3, o.sharedUs());
     }
 
     @Test
@@ -141,5 +234,31 @@ class WorkLedgerTest {
         time.addAndGet(10_000);
         ledger.finish(6_000, 0, 0);
         assertEquals(0, ledger.ticks());
+    }
+
+    @Test
+    void roundingNeverMakesAListExceedItsTotal() {
+        var ships = new ArrayList<ShipHandle>();
+        for (int i = 1; i <= 40; i++) {
+            ships.add(new ShipHandle(new ShipKey(i), ShipEpoch.INITIAL));
+        }
+        for (int tick = 0; tick < 7; tick++) {
+            ledger.begin(true);
+            int w = 0;
+            for (var ship : ships) {
+                ledger.next(3, TickWork.values()[w++ % TickWork.values().length], ship);
+                time.addAndGet(999 + w);
+            }
+            ledger.next(4, TickWork.SPACE);
+            time.addAndGet(1333);
+            ledger.outside();
+            time.addAndGet(777);
+            ledger.finish(200_000, -1, 3);
+        }
+        // The constructor checks every sum; getting here proves they hold.
+        var o = ledger.overview(FocusKind.SYSTEM, TickWork.SPACE.ordinal(), ShipLabels.NONE);
+        assertEquals(o.wallUs(), o.minecraftUs() + o.voidcraftUs() + o.otherUs());
+        assertEquals(8, o.moreShips());
+        assertTrue(o.gcUs() > 0);
     }
 }

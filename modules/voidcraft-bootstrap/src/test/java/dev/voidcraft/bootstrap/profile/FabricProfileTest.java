@@ -27,7 +27,9 @@ class FabricProfileTest {
             assertTrue(source.contains("literal(\"" + node + "\")"), node);
         }
         for (String policy : java.util.List.of("server.execute(", "player.getUUID()", "ServerPlayNetworking.canSend",
-                "ServerPlayConnectionEvents.DISCONNECT", "readableBytes() != 11", "voidcraft.tps.public",
+                "ServerPlayConnectionEvents.DISCONNECT", "readableBytes() > ProfileWire.REQUEST_MAX",
+                "voidcraft.tps.public", "\"tps_v2\"",
+                "\"tps_open_v2\"", "ProfileOpen",
                 "voidcraft.debug.tps", "ServerAdminCommands.PERMISSION_CHECK")) {
             assertTrue(source.contains(policy), policy);
         }

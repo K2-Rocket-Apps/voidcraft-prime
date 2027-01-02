@@ -167,7 +167,8 @@ public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcU
     }
 
     /**
-     * The name as this channel carries it: no control, format or section-sign characters, no broken surrogate,
+     * The name as this channel carries it: no control or format characters, no formatting code (a section sign and
+     * the character after it), no private-use character or broken surrogate,
      * trimmed, and at most {@link #NAME_BYTES} UTF-8 bytes, cut at a character boundary.
      *
      * @param raw any text, or null
@@ -183,6 +184,13 @@ public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcU
         for (int i = 0; i < text.length(); ) {
             int c = text.codePointAt(i);
             i += Character.charCount(c);
+            if (c == 0xa7) {
+                // A formatting code: the sign and the code after it.
+                if (i < text.length()) {
+                    i += Character.charCount(text.codePointAt(i));
+                }
+                continue;
+            }
             if (dropped(c)) {
                 continue;
             }

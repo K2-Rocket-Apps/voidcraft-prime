@@ -8,7 +8,9 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import dev.voidcraft.contract.profile.ProfilePage;
+import dev.voidcraft.contract.profile.FocusKind;
+import dev.voidcraft.contract.profile.ProfileView;
+import dev.voidcraft.diagnostics.profile.ShipLabels;
 import dev.voidcraft.contract.profile.ProfileRequest;
 import dev.voidcraft.contract.profile.ProfileWire;
 import dev.voidcraft.diagnostics.profile.ProfileSession;
@@ -22,6 +24,18 @@ import java.util.concurrent.atomic.AtomicLong;
 
 class ProfileAttributionTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-00000000f1ee");
+    /** The label shape ScenarioBuild writes, so a benchmark pays for turning it into a name. */
+    private static final ShipLabels LABELS = new ShipLabels() {
+        @Override
+        public String slug(dev.voidcraft.model.ship.ShipHandle ship) {
+            return "voidcraft-scenario-1-fleet-corvette-" + ship.ship().value();
+        }
+
+        @Override
+        public java.util.Collection<String> scenarios() {
+            return java.util.List.of("fleet");
+        }
+    };
 
     @Test
     void flightAndDamageIncludeAllFourLiveShips() {
@@ -60,14 +74,21 @@ class ProfileAttributionTest {
         harness.step(manager);
         work.finish(timer.get() + 100_000, -1, 0);
         assertEquals(true, lookups.get() > 0, "The crewed fleet exercised sensor attribution");
-        var ships = work.page(ProfilePage.SHIPS, 0, 0);
-        assertEquals(4, ships.shipCount());
-        assertEquals(ships.shipsUs(), ships.rows().stream().mapToInt(r -> r.meanUs()).sum());
+        var overview = work.overview(FocusKind.NONE, 0, LABELS);
+        assertEquals(4, overview.ships().size());
+        assertEquals(0, overview.moreShips());
+        assertEquals(overview.shipsUs(), overview.ships().stream().mapToInt(r -> r.meanUs()).sum());
+        assertEquals(overview.wallUs(), overview.minecraftUs() + overview.voidcraftUs() + overview.otherUs());
+        assertEquals(true, overview.ships().stream().allMatch(r -> r.name().startsWith("Corvette ")),
+                overview.ships().toString());
         for (TickWork system : java.util.List.of(TickWork.DAMAGE, TickWork.PROPULSION, TickWork.HELM,
                 TickWork.SHIELDS)) {
-            var ranked = work.page(ProfilePage.SYSTEM, system.ordinal(), 0);
-            assertEquals(4, ranked.rows().stream().filter(r -> r.calls() > 0).count(), system.name());
+            var ranked = work.overview(FocusKind.SYSTEM, system.ordinal(), LABELS).focus().orElseThrow();
+            assertEquals(4, ranked.ships().size(), system.name());
+            assertEquals(true, overview.systems().stream().anyMatch(w -> w.id() == system.ordinal()), system.name());
         }
+        var ship = work.overview(FocusKind.SHIP, overview.ships().get(0).id(), LABELS).focus().orElseThrow();
+        assertEquals(overview.ships().get(0).meanUs(), ship.meanUs());
         assertEquals(ScenarioLifecycle.STAGED, run.lifecycle());
         if ("1".equals(System.getenv("VOIDCRAFT_TPS_BENCH"))) {
             benchmark(harness, manager);
@@ -80,7 +101,8 @@ class ProfileAttributionTest {
         var bean = ManagementFactory.getThreadMXBean();
         long thread = Thread.currentThread().getId();
         long startGc = gcMillis();
-        var modes = new Trial[] {new Trial("baseline"), new Trial("off"), new Trial("summary"), new Trial("detail")};
+        var modes = new Trial[] {new Trial("baseline"), new Trial("off"), new Trial("summary"), new Trial("overview"),
+            new Trial("focus")};
         for (int i = -60; i < Trial.N; i++) {
             for (int j = 0; j < modes.length; j++) {
                 Trial t = modes[Math.floorMod(j + i, modes.length)];
@@ -103,12 +125,12 @@ class ProfileAttributionTest {
                 rig.step(manager);
                 if (session != null) {
                     session.work().unassigned();
-                    session.end(System.nanoTime() - start, -1, 0, id -> true, true, (id, frame) -> {
+                    session.end(System.nanoTime() - start, -1, 0, id -> true, true, LABELS, (id, frame) -> {
                         assertEquals(false, frame.denied());
                         if (t.ask.detailed()) {
-                            t.accounted += frame.detail().orElseThrow().ticks();
+                            t.accounted += frame.overview().orElseThrow().ticks();
                         } else {
-                            assertEquals(true, frame.detail().isEmpty());
+                            assertEquals(true, frame.overview().isEmpty());
                         }
                         t.bytes += ProfileWire.encode(frame).length;
                         t.sent++;
@@ -160,8 +182,9 @@ class ProfileAttributionTest {
             this.name = name;
             session = name.equals("baseline") ? null : new ProfileSession(this::now);
             ask = switch (name) {
-                case "summary" -> ProfileRequest.of(ProfilePage.SUMMARY);
-                case "detail" -> ProfileRequest.of(ProfilePage.SHIPS);
+                case "summary" -> ProfileRequest.of(ProfileView.SUMMARY);
+                case "overview" -> ProfileRequest.of(ProfileView.OVERVIEW);
+                case "focus" -> ProfileRequest.focus(FocusKind.SYSTEM, TickWork.HELM.ordinal());
                 default -> null;
             };
             if (ask != null) {
