@@ -46,7 +46,7 @@ installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3
 Stand on a pad. At the **Transporter Operations console** near the core (`voidcraft:transporter_console`), press
 **FROM PAD** and **TO PAD** to choose where you leave from and arrive, **LOCK**, then **ENERGIZE**. The capacitor charges
 from the ship's power while the lock holds; when it is full the 3-second sequence runs and you arrive on the other pad
-at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto the source pad. **ABORT** works until the moment
+at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto any pad of that transporter; the one you stand on is where you leave from. **ABORT** works until the moment
 of transport. **STANDBY** switches the installation off. One person a pad, and one transport at a time; a sequence that
 began, even if aborted, heats the core and starts its cooldown.
 

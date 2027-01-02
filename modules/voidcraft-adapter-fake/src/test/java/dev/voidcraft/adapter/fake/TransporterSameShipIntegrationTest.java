@@ -422,7 +422,8 @@ class TransporterSameShipIntegrationTest {
     }
 
     @Test
-    @DisplayName("ENERGIZE SELF: the operator steps onto the pad during the countdown and is sent; absent, refused")
+    @DisplayName("ENERGIZE SELF: the operator steps onto the pad during the countdown and is sent;"
+            + " on no pad, NO_PASSENGER")
     void selfEnergize() {
         UUID operator = UUID.randomUUID();
         select(PAD_A, PAD_B);
@@ -438,10 +439,110 @@ class TransporterSameShipIntegrationTest {
         select(PAD_B, PAD_A);
         operations.lock(handle(), core());
         feet.put(operator, new ModelPoint(12.5, 10.0, 12.5));
+        // On no pad at all: nobody is on a source pad for them. They never stepped off one (ACTOR_INTERRUPTED was
+        // said here before the self-energize looked at every pad of the installation).
         operations.energize(handle(), core(), 20, Optional.of(ActorKeys.fromUuid(operator)), now());
-        runUntil(() -> view().lastFault().orElse(null) == TransportFaultCode.ACTOR_INTERRUPTED, 60);
-        assertEquals(Optional.of(TransportFaultCode.ACTOR_INTERRUPTED), view().lastFault());
+        runUntil(() -> view().lastFault().orElse(null) == TransportFaultCode.NO_PASSENGER, 60);
+        assertEquals(Optional.of(TransportFaultCode.NO_PASSENGER), view().lastFault());
         assertEquals(1, moved.get(operator), "not sent again");
+    }
+
+    @Test
+    @DisplayName("ENERGIZE SELF from the other pad: the pad they walked onto is the source;"
+            + " the one on the chosen pad stays")
+    void selfEnergizeFromAnotherPad() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        UUID operator = UUID.randomUUID();
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        operations.lock(handle(), core());
+        assertEquals(Optional.empty(), operations.energize(handle(), core(), 40,
+                Optional.of(ActorKeys.fromUuid(operator)), now()));
+        feet.put(operator, new ModelPoint(PAD_A.x() + 0.5, PAD_A.y() + 1.0, PAD_A.z() + 0.5));
+        for (int i = 0; i < 10; i++) {
+            tick();
+        }
+        // They walk over to the other pad before the countdown ends; somebody else steps onto the chosen one.
+        feet.put(operator, new ModelPoint(PAD_B.x() + 0.5, PAD_B.y() + 1.0, PAD_B.z() + 0.5));
+        UUID bystander = stand(PAD_A);
+        runUntil(() -> moved.containsKey(operator) || view().lastFault().isPresent(), 600);
+        assertEquals(Optional.empty(), view().lastFault());
+        assertTrue(standing(DECK, feet.get(operator)), "landed on the site: " + feet.get(operator));
+        assertEquals(Optional.of(padAt(PAD_B)), view().sourcePad(), "the console shows the pad that was used");
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.TARGETING, 100);
+        assertEquals(1, moved.get(operator));
+        assertFalse(moved.containsKey(bystander), "nobody who did not ask goes in their place or with them");
+    }
+
+    @Test
+    @DisplayName("ENERGIZE SELF onto the chosen destination pad: DESTINATION_OCCUPIED, nobody moves,"
+            + " the source unchanged")
+    void selfEnergizeOnTheDestination() {
+        UUID operator = UUID.randomUUID();
+        select(PAD_A, PAD_B);
+        operations.lock(handle(), core());
+        operations.energize(handle(), core(), 20, Optional.of(ActorKeys.fromUuid(operator)), now());
+        feet.put(operator, new ModelPoint(PAD_B.x() + 0.5, PAD_B.y() + 1.0, PAD_B.z() + 0.5));
+        runUntil(() -> view().lastFault().isPresent(), 60);
+        assertEquals(Optional.of(TransportFaultCode.DESTINATION_OCCUPIED), view().lastFault());
+        assertEquals(Optional.of(padAt(PAD_A)), view().sourcePad());
+        for (int i = 0; i < 100; i++) {
+            tick();
+        }
+        assertTrue(moved.isEmpty());
+        assertTrue(journal.isEmpty(), "no intent");
+    }
+
+    @Test
+    @DisplayName("ENERGIZE SELF with someone else on the operator's pad: PAD_OBSTRUCTED;"
+            + " absent with a stranger on the chosen pad: NO_PASSENGER, and the stranger stays")
+    void selfEnergizeObstructedOrAbsent() {
+        commit(new BlockMutation.SetBlock(DECK, PLATE));
+        drainDiscovery();
+        tick();
+        UUID operator = UUID.randomUUID();
+        assertEquals(Optional.empty(), operations.selectSite(handle(), core(), padAt(PAD_A), ship, DECK));
+        operations.lock(handle(), core());
+        feet.put(operator, new ModelPoint(PAD_B.x() + 0.5, PAD_B.y() + 1.0, PAD_B.z() + 0.5));
+        UUID companion = stand(PAD_B);
+        operations.energize(handle(), core(), 20, Optional.of(ActorKeys.fromUuid(operator)), now());
+        runUntil(() -> view().lastFault().isPresent(), 400);
+        assertEquals(Optional.of(TransportFaultCode.PAD_OBSTRUCTED), view().lastFault());
+
+        feet.clear();
+        UUID stranger = stand(PAD_A);
+        feet.put(operator, new ModelPoint(12.5, 10.0, 12.5));
+        operations.energize(handle(), core(), 20, Optional.of(ActorKeys.fromUuid(operator)), now());
+        runUntil(() -> view().lastFault().orElse(null) == TransportFaultCode.NO_PASSENGER, 60);
+        for (int i = 0; i < 100; i++) {
+            tick();
+        }
+        assertTrue(moved.isEmpty(), "neither " + companion + " nor " + stranger + " nor the operator moved");
+        assertTrue(journal.isEmpty(), "no intent");
+    }
+
+    @Test
+    @DisplayName("ENERGIZE SELF: an operator who steps off after the countdown, while the capacitor still fills, is not"
+            + " replaced by whoever steps on")
+    void selfEnergizeNobodyInTheirPlace() {
+        UUID operator = stand(PAD_A);
+        select(PAD_A, PAD_B);
+        operations.lock(handle(), core());
+        // A short countdown that ends while the capacitor still fills: the request waits for a full capacitor, and
+        // the passengers are read only then.
+        operations.energize(handle(), core(), 1, Optional.of(ActorKeys.fromUuid(operator)), now());
+        tick();
+        tick();
+        assertTrue(view().selfCountdownTicks() < 0, "the countdown ended");
+        assertEquals(Optional.of(TransportStage.LOCKED), view().stage());
+        assertTrue(view().capacitor() < view().requiredEnergy(), "the test reaches the gap: " + view());
+        assertEquals(Optional.empty(), view().lastFault());
+        feet.remove(operator);
+        UUID stranger = stand(PAD_A);
+        runUntil(() -> view().lastFault().isPresent() || !moved.isEmpty(), 600);
+        assertFalse(moved.containsKey(stranger), "a stranger is never sent in the operator's place");
+        assertEquals(Optional.of(TransportFaultCode.ACTOR_INTERRUPTED), view().lastFault());
     }
 
     @Test

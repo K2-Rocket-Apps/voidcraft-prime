@@ -261,6 +261,45 @@ class TransporterShipToShipIntegrationTest {
     }
 
     @Test
+    @DisplayName("ENERGIZE SELF from the pad that was not chosen: the operator goes from it, the group with them")
+    void selfEnergizeGroupFromAnotherPad() {
+        UUID operator = stand(shipA, PAD_A2);
+        UUID companion = stand(shipA, PAD_A1);
+        select(PAD_A1, shipB, PAD_B1);
+        operations.lock(handle(shipA), core());
+        assertEquals(Optional.empty(), operations.energize(handle(shipA), core(), 40,
+                Optional.of(dev.voidcraft.model.actor.ActorKeys.fromUuid(operator)), now()));
+        runUntil(() -> (moved.containsKey(operator) && moved.containsKey(companion))
+                || view().lastFault().isPresent(), 600);
+        assertEquals(Optional.empty(), view().lastFault());
+        assertEquals(Optional.of(padAt(shipA, PAD_A2)), view().sourcePad(), "the source used");
+        assertEquals(new Where(shipB, slot(PAD_B1)), where.get(operator), "the operator lands on the chosen pad");
+        assertEquals(new Where(shipB, slot(PAD_B2)), where.get(companion), "the group as from the chosen pad");
+    }
+
+    @Test
+    @DisplayName("ENERGIZE SELF from a pad whose lock cannot hold says why and does not wait: no emitter over it")
+    void selfEnergizeFromAPadThatCannotLock() {
+        commit(shipA, new BlockMutation.RemoveBlock(new BlockCell(4, 13, 5)));
+        drainDiscovery();
+        tick();
+        UUID operator = stand(shipA, PAD_A2);
+        select(PAD_A1, shipB, PAD_B1);
+        operations.lock(handle(shipA), core());
+        runUntil(() -> view().stage().orElseThrow() == TransportStage.LOCKED, 400);
+        operations.energize(handle(shipA), core(), 20,
+                Optional.of(dev.voidcraft.model.actor.ActorKeys.fromUuid(operator)), now());
+        runUntil(() -> view().lastFault().isPresent(), 60);
+        assertEquals(Optional.of(TransportFaultCode.EMITTER_DAMAGED), view().lastFault());
+        assertEquals(Optional.of(padAt(shipA, PAD_A2)), view().sourcePad(), "the pad judged is the one shown");
+        for (int i = 0; i < 200; i++) {
+            tick();
+        }
+        assertTrue(moved.isEmpty());
+        assertTrue(journal.stream().noneMatch(TransportJournalEntry.Intent.class::isInstance), "no intent");
+    }
+
+    @Test
     @DisplayName("out of range, an unfriendly ship, and a raised face on the beam's way in each refuse by name")
     void refusals() {
         stand(shipA, PAD_A1);

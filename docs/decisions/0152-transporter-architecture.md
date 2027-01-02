@@ -158,8 +158,24 @@ What T3 builds, and what it changes from the plan:
 - **Four fault codes are appended:** `NO_PASSENGER`, `NO_TARGET`, `OPERATION_IN_PROGRESS` and `STANDBY`.
 - **Duplicate packets** are refused by the station bus, which requires a strictly increasing sequence per session;
   there is no separate 64-nonce cache. An ENERGIZE while an operation runs is `OPERATION_IN_PROGRESS`.
-- **The self-energize operator** is matched by `ActorKey` against whoever stands on the source pad when the countdown
-  ends, because the session carries the actor's key, not the player's UUID.
+- **The self-energize operator** is matched by `ActorKey` against whoever stands on the installation's pads when the
+  countdown ends, because the session carries the actor's key, not the player's UUID. Amended for #1114, after the
+  owner pressed ENERGIZE SELF on the four-pad Bastion, stepped onto a pad that was not the chosen one and was told
+  "Passenger stepped off the pad": only the chosen source pad was read. The rule now:
+  - The operator may stand on **any pad of the installation that is in service**. The chosen source pad is read first;
+    on another pad, that pad becomes the source, and everything that depends on the source (lock quality and its
+    emitter, range, the shield path, the landing, a station, open space, the group) is judged for it. The console's
+    FROM PAD shows the pad that was used. A lock that does not hold for the new pad refuses by its reason
+    (`EMITTER_DAMAGED`, `OUT_OF_RANGE`, else `LOCK_TOO_WEAK`) rather than wait unseen.
+  - **On the chosen destination pad** of a transport within the ship, it is `DESTINATION_OCCUPIED`: they stand where
+    the beam lands, and nothing is swapped.
+  - **On no pad**, it is `NO_PASSENGER`; before, this was `ACTOR_INTERRUPTED`, which now means only what it says: the
+    operator was on the pad and left it before the sequence began.
+  - **Nobody who did not ask is sent in the operator's place.** The grant names the operator, and when the capacitor
+    fills later and the sequence begins, an operator no longer on the source pad is `ACTOR_INTERRUPTED`, whoever
+    stands there instead. Those on the installation's other pads go with the operator as a group, as they would from
+    the chosen pad; two on the operator's pad are `PAD_OBSTRUCTED`, as before.
+  - Recall and involuntary transport have no source pad and are unchanged.
 - **A console operates the nearest core within that core's binding radius**, as a pad binds; with none in reach it
   shows `CORE_OFFLINE` and its keys do nothing. The FROM PAD and TO PAD keys step through the installation's pads in
   service.
