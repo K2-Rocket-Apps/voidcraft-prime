@@ -401,7 +401,7 @@ public final class TractorSystem
             Optional<ObserverId> observer,
             Optional<DamageProvenance> principal,
             TickStamp tick) {
-        return toldToTheSeat(ship, aim == TractorAim.DESIGNATED ? observer : Optional.empty(), tick,
+        return toldToTheSeat(ship, aim == TractorAim.DESIGNATED ? observer : Optional.empty(), mode, tick,
                 () -> orderAll(origin, ship, mode, aim, observer, principal, tick));
     }
 
@@ -990,7 +990,8 @@ public final class TractorSystem
     @CalledIn(TickPhase.P3_INGEST_COMMANDS)
     public TractorCommandResult requestGroup(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
             Optional<ObserverId> observer, Optional<DamageProvenance> principal, TickStamp tick) {
-        return toldToTheSeat(ship, observer, tick, () -> orderGroup(origin, ship, mode, observer, principal, tick));
+        return toldToTheSeat(ship, observer, mode, tick,
+                () -> orderGroup(origin, ship, mode, observer, principal, tick));
     }
 
     private TractorCommandResult orderGroup(TractorCommandOrigin origin, ShipHandle ship, TractorMode mode,
@@ -1011,6 +1012,22 @@ public final class TractorSystem
         if (!ship.equals(liveHandles.get(ship.ship()))) {
             return TractorCommandResult.refused(TractorFaultCode.SOURCE_LIFECYCLE, "not the live incarnation");
         }
+        List<EmitterState> aboard = new ArrayList<>();
+        for (EmitterState state : emitters.values()) {
+            if (state.id.ship().equals(ship.ship())) {
+                aboard.add(state);
+            }
+        }
+        if (mode == TractorMode.RELEASE) {
+            // Letting go needs no lock, and without a designation the group on her is nobody's: nothing to let go,
+            // and nothing refused. A beam on a hull the seat does not designate is let go by its own key.
+            Optional<ShipKey> hull = observer.flatMap(seat -> designations.designatedHull(seat, ship, tick));
+            if (hull.isEmpty()) {
+                return TractorCommandResult.applied();
+            }
+            release(aboard, ship, hull.get(), tick);
+            return TractorCommandResult.applied();
+        }
         if (observer.isEmpty()) {
             return TractorCommandResult.refused(TractorFaultCode.NO_DESIGNATION, "the seat holds no knowledge");
         }
@@ -1020,34 +1037,6 @@ public final class TractorSystem
                     "designation");
         }
         ShipKey target = resolution.target().get();
-        List<EmitterState> aboard = new ArrayList<>();
-        for (EmitterState state : emitters.values()) {
-            if (state.id.ship().equals(ship.ship())) {
-                aboard.add(state);
-            }
-        }
-        if (mode == TractorMode.RELEASE) {
-            for (EmitterState state : aboard) {
-                Link held = state.linkId == null ? null : links.get(state.linkId);
-                if (held != null && held.target.ship().equals(target)) {
-                    endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
-                }
-                Pending pending = state.pending;
-                if (pending != null && (pending.aim == TractorAim.DESIGNATED || target.equals(pending.join)
-                        || (pending.called != null && pending.called.target().equals(target)))) {
-                    dropPending(state, tick);
-                }
-                if (state.locked != null && state.locked.target.ship().equals(target)) {
-                    cancelCycle(state, tick);
-                }
-            }
-            Group group = groups.get(new GroupKey(ship.ship(), target));
-            if (group != null) {
-                group.called.clear();
-                endGroup(group, tick.tick());
-            }
-            return TractorCommandResult.applied();
-        }
         int changed = 0;
         Optional<TractorFaultCode> first = Optional.empty();
         for (EmitterState state : aboard) {
@@ -1678,16 +1667,41 @@ public final class TractorSystem
         return Optional.of(told.refusal());
     }
 
+    /** Lets go of one hull: every beam of hers on it, every order still on its way to it, and its group. */
+    private void release(List<EmitterState> aboard, ShipHandle ship, ShipKey target, TickStamp tick) {
+        for (EmitterState state : aboard) {
+            Link held = state.linkId == null ? null : links.get(state.linkId);
+            if (held != null && held.target.ship().equals(target)) {
+                endNow(held, TractorFaultCode.RELEASED_BY_CREW, tick);
+            }
+            Pending pending = state.pending;
+            if (pending != null && (pending.aim == TractorAim.DESIGNATED || target.equals(pending.join)
+                    || (pending.called != null && pending.called.target().equals(target)))) {
+                dropPending(state, tick);
+            }
+            if (state.locked != null && state.locked.target.ship().equals(target)) {
+                cancelCycle(state, tick);
+            }
+        }
+        Group group = groups.get(new GroupKey(ship.ship(), target));
+        if (group != null) {
+            group.called.clear();
+            endGroup(group, tick.tick());
+        }
+    }
+
     /**
      * Runs one crew order and keeps what its seat is told of it: a new order ends the words of the last, and one
      * refused here is told by the reason it was refused for, about the hull the seat designates.
      */
-    private TractorCommandResult toldToTheSeat(ShipHandle ship, Optional<ObserverId> observer, TickStamp tick,
-            java.util.function.Supplier<TractorCommandResult> order) {
+    private TractorCommandResult toldToTheSeat(ShipHandle ship, Optional<ObserverId> observer, TractorMode mode,
+            TickStamp tick, java.util.function.Supplier<TractorCommandResult> order) {
         Objects.requireNonNull(observer, "observer");
         observer.ifPresent(seatRefusals::remove);
         TractorCommandResult result = order.get();
-        if (observer.isPresent() && result.refusal().isPresent() && !seatRefusals.containsKey(observer.get())) {
+        // A Release is answered to its station, never told to the seat as a refused order on her.
+        if (observer.isPresent() && mode.engages() && result.refusal().isPresent()
+                && !seatRefusals.containsKey(observer.get())) {
             TractorDesignations.Resolution designated = designations.resolve(observer.get(), ship, tick);
             tellSeat(observer.get(), ship.ship(), designated.target(),
                     refusalAt(ship, designated, result.refusal().get(), tick), tick);

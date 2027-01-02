@@ -591,4 +591,25 @@ class TractorConsoleFeedTest {
                 OptionalInt.empty(), OptionalInt.empty());
         assertEquals(4, view.refusalCount());
     }
+
+    @Test
+    @DisplayName("a seat that lost its designation while a beam holds: Release goes to the beam, not the group key")
+    void releaseWithoutADesignation() {
+        int leadFlags = TractorEmitterSample.LEAD;
+        TractorCycleReadiness cycle = cycle(TractorEmitterPhase.HOLDING, leadFlags, 3, 300);
+        List<TractorEmitterReadiness> rows = List.of(new TractorEmitterReadiness(1, ComponentGrade.STANDARD, true,
+                false, Optional.of(TractorMode.HOLD), 600, PowerFeed.FED, ThermalAlarmLevel.NOMINAL,
+                FireTargetRelation.UNIDENTIFIED, Optional.empty(), 40, 300, Optional.empty(), false, 0, false, cycle));
+        List<Emitter> emitters = List.of(
+                seen(sample(1, TractorEmitterPhase.HOLDING, TractorMode.HOLD, 3, leadFlags, 6, 300), 1.0, 0.0));
+        Inputs in = new Inputs(Optional.of(report(rows, TractorShipReadiness.NONE)), emitters, List.of(), Map.of(),
+                Map.of(), Optional.empty(), 100);
+        TractorConsoleView view = TractorConsoleFeed.view(in, OptionalInt.empty(), OptionalInt.empty());
+        assertEquals(0, view.group(), "no designation: the first group is shown");
+        assertFalse(view.pickedGroup().orElseThrow().designated(), "a hull the seat cannot name is not hers");
+        assertTrue(view.live().contains(Key.RELEASE));
+        assertEquals(List.of(TacticalTractorButtons.id(1, TacticalTractorButtons.Key.RELEASE)),
+                press(in, Key.RELEASE, OptionalInt.of(3), OptionalInt.empty(), 0).ids(),
+                "the group key would ask for a designation the seat has not got");
+    }
 }

@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fake;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import dev.voidcraft.model.block.BlockMutation;
 import dev.voidcraft.model.block.BlockMutationPlan;
 import dev.voidcraft.model.block.PlanId;
 import dev.voidcraft.model.sensor.ObserverId;
+import dev.voidcraft.model.ship.ShipHandle;
 import dev.voidcraft.model.ship.ShipKey;
 import dev.voidcraft.model.space.BlockCell;
 import dev.voidcraft.model.space.ModelVector;
@@ -21,6 +23,7 @@ import dev.voidcraft.model.tractor.TractorFaultCode;
 import dev.voidcraft.model.tractor.TractorMode;
 import dev.voidcraft.model.tractor.TractorOrderRefusal;
 import dev.voidcraft.model.tractor.TractorOrderRefusal.Reason;
+import dev.voidcraft.model.time.TickStamp;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -205,5 +208,92 @@ class TractorSeatRefusalTest {
         assertEquals(first.reason(), again.reason());
         assertNotEquals(first.count(), again.count(), "the page flashes the line again");
         assertNotEquals(first, again, "and the report changes, so it is sent");
+    }
+
+    /**
+     * The seat's designation as a test sets it: the hull, whether the seat holds a guiding lock on her, and whether
+     * it still designates her at all. Only an engage needs the lock.
+     */
+    private static final class Designation implements TractorDesignations {
+        private final TractorWorld rig;
+        boolean designated = true;
+        boolean locked = true;
+
+        Designation(TractorWorld rig) {
+            this.rig = rig;
+        }
+
+        @Override
+        public Resolution resolve(ObserverId observer, ShipHandle source, TickStamp tick) {
+            return !designated ? Resolution.refused(TractorFaultCode.NO_DESIGNATION)
+                    : !locked ? Resolution.refused(TractorFaultCode.NO_LOCK) : Resolution.of(rig.target, AIM);
+        }
+
+        @Override
+        public Optional<ShipKey> designatedHull(ObserverId observer, ShipHandle source, TickStamp tick) {
+            return designated ? Optional.of(rig.target) : Optional.empty();
+        }
+    }
+
+    private static boolean held(TractorWorld rig) {
+        return rig.tractors.emittersOf(rig.source).stream().anyMatch(emitter -> emitter.link().isPresent());
+    }
+
+    @Test
+    @DisplayName("her lock lapsed while a beam holds her: Release lets her go, and nothing is refused or told")
+    void aLapsedLockStillReleases() {
+        TractorWorld rig = new TractorWorld(ShieldFieldLookup.none(), false);
+        Designation designation = new Designation(rig);
+        rig.useDesignations(designation);
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.AUTO_GROUP);
+        rig.installEmitter(rig.source, TractorWorld.EMITTER_CELL, TractorWorld.PLUS_X);
+        rig.tick();
+        group(rig, TractorMode.PULL);
+        rig.ticks(START);
+        assertTrue(held(rig), "the beam holds her");
+        designation.locked = false;
+        assertTrue(rig.tractors.requestGroup(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                TractorMode.RELEASE, Optional.of(SEAT), Optional.empty(), rig.world.tick()).isApplied(),
+                "a Release is never refused for want of a lock");
+        assertEquals(Optional.empty(), told(rig, SEAT));
+        rig.ticks(2);
+        assertFalse(held(rig), "and she is let go");
+    }
+
+    @Test
+    @DisplayName("the seat designates nobody: the group key has nothing to let go, and is not refused or told")
+    void noDesignationIsNotARefusedRelease() {
+        TractorWorld rig = new TractorWorld(ShieldFieldLookup.none(), false);
+        Designation designation = new Designation(rig);
+        rig.useDesignations(designation);
+        rig.tractors.setAutoLevel(TractorCommandOrigin.SERVER, rig.source, TractorAutoLevel.AUTO_GROUP);
+        var emitter = rig.installEmitter(rig.source, TractorWorld.EMITTER_CELL, TractorWorld.PLUS_X);
+        rig.tick();
+        group(rig, TractorMode.PULL);
+        rig.ticks(START);
+        assertTrue(held(rig));
+        designation.designated = false;
+        assertTrue(rig.tractors.requestGroup(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                TractorMode.RELEASE, Optional.of(SEAT), Optional.empty(), rig.world.tick()).isApplied());
+        assertEquals(Optional.empty(), told(rig, SEAT));
+        assertTrue(rig.tractors.requestMode(TractorCommandOrigin.SERVER, rig.handle(rig.source), emitter,
+                TractorMode.RELEASE, TractorAim.BORESIGHT, Optional.empty(), Optional.empty(),
+                rig.world.tick()).isApplied(), "the beam's own key lets her go without a designation");
+        assertTrue(rig.tractors.requestModeAll(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                TractorMode.RELEASE, TractorAim.DESIGNATED, Optional.of(SEAT), Optional.empty(),
+                rig.world.tick()).isApplied(), "and so does Release all");
+        rig.ticks(2);
+        assertFalse(held(rig));
+    }
+
+    @Test
+    @DisplayName("Release all with no emitter to take it: refused to the station, never told to the seat as refused")
+    void aReleaseIsNeverToldAsRefused() {
+        TractorWorld rig = rig(AIM);
+        rig.tick();
+        assertFalse(rig.tractors.requestModeAll(TractorCommandOrigin.SERVER, rig.handle(rig.source),
+                TractorMode.RELEASE, TractorAim.DESIGNATED, Optional.of(SEAT), Optional.empty(),
+                rig.world.tick()).isApplied(), "no emitter aboard");
+        assertEquals(Optional.empty(), told(rig, SEAT));
     }
 }

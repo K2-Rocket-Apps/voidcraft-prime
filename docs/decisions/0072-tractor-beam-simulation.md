@@ -578,6 +578,13 @@ hull and fit-out and was red on exactly that: three presses, three `T1 OUT_OF_AR
   beside no group or the group on the designation (`TractorConsoleView.refusalIsForPicked`), and with a designation
   no group holds it picks no group, so its keys ask for her. `TractorGroupLeadTest`, `TractorSeatRefusalTest` and
   `TractorConsoleFeedTest` are the proofs.
+- **Letting go needs no lock.** Only an engage spends the seat's guiding lock (D8). A Release of the group on her
+  takes the hull the seat designates whether or not it holds a lock (`TractorDesignations.designatedHull`); with no
+  designation the group key has nothing to let go and is applied, not refused, and a beam on a hull the seat does
+  not designate is let go by its own key or Release all, which never ask for one. A Release is never told to the
+  seat as a refused order. The console sends a group's Release as the group key only when the group is on the
+  designation; a group whose beams hold a hull the seat knows otherwise, or cannot name, is let go beam by beam.
+  `TractorSeatRefusalTest`, `TractorAuthorityTest` and `TractorConsoleFeedTest` are the proofs.
 
 Forces, reach, cones, timing, power, heat, protection and consent are unchanged. Manual already sent every emitter in
 position, so it did not have this fault.

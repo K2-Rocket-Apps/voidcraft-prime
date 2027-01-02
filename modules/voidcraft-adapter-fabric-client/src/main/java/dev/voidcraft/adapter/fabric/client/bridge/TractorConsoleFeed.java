@@ -568,8 +568,9 @@ final class TractorConsoleFeed {
     }
 
     /**
-     * Whether a group holds the seat's designation, as far as it can tell: its group row's word, else a member's;
-     * with nothing said either way it is taken to, since its group key asks for the designation.
+     * Whether a group holds the seat's designation, as far as it can tell: its group row's word, else a member's. A
+     * member that holds a hull the seat knows otherwise, or cannot name, says she is not; with nothing held it is
+     * taken to, since its group key asks for the designation.
      */
     private static boolean onDesignation(Optional<TractorGroupReadiness> row, List<TractorEmitterReadiness> rows,
             List<Integer> places) {
@@ -582,7 +583,7 @@ final class TractorConsoleFeed {
             if (relation == FireTargetRelation.DESIGNATED) {
                 return true;
             }
-            other |= relation == FireTargetRelation.OTHER_CONTACT;
+            other |= relation != FireTargetRelation.NONE;
         }
         return !other;
     }

@@ -47,6 +47,19 @@ public interface TractorDesignations {
     Resolution resolve(ObserverId observer, ShipHandle source, TickStamp tick);
 
     /**
+     * The hull one seat designates from one ship, lock or none: what a Release of the group on her lets go. Only an
+     * engage needs the guiding lock; letting go does not.
+     *
+     * @param observer the seat's observer
+     * @param source the ship whose beams would let go
+     * @param tick now
+     * @return the designated hull, empty when the seat designates none this ship could hold
+     */
+    default Optional<ShipKey> designatedHull(ObserverId observer, ShipHandle source, TickStamp tick) {
+        return resolve(observer, source, tick).target();
+    }
+
+    /**
      * What a designation resolved to.
      *
      * @param target the designated ship, server side only
@@ -99,31 +112,45 @@ public interface TractorDesignations {
         Objects.requireNonNull(designations, "designations");
         Objects.requireNonNull(solutions, "solutions");
         Objects.requireNonNull(locks, "locks");
-        return (observer, source, tick) -> {
-            Optional<ObserverKnowledge> seat = ledger.knowledgeOf(observer);
-            if (seat.isEmpty() || !seat.get().context().ship().equals(source.ship())) {
-                // A seat aboard another hull is not this ship's fire control; its designation is
-                // not ours to spend.
-                return Resolution.refused(TractorFaultCode.NO_DESIGNATION);
+        return new TractorDesignations() {
+            @Override
+            public Resolution resolve(ObserverId observer, ShipHandle source, TickStamp tick) {
+                Optional<TargetSolution> solution = solved(observer, source, tick);
+                if (solution.isEmpty()) {
+                    return Resolution.refused(TractorFaultCode.NO_DESIGNATION);
+                }
+                if (solution.get().target().equals(source.ship())) {
+                    return Resolution.refused(TractorFaultCode.SELF_TARGET);
+                }
+                Optional<LockRecord> lock = locks.of(observer, solution.get().target()).filter(LockRecord::guiding);
+                if (lock.isEmpty()) {
+                    return Resolution.refused(TractorFaultCode.NO_LOCK);
+                }
+                WorldPoint aim = lock.get().solution().map(TargetSolution::aimPoint)
+                        .orElse(solution.get().aimPoint());
+                return Resolution.of(solution.get().target(), aim);
             }
-            Optional<TargetDesignation> designation = designations.of(observer);
-            if (designation.isEmpty()) {
-                return Resolution.refused(TractorFaultCode.NO_DESIGNATION);
+
+            @Override
+            public Optional<ShipKey> designatedHull(ObserverId observer, ShipHandle source, TickStamp tick) {
+                return solved(observer, source, tick).map(TargetSolution::target)
+                        .filter(target -> !target.equals(source.ship()));
             }
-            TargetSelection selection = solutions.solve(seat.get().context(), designation.get(), tick);
-            if (!selection.resolved()) {
-                return Resolution.refused(TractorFaultCode.NO_DESIGNATION);
+
+            private Optional<TargetSolution> solved(ObserverId observer, ShipHandle source, TickStamp tick) {
+                Optional<ObserverKnowledge> seat = ledger.knowledgeOf(observer);
+                if (seat.isEmpty() || !seat.get().context().ship().equals(source.ship())) {
+                    // A seat aboard another hull is not this ship's fire control; its designation is
+                    // not ours to spend.
+                    return Optional.empty();
+                }
+                Optional<TargetDesignation> designation = designations.of(observer);
+                if (designation.isEmpty()) {
+                    return Optional.empty();
+                }
+                TargetSelection selection = solutions.solve(seat.get().context(), designation.get(), tick);
+                return selection.resolved() ? selection.solution() : Optional.empty();
             }
-            TargetSolution solution = selection.solution().orElseThrow();
-            if (solution.target().equals(source.ship())) {
-                return Resolution.refused(TractorFaultCode.SELF_TARGET);
-            }
-            Optional<LockRecord> lock = locks.of(observer, solution.target()).filter(LockRecord::guiding);
-            if (lock.isEmpty()) {
-                return Resolution.refused(TractorFaultCode.NO_LOCK);
-            }
-            WorldPoint aim = lock.get().solution().map(TargetSolution::aimPoint).orElse(solution.aimPoint());
-            return Resolution.of(solution.target(), aim);
         };
     }
 }
