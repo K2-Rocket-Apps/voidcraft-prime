@@ -10,12 +10,13 @@ import java.util.Optional;
  * Everything the overlay shows for one interval, in microseconds per tick. Ship ids are profiler aliases and never
  * simulation identifiers; a system id is a {@link TickWork} ordinal and a phase id is 0 to 10.
  *
- * <p>{@code minecraftUs + voidcraftUs + otherUs == wallUs} and {@code shipsUs + sharedUs == voidcraftUs} exactly:
- * the server derives the last term of each as the remainder. Listed rows are rounded down, so a list never sums
+ * <p>{@code minecraftUs + skiesUs + voidcraftUs + otherUs == wallUs} and {@code shipsUs + sharedUs == voidcraftUs}
+ * exactly: the server derives the last term of each as the remainder. {@code skiesUs} is Valkyrien Skies 2's own work
+ * on the server thread, and {@code minecraftUs} no longer holds it. Listed rows are rounded down, so a list never sums
  * to more than its total.
  */
 public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcUs,
-        int minecraftUs, int voidcraftUs, int otherUs,
+        int minecraftUs, int skiesUs, int voidcraftUs, int otherUs,
         int shipsUs, int sharedUs,
         List<Work> systems,
         List<Ship> ships, int moreShips, int moreShipsUs,
@@ -41,8 +42,8 @@ public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcU
         phases = List.copyOf(phases);
         recent = List.copyOf(recent);
         if (focus == null || ticks < 0 || solves < 0 || solves > ticks || wallUs < 0 || cpuUs < -1 || gcUs < 0
-                || minecraftUs < 0 || voidcraftUs < 0 || otherUs < 0 || shipsUs < 0 || sharedUs < 0
-                || (long) minecraftUs + voidcraftUs + otherUs != wallUs
+                || minecraftUs < 0 || skiesUs < 0 || voidcraftUs < 0 || otherUs < 0 || shipsUs < 0 || sharedUs < 0
+                || (long) minecraftUs + skiesUs + voidcraftUs + otherUs != wallUs
                 || (long) shipsUs + sharedUs != voidcraftUs
                 || moreShips < 0 || moreShips > MAX_MORE_SHIPS || moreShipsUs < 0
                 || moreShips == 0 && moreShipsUs != 0
@@ -137,10 +138,14 @@ public record TickOverview(int ticks, int solves, int wallUs, int cpuUs, int gcU
         }
     }
 
-    /** One completed tick, raw: wall, the time outside Voidcraft's callbacks, and Voidcraft's measured work. */
-    public record Tick(int wallUs, int minecraftUs, int voidcraftUs) {
+    /**
+     * One completed tick, raw: wall, Minecraft's time (outside Voidcraft and Valkyrien Skies 2), Valkyrien Skies 2's
+     * own work, and Voidcraft's measured work. What the three leave of the wall was measured as nobody's.
+     */
+    public record Tick(int wallUs, int minecraftUs, int skiesUs, int voidcraftUs) {
         public Tick {
-            if (minecraftUs < 0 || voidcraftUs < 0 || (long) minecraftUs + voidcraftUs > wallUs) {
+            if (minecraftUs < 0 || skiesUs < 0 || voidcraftUs < 0
+                    || (long) minecraftUs + skiesUs + voidcraftUs > wallUs) {
                 throw new IllegalArgumentException("invalid tick");
             }
         }

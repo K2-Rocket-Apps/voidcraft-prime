@@ -71,7 +71,7 @@ class WorkLedgerTest {
         assertEquals(3, o.systems().size(), "only systems that ran");
         assertEquals(7, o.phases().get(0).id());
         assertEquals(6, o.phases().get(0).meanUs());
-        assertEquals(List.of(new TickOverview.Tick(17, 6, 10)), o.recent());
+        assertEquals(List.of(new TickOverview.Tick(17, 6, 0, 10)), o.recent());
         assertEquals(2, asked.size(), "each listed ship is named once");
 
         var ship = ledger.overview(FocusKind.SHIP, top.id(), labels).focus().orElseThrow();
@@ -121,12 +121,12 @@ class WorkLedgerTest {
         var o = overview();
         assertEquals(70, o.ticks());
         assertEquals(64, o.recent().size());
-        assertEquals(new TickOverview.Tick(9500, 2000, 7000), o.recent().get(0));
-        assertEquals(new TickOverview.Tick(72500, 2000, 70000), o.recent().get(63));
+        assertEquals(new TickOverview.Tick(9500, 2000, 0, 7000), o.recent().get(0));
+        assertEquals(new TickOverview.Tick(72500, 2000, 0, 70000), o.recent().get(63));
         ledger.roll();
         ledger.begin(true);
         ledger.finish(1_000_000, -1, 0);
-        assertEquals(List.of(new TickOverview.Tick(1000, 0, 0)), overview().recent());
+        assertEquals(List.of(new TickOverview.Tick(1000, 0, 0, 0)), overview().recent());
     }
 
     @Test

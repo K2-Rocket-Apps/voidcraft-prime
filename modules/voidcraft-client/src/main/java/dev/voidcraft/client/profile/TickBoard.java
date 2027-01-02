@@ -22,10 +22,11 @@ import java.util.function.ToDoubleFunction;
  * two rows swap places only when one is clearly above the other ({@link #clearlyAbove}), and a system or ship that
  * stops fades to zero and then leaves. Peaks are the worst tick of the last {@link #PEAK_WINDOW_MS} ms, and the graph's
  * ticks are raw. The average is linear and what leaves is carried in the rest, so listed rows and their rest always
- * make their total: systems and rest make Voidcraft, ships and rest make the ships' time, and Minecraft, Voidcraft
- * and other make the total.
+ * make their total: systems and rest make Voidcraft, ships and rest make the ships' time, and Minecraft, Valkyrien
+ * Skies 2, Voidcraft and other make the total.
  *
- * <p>A share is a fraction of the nominal 50 ms tick ({@code 0.1} is 10 %).
+ * <p>A share is a fraction of the nominal 50 ms tick ({@code 0.1} is 10 %), and a time's part of the TPS is that
+ * share of {@link #NOMINAL_TPS} ({@link #tpsPart}).
  *
  * <p>Ordering, generations and ageing follow the rules of the version-one history: a frame for another request, an
  * older generation or an out-of-order sequence is ignored; a newer generation starts afresh; data older than
@@ -40,10 +41,16 @@ public final class TickBoard {
     /** One ship; {@code top} is her costliest systems, whose peaks are not known (0). */
     public record ShipLine(int id, String name, double ms, double peakMs, double share, List<Line> top) { }
 
-    /** The tick's time: {@code totalMs = minecraftMs + voidcraftMs + otherMs}, free is what 50 ms leaves. */
-    public record Budget(double minecraftMs, double voidcraftMs, double otherMs, double totalMs, double freeMs) { }
+    /**
+     * The tick's time: {@code totalMs = minecraftMs + skiesMs + voidcraftMs + otherMs}, free is what 50 ms leaves.
+     * {@code skiesMs} is Valkyrien Skies 2's own work on the server thread; {@code minecraftMs} does not hold it.
+     */
+    public record Budget(double minecraftMs, double skiesMs, double voidcraftMs, double otherMs, double totalMs,
+            double freeMs) { }
 
     public static final double NOMINAL_MS = 50;
+    /** The ticks a second a server runs at when every tick fits in {@link #NOMINAL_MS}. */
+    public static final double NOMINAL_TPS = 20;
     public static final double SMOOTHING_MS = 3000;
     public static final long PEAK_WINDOW_MS = 10_000;
     public static final long KEEP_MS = 60_000;
@@ -63,7 +70,7 @@ public final class TickBoard {
     private final List<TickWork> systemOrder = new ArrayList<>();
     private final List<SystemFamily> familyOrder = new ArrayList<>();
     private final List<Integer> shipOrder = new ArrayList<>();
-    private double minecraft, voidcraft, other, shipsTime;
+    private double minecraft, skies, voidcraft, other, shipsTime;
     private boolean budgetKnown;
     private Optional<TickOverview> lastOverview = Optional.empty();
     private final ArrayDeque<Stamped> ticks = new ArrayDeque<>();
@@ -105,7 +112,7 @@ public final class TickBoard {
         familyOrder.clear();
         shipOrder.clear();
         ticks.clear();
-        minecraft = voidcraft = other = shipsTime = 0;
+        minecraft = skies = voidcraft = other = shipsTime = 0;
         budgetKnown = false;
         lastOverview = Optional.empty();
         listMillis = -1;
@@ -142,7 +149,7 @@ public final class TickBoard {
         frame.overview().ifPresentOrElse(o -> update(frame.millis(), o), () -> {
             if (limited) {
                 // Only the public summary: one bar a second, that second's mean tick, not split.
-                keep(frame.millis(), List.of(new TickOverview.Tick(frame.interval().meanUs(), 0, 0)));
+                keep(frame.millis(), List.of(new TickOverview.Tick(frame.interval().meanUs(), 0, 0, 0)));
             }
         });
         live = rebuild();
@@ -185,6 +192,7 @@ public final class TickBoard {
                 / SMOOTHING_MS);
         listMillis = millis;
         minecraft = ease(minecraft, ms(o.minecraftUs()), alpha);
+        skies = ease(skies, ms(o.skiesUs()), alpha);
         voidcraft = ease(voidcraft, ms(o.voidcraftUs()), alpha);
         other = ease(other, ms(o.otherUs()), alpha);
         budgetKnown = true;
@@ -339,8 +347,9 @@ public final class TickBoard {
         }
         var overview = lastOverview;
         int count = overview.map(o -> o.ships().size() + o.moreShips()).orElse(0);
-        var budget = budgetKnown ? Optional.of(new Budget(minecraft, voidcraft, other, minecraft + voidcraft + other,
-                Math.max(0, NOMINAL_MS - (minecraft + voidcraft + other)))) : Optional.<Budget>empty();
+        double total = minecraft + skies + voidcraft + other;
+        var budget = budgetKnown ? Optional.of(new Budget(minecraft, skies, voidcraft, other, total,
+                Math.max(0, NOMINAL_MS - total))) : Optional.<Budget>empty();
         return new View(Optional.ofNullable(latest).map(ProfileFrame::summary), budget,
                 overview, List.copyOf(systemLines), List.copyOf(familyLines),
                 List.copyOf(shipLines), count, voidcraft, shipsTime, List.copyOf(ticks),
@@ -414,6 +423,34 @@ public final class TickBoard {
 
     public Optional<Budget> budget() {
         return shown().budget;
+    }
+
+    /**
+     * The part of the {@link #NOMINAL_TPS} a time takes: {@code 20 * ms / 50}. It adds up: while the tick fits in
+     * 50 ms, Minecraft's, Valkyrien Skies 2's and Voidcraft's parts, other's and free's make 20.
+     *
+     * @param ms a time per tick; a negative or unknown one takes none
+     * @return ticks a second, 0 or more
+     */
+    public static double tpsPart(double ms) {
+        return ms > 0 ? NOMINAL_TPS * ms / NOMINAL_MS : 0;
+    }
+
+    /**
+     * What the server could run at without {@code ms} of work in each tick: {@code min(20, 1000 / (totalMs - ms))}
+     * on the shown budget. Without a budget, or when nothing would be left of the tick, it is {@link #NOMINAL_TPS}:
+     * a server never runs faster than that.
+     *
+     * @param ms the work taken away, per tick
+     * @return ticks a second, at most 20
+     */
+    public double tpsWithout(double ms) {
+        var known = shown().budget;
+        if (known.isEmpty()) {
+            return NOMINAL_TPS;
+        }
+        double left = known.get().totalMs() - Math.max(0, ms);
+        return left > 0 && Double.isFinite(left) ? Math.min(NOMINAL_TPS, 1000 / left) : NOMINAL_TPS;
     }
 
     public Optional<TickSummary> summary() {
