@@ -2,6 +2,7 @@ package dev.voidcraft.adapter.fabric.client.profile;
 
 import dev.voidcraft.adapter.fabric.match.ServerAdminCommands;
 import dev.voidcraft.client.profile.OverlayPart;
+import dev.voidcraft.client.profile.OverlaySettings;
 import dev.voidcraft.client.profile.OverlayUnits;
 import dev.voidcraft.client.profile.TickBoard;
 import java.io.IOException;
@@ -45,6 +46,8 @@ public final class ProfilerPlaytest implements ClientModInitializer {
     private final List<Step> steps = new ArrayList<>();
     private final List<String> failed = new ArrayList<>();
     private ProfileHud hud;
+    /** The layout when the editor was opened. */
+    private OverlaySettings before;
     private int ticks;
     private int at;
     private int pictures;
@@ -185,6 +188,7 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         shot("03-overlay-gui3", 20);
         then("gui 2", 1, client -> {
             scale(client, 2);
+            before = hud().settings();
             command(client, "vctps edit");
         });
         shot("04-editor", 30);
@@ -211,8 +215,8 @@ public final class ProfilerPlaytest implements ClientModInitializer {
                     (box.x() + box.width() * 1.25) * f, (box.y() + box.height() * 1.25) * f);
             check(hud().settings().scale() > 1.15, "a corner sizes the overlay: " + hud().settings().scale());
             client.screen.keyPressed(GLFW.GLFW_KEY_ESCAPE, 0, 0);
-            check(client.screen == null && hud().settings().scale() == 1.0
-                    && !hud().settings().shows(OverlayPart.STATS), "Escape puts everything back");
+            check(client.screen == null && hud().settings().equals(before), "Escape puts everything back: "
+                    + hud().settings().save());
             command(client, "vctps edit");
         });
         then("keep", 10, client -> {
@@ -251,7 +255,7 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         then("ships settled", 90, client -> {
             var ships = hud().board().ships(Integer.MAX_VALUE).stream().map(TickBoard.ShipLine::name).toList();
             check(ships.size() == hud().board().shipCount() && ships.stream().distinct().count() == ships.size(),
-                    "every ship is listed once: " + ships);
+                    "as many ships are listed as are loaded, and no name twice: " + ships);
         });
         shot("11-dashboard-ships", 5);
         then("phases", 2, client -> client.player.connection.sendCommand("vcprofile phases"));
@@ -294,7 +298,8 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             if (ticks > 2400) {
                 throw new IOException("No title screen");
             }
-            if (!(client.screen instanceof TitleScreen)) {
+            // The title screen is there before the shaders are: a world drawn while they still load crashes the game.
+            if (!(client.screen instanceof TitleScreen) || client.getOverlay() != null) {
                 return;
             }
             if (!WORLD.matches("profiler-[a-f0-9]{12}") || !game.endsWith(WORLD)
