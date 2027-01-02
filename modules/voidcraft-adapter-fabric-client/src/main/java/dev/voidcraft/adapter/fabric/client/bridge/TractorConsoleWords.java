@@ -123,11 +123,12 @@ final class TractorConsoleWords {
             heat = dotted(role(tile.role()), heat);
         }
         Component first = dotted(say("emitter", tile.number()), state(tile));
-        return tile.fault().filter(why -> !works(tile.phase())).map(why -> List.of(first, heat, why))
-                .orElseGet(() -> List.of(first, heat));
+        // Why it last let go is over once it works again.
+        return tile.fault().isPresent() && !works(tile.phase()) ? List.of(first, heat, tile.fault().get())
+                : List.of(first, heat);
     }
 
-    /** @return whether it is on its way to a hull or has one: why it last let go is over */
+    /** @return whether it is on its way to a hull or has one */
     private static boolean works(TractorEmitterPhase phase) {
         return switch (phase) {
             case BOOTING, CHARGING, LATCHING, HOLDING -> true;
