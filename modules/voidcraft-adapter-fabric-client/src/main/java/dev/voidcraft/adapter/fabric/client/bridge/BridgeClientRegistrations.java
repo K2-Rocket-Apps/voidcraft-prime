@@ -1,6 +1,8 @@
 package dev.voidcraft.adapter.fabric.client.bridge;
 
+import dev.voidcraft.adapter.fabric.bridge.CaptainConsoleMenu;
 import dev.voidcraft.adapter.fabric.bridge.TacticalConsoleMenu;
+import dev.voidcraft.client.schematic.CaptainLayoutMode;
 import dev.voidcraft.client.tactical.holo.TacticalLayoutMode;
 import dev.voidcraft.adapter.fabric.bridge.BridgeRegistrations;
 import dev.voidcraft.adapter.fabric.client.viewscreen.ViewscreenBlockEntityRenderer;
@@ -36,7 +38,10 @@ public final class BridgeClientRegistrations {
                                 ? new TacticalConsoleScreen(menu, inventory, title)
                                 : new TacticalHoloScreen(menu, inventory, title));
         MenuScreens.register(BridgeRegistrations.scienceMenuType(), ScienceConsoleScreen::new);
-        MenuScreens.register(BridgeRegistrations.captainMenuType(), CaptainConsoleScreen::new);
+        // The Master Systems Display, or its second drawing behind -Dvoidcraft.captain.layout=holo or H.
+        MenuScreens.<CaptainConsoleMenu, CaptainConsoleScreen>register(BridgeRegistrations.captainMenuType(),
+                (menu, inventory, title) -> CaptainConsoleScreen.open(CaptainLayoutMode.current(), menu, inventory,
+                        title));
         MenuScreens.register(BridgeRegistrations.damageControlMenuType(), DamageControlConsoleScreen::new);
         MenuScreens.register(BridgeRegistrations.viewportMenuType(), BridgeViewportScreen::new);
         MenuScreens.register(BridgeRegistrations.viewscreenMenuType(), ViewscreenFullscreenScreen::new);
