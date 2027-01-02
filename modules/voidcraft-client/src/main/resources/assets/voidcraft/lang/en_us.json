@@ -4914,6 +4914,7 @@
   "voidcraft.tps.no_ships": "No ships are loaded",
   "voidcraft.tps.ship": "Ship %s",
   "voidcraft.tps.more_ships": "%s more ships",
+  "voidcraft.tps.one_more_ship": "1 more ship",
   "voidcraft.tps.idle": "Idle",
   "voidcraft.tps.part.rate": "TPS and tick time",
   "voidcraft.tps.part.budget": "Tick budget",

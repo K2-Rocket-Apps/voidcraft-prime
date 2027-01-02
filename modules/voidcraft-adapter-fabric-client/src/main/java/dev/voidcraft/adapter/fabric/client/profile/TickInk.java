@@ -68,6 +68,11 @@ final class TickInk {
         return line.work() == null ? name(line.family()) : name(line.work());
     }
 
+    /** The ships a list leaves out. */
+    static Component moreShips(int count) {
+        return count == 1 ? tr("one_more_ship") : tr("more_ships", count);
+    }
+
     static Component ship(int id, String name) {
         return name.isBlank() ? tr("ship", id) : Component.literal(name);
     }

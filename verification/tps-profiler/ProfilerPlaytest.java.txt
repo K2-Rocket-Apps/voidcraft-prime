@@ -198,8 +198,8 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             check(Math.abs(moved.x() - 30) <= 1 && Math.abs(moved.y() - down) <= 1, "the overlay goes where it is "
                     + "dragged: " + moved + " for 30, " + down);
             press(client, "Details");
-            press(client, "Both");
-            check(hud().settings().shows(OverlayPart.STATS) && hud().settings().units() == OverlayUnits.BOTH,
+            press(client, "ms");
+            check(hud().settings().shows(OverlayPart.STATS) && hud().settings().units() == OverlayUnits.MS,
                     "the editor's switches change the overlay at once");
         });
         shot("05-editor-moved", 30);
@@ -221,13 +221,13 @@ public final class ProfilerPlaytest implements ClientModInitializer {
             drag(client, (view.box().x() + 40) * f, (view.box().y() + 5) * f, 44 * f, 9 * f);
             press(client, "Group systems");
             press(client, "Done");
-            check(client.screen == null && hud().settings().families(), "Done keeps the change");
+            check(client.screen == null && !hud().settings().families(), "Done keeps the change");
             check(Files.readString(client.gameDirectory.toPath().resolve("config/voidcraft-tps.txt")).strip()
                     .equals(hud().settings().save().strip()), "and it is on disk");
         });
-        shot("06-overlay-groups", 60);
+        shot("06-overlay-single-systems", 60);
         then("bare", 2, client -> {
-            hud().save(hud().settings().families(false).opacity(0).at(1.0, 0.5));
+            hud().save(hud().settings().opacity(0).at(1.0, 0.5));
             client.options.hideGui = false;
         });
         shot("07-overlay-no-background", 20);
@@ -248,7 +248,12 @@ public final class ProfilerPlaytest implements ClientModInitializer {
         });
         shot("10-dashboard-one-system", 60);
         then("ships", 2, client -> client.player.connection.sendCommand("vcprofile ships"));
-        shot("11-dashboard-ships", 90);
+        then("ships settled", 90, client -> {
+            var ships = hud().board().ships(Integer.MAX_VALUE).stream().map(TickBoard.ShipLine::name).toList();
+            check(ships.size() == hud().board().shipCount() && ships.stream().distinct().count() == ships.size(),
+                    "every ship is listed once: " + ships);
+        });
+        shot("11-dashboard-ships", 5);
         then("phases", 2, client -> client.player.connection.sendCommand("vcprofile phases"));
         shot("12-dashboard-phases", 60);
         then("small window", 2, client -> {

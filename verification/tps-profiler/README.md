@@ -74,8 +74,8 @@ The fixture is absent from the shipped mod.
 | 01 | The overlay without access: the dial, the graph and why there is no more | No system or ship is sent |
 | 02, 03 | The overlay with access at GUI scales 2 and 3 | The systems add up to Voidcraft's time and the parts to the tick, every ship has a name, the costliest system is first, VS2's time is measured |
 | 04, 05, 14 | The editor, also at GUI scale 4 (which a 1280 by 800 window caps at 3) | Dragging, sizing and the switches act at once, Escape restores, Done saves to disk |
-| 06, 07, 08 | Groups of systems, no background, and only the dial with its shares | |
-| 09 to 13 | The dashboard: systems, one group and one system of it, ships, steps, and a small window | |
+| 06, 07, 08 | Single systems instead of groups, no background, and only the dial with its shares | |
+| 09 to 13 | The dashboard: systems, one group and one system of it, ships, steps, and a small window | Every ship is listed once |
 | 15 | After the grant is removed | Systems and ships are cleared |
 
 The test uses one local player and real server permission callbacks, first denied, then granted and

@@ -209,21 +209,24 @@ final class SliceStrip {
             TickInk.text(g, slice.step(), (int) Math.round(x + pad), (int) line, ink, false);
             text += TickInk.font().width(slice.step()) + 3.0;
         }
-        boolean beside = text + figureWidth + 2.0 <= x + width;
+        boolean beside = text + figureWidth + 1.0 <= x + width;
         if (beside) {
-            TickInk.right(g, figure, (int) Math.floor(x + width - 2.0), (int) line, TickInk.TEXT, false);
+            TickInk.right(g, figure, (int) Math.floor(x + width - 1.0), (int) line, TickInk.TEXT, false);
         }
         if (!tall) {
             return;
         }
+        // The time goes before the name: the picture says what it is, and nothing else says what it costs.
         int below = (int) (top + height - 12.0);
+        if (!beside && figureWidth + 2.0 <= width) {
+            TickInk.text(g, figure, (int) Math.round(x + Math.max(1.0, Math.min(5.0, (width - figureWidth) / 2.0))),
+                    below, TickInk.TEXT, false);
+            return;
+        }
         Component name = TickInk.font().width(slice.name()) + 5.0 <= width ? slice.name() : slice.brief();
         if (TickInk.font().width(name) + 3.0 <= width) {
             g.drawString(TickInk.font(), name, (int) Math.round(x + 4.0), below,
                     slice.chosen() ? TickInk.TEXT : TickInk.SOFT, false);
-        } else if (!beside && figureWidth + 5.0 <= width) {
-            TickInk.text(g, figure, (int) Math.round(x + Math.max(2.0, Math.min(5.0, (width - figureWidth) / 2.0))),
-                    below, TickInk.TEXT, false);
         }
     }
 }

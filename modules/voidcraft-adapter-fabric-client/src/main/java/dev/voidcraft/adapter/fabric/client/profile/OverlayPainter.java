@@ -258,9 +258,9 @@ final class OverlayPainter {
             if (g != null) {
                 var ticks = board.ticks(settings.graphSeconds());
                 if (shadow) {
-                    TickShapes.box(g, PAD, y, PAD + inner - 32, y + GRAPH, 0x90081420);
+                    TickShapes.box(g, PAD, y, PAD + inner - 38, y + GRAPH, 0x90081420);
                 }
-                TickGraph.draw(g, ticks, TickGraph.slots(board, settings.graphSeconds()), PAD, y, inner - 32, GRAPH,
+                TickGraph.draw(g, ticks, TickGraph.slots(board, settings.graphSeconds()), PAD, y, inner - 38, GRAPH,
                         Double.NaN);
                 TickInk.right(g, TickGraph.top(ticks) + " ms", PAD + inner, y, dim, shadow);
                 TickInk.right(g, TickInk.tr("editor.seconds", settings.graphSeconds()).getString(), PAD + inner,
@@ -307,7 +307,7 @@ final class OverlayPainter {
             }
             int more = board.shipCount() - lines.size();
             if (more > 0) {
-                row(TickInk.tr("more_ships", more), null, null, board.shipsRestMs(settings.shipRows()), 0.0, soft,
+                row(TickInk.moreShips(more), null, null, board.shipsRestMs(settings.shipRows()), 0.0, soft,
                         false);
             }
         }

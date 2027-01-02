@@ -588,7 +588,7 @@ final class ProfileDashboard extends Screen {
         if (more > 0) {
             double others = board.shipsRestMs(SHIPS);
             listed += others;
-            Component name = TickInk.tr("more_ships", more);
+            Component name = TickInk.moreShips(more);
             slices.add(SliceStrip.Slice.rest(name, name, others));
             rows.add(Item.plain(name, others));
         }
