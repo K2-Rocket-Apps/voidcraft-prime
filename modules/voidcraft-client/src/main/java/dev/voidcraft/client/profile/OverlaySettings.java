@@ -23,10 +23,14 @@ public record OverlaySettings(boolean on, double x, double y, double scale, int 
     public static final int SNAP = 6;
     private static final String VERSION = "v2";
 
-    public static final OverlaySettings DEFAULT = new OverlaySettings(false, 1, 0, 1, 70,
+    /**
+     * Off, top right, 80% opaque, six family rows and three ship rows without their systems, in milliseconds and
+     * percent. A saved line states every field, so a change here changes only what was never saved.
+     */
+    public static final OverlaySettings DEFAULT = new OverlaySettings(false, 1, 0, 1, 80,
             EnumSet.of(OverlayPart.RATE, OverlayPart.BUDGET, OverlayPart.GRAPH, OverlayPart.SYSTEMS,
                     OverlayPart.SHIPS),
-            6, 4, 10, OverlayUnits.MS, false, true, Set.of());
+            6, 3, 10, OverlayUnits.BOTH, true, false, Set.of());
 
     public OverlaySettings {
         if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1 && scale >= MIN_SCALE && scale <= MAX_SCALE)

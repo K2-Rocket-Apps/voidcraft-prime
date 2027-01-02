@@ -16,15 +16,15 @@ class OverlaySettingsTest {
         assertEquals(1, d.x());
         assertEquals(0, d.y());
         assertEquals(1, d.scale());
-        assertEquals(70, d.opacity());
+        assertEquals(80, d.opacity());
         assertEquals(EnumSet.of(OverlayPart.RATE, OverlayPart.BUDGET, OverlayPart.GRAPH, OverlayPart.SYSTEMS,
                 OverlayPart.SHIPS), d.parts());
         assertEquals(6, d.systemRows());
-        assertEquals(4, d.shipRows());
+        assertEquals(3, d.shipRows());
         assertEquals(10, d.graphSeconds());
-        assertEquals(OverlayUnits.MS, d.units());
-        assertFalse(d.families());
-        assertTrue(d.shipDetail());
+        assertEquals(OverlayUnits.BOTH, d.units());
+        assertTrue(d.families());
+        assertFalse(d.shipDetail());
         assertTrue(d.pinned().isEmpty());
         var box = d.place(640, 360, 200, 100);
         assertEquals(440, box.x());
@@ -52,7 +52,7 @@ class OverlaySettingsTest {
         assertEquals(60, d.graphSeconds(1000).graphSeconds());
         assertEquals(1, d.at(7, -2).x());
         assertEquals(0, d.at(7, -2).y());
-        assertEquals(OverlayUnits.MS, d.units(null).units());
+        assertEquals(OverlayUnits.BOTH, d.units(null).units());
     }
 
     @Test
@@ -130,7 +130,7 @@ class OverlaySettingsTest {
         assertEquals(d, OverlaySettings.parse(d.save()));
         var text = s.save().replace("opacity=40", "opacity=lots").replace("scale=1.5", "scale=NaN");
         var partial = OverlaySettings.parse(text);
-        assertEquals(70, partial.opacity());
+        assertEquals(80, partial.opacity(), "a bad value takes the default");
         assertEquals(1, partial.scale());
         assertEquals(12, partial.systemRows());
         assertEquals(Set.of(TickWork.SENSORS), OverlaySettings.parse(s.save().replace("FAR_HULL_GALLERY",
@@ -139,6 +139,24 @@ class OverlaySettingsTest {
         assertEquals(d, OverlaySettings.parse(""));
         assertEquals(d, OverlaySettings.parse(null));
         assertEquals(d, OverlaySettings.parse("garbage"));
+    }
+
+    @Test
+    void aLineSavedWithTheOldDefaultsKeepsWhatItSays() {
+        // What OverlaySettings.DEFAULT.save() wrote before the defaults changed.
+        var old = OverlaySettings.parse("v2;on=0;x=1.0;y=0.0;scale=1.0;opacity=70;"
+                + "parts=RATE,BUDGET,GRAPH,SYSTEMS,SHIPS;systems=6;ships=4;graph=10;units=MS;families=0;detail=1;"
+                + "pinned=");
+        assertEquals(70, old.opacity());
+        assertEquals(4, old.shipRows());
+        assertEquals(OverlayUnits.MS, old.units());
+        assertFalse(old.families());
+        assertTrue(old.shipDetail());
+        assertEquals(6, old.systemRows());
+        // A line that never stated a field takes the new default for it.
+        var sparse = OverlaySettings.parse("v2;on=1;opacity=55");
+        assertEquals(55, sparse.opacity());
+        assertEquals(d.on(true).opacity(55), sparse);
     }
 
     @Test
