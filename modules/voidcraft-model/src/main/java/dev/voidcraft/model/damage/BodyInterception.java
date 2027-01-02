@@ -1,5 +1,8 @@
 package dev.voidcraft.model.damage;
 
+import dev.voidcraft.model.space.WorldPoint;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,7 +26,15 @@ public final class BodyInterception {
      * @param entry where the shot meets it, as the parameter along the shot's segment, 0..1
      * @param capacity the most energy it stops, at least 1
      */
-    public record Body(long id, double entry, int capacity) {
+    public record Body(long id, double entry, int capacity, Optional<Contact> field) {
+        public Body(long id, double entry, int capacity) {
+            this(id, entry, capacity, Optional.empty());
+        }
+
+        public long reservation() {
+            return field.isPresent() ? (1L << 32) + id : id;
+        }
+
         public Body {
             if (!Double.isFinite(entry) || entry < 0.0 || entry > 1.0) {
                 throw new IllegalArgumentException("entry must be in [0, 1]");
@@ -70,6 +81,9 @@ public final class BodyInterception {
         }
     }
 
+    /** Identity and exact entry, retained across hull planning until commit. */
+    public record Contact(UUID device, WorldPoint point) {}
+
     private BodyInterception() {
     }
 
@@ -82,6 +96,13 @@ public final class BodyInterception {
      * @return the result
      */
     public static Result distribute(int energy, List<Body> bodies, double cutoff) {
+        return distribute(energy, bodies, cutoff, share -> true);
+    }
+
+    /** Pay in path order. A field which has lost its lease offers no absorption. */
+    public static Result distribute(int energy, List<Body> bodies, double cutoff,
+            java.util.function.Predicate<Share> accept) {
+        Objects.requireNonNull(accept, "accept");
         if (energy < 0) {
             throw new IllegalArgumentException("energy must not be negative");
         }
@@ -96,7 +117,9 @@ public final class BodyInterception {
                 break;
             }
             int absorbed = Math.min(remaining, body.capacity());
-            shares.add(new Share(body, absorbed));
+            Share share = new Share(body, absorbed);
+            if (!accept.test(share)) continue;
+            shares.add(share);
             remaining -= absorbed;
             if (remaining == 0) {
                 stoppedAt = body.entry();

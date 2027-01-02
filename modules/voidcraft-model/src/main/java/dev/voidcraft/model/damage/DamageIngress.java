@@ -48,5 +48,8 @@ public enum DamageIngress {
      * already passed that block. Hull-field polarization still applies. Appended so persisted
      * ordinals of the earlier ingresses stay valid.</p>
      */
-    ENVIRONMENT
+    ENVIRONMENT,
+
+    /** Unspent share of a committed ray, starting behind the last contact in its paid prefix. */
+    INTERNAL_RAY_SUFFIX
 }

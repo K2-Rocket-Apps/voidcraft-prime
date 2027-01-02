@@ -170,7 +170,7 @@ public final class PersonalWeaponServer {
     }
 
     static void handle(MinecraftServer server, ServerPlayer player, PersonalWeaponPackets.Action action) {
-        ItemStack stack = player.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(player);
         if (!(stack.getItem() instanceof PhaserItem phaser) || !player.isAlive() || player.isSpectator()) {
             stopCutting(player);
             return;
@@ -293,7 +293,7 @@ public final class PersonalWeaponServer {
         for (Iterator<Map.Entry<UUID, Long>> it = live.entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<UUID, Long> entry = it.next();
             ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-            ItemStack stack = player == null ? ItemStack.EMPTY : player.getMainHandItem();
+            ItemStack stack = player == null ? ItemStack.EMPTY : PhaserItem.weapon(player);
             if (player == null || now - entry.getValue() > CUT_KEEPALIVE_TICKS
                     || !(stack.getItem() instanceof PhaserItem phaser) || stunned.test(player)
                     || PersonalCombatRegistrations.isAnnihilator(stack)) {

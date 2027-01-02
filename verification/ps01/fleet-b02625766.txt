@@ -1,0 +1,4 @@
+Survival before boarding 224200 60000
+Opposite crews boarded, Survival lease withdrawn and projector absent from kit ['Endeavour A1', 'Endeavour B1']
+No lease or observer field with a forced projector and the pre-match nonce
+One original item restored, paid reactivation 224150 219150

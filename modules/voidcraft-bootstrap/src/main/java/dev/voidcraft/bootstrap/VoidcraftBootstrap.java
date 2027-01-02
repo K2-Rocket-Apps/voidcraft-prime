@@ -668,6 +668,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        dev.voidcraft.adapter.fabric.personal.AegisServer.registerRule();
         shipEngine.registerAttachments();
         initialize(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());
     }
@@ -827,7 +828,16 @@ public final class VoidcraftBootstrap implements ModInitializer {
             }
             dev.voidcraft.bootstrap.computer.LumenRuntime computer = lumen;
             if (computer != null) {
-                computer.disconnect(ActorKeys.fromUuid(handler.getPlayer().getUUID()));
+                // Fabric can notify disconnect on the connection thread. Lumen's rate,
+                // subscription and seat maps are owned by the server tick (issue #1104).
+                var leaving = handler.getPlayer();
+                server.execute(() -> {
+                    if (lumen != computer) return;
+                    var current = server.getPlayerList().getPlayer(leaving.getUUID());
+                    if (current == null || current == leaving) {
+                        computer.disconnect(ActorKeys.fromUuid(leaving.getUUID()));
+                    }
+                });
             }
             dev.voidcraft.bootstrap.match.MatchRuntime match = matchRuntime;
             if (match != null) {
@@ -2326,6 +2336,18 @@ public final class VoidcraftBootstrap implements ModInitializer {
         transportOperations = operations;
         transporters = transporterSystem;
         transporterLooks = transporterLooksProjection;
+        dev.voidcraft.adapter.fabric.personal.AegisServer.install(player ->
+                matchSides.crewShipOf(ActorKeys.fromUuid(player.getUUID())).isEmpty()
+                        && (matchRuntime == null || !matchRuntime.hasParticipant(player.getUUID())), player -> {
+            var gravity = crewGravity;
+            if (gravity == null) return Optional.empty();
+            return gravity.holding(player.getUUID()).flatMap(engine ->
+                    gravity.heldFeet(player, engine).flatMap(feet -> ships.shipKeyForEngine(engine)
+                            .flatMap(key -> ships.directory().resolve(key).value())
+                            .flatMap(handle -> ships.state().frameOf(handle).value())
+                            .map(frame -> dev.voidcraft.adapter.fabric.personal.ProjectorFrame.aboard(
+                                    player, frame, feet))));
+        });
         dev.voidcraft.adapter.fabric.personal.PersonalWeaponServer.install(personal::submit,
                 dev.voidcraft.adapter.fabric.personal.PersonalCombatRegistrations::stunned,
                 (viewer, shooter) -> {
@@ -2752,6 +2774,7 @@ public final class VoidcraftBootstrap implements ModInitializer {
         ProjectileSystem projectiles = new ProjectileSystem(
                 projectileRegistry, lockQuality, ships.state(), ships.locator(), ships.blocks(), damage,
                 ships.directory(), shields.fieldLookup(), worldBlockImpact);
+        projectiles.useEntities(entityImpact);
         PointDefenseSystem pointDefense =
                 new PointDefenseSystem(registry, allocation, projectileRegistry, ships.state());
         pointDefense.useFireGate(hullFieldSystem);
@@ -2872,6 +2895,13 @@ public final class VoidcraftBootstrap implements ModInitializer {
                             return handle.isAvailable()
                                     && nullstarDetonations.submitSplash(key, handle.orElseThrow(), cell, eu);
                         });
+        // A separate crew sweep cannot spend through a ship boundary. The ship's own wave
+        // share must resolve those shields and cells first. Recheck survivors on later sweeps.
+        nullstarWaves.useCrewExposure((dimension, from, to) ->
+                dev.voidcraft.domain.ship.ShipSegmentSweep.firstField(ships.locator(), ships.state(),
+                        shields.fieldLookup(), dimension, from, to, ignored -> true).isEmpty()
+                && dev.voidcraft.domain.ship.ShipSegmentSweep.firstContact(ships.locator(), ships.state(),
+                        ships.blocks(), dimension, from, to, ignored -> true).isEmpty());
         nullstarWaves.useEndHook(nullstarDetonations::waveEnded);
         nullstarDetonations.useWaves(nullstarWaves);
         // ADR-0151: flash / shockwave progress / end packets to nearby clients.
@@ -4203,7 +4233,8 @@ public final class VoidcraftBootstrap implements ModInitializer {
         // same replay-fenced primary queue as beams and projectiles rather than bypassing it.
         VanillaExplosionIngressBridge.install(
                 server, new ExternalExplosionIngress(
-                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()));
+                        ships.locator(), ships.state(), ships.blocks(), damageDriver, shields.fieldLookup()),
+                entityImpact);
 
         // ADR-0058's scenario building blocks: the production systems a scripted run acts through and the stage,
         // the few world operations no Voidcraft system owns. Composed whatever the dev-commands flag says, because

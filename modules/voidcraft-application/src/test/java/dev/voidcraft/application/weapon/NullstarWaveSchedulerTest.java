@@ -194,6 +194,33 @@ class NullstarWaveSchedulerTest {
         assertTrue(ledger.balanced());
     }
 
+    @Test void occludedCrewRetainTheirShareUntilTheBoundaryOpens() {
+        entities.add(body(20.0));
+        sched.useCrewExposure((dimension, from, to) -> false);
+        sched.accept(wave(CAPITAL, 250_000));
+        run(5);
+        assertEquals(0, ledger.get(Bucket.PERSONNEL_RADIAL));
+        assertEquals(0, entities.strikes());
+        sched.useCrewExposure((dimension, from, to) -> true);
+        run(8);
+        assertEquals(1, entities.strikes());
+        assertEquals(34, ledger.get(Bucket.PERSONNEL_RADIAL));
+        assertTrue(ledger.balanced());
+    }
+
+    @Test void shortVacuumWaveSweepsBeforeDissipationEvenWhenItEndsBeforeTickFour() {
+        world.override = c -> Optional.of(new TerrainProbe.Cell(TerrainProbe.Kind.AIR, BlockTypeId.AIR,
+                Optional.empty()));
+        entities.add(body(20.0));
+        sched.accept(wave(CAPITAL, 250_000));
+        tick(1);
+        assertEquals(0, sched.activeWaves());
+        assertEquals(1, entities.strikes());
+        assertEquals(34, ledger.get(Bucket.PERSONNEL_RADIAL));
+        assertEquals(250_000 - 34, ledger.get(Bucket.DISSIPATED_VACUUM));
+        assertTrue(ledger.balanced());
+    }
+
     @Test void crewSweepEveryFourTicksSpendsCapacityFromPool() {
         entities.add(body(20.0));
         sched.accept(wave(CAPITAL, 250_000));

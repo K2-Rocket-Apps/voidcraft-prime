@@ -87,6 +87,17 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
         void waveEnded(ProjectileKey key, TickStamp now);
     }
 
+    @FunctionalInterface
+    public interface CrewExposure {
+        boolean clear(DimensionKey dimension, WorldPoint from, WorldPoint to);
+    }
+
+    private CrewExposure exposure = (dimension, from, to) -> true;
+
+    public void useCrewExposure(CrewExposure value) {
+        exposure = Objects.requireNonNull(value, "value");
+    }
+
     private final WorldBlockImpactPort world;
     private final EntityImpactPort entities;
     private final MaterialCatalog catalog;
@@ -287,7 +298,10 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             }
         }
         splashShips(w);
-        if (w.age % NullstarTuning.BODY_SWEEP_INTERVAL_TICKS == 0) {
+        // An isolated impact can exhaust the short air frontier in a single tick.
+        // Give exposed crew one final sweep before the remaining pool dissipates.
+        boolean scheduled = w.age % NullstarTuning.BODY_SWEEP_INTERVAL_TICKS == 0;
+        if (scheduled || endReason(w, s).isPresent()) {
             sweepCrew(w, dim, prov);
         }
         if (w.age % PROGRESS_INTERVAL_TICKS == 0) {
@@ -387,21 +401,26 @@ public final class NullstarWaveScheduler implements NullstarWaveRequest.Sink {
             if (w.struck.contains(id)) {
                 continue;
             }
+            try {
+                if (!centre.equals(hit.point()) && !exposure.clear(dim, centre, hit.point())) continue;
+            } catch (RuntimeException unavailable) {
+                countFault();
+                continue;
+            }
             int eu = (int) Math.min(w.ledger.pool(), hit.body().capacity());
             w.ledger.spendFromPool(Bucket.PERSONNEL_RADIAL, eu);
-            boolean applied;
+            int applied;
             try {
-                applied = entities.strike(dim, id, eu, PersonnelEffect.LETHAL, centre, prov, true);
+                applied = entities.radial(dim, id, eu, centre, prov);
             } catch (RuntimeException failed) {
                 countFault();
-                applied = false;
+                applied = 0;
             }
-            if (applied) {
+            if (applied > 0) {
                 w.struck.add(id);
                 struck++;
-            } else {
-                w.ledger.refundToPool(Bucket.PERSONNEL_RADIAL, eu);
             }
+            if (applied < eu) w.ledger.refundToPool(Bucket.PERSONNEL_RADIAL, eu - applied);
         }
     }
 

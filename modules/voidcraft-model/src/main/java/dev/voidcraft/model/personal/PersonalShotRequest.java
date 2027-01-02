@@ -37,18 +37,24 @@ public record PersonalShotRequest(
         PersonalShotProfile shot,
         long sequence,
         Optional<AxProfile> ax,
-        boolean probe) {
+        boolean probe,
+        boolean annihilator) {
 
     public PersonalShotRequest(UUID shooter, int shooterEntityId, Optional<DamageProvenance> provenance,
             DimensionKey dimension, WorldPoint origin, WorldVector direction, PersonalWeaponFamily family,
             PersonalFireSetting setting, PersonalShotProfile shot, long sequence) {
         this(shooter, shooterEntityId, provenance, dimension, origin, direction, family, setting, shot,
-                sequence, Optional.empty(), false);
+                sequence, Optional.empty(), false, false);
     }
 
     public PersonalShotRequest stress(AxProfile profile, boolean shipOnly) {
         return new PersonalShotRequest(shooter, shooterEntityId, provenance, dimension, origin, direction,
-                family, setting, shot, sequence, Optional.of(profile), shipOnly);
+                family, setting, shot, sequence, Optional.of(profile), shipOnly, true);
+    }
+
+    public PersonalShotRequest playerAx() {
+        return new PersonalShotRequest(shooter, shooterEntityId, provenance, dimension, origin, direction,
+                family, setting, shot, sequence, ax, probe, true);
     }
 
     public PersonalShotRequest {

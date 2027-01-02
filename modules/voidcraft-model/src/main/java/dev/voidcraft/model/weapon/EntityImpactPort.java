@@ -17,14 +17,25 @@ import java.util.UUID;
  */
 public interface EntityImpactPort {
 
+    /** Runtime ids can be reused across a restart. Only a persistent actor may own a queued blast share. */
+    default Optional<UUID> persistentActor(DimensionKey dimension, long bodyId) {
+        return Optional.empty();
+    }
+
     /**
      * One body a segment passes through.
      *
      * @param body its identity, entry along the segment and capacity
      * @param point where the segment enters its hitbox, world space
+     * @param ownerPoint shared position for assigning radial contacts to one hull and distance band
      */
-    record BodyHit(BodyInterception.Body body, WorldPoint point) {
+    record BodyHit(BodyInterception.Body body, WorldPoint point, WorldPoint ownerPoint) {
+        public BodyHit(BodyInterception.Body body, WorldPoint point) {
+            this(body, point, point);
+        }
+
         public BodyHit {
+            Objects.requireNonNull(ownerPoint, "ownerPoint");
             Objects.requireNonNull(body, "body");
             Objects.requireNonNull(point, "point");
         }
@@ -76,6 +87,43 @@ public interface EntityImpactPort {
      */
     boolean strike(DimensionKey dimension, long bodyId, int energy, PersonnelEffect effect, WorldPoint from,
             Optional<DamageProvenance> provenance, boolean shipBeam);
+
+    /** Radial contacts for an admitted ship blast, sorted against hull cells by the damage planner. */
+    default List<BodyHit> splash(DimensionKey dimension, WorldPoint centre, double radius,
+            Optional<DamageProvenance> provenance) {
+        return List.of();
+    }
+
+    default int radial(DimensionKey dimension, long id, int eu, WorldPoint origin,
+            Optional<DamageProvenance> provenance) {
+        return strike(dimension, id, eu, PersonnelEffect.LETHAL, origin, provenance, true) ? eu : 0;
+    }
+
+    /** A provisional debit must be reversible until the enclosing hull plan has committed. */
+    interface FieldDebit {
+        void rollback();
+        void publish();
+    }
+
+    default Optional<FieldDebit> reserve(DimensionKey dimension, BodyInterception.Share share, boolean heavy) {
+        return Optional.empty();
+    }
+
+    default boolean valid(DimensionKey dimension, BodyInterception.Share share) {
+        return share.body().field().isEmpty();
+    }
+
+    /** Recheck permission and spendable capacity at the hull transaction boundary. */
+    default boolean valid(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam) {
+        return valid(dimension, share);
+    }
+
+    default boolean commit(DimensionKey dimension, BodyInterception.Share share, PersonnelEffect effect,
+            WorldPoint origin, Optional<DamageProvenance> provenance, boolean shipBeam, boolean ax) {
+        return share.body().field().isEmpty() && strike(dimension, share.body().id(), share.absorbed(),
+                effect, origin, provenance, shipBeam);
+    }
 
     /** @return a port with no bodies, for pure-domain callers without a Minecraft world */
     static EntityImpactPort none() {

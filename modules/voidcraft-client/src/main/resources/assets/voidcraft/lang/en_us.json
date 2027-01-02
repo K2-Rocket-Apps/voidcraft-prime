@@ -1,4 +1,10 @@
 {
+  "item.voidcraft.personal_shield_projector": "PS-01 Aegis Personal Shield Projector",
+  "key.voidcraft.aegis": "Toggle Aegis / sneak to fit power pack",
+  "voidcraft.aegis.info": "Aegis  %s EU field  /  %s EU cell  /  %s heat",
+  "voidcraft.aegis.help": "Sneak and toggle to exchange a phaser power pack. Charges in an armory rack.",
+  "voidcraft.aegis.denied": "Aegis unavailable. Check power, cooldown and both hands.",
+  "gamerule.voidcraftAegis": "Allow personal shields",
   "subtitles.voidcraft.tactical.pickblock": "Part targeted",
   "subtitles.voidcraft.tactical.picksys": "System targeted",
   "subtitles.voidcraft.tactical.pickzone": "Region targeted",

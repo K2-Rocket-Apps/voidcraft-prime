@@ -1,0 +1,11 @@
+Rejected duplicate activation after rate limit 294200
+Wall precedence and unblocked graze 55000
+Outgoing arrow left the field
+Slot removal revoked the lease and old nonce 291400 55000
+Round trip through Nether preserved battery 281000
+Friendly fire denied, enemy melee paid [5, 5]
+Concurrent disconnect and reconnect 272900 55000
+Critical arrow exhausted the field 258150 100 119
+Restart retained battery and recovery lock 258150 113
+Spare blocked by wearer lock
+Spare activated after recovery 295000

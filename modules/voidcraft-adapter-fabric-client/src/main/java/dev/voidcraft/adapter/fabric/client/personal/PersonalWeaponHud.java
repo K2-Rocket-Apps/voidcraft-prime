@@ -47,7 +47,7 @@ public final class PersonalWeaponHud {
             graphics.fillGradient(0, 0, width, height, HoloChrome.argb(pulse, 0x4FD8FF),
                     HoloChrome.argb(pulse / 2, 0x0A3A5A));
         }
-        ItemStack stack = player.getMainHandItem();
+        ItemStack stack = PhaserItem.weapon(player);
         if (!(stack.getItem() instanceof PhaserItem phaser)) {
             return;
         }

@@ -10,6 +10,21 @@ import org.junit.jupiter.api.Test;
 class BodyInterceptionTest {
 
     @Test
+    void successiveArrowTicksDebitOnlyTheRemainingWholeEuEvenAfterARefusedContact() {
+        var first = BodyInterception.distribute(PersonnelCombatTuning.remainingProjectileEnergy(3, 0),
+                List.of(new BodyInterception.Body(1, .25, 3)), 1);
+        int paid = first.shares().get(0).absorbed();
+        assertEquals(3, paid);
+        var next = BodyInterception.distribute(PersonnelCombatTuning.remainingProjectileEnergy(3, paid),
+                List.of(new BodyInterception.Body(2, .2, 20), new BodyInterception.Body(3, .4, 20)),
+                1, share -> share.body().id() != 2);
+        assertEquals(3, next.shares().get(0).body().id());
+        assertEquals(2, next.shares().get(0).absorbed());
+        assertEquals(0, next.remaining());
+        assertEquals(0, PersonnelCombatTuning.remainingProjectileEnergy(3, 5));
+    }
+
+    @Test
     void aSmallShotStopsInTheFirstBody() {
         BodyInterception.Result result = BodyInterception.distribute(6, List.of(
                 new BodyInterception.Body(2, 0.5, 34), new BodyInterception.Body(1, 0.2, 34)), 1.0);

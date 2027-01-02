@@ -1,0 +1,22 @@
+Before, method entry
+[11:51:20] [Netty Server IO #2/INFO] (Minecraft) [STDOUT]: PS_EXIT onGameThread=false Netty Server IO #2
+[11:51:20] [Netty Server IO #3/INFO] (Minecraft) [STDOUT]: PS_EXIT onGameThread=false Netty Server IO #3
+After, method return
+[11:58:13] [Server thread/INFO] (Minecraft) [STDOUT]: PS_EXIT AegisPilot onGameThread=true Server thread
+[11:58:13] [Server thread/INFO] (Minecraft) [STDOUT]: PS_EXIT AegisLens onGameThread=true Server thread
+After, two boots
+Rejected duplicate activation after rate limit 293950
+Wall precedence and unblocked graze 55000
+Outgoing arrow left the field
+Hand swap conserved combined charge and integrity 347250 345950
+Slot removal revoked the lease and old nonce 290850 55000
+Round trip through Nether preserved battery 281050
+Late join received public state only 1
+Visibility and distance withdrew state, then reacquired 3
+Friendly fire denied, enemy melee paid [5, 5]
+Concurrent disconnect and reconnect 264900 55000
+Critical arrow exhausted the field 249750 100 119
+Restart retained battery and recovery lock 249750 113
+Spare blocked by wearer lock
+Spare activated after recovery 295000
+Slow trident intercepted once, recoverable entity retained 46000

@@ -93,6 +93,37 @@ class PersonnelInterceptionTest {
         assertEquals(without.fire(250, List.of()).energy(), with.fire(250, List.of()).energy());
     }
 
+    @Test
+    void obliquePhysicalEntryReachesTheUpperWallBeforeTheWearer() {
+        Fixture fx = fixture();
+        fx.hull.put(new BlockCell(0, 0, 0), new BlockTypeId("minecraft", "glass"));
+        fx.hull.put(new BlockCell(1, 1, 0), CAPITAL_ARMOR);
+        fx.hull.put(new BlockCell(1, 0, 0), new BlockTypeId("minecraft", "glass"));
+        WorldPoint anchor = fx.frame.toWorld(new BlockCell(0, 0, 0).centreInModel());
+        WorldPoint entry = fx.frame.toWorld(new dev.voidcraft.model.space.ModelPoint(0, .95, .5));
+        var heading = fx.frame.toWorld(new ModelVector(1, .2, 0));
+        var contact = new BodyInterception.Contact(new java.util.UUID(0, 1), entry.plus(heading));
+        var field = new BodyInterception.Body(3, 2.5 / RANGE, 60, Optional.of(contact));
+        var hit = new DamageHit(fx.handle, 1L, anchor, Optional.of(heading), 32, 0, 0, DamageKind.RAY,
+                0, RANGE, "oblique", 1L, Optional.empty(), 0, List.of(field));
+        var plan = fx.pipeline.resolve(DamageOrigin.SERVER, hit, entry).orElseThrow();
+        assertEquals(0, plan.energy().personnelAbsorbed());
+        assertEquals(0, plan.energy().leftoverExit());
+        assertEquals(1, plan.mutations().size());
+
+        // A screened candidate must never change what the same beam strikes upstream.
+        Fixture empty = fixture();
+        empty.hull.put(new BlockCell(0, 0, 0), new BlockTypeId("minecraft", "glass"));
+        empty.hull.put(new BlockCell(1, 1, 0), CAPITAL_ARMOR);
+        empty.hull.put(new BlockCell(1, 0, 0), new BlockTypeId("minecraft", "glass"));
+        var clear = new DamageHit(empty.handle, 1L, anchor, Optional.of(heading), 32, 0, 0, DamageKind.RAY,
+                0, RANGE, "oblique", 1L, Optional.empty(), 0, List.of());
+        var unoccupied = empty.pipeline.resolve(DamageOrigin.SERVER, clear, entry).orElseThrow();
+        assertEquals(plan.mutations(), unoccupied.mutations());
+        assertEquals(plan.integrityChanges(), unoccupied.integrityChanges());
+        assertEquals(plan.energy(), unoccupied.energy());
+    }
+
     private static Fixture fixture() {
         ShipHandle handle = new ShipHandle(new ShipKey(149L), ShipEpoch.INITIAL);
         DamageHull hull = new DamageHull(handle);

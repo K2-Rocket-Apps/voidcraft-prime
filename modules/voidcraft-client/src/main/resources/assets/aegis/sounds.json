@@ -1,0 +1,42 @@
+{
+  "deploy": {
+    "sounds": [
+      "aegis:deploy"
+    ]
+  },
+  "charge": {
+    "sounds": [
+      "aegis:charge"
+    ]
+  },
+  "hum": {
+    "sounds": [
+      "aegis:hum"
+    ]
+  },
+  "light": {
+    "sounds": [
+      "aegis:light"
+    ]
+  },
+  "heavy": {
+    "sounds": [
+      "aegis:heavy"
+    ]
+  },
+  "critical": {
+    "sounds": [
+      "aegis:critical"
+    ]
+  },
+  "collapse": {
+    "sounds": [
+      "aegis:collapse"
+    ]
+  },
+  "off": {
+    "sounds": [
+      "aegis:off"
+    ]
+  }
+}

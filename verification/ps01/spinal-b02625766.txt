@@ -1,0 +1,8 @@
+[07:00:16] [Server thread/INFO] (Minecraft) [STDOUT]: PS_MOUNT 4087 type=voidcraft:weapon/spinal_mount src=WorldPoint[x=-1208016.5, y=115.5, z=-908760.5] aim=WorldVector[x=0.0, y=0.0, z=1.0] target=(-1208016.5, 115.5, -908678.5)
+[07:00:16] [Server thread/INFO] (Minecraft) [STDOUT]: MOVING STAGED AegisPilot at (-1208016.5, 115.5, -908678.5)
+[07:00:16] [Server thread/INFO] (Minecraft) [STDOUT]: PS_MOUNT 4087 type=voidcraft:weapon/spinal_mount src=WorldPoint[x=-1208016.5, y=115.5, z=-908760.5] aim=WorldVector[x=0.0, y=0.0, z=1.0] target=(-1208022.3, 116.1, -908676.2)
+[07:00:16] [Server thread/INFO] (Minecraft) [STDOUT]: MOVING STAGED AegisLens at (-1208022.3, 116.1, -908676.2)
+[07:00:38] [Server thread/INFO] (Minecraft) ACCEPTED voidcraft:weapon.request_fire for component#4087 on ship#1 at station#10 (voidcraft:tactical); the command bus applies it on the next tick and logs the outcome
+[07:00:38] [Server thread/INFO] (voidcraft-dev-commands) voidcraftdev station command: voidcraft:weapon.request_fire for component#4087 on ship#1 was APPLIED by the station command pipeline on tick 3772
+[07:00:38] [Server thread/INFO] (voidcraft/aegis) PS01 absorbed=60 remaining=0 cell=221650 heat=100 state=OVERHEATED at=WorldPoint[x=-1208016.5, y=115.5, z=-908679.429112866]
+[07:00:38] [Server thread/INFO] (voidcraft/personal) PERSONNEL minecraft:player bbda0715-b243-325d-afa6-2da54fc4f11b took 36 EU (LETHAL, ship beam): health 20.0 -> 0.0 killed
