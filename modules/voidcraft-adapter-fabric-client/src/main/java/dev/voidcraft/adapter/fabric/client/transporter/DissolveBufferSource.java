@@ -2,12 +2,17 @@ package dev.voidcraft.adapter.fabric.client.transporter;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.voidcraft.adapter.fabric.client.gravity.CrewGravityClient;
 import dev.voidcraft.adapter.fabric.client.space.SpaceVisualSettings;
+import dev.voidcraft.adapter.fabric.client.transporter.look.TransporterLook;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3d;
 
 /**
  * The buffer source a dissolving passenger is drawn through (plan section 14.4). Every render type the body, its
@@ -34,33 +39,66 @@ public final class DissolveBufferSource implements MultiBufferSource {
      * Starts one passenger's draw.
      *
      * @param dissolve its dissolve this frame
-     * @param feetX its feet, relative to the camera
-     * @param feetY the same
-     * @param feetZ the same
+     * @param pose the pose it is drawn from, before anything of its own. What the body is measured in is this pose
+     *     undone: the vertices already hold the camera's turn, and up the screen is not up the body
+     * @param feet its feet, in that pose
      * @param height its height, blocks
+     * @param deck how it is turned with the deck it stands on, null when it stands as the world does
      * @return the buffer source to draw it through; {@link #finish} when done
      */
-    public static DissolveBufferSource begin(TransportEffects.Dissolve dissolve, double feetX, double feetY,
-            double feetZ, float height) {
+    public static DissolveBufferSource begin(TransportEffects.Dissolve dissolve, Matrix4f pose, Vector3d feet,
+            float height, @Nullable CrewGravityClient.AvatarPose deck) {
         Objects.requireNonNull(dissolve, "dissolve");
-        DissolveRenderTypes.DISSOLVE[0] = (float) dissolve.progress();
+        TransporterLook.Body body = body(dissolve);
+        DissolveRenderTypes.DISSOLVE[0] = (float) body.gone();
         DissolveRenderTypes.DISSOLVE[1] = dissolve.seed();
         DissolveRenderTypes.DISSOLVE[2] = dissolve.leaving() ? 1.0f : 0.0f;
         DissolveRenderTypes.DISSOLVE[3] = 0.08f;
-        DissolveRenderTypes.BODY[0] = (float) feetX;
-        DissolveRenderTypes.BODY[1] = (float) feetY;
-        DissolveRenderTypes.BODY[2] = (float) feetZ;
+        DissolveRenderTypes.BODY[0] = (float) feet.x;
+        DissolveRenderTypes.BODY[1] = (float) feet.y;
+        DissolveRenderTypes.BODY[2] = (float) feet.z;
         DissolveRenderTypes.BODY[3] = Math.max(0.1f, height);
+        DissolveRenderTypes.BACK.set(pose).invert();
+        Vector3d up = new Vector3d(0.0, 1.0, 0.0);
+        if (deck != null) {
+            deck.rotation().transform(up);
+        }
+        DissolveRenderTypes.UP[0] = (float) up.x;
+        DissolveRenderTypes.UP[1] = (float) up.y;
+        DissolveRenderTypes.UP[2] = (float) up.z;
+        DissolveRenderTypes.GLOW[0] = (float) body.light();
+        DissolveRenderTypes.GLOW[1] = (float) body.band();
+        DissolveRenderTypes.GLOW[2] = (float) body.ghost();
         float[] edge = dissolve.edge();
         if (edge != null && edge.length >= 3) {
             DissolveRenderTypes.EDGE[0] = edge[0];
             DissolveRenderTypes.EDGE[1] = edge[1];
             DissolveRenderTypes.EDGE[2] = edge[2];
         }
-        // Plan section 14.6: Minimal effects take the fade, as a shader pack or a refused shader does.
-        boolean shaded = DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive()
+        return new DissolveBufferSource(shaded(), (float) Math.max(0.0, 1.0 - body.gone()));
+    }
+
+    /**
+     * Whether a passenger looks any different from how they always do: some of them is gone, or the beam's light is on
+     * them. Where not, they are drawn as ever.
+     *
+     * @param dissolve their dissolve this frame
+     * @return whether to draw them through {@link #begin}
+     */
+    public static boolean needed(TransportEffects.Dissolve dissolve) {
+        TransporterLook.Body body = body(dissolve);
+        return body.gone() > 0.0 || shaded() && (body.light() > 0.0 || body.ghost() > 0.0);
+    }
+
+    private static TransporterLook.Body body(TransportEffects.Dissolve dissolve) {
+        return TransporterLook.loaded() ? TransporterLook.body(dissolve.scene(), dissolve.others())
+                : new TransporterLook.Body(dissolve.progress(), 0.0, 1.0, 0.0);
+    }
+
+    /** Plan section 14.6: Minimal effects take the fade, as a shader pack or a refused shader does. */
+    private static boolean shaded() {
+        return DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive()
                 && TransporterSettingsHolder.get().shaderDissolve();
-        return new DissolveBufferSource(shaded, (float) Math.max(0.0, 1.0 - dissolve.progress()));
     }
 
     @Override

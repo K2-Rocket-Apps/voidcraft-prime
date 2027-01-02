@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Vector3d;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -42,12 +43,12 @@ public abstract class ItemInHandRendererDissolveMixin {
             return;
         }
         Optional<TransportEffects.Dissolve> dissolve = TransportEffects.dissolveOf(player.getUUID(), partialTick);
-        if (dissolve.isEmpty()) {
+        if (dissolve.isEmpty() || !DissolveBufferSource.needed(dissolve.get())) {
             return;
         }
         callback.cancel();
-        DissolveBufferSource wrapped = DissolveBufferSource.begin(dissolve.get(), 0.0, -player.getEyeHeight(), 0.0,
-                player.getBbHeight());
+        DissolveBufferSource wrapped = DissolveBufferSource.begin(dissolve.get(), poses.last().pose(),
+                new Vector3d(0.0, -player.getEyeHeight(), 0.0), player.getBbHeight(), null);
         VOIDCRAFT$WRAPPING.set(true);
         try {
             renderArmWithItem(player, partialTick, pitch, hand, swingProgress, stack, equipProgress, poses, wrapped,

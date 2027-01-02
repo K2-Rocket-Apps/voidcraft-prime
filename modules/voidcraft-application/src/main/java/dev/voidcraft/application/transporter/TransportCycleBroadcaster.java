@@ -21,11 +21,14 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Turns the authoritative moments of every transport into {@link TransportCycleEvent}s for the players near it
  * (ADR-0152 Amendment 5, plan section 14.5). It hears what {@code TransportOperations} decided and re-reads the ships'
- * frames, so a column drawn over a moving deck follows the deck; it decides nothing about the transport itself.
+ * frames, so a column drawn over a moving deck follows the deck; it decides nothing about the transport itself. An
+ * end on a ship also names her by the engine's id and the feet on her deck, so a client can carry the beam with her
+ * between updates (#1114); an end in the open world names no ship.
  *
  * <p>A START when ENERGIZE is accepted, an UPDATE every {@value #UPDATE_EVERY_TICKS} ticks while the operation runs
  * (which is also what a player arriving late is first sent), a COMMIT the tick the passengers move, and a COMPLETE or
@@ -54,17 +57,22 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
 
     private final ShipDirectory directory;
     private final ShipStatePort state;
+    private final Function<ShipKey, Optional<Long>> engineIds;
     private final Sink sink;
     private final Map<TransportOperationId, Active> active = new LinkedHashMap<>();
 
     /**
      * @param directory resolves the legs' ships
      * @param state their frames
+     * @param engineIds the engine's id for a ship, the one the client knows her by; empty when there is none, and then
+     *     her end is sent by its place alone
      * @param sink where events go
      */
-    public TransportCycleBroadcaster(ShipDirectory directory, ShipStatePort state, Sink sink) {
+    public TransportCycleBroadcaster(ShipDirectory directory, ShipStatePort state,
+            Function<ShipKey, Optional<Long>> engineIds, Sink sink) {
         this.directory = Objects.requireNonNull(directory, "directory");
         this.state = Objects.requireNonNull(state, "state");
+        this.engineIds = Objects.requireNonNull(engineIds, "engineIds");
         this.sink = Objects.requireNonNull(sink, "sink");
     }
 
@@ -78,7 +86,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
             int commitTick) {
         List<Leg> kept = List.copyOf(legs.subList(0, Math.min(legs.size(), TransportCycleEvent.MAX_LEGS)));
         Active entry = new Active(kept, tick, TransportCycleEvent.Look.of(kind),
-                Math.max(1, Math.min(TransportCycleEvent.MAX_COMMIT, commitTick)));
+                Math.max(1, Math.min(TransportCycleEvent.MAX_COMMIT, commitTick)), false);
         active.put(operation, entry);
         emit(TransportCycleEvent.Kind.START, operation, entry, tick);
     }
@@ -87,6 +95,8 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
     public void committed(TransportOperationId operation, List<UUID> moved, long tick) {
         Active entry = active.get(operation);
         if (entry != null) {
+            entry = entry.moved();
+            active.put(operation, entry);
             emit(TransportCycleEvent.Kind.COMMIT, operation, entry, tick);
         }
     }
@@ -95,8 +105,8 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
     public void ended(TransportOperationId operation, boolean completed, long tick) {
         Active entry = active.remove(operation);
         if (entry != null) {
-            emit(completed ? TransportCycleEvent.Kind.COMPLETE : TransportCycleEvent.Kind.ABORT, operation, entry,
-                    tick);
+            emit(completed ? TransportCycleEvent.Kind.COMPLETE : TransportCycleEvent.Kind.ABORT, operation,
+                    completed ? entry.moved() : entry, tick);
         }
     }
 
@@ -132,6 +142,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         for (Leg leg : entry.legs()) {
             DimensionKey endDimension;
             WorldPoint end;
+            Optional<TransportCycleEvent.Deck> endDeck = Optional.empty();
             if (leg.destination() instanceof TransportAnchor.Ship deck) {
                 Optional<ShipFrame> to = frame(deck.ship());
                 if (to.isEmpty()) {
@@ -139,6 +150,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
                 }
                 endDimension = to.get().dimension();
                 end = to.get().toWorld(deck.feet());
+                endDeck = deckOf(deck);
             } else {
                 TransportAnchor.World open = (TransportAnchor.World) leg.destination();
                 endDimension = open.dimension();
@@ -146,6 +158,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
             }
             DimensionKey legDimension;
             WorldPoint start;
+            Optional<TransportCycleEvent.Deck> startDeck = Optional.empty();
             if (leg.from() instanceof TransportAnchor.Ship ship) {
                 Optional<ShipFrame> from = frame(ship.ship());
                 if (from.isEmpty()) {
@@ -153,6 +166,7 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
                 }
                 legDimension = from.get().dimension();
                 start = from.get().toWorld(ship.feet());
+                startDeck = deckOf(ship);
             } else {
                 TransportAnchor.World world = (TransportAnchor.World) leg.from();
                 legDimension = world.dimension();
@@ -166,7 +180,9 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
             } else if (!dimension.equals(legDimension)) {
                 continue;
             }
-            legs.add(new TransportCycleEvent.Leg(leg.actor(), start, end));
+            legs.add(new TransportCycleEvent.Leg(leg.actor(),
+                    Optional.of(new TransportCycleEvent.End(start, startDeck)),
+                    Optional.of(new TransportCycleEvent.End(end, endDeck))));
             anchors.add(start);
             anchors.add(end);
         }
@@ -175,7 +191,14 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         }
         int sequenceTick = (int) Math.min(Integer.MAX_VALUE, Math.max(0, tick - entry.startTick()));
         sink.send(dimension, List.copyOf(anchors), AUDIENCE_METRES,
-                new TransportCycleEvent(kind, operation.id(), sequenceTick, legs, entry.look(), entry.commitTick()));
+                new TransportCycleEvent(kind, operation.id(), sequenceTick, legs, entry.look(), entry.commitTick(),
+                        entry.committed()));
+    }
+
+    /** An end on a ship's deck, named by the engine's id for her; empty when the engine has none for her. */
+    private Optional<TransportCycleEvent.Deck> deckOf(TransportAnchor.Ship anchor) {
+        return engineIds.apply(anchor.ship()).map(ship -> new TransportCycleEvent.Deck(ship, anchor.feet().x(),
+                anchor.feet().y(), anchor.feet().z()));
     }
 
     private Optional<ShipFrame> frame(ShipKey ship) {
@@ -187,6 +210,11 @@ public final class TransportCycleBroadcaster implements TransportCycleListener {
         return frame.isAvailable() ? Optional.of(frame.orElseThrow()) : Optional.empty();
     }
 
-    private record Active(List<Leg> legs, long startTick, TransportCycleEvent.Look look, int commitTick) {
+    private record Active(List<Leg> legs, long startTick, TransportCycleEvent.Look look, int commitTick,
+            boolean committed) {
+
+        private Active moved() {
+            return new Active(legs, startTick, look, commitTick, true);
+        }
     }
 }

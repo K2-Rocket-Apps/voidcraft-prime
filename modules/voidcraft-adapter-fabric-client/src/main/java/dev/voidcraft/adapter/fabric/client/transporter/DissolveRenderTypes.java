@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
 
 /**
  * The dissolving variant of an entity render type (plan section 14.4): the same texture, drawn with the
@@ -30,6 +31,11 @@ public final class DissolveRenderTypes extends RenderType {
     static final float[] DISSOLVE = new float[4];
     static final float[] BODY = new float[4];
     static final float[] EDGE = {0.6f, 0.86f, 1.0f, 1.0f};
+    /** From what the vertices hold back to the axes the feet and the up are in. */
+    static final Matrix4f BACK = new Matrix4f();
+    static final float[] UP = {0.0f, 1.0f, 0.0f};
+    /** The beam's light on the body, the edge's brightness, the brightness of the shape where it is not yet. */
+    static final float[] GLOW = new float[3];
 
     private DissolveRenderTypes() {
         super("voidcraft_unused", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS, 0, false, false, () -> {
@@ -86,6 +92,9 @@ public final class DissolveRenderTypes extends RenderType {
         shader.safeGetUniform("Dissolve").set(DISSOLVE[0], DISSOLVE[1], DISSOLVE[2], DISSOLVE[3]);
         shader.safeGetUniform("Body").set(BODY[0], BODY[1], BODY[2], BODY[3]);
         shader.safeGetUniform("EdgeColor").set(EDGE[0], EDGE[1], EDGE[2], EDGE[3]);
+        shader.safeGetUniform("Back").set(BACK);
+        shader.safeGetUniform("Up").set(UP[0], UP[1], UP[2]);
+        shader.safeGetUniform("Glow").set(GLOW[0], GLOW[1], GLOW[2]);
         return shader;
     }
 

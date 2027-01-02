@@ -158,8 +158,24 @@ What T3 builds, and what it changes from the plan:
 - **Four fault codes are appended:** `NO_PASSENGER`, `NO_TARGET`, `OPERATION_IN_PROGRESS` and `STANDBY`.
 - **Duplicate packets** are refused by the station bus, which requires a strictly increasing sequence per session;
   there is no separate 64-nonce cache. An ENERGIZE while an operation runs is `OPERATION_IN_PROGRESS`.
-- **The self-energize operator** is matched by `ActorKey` against whoever stands on the source pad when the countdown
-  ends, because the session carries the actor's key, not the player's UUID.
+- **The self-energize operator** is matched by `ActorKey` against whoever stands on the installation's pads when the
+  countdown ends, because the session carries the actor's key, not the player's UUID. Amended for #1114, after the
+  owner pressed ENERGIZE SELF on the four-pad Bastion, stepped onto a pad that was not the chosen one and was told
+  "Passenger stepped off the pad": only the chosen source pad was read. The rule now:
+  - The operator may stand on **any pad of the installation that is in service**. The chosen source pad is read first;
+    on another pad, that pad becomes the source, and everything that depends on the source (lock quality and its
+    emitter, range, the shield path, the landing, a station, open space, the group) is judged for it. The console's
+    FROM PAD shows the pad that was used. A lock that does not hold for the new pad refuses by its reason
+    (`EMITTER_DAMAGED`, `OUT_OF_RANGE`, else `LOCK_TOO_WEAK`) rather than wait unseen.
+  - **On the chosen destination pad** of a transport within the ship, it is `DESTINATION_OCCUPIED`: they stand where
+    the beam lands, and nothing is swapped.
+  - **On no pad**, it is `NO_PASSENGER`; before, this was `ACTOR_INTERRUPTED`, which now means only what it says: the
+    operator was on the pad and left it before the sequence began.
+  - **Nobody who did not ask is sent in the operator's place.** The grant names the operator, and when the capacitor
+    fills later and the sequence begins, an operator no longer on the source pad is `ACTOR_INTERRUPTED`, whoever
+    stands there instead. Those on the installation's other pads go with the operator as a group, as they would from
+    the chosen pad; two on the operator's pad are `PAD_OBSTRUCTED`, as before.
+  - Recall and involuntary transport have no source pad and are unchanged.
 - **A console operates the nearest core within that core's binding radius**, as a pad binds; with none in reach it
   shows `CORE_OFFLINE` and its keys do nothing. The FROM PAD and TO PAD keys step through the installation's pads in
   service.
@@ -1330,3 +1346,63 @@ Two independent reviews of the whole transporter stack found these. Each is fixe
   - Another ship's beacon is named "ANOTHER SHIP", never by her key.
 - **The tick timer's scope is written down.** `TransporterTickTimer` counts the P3, P6, P7 and P8 calls only. The console
   views, the command ingest and the work after P8 are not in it.
+
+## Amendment 29 (2027-01-02, the beam as light: what the client is given, [#1114](https://github.com/K2-Rocket-Apps/voidcraft-prime/issues/1114))
+
+The beam becomes a volume of light drawn by `TransporterLook` (the plan is
+`docs/superpowers/plans/2027-01-02-transporter-beam-look.md`). This amendment records the logic half: what the server
+sends, and what the client hands whoever draws the beam. The server's sequence is unchanged: 60 ticks, the commit at
+32, the passenger hidden from 31 to 33.
+
+- **Wire version 4.** Each end of a leg is an `End(at, deck)`. `at` is the feet in the world, as before. `deck`, for an
+  end on a ship, is `Deck(ship, x, y, z)`: the engine's id for her, as every other packet names a ship, and the feet in
+  her own model space, the coordinates her model-to-world transform takes. An end in the open world, or on a ship the
+  engine has no id for, has no deck. Every event also says whether the passengers were moved (`committed`).
+  - `MAX_BYTES` is 2,091: sixteen legs with both ends on decks. Decoding refuses another version, a number that is not
+    finite, a deck for an end the leg does not name, a committed flag other than 0 or 1, and too many bytes.
+  - **Disclosure (Amendment 12 still holds).** `seenFrom` drops an end a viewer is not near whole, its ship with it.
+    `TransportCycleEventTest.theFarEndsShipIsNotTold` checks that neither the far end's place nor its ship's id is in
+    the bytes that viewer is sent.
+- **The clock holds at the commit.** `TransportRun` keeps one transport's clock. It starts at the server's sequence
+  tick, runs with the client's ticks, is set again more than 3 ticks off, and does not run while the game is paused.
+  Until the server reports the move it holds at the commit tick, fraction included, so a lagging server never has the
+  passenger drawn arriving, or back at the source, before they moved. A client that first hears of a transport after
+  its commit reads `committed` from that event; before version 4 it took such a transport for one still charging. A
+  transport the server says nothing of for 100 ticks is dropped. An event's `committed` is taken before the clock is
+  held, so a client first hearing of a transport at tick 33 to 35 is not pulled back to 32. A transport first heard of
+  through anything but its START plays only the cues still to come (`lastCueTick` starts at the tick heard), never a
+  burst of the ones already past.
+- **Timeline by fractions; an abort only fades.** `TransportEffectTimeline`'s curves take the tick with its fraction
+  and keep their whole-tick values. After an abort the source column, its ring, its ribbons, the dissolve, the anchor
+  and the destination column keep the value they had at the cut and fall with `cutShare` (1 at the cut, a smoothstep to
+  0 twelve ticks later). Before, an abort dropped the column and the body back at once and then, from tick 32, brought
+  the column back at 0.80 and the ring at full. The plan names the source column, ring, ribbons and dissolve; the anchor
+  and the destination column, which an abort used to drop to 0 at once, follow the same rule.
+- **Scenes.** `TransportEffects.scenes(camera, partialTick)` answers one `TransportScene` a transport: the 16 nearest
+  and of their stands the 24 nearest. `TransportRun.scene` builds every stand it can place (32 at most, sixteen legs)
+  and only `nearest` cuts them, so a sixteen-passenger transport seen from its last pad keeps the stands beside the
+  camera, not the first 24 built. An end with a deck is placed through `ClientShips.engine().renderShipToWorld`
+  this frame and its up turned with her; on a ship `hides` keeps out of the frame it has no stand; whose ship this
+  client does not hold it stands at `at`, moved smoothly between updates (`TransportEndTrack`, snapping past 16 m), with
+  the world's up, and is left out once the server has been quiet for 10 ticks, so an unloaded ship leaves nothing in the
+  air. `BeamDeck` reads, once a tick, up to 7 cells of the level's stored blocks over each end: an emitter facing down
+  gives its lens (the cell's top less its plate), otherwise the first block with collision, otherwise 7 m. An end on a
+  deck whose ship's blocks are here is searched in her own coordinates; every other end at the `at` the server last
+  gave, never the smoothed place, so a frame finds the tick's search by the same key. `BeamDeck.Overhead` names the
+  cell found, and `TransportEffects.beamAt(emitter)` says whether this tick's searches found that emitter: its cell as
+  the level stores it, as a block entity's position is (a ship's own coordinates are hers alone). Asking for scenes
+  changes nothing, so a viewscreen's pass may ask.
+- **The body.** `Dissolve` is `(progress, leaving, seed, edge, scene, others)`, and `dissolveOf` answers for the whole
+  time a transport carries the passenger, also while `progress` is 0, so light can gather on them before the dissolve.
+  When two carry one passenger (an abort's fade and a new ENERGIZE on the same pad) `scene` is the one that has
+  dissolved them further, so neither jumps, and `others` the rest, whose light falls on the body too; nearly always
+  there are none, and then it is the shared empty list. The stand's up is in each scene, so `Dissolve` no longer
+  repeats it. `hides` is unchanged.
+- **The plain beam.** What was drawn before moves to `PlainTransportBeam`, drawn only while `TransporterLook.loaded()`
+  is false, along each stand's own up. Its particles ride their stand, 64 alive for each passenger and 512 in all; the
+  budget used to be 64 for each transport, shared by its passengers.
+- **Proof.** `TransportCycleEventTest`, `TransportCycleBroadcasterTest`, `TransportEffectTimelineTest`
+  (`anAbortOnlyFades`, `wholeTicksUnchanged`), `TransportEndTrackTest`, `TransportRunTest` (a commit, an abort, a late
+  join, the held clock, quiet ends, the limits, an abort and a new transport on one passenger, a late joiner's cues,
+  sixteen passengers seen from the last pad, first heard at 33 to 35, the other transports carrying one body),
+  `BeamDeckTest` (with the cell found) and `PlainTransportBeamTest`. What the beam looks like is judged in a real client by `verification/transporter-beam/`.

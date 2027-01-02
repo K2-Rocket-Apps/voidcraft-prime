@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.voidcraft.adapter.fabric.client.bridge.AccessibilityHolder;
+import dev.voidcraft.adapter.fabric.client.transporter.look.TransporterLook;
 import dev.voidcraft.adapter.fabric.transporter.BeaconSignal;
 import dev.voidcraft.adapter.fabric.transporter.TransportBeaconBlock;
 import dev.voidcraft.adapter.fabric.transporter.TransporterCondition;
@@ -75,7 +76,9 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
             pad(glow, poses.last().pose(), motion, time, damaged, reducedMotion);
         } else if (block instanceof TransporterEmitterBlock
                 && state.getValue(TransporterEmitterBlock.FACING) == Direction.DOWN) {
-            emitter(glow, poses.last().pose(), motion, time, damaged, reducedMotion);
+            // The beam itself comes from the lens where it is drawn as light (#1114).
+            boolean beam = TransporterLook.loaded() && TransportEffects.beamAt(entity.getBlockPos());
+            emitter(glow, poses.last().pose(), motion, time, damaged, reducedMotion, beam);
         } else if (block instanceof TransporterMachineBlock) {
             poses.pushPose();
             Direction facing = state.getValue(TransporterMachineBlock.FACING);
@@ -158,7 +161,7 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
 
     /** Eight vanes round the emitter's lens, turning, and the bright cone under it while beaming. */
     private static void emitter(VertexConsumer glow, Matrix4f pose, Motion motion, double time, boolean damaged,
-            boolean reducedMotion) {
+            boolean reducedMotion, boolean beam) {
         double turns = reducedMotion ? 0.0 : TransporterEquipmentAnimation.vaneTurnsPerSecond(motion);
         double angle = time / 20.0 * turns * Math.PI * 2;
         double glowShare = TransporterEquipmentAnimation.vaneGlow(motion);
@@ -172,7 +175,7 @@ public final class TransporterEquipmentRenderer implements BlockEntityRenderer<T
         }
         disc(glow, pose, 0.5, y - 0.002f, 0.5, 0.12, CYAN, Math.max(0.15, glowShare));
         double cone = TransporterEquipmentAnimation.cone(motion);
-        if (cone > 0.0) {
+        if (cone > 0.0 && !beam) {
             cone(glow, pose, 0.5, y - 0.01f, 0.5, 0.14, 0.42, 1.0f, CYAN, cone * 0.45);
         }
     }

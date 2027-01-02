@@ -21,6 +21,8 @@ uniform int FogShape;
 uniform vec3 Light0_Direction;
 uniform vec3 Light1_Direction;
 uniform vec4 Body;
+// From what the vertices hold back to the axes the feet are in: they come with the camera's turn in them (#1114).
+uniform mat4 Back;
 
 out float vertexDistance;
 out vec4 vertexColor;
@@ -28,6 +30,8 @@ out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
 out vec3 bodyPosition;
+out vec3 seenAt;
+out vec3 facing;
 
 vec4 mix_light(vec3 lightDir0, vec3 lightDir1, vec3 normal, vec4 color) {
     float light0 = max(0.0, dot(normalize(lightDir0), normal));
@@ -52,5 +56,7 @@ void main() {
     lightMapColor = texelFetch(Sampler2, UV2 / 16, 0);
     overlayColor = texelFetch(Sampler1, UV1, 0);
     texCoord0 = UV0;
-    bodyPosition = Position - Body.xyz;
+    bodyPosition = (Back * vec4(Position, 1.0)).xyz - Body.xyz;
+    seenAt = (ModelViewMat * vec4(Position, 1.0)).xyz;
+    facing = mat3(ModelViewMat) * Normal;
 }

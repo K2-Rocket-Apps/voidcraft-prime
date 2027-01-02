@@ -46,9 +46,10 @@ installation ([`dev-commands.md`](dev-commands.md)). Nothing transports until T3
 Stand on a pad. At the **Transporter Operations console** near the core (`voidcraft:transporter_console`), press
 **FROM PAD** and **TO PAD** to choose where you leave from and arrive, **LOCK**, then **ENERGIZE**. The capacitor charges
 from the ship's power while the lock holds; when it is full the 3-second sequence runs and you arrive on the other pad
-at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto the source pad. **ABORT** works until the moment
-of transport. **STANDBY** switches the installation off. One person a pad, and one transport at a time; a sequence that
-began, even if aborted, heats the core and starts its cooldown.
+at 1.6 s. Alone? **ENERGIZE SELF** gives you 5 seconds to step onto any pad of that transporter; the one you stand on
+is where you leave from. **ABORT** works until the moment of transport. **STANDBY** switches the installation off. One
+person a pad, and one transport at a time; a sequence that began, even if aborted, heats the core and starts its
+cooldown.
 
 Every refusal is named on the console: nobody on the pad (`NO_PASSENGER`), two on it (`PAD_OBSTRUCTED`), someone or
 something on the destination (`DESTINATION_OCCUPIED`, `DESTINATION_UNSAFE`), power cut mid-sequence
@@ -113,6 +114,27 @@ Since Amendment 17 the passenger dissolves through a shader, pads, emitters and 
 sensor-scan loops and the equipment-failure cue play. The client's Transporter settings page, in the Voidcraft menu, sets
 their intensity (Full, Reduced or Minimal), reduced flashes and motion, particle density, the first-person effect and
 colour-safe colours.
+
+Since Amendment 29 (#1114) the beam is drawn as a volume of light that lights the room, takes the body apart and builds
+it again; where that cannot be drawn (under a shader pack, or once one of its shaders failed) the plain column, ribbons,
+rings and motes above are drawn instead. Either way:
+
+- **It stands on the deck.** A pad on a ship is placed where her hull is drawn this frame, and the beam rises along her
+  own up, so it stays on a tilted or turning deck and does not step along a moving one. A pad in the open world stands
+  upright where the server said. A ship you cannot see (a cloaked one) shows no beam.
+- **It reaches what is over it.** Each beam knows its headroom: the lens of an emitter hanging facing down over the pad,
+  otherwise the first block with collision overhead, otherwise 7 m of open air. An emitter whose lens a beam starts at
+  knows it, so it can light up with it.
+- **It never runs ahead of the server.** If the server is slow to report the move, or the game is paused, the beam holds
+  at the moment before it, with the passenger between the two places and drawn in neither, and goes on when the server
+  reports it. A player who arrives after the move sees the arrival, not a passenger held at the pad, and hears only what
+  is still to come, never a dematerialize or materialize that was already over.
+- **An abort only fades.** A cancelled transport's column, ring, ribbons and the passenger's body go back from where
+  they were to nothing (the body to solid) over 12 ticks, never brighter than they were at the cut. A new ENERGIZE on
+  the same pad starts its own beam beside the fading one, and both light the body.
+- **The nearest beams are drawn.** At most 24 beams are drawn at once, the 24 nearest you, so on a big transport the
+  pads beside you keep theirs.
+- **You are told only your end.** A player near one pad is never sent where the other end is, nor which ship it is on.
 
 ## The hologram and landing markers (T6 to T8)
 

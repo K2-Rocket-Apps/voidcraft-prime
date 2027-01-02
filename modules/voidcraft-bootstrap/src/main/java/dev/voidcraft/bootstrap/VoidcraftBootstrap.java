@@ -2167,8 +2167,9 @@ public final class VoidcraftBootstrap implements ModInitializer {
         siteCatalog.useNames(roomNames);
         dev.voidcraft.application.transporter.TransportCycleBroadcaster cycles =
                 new dev.voidcraft.application.transporter.TransportCycleBroadcaster(ships.directory(), ships.state(),
-                        (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric.transporter
-                                .TransporterNetworking.sendCycle(server, dimension, anchors, radius, event));
+                        ships::engineIdFor, (dimension, anchors, radius, event) -> dev.voidcraft.adapter.fabric
+                                .transporter.TransporterNetworking.sendCycle(server, dimension, anchors, radius,
+                                        event));
         // ADR-0152 Amendment 9: the server's transporter rules, boarding by them, and intruder alerts.
         dev.voidcraft.model.transporter.TransporterRules rules = dev.voidcraft.bootstrap.transporter
                 .TransporterRulesFile.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir());

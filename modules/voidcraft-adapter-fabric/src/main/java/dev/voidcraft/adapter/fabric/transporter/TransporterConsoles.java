@@ -28,7 +28,7 @@ public final class TransporterConsoles {
     public static final int BUTTON_LOCK = 142;
     /** ENERGIZE as soon as the lock is stable and the capacitor full. */
     public static final int BUTTON_ENERGIZE = 143;
-    /** ENERGIZE SELF: a countdown for the operator to step onto the source pad. */
+    /** ENERGIZE SELF: a countdown for the operator to step onto any pad of it, which becomes the source. */
     public static final int BUTTON_ENERGIZE_SELF = 144;
     /** ABORT before the commit. */
     public static final int BUTTON_ABORT = 145;

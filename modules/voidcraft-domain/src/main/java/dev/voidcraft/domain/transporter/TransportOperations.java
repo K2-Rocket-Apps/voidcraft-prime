@@ -551,6 +551,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = true;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         return Optional.empty();
     }
@@ -795,6 +796,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         return Optional.empty();
     }
@@ -922,6 +924,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         return Optional.empty();
     }
@@ -969,6 +972,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         return Optional.empty();
     }
@@ -1104,6 +1108,7 @@ public final class TransportOperations {
             control.capacitor = 0;
             control.energizeRequested = true;
             control.selfDeadline = -1;
+            control.selfRider = null;
             control.lastFault = null;
             return Optional.empty();
         }
@@ -1185,7 +1190,8 @@ public final class TransportOperations {
 
     /**
      * Energizes when the lock is stable and the capacitor full: now, or after a countdown in which the operator steps
-     * onto the source pad (plan section 17.1).
+     * onto any pad of the installation in service (plan section 17.1); the pad they stand on when it ends is the
+     * source (ADR-0152, "The self-energize operator").
      *
      * @param ship the ship
      * @param core the installation's core
@@ -1215,10 +1221,12 @@ public final class TransportOperations {
             }
             control.selfDeadline = tick + selfDelayTicks;
             control.selfOperator = operator.orElseThrow();
+            control.selfRider = null;
             control.energizeRequested = false;
         } else {
             control.energizeRequested = true;
             control.selfDeadline = -1;
+            control.selfRider = null;
         }
         control.lastFault = null;
         return Optional.empty();
@@ -1700,6 +1708,15 @@ public final class TransportOperations {
         TransportStage next = advance.next();
         if (next == TransportStage.ENERGIZING) {
             control.energizeRequested = false;
+            ActorKey rider = control.selfRider;
+            control.selfRider = null;
+            if (rider != null && pad(installation, control.sourcePad)
+                    .filter(pad -> operatorOn(ship, pad, rider)).isEmpty()) {
+                // A self-energize waited for the capacitor and its operator has left the pad since: nobody else is
+                // sent in their place.
+                control.lastFault = TransportFaultCode.ACTOR_INTERRUPTED;
+                return;
+            }
             Optional<TransportFaultCode> refused = begin(ship, view, control, tick);
             if (refused.isPresent()) {
                 control.lastFault = refused.orElseThrow();
@@ -1959,6 +1976,7 @@ public final class TransportOperations {
         control.committed = false;
         control.plan = null;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         ports.journal().append(new TransportJournalEntry.Intent(control.operation, kind,
                 installation.core().key(), planned, tick));
@@ -2237,21 +2255,62 @@ public final class TransportOperations {
                 linear.y() + angular.z() * rx - angular.x() * rz, linear.z() + angular.x() * ry - angular.y() * rx);
     }
 
+    /**
+     * The countdown's end (ADR-0152, "The self-energize operator"). The operator may stand on any pad of this
+     * installation that is in service: the chosen source pad, or another one, which then becomes the source and the
+     * lock is judged again for it. On no pad is {@code NO_PASSENGER}; on the chosen destination pad of a transport
+     * within the ship is {@code DESTINATION_OCCUPIED}; a lock the new pad cannot hold says why. The operator is
+     * remembered so that {@code begin} sends nobody from the source pad in their place.
+     */
     private void fireSelfEnergize(ShipHandle ship, TransporterInstallations.Installation installation,
             Control control, long tick) {
         if (control.selfDeadline < 0 || tick < control.selfDeadline) {
             return;
         }
         control.selfDeadline = -1;
-        Optional<ComponentRecord> source = pad(installation, control.sourcePad);
-        boolean aboard = source.isPresent() && ports.passengers().standingOn(ship,
-                source.orElseThrow().placement().cell()).stream()
-                .anyMatch(passenger -> ActorKeys.fromUuid(passenger.actor()).equals(control.selfOperator));
-        if (!aboard) {
+        ActorKey operator = control.selfOperator;
+        if (control.recall != null || control.abduction != null) {
+            // Neither has a source pad: nobody can stand on one for them.
             control.lastFault = TransportFaultCode.ACTOR_INTERRUPTED;
             return;
         }
+        Optional<ComponentRecord> chosen = pad(installation, control.sourcePad);
+        if (chosen.isPresent() && operatorOn(ship, chosen.orElseThrow(), operator)) {
+            control.selfRider = operator;
+            control.energizeRequested = true;
+            return;
+        }
+        Optional<ComponentRecord> theirs = installation.padsInService().stream()
+                .filter(pad -> operatorOn(ship, pad, operator)).findFirst();
+        if (theirs.isEmpty()) {
+            control.lastFault = TransportFaultCode.NO_PASSENGER;
+            return;
+        }
+        ComponentKey padKey = theirs.orElseThrow().key();
+        if (control.destinationSite == null && control.station == null && !control.deployment
+                && ship.ship().equals(control.destinationShip) && padKey.equals(control.destinationPad)) {
+            // They stand where the beam would land.
+            control.lastFault = TransportFaultCode.DESTINATION_OCCUPIED;
+            return;
+        }
+        control.sourcePad = padKey;
+        control.lastFault = null;
+        control.quality = quality(ship, installation, control);
+        control.requiredEnergy = requiredEnergy(ship, installation, control);
+        if (LockQualityMath.band(control.quality) != LockQualityMath.Band.STABLE) {
+            // Judged again for their pad, the lock does not hold: say why rather than wait for it.
+            if (control.lastFault == null) {
+                control.lastFault = TransportFaultCode.LOCK_TOO_WEAK;
+            }
+            return;
+        }
+        control.selfRider = operator;
         control.energizeRequested = true;
+    }
+
+    private boolean operatorOn(ShipHandle ship, ComponentRecord pad, ActorKey operator) {
+        return ports.passengers().standingOn(ship, pad.placement().cell()).stream()
+                .anyMatch(passenger -> ActorKeys.fromUuid(passenger.actor()).equals(operator));
     }
 
     private void finish(ShipKey ship, TransporterInstallations.Installation installation, Control control,
@@ -2291,6 +2350,7 @@ public final class TransportOperations {
         }
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.capacitor = 0;
         control.plan = null;
         control.legs.clear();
@@ -3450,6 +3510,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         return Optional.empty();
     }
@@ -3638,6 +3699,7 @@ public final class TransportOperations {
         control.capacitor = 0;
         control.energizeRequested = false;
         control.selfDeadline = -1;
+        control.selfRider = null;
         control.lastFault = null;
         stations.demand(found.orElseThrow(), STATION_HOLD_TICKS);
         stationSites.request(found.orElseThrow(), lastTick);
@@ -3887,6 +3949,8 @@ public final class TransportOperations {
         private boolean energizeRequested;
         private long selfDeadline = -1;
         private ActorKey selfOperator;
+        /** The operator a self-energize was granted for, until the sequence begins; null otherwise. */
+        private ActorKey selfRider;
         /** The crew member who last chose, locked, or energized this installation, or null. */
         private ActorKey requester;
         private long sequenceStart = -1;
