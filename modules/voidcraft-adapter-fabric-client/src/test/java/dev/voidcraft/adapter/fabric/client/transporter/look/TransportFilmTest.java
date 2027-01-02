@@ -111,4 +111,31 @@ class TransportFilmTest {
             }
         }
     }
+
+    /** #1114: reduced flashes, by either page's setting, mean no peak of light as the passenger is moved. */
+    @Test
+    void withFlashesReducedTheRoomIsNeverLitBrighterThanTheBeamLitIt() {
+        double before = TransportFilm.at(running(31.99, false), false, true).lamp();
+        double brightest = 0.0;
+        for (double tick = TransportFilm.COMMIT; tick < 62.0; tick += 0.1) {
+            Picture from = TransportFilm.at(running(tick, true), false, true);
+            Picture to = TransportFilm.at(running(tick, true), true, true);
+            String when = "tick " + tick;
+            assertTrue(from.lamp() <= before + NEAR, when);
+            assertEquals(to.power(), to.lamp(), NEAR, when);
+            assertTrue(from.thread() <= TransportFilm.SOFT_THREAD && to.thread() <= TransportFilm.SOFT_THREAD, when);
+            assertTrue(from.ringLight() <= TransportFilm.SOFT_RING && to.ringLight() <= TransportFilm.SOFT_RING, when);
+            assertEquals(TransportFilm.at(running(tick, true), false).gone(), from.gone(), NEAR, when);
+            brightest = Math.max(brightest, leaving(tick).lamp());
+        }
+        assertTrue(brightest > 2.0 * before, "with flashes, the move is one");
+    }
+
+    @Test
+    void withFlashesReducedNothingElseIsDifferentBeforeTheMove() {
+        for (double tick = 0.0; tick < TransportFilm.COMMIT; tick += 0.5) {
+            assertEquals(leaving(tick), TransportFilm.at(running(tick, false), false, true));
+            assertEquals(arriving(tick), TransportFilm.at(running(tick, false), true, true));
+        }
+    }
 }

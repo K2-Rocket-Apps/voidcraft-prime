@@ -23,7 +23,8 @@ import org.joml.Vector3f;
 
 /**
  * The transporter's beam as light (#1114): what each {@link TransportScene} looks like in this view, and over the
- * passenger's own. It decides nothing about a transport. While {@link #loaded} says no, the plain beam is drawn instead.
+ * passenger's own. It decides nothing about a transport. While {@link #loaded} says no, the plain beam is drawn
+ * instead.
  */
 public final class TransporterLook {
 
@@ -63,9 +64,20 @@ public final class TransporterLook {
 
     /**
      * @param scene the transport that carries them, this frame
-     * @return their body: where they leave until the commit, and where they arrive after it
+     * @param others what else carries them: a cut one still going out as the next begins, or the other way about
+     * @return their body: where they leave until the commit, and where they arrive after it, under the light of each
      */
-    public static Body body(TransportScene scene) {
+    public static Body body(TransportScene scene, List<TransportScene> others) {
+        Body body = body(scene);
+        for (TransportScene other : others) {
+            Body also = body(other);
+            body = new Body(Math.max(body.gone(), also.gone()), Math.max(body.light(), also.light()),
+                    Math.max(body.band(), also.band()), Math.max(body.ghost(), also.ghost()));
+        }
+        return body;
+    }
+
+    private static Body body(TransportScene scene) {
         boolean arriving = scene.committed();
         TransportFilm.Picture now = TransportFilm.at(scene, arriving);
         double gain = TransporterSettingsHolder.get().brightness();
@@ -77,8 +89,10 @@ public final class TransporterLook {
         if (!loaded() || context.world() == null || context.matrixStack() == null || context.camera() == null) {
             return;
         }
+        // Outside the try: a fault in what is happening is not a shader's, and the plain beam asks the same.
+        List<TransportScene> scenes = TransportEffects.scenes(context.camera().getPosition(), context.tickDelta());
         try {
-            draw(context, TransportEffects.scenes(context.camera().getPosition(), context.tickDelta()));
+            draw(context, scenes);
         } catch (RuntimeException | LinkageError failure) {
             TransporterShaders.failed(failure);
         }
@@ -95,17 +109,20 @@ public final class TransporterLook {
         TransporterVisualSettings settings = TransporterSettingsHolder.get();
         AccessibilityConfig accessibility = AccessibilityHolder.get();
         boolean still = settings.motionReduced(accessibility);
-        boolean calm = still || settings.flashesReduced(accessibility);
+        boolean soft = settings.flashesReduced(accessibility);
         boolean safe = settings.coloursSafe(accessibility);
         Vec3 eye = context.camera().getPosition();
         Vector3f look = context.camera().getLookVector();
         // One look at a time: kinds of transport are seldom mixed, and a colour belongs to a kind.
         for (TransportCycleEvent.Look kind : TransportCycleEvent.Look.values()) {
+            if (!loaded()) {
+                return;
+            }
             List<TransporterPainter.Drawn> drawn = new ArrayList<>();
             for (TransportScene scene : scenes) {
                 if (scene.look() == kind) {
                     for (TransportScene.Stand stand : scene.stands()) {
-                        TransporterPainter.Drawn one = drawn(scene, stand, eye, settings, still, calm);
+                        TransporterPainter.Drawn one = drawn(scene, stand, eye, settings, still, soft);
                         if (one != null && seen(one, look)) {
                             drawn.add(one);
                         }
@@ -115,14 +132,14 @@ public final class TransporterLook {
             if (!drawn.isEmpty()) {
                 drawn.sort(Comparator.comparingDouble(TransporterPainter.Drawn::near));
                 TransporterPainter.draw(context.matrixStack().last().pose(), look, context.camera().getUpVector(),
-                        drawn, tints(kind, safe), calm, (float) settings.particleShare());
+                        drawn, tints(kind, safe), still || soft, (float) settings.particleShare());
             }
         }
     }
 
     private static TransporterPainter.Drawn drawn(TransportScene scene, TransportScene.Stand stand, Vec3 eye,
-            TransporterVisualSettings settings, boolean still, boolean calm) {
-        TransportFilm.Picture picture = TransportFilm.at(scene, stand.arriving());
+            TransporterVisualSettings settings, boolean still, boolean soft) {
+        TransportFilm.Picture picture = TransportFilm.at(scene, stand.arriving(), soft);
         if (!picture.shows()) {
             return null;
         }
@@ -132,8 +149,9 @@ public final class TransporterLook {
         return new TransporterPainter.Drawn(new Vector3d(stand.feet()).sub(eye.x, eye.y, eye.z), stand.up(), high,
                 stand.emitter(), stand.height(), stand.seed(), stand.arriving(),
                 scene.look() == TransportCycleEvent.Look.INVOLUNTARY,
-                LightLayer.day() * (stand.emitter() || stand.headroom() < 7.0 ? INDOORS : 1.0f), still ? 0.0f : (float) (scene.raw() / 20.0),
-                emergency ? calm ? 0.55 : 1.0 : 0.0, settings.brightness(), settings.ribbons() / 6.0, picture);
+                LightLayer.day() * (stand.emitter() || stand.headroom() < 7.0 ? INDOORS : 1.0f),
+                still ? 0.0f : (float) (scene.raw() / 20.0),
+                emergency ? still || soft ? 0.55 : 1.0 : 0.0, settings.brightness(), settings.ribbons() / 6.0, picture);
     }
 
     /** Whether any of it is before the camera and near enough to see. */
@@ -145,8 +163,8 @@ public final class TransporterLook {
     }
 
     /**
-     * The beam's colour (plan section 14.2): blue-white, an involuntary transport red-violet, an emergency one blue-white
-     * with waves of amber; the colour-safe palette takes hues told apart without red-green vision.
+     * The beam's colour (plan section 14.2): blue-white, an involuntary transport red-violet, an emergency one
+     * blue-white with waves of amber; the colour-safe palette takes hues told apart without red-green vision.
      */
     private static TransporterPainter.Tints tints(TransportCycleEvent.Look look, boolean safe) {
         float[] alarm = safe ? new float[] {230 / 255.0f, 159 / 255.0f, 0.0f}

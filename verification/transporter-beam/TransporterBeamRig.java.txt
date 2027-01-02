@@ -175,7 +175,7 @@ public final class TransporterBeamRig {
             PoseStack poses = context.matrixStack();
             int light = LevelRenderer.getLightColor(client.level, BlockPos.containing(at.x, at.y + 1.0, at.z));
             TransportEffects.Dissolve dissolve = new TransportEffects.Dissolve(0.5, !scene.committed(), 7.0f,
-                    new float[] {0.59f, 0.86f, 1.0f}, new Vector3f(0, 1, 0), scene);
+                    new float[] {0.59f, 0.86f, 1.0f}, scene, List.of());
             DissolveBufferSource source = DissolveBufferSource.begin(dissolve, poses.last().pose(),
                     new Vector3d(at).sub(eye.x, eye.y, eye.z), 1.8f, null);
             client.getEntityRenderDispatcher().render(passenger, at.x - eye.x, at.y - eye.y, at.z - eye.z, 0.0f, 1.0f,

@@ -108,13 +108,14 @@ class TransporterShaderResourceTest {
         String chance = String.format(Locale.ROOT, "%.1f", 1.0 - TransportFilm.SWEEP);
         assertTrue(read("transporter_dissolve.fsh").contains(chance + " * noise + " + sweep + " * shape"));
         assertTrue(read("transporter_column.fsh").contains("(Body.y - 0.15) / " + sweep));
-        assertTrue(read("transporter_mote.vsh").contains("chance + " + sweep + " * "));
+        assertTrue(read("transporter_mote.vsh").contains("more * 0.3 + " + sweep + " * "));
     }
 
     /** #1114: the vertices come with the camera's turn in them, so the height on the body is taken with it undone. */
     @Test
     void theBodyIsMeasuredWithTheCamerasTurnUndone() throws IOException {
-        assertTrue(read("transporter_dissolve.vsh").contains("bodyPosition = (Back * vec4(Position, 1.0)).xyz - Body.xyz;"));
+        assertTrue(read("transporter_dissolve.vsh").contains(
+                "bodyPosition = (Back * vec4(Position, 1.0)).xyz - Body.xyz;"));
         assertTrue(read("transporter_dissolve.fsh").contains("dot(bodyPosition, Up)"));
     }
 }

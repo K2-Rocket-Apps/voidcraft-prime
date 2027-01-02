@@ -21,6 +21,9 @@ final class TransportFilm {
     static final double WIND_DOWN = 12.0;
     /** How much of a texel's turn to go is its place on the body; the rest is chance. The body's shader has it too. */
     static final double SWEEP = 0.7;
+    /** What is left of the white thread and of the ring where flashes are reduced. */
+    static final double SOFT_THREAD = 0.35;
+    static final double SOFT_RING = 0.5;
 
     private static final double GONE_FROM = 16.0;
     private static final double GONE_BY = 30.0;
@@ -74,16 +77,28 @@ final class TransportFilm {
      * @return what to draw there
      */
     static Picture at(TransportScene scene, boolean arriving) {
+        return at(scene, arriving, false);
+    }
+
+    /**
+     * @param scene the transport this frame
+     * @param arriving whether it is the end they arrive at
+     * @param soft no peak of light as the passenger is moved: the room is never lit brighter than the beam lights it,
+     *     and the thread and the ring are faint
+     * @return what to draw there
+     */
+    static Picture at(TransportScene scene, boolean arriving, boolean soft) {
         if (scene.aborted()) {
             double share = 1.0 - ease(0.0, WIND_DOWN, Math.max(0.0, scene.since()));
             double cut = Math.min(scene.cut(), COMMIT - 0.01);
             return arriving ? before(cut).dimmed(share)
-                    : leaving(cut > GONE_FROM ? GONE_FROM + (cut - GONE_FROM) * share : cut, false).dimmed(share);
+                    : leaving(cut > GONE_FROM ? GONE_FROM + (cut - GONE_FROM) * share : cut, false, soft).dimmed(share);
         }
         if (arriving) {
-            return scene.committed() ? arriving(Math.max(COMMIT, scene.tick())) : before(scene.tick());
+            return scene.committed() ? arriving(Math.max(COMMIT, scene.tick()), soft) : before(scene.tick());
         }
-        return leaving(scene.committed() ? Math.max(COMMIT, scene.tick()) : scene.tick(), scene.committed());
+        return leaving(scene.committed() ? Math.max(COMMIT, scene.tick()) : scene.tick(), scene.committed(),
+                soft);
     }
 
     /** @return how much of a passenger who is leaving is gone at a tick */
@@ -99,7 +114,7 @@ final class TransportFilm {
         return 1.0 - clamp((tick - BACK_FROM) / (BACK_BY - BACK_FROM));
     }
 
-    private static Picture leaving(double at, boolean committed) {
+    private static Picture leaving(double at, boolean committed, boolean soft) {
         // A server that is late with its word holds the beam at its brightest: it never closes on its own.
         double tick = committed ? at : Math.min(at, COMMIT - 0.01);
         double c = tick - COMMIT;
@@ -115,11 +130,12 @@ final class TransportFilm {
                     ease(5.0, 15.0, tick), gone(tick), band, 0.25 + 0.6 * ease(0.0, 8.0, tick),
                     0.55 * ease(0.0, 2.0, tick) * (1.0 - ease(5.0, 13.0, tick)), lens, power, motes, outline);
         }
-        double thread = 1.0 - ease(3.0, 7.5, c);
+        double thread = (1.0 - ease(3.0, 7.5, c)) * (soft ? SOFT_THREAD : 1.0);
+        double ring = (1.0 - ease(1.0, 14.0, c)) * (soft ? SOFT_RING * ease(0.0, 2.0, c) : 1.0);
         return new Picture(tick, power * (1.0 - ease(0.0, 4.0, c)), 1.0 - 0.94 * ease(0.0, 2.5, c),
                 ease(2.5, 7.0, c), 1.0, thread * ease(0.0, 1.0, c), 1.0 - ease(0.0, 2.0, c), 1.0, 1.0, 0.0,
-                0.4 + 4.4 * out(c / 14.0), 1.0 - ease(1.0, 14.0, c), 1.0 - ease(4.0, 11.0, c),
-                (1.0 - ease(0.0, 8.0, c)) + 1.4 * Math.exp(-c * 0.55), 1.0 - ease(0.0, 16.0, c), 0.0);
+                0.4 + 4.4 * out(c / 14.0), ring, 1.0 - ease(4.0, 11.0, c),
+                (1.0 - ease(0.0, 8.0, c)) + (soft ? 0.0 : 1.4 * Math.exp(-c * 0.55)), 1.0 - ease(0.0, 16.0, c), 0.0);
     }
 
     /** Where they will arrive, before they have moved: a light low over the pad and a few motes, never a figure. */
@@ -131,15 +147,16 @@ final class TransportFilm {
                 0.35 * gather, 0.0);
     }
 
-    private static Picture arriving(double tick) {
+    private static Picture arriving(double tick, boolean soft) {
         double c = tick - COMMIT;
         double power = 0.95 * ease(0.8, 4.5, c) * (1.0 - ease(13.0, 26.0, c));
-        double thread = ease(0.0, 0.7, c) * (1.0 - ease(2.5, 6.5, c));
+        double thread = ease(0.0, 0.7, c) * (1.0 - ease(2.5, 6.5, c)) * (soft ? SOFT_THREAD : 1.0);
+        double peak = soft ? 0.0 : 1.2 * ease(0.0, 1.2, c) * Math.exp(-Math.max(0.0, c - 1.2) * 0.45);
         return new Picture(tick, power, 0.06 + 0.94 * ease(1.4, 6.0, c) + 0.3 * ease(15.0, 26.0, c),
                 1.0 - ease(0.0, 1.8, c), 1.0, thread, ease(3.0, 6.5, c) * (1.0 - ease(12.0, 20.0, c)), 1.0,
                 missing(tick), ease(2.0, 4.0, c) * (1.0 - ease(14.5, 17.0, c)), 0.35 + 3.2 * out((c - 1.2) / 12.0),
-                0.9 * ease(1.2, 2.0, c) * (1.0 - ease(2.5, 13.0, c)), ease(0.0, 0.6, c) * (1.0 - ease(18.0, 27.0, c)),
-                power + 1.2 * ease(0.0, 1.2, c) * Math.exp(-Math.max(0.0, c - 1.2) * 0.45),
+                (soft ? SOFT_RING : 0.9) * ease(1.2, 2.0, c) * (1.0 - ease(2.5, 13.0, c)),
+                ease(0.0, 0.6, c) * (1.0 - ease(18.0, 27.0, c)), power + peak,
                 ease(1.0, 4.0, c) * (1.0 - ease(17.0, 27.0, c)),
                 ease(1.0, 3.0, c) * (1.0 - ease(15.0, 24.0, c)));
     }

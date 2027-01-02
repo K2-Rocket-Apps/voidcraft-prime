@@ -89,7 +89,8 @@ void main() {
     // Its own colour where the picture shows it, and half the light plain where the room is black.
     vec3 skin = mix(vec3(0.5), mix(vec3(1.0), own / max(grey, 0.06), 0.6) * 0.5, smoothstep(0.01, 0.1, grey)) * (0.45 + 1.1 * grey);
     // The streaks in the beam stir the light on the deck.
-    float angle = atan(dot(across, normalize(cross(Up, vec3(0.31, 0.2, 0.93)))), dot(across, normalize(cross(Up, cross(Up, vec3(0.31, 0.2, 0.93))))));
+    // On the beam's own line there is no angle, and what atan makes of none is the driver's affair.
+    float angle = r < 1e-4 ? 0.0 : atan(dot(across, normalize(cross(Up, vec3(0.31, 0.2, 0.93)))), dot(across, normalize(cross(Up, cross(Up, vec3(0.31, 0.2, 0.93))))));
     float stir = 1.0 + 0.22 * (1.0 - Lamp.w) * sin(angle * 7.0 + Time * 3.1) * sin(angle * 4.0 - Time * 2.3) * smoothstep(0.5, 1.4, r);
     // Bluer than the beam looks: on a warm wall its own colour turns green.
     vec3 cool = pow(Tint, vec3(2.4)) * vec3(1.25, 0.80, 1.05);

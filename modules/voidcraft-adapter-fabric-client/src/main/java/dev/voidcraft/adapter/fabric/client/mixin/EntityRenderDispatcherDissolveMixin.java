@@ -35,7 +35,7 @@ public abstract class EntityRenderDispatcherDissolveMixin {
             return;
         }
         Optional<TransportEffects.Dissolve> dissolve = TransportEffects.dissolveOf(entity.getUUID(), partialTick);
-        if (dissolve.isEmpty()) {
+        if (dissolve.isEmpty() || !DissolveBufferSource.needed(dissolve.get())) {
             return;
         }
         callback.cancel();

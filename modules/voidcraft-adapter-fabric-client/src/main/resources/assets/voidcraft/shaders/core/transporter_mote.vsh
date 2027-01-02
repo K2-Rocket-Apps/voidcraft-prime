@@ -23,14 +23,20 @@ uniform vec4 Many;
 out vec2 corner;
 out vec3 light;
 
-float hash(float n) {
-    return fract(sin(n * 127.1 + 311.7) * 43758.5453);
+// Chance out of whole numbers, the same on every card: the sine of a great number is not.
+float chance(uint n) {
+    n = (n ^ 61u) ^ (n >> 16u);
+    n *= 9u;
+    n ^= n >> 4u;
+    n *= 668265261u;
+    n ^= n >> 15u;
+    return float(n & 16777215u) / 16777216.0;
 }
 
 void main() {
-    float id = Position.z + Wind.w * 977.0;
-    vec4 r = vec4(hash(id), hash(id + 0.31), hash(id + 0.57), hash(id + 0.83));
-    float more = hash(id + 0.17);
+    uint id = (uint(Position.z + 0.5) + uint(Wind.w * 1024.0) * 1031u) * 5u;
+    vec4 r = vec4(chance(id), chance(id + 1u), chance(id + 2u), chance(id + 3u));
+    float more = chance(id + 4u);
     vec3 side = normalize(cross(Up, abs(Up.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
     vec3 other = cross(Up, side);
     float high = Shape.x;
@@ -44,8 +50,7 @@ void main() {
         float h = r.y;
         float start = mix(0.14, 0.34, smoothstep(0.2, 0.55, h)) * (0.55 + 0.45 * r.w);
         start = mix(start, 0.20 * r.w, smoothstep(0.78, 0.84, h));
-        float chance = more * 0.3;
-        float gone = chance + 0.7 * (Body.w > 0.5 ? abs(2.0 * h - 1.0) : h);
+        float gone = more * 0.3 + 0.7 * (Body.w > 0.5 ? abs(2.0 * h - 1.0) : h);
         // When the sheet is there, and how long ago that is or how long yet, seconds.
         float moment = Body.w > 0.5 ? 33.0 + 16.0 * (1.0 - gone) : 16.0 + 14.0 * gone / 0.95;
         float age = (Many.z - moment) / 20.0 * (Body.w > 0.5 ? -1.0 : 1.0);

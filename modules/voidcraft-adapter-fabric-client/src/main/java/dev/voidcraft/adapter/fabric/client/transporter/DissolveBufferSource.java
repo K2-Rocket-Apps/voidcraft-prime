@@ -49,9 +49,7 @@ public final class DissolveBufferSource implements MultiBufferSource {
     public static DissolveBufferSource begin(TransportEffects.Dissolve dissolve, Matrix4f pose, Vector3d feet,
             float height, @Nullable CrewGravityClient.AvatarPose deck) {
         Objects.requireNonNull(dissolve, "dissolve");
-        boolean lit = TransporterLook.loaded() && dissolve.scene() != null;
-        TransporterLook.Body body = lit ? TransporterLook.body(dissolve.scene())
-                : new TransporterLook.Body(dissolve.progress(), 0.0, 1.0, 0.0);
+        TransporterLook.Body body = body(dissolve);
         DissolveRenderTypes.DISSOLVE[0] = (float) body.gone();
         DissolveRenderTypes.DISSOLVE[1] = dissolve.seed();
         DissolveRenderTypes.DISSOLVE[2] = dissolve.leaving() ? 1.0f : 0.0f;
@@ -77,10 +75,30 @@ public final class DissolveBufferSource implements MultiBufferSource {
             DissolveRenderTypes.EDGE[1] = edge[1];
             DissolveRenderTypes.EDGE[2] = edge[2];
         }
-        // Plan section 14.6: Minimal effects take the fade, as a shader pack or a refused shader does.
-        boolean shaded = DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive()
+        return new DissolveBufferSource(shaded(), (float) Math.max(0.0, 1.0 - body.gone()));
+    }
+
+    /**
+     * Whether a passenger looks any different from how they always do: some of them is gone, or the beam's light is on
+     * them. Where not, they are drawn as ever.
+     *
+     * @param dissolve their dissolve this frame
+     * @return whether to draw them through {@link #begin}
+     */
+    public static boolean needed(TransportEffects.Dissolve dissolve) {
+        TransporterLook.Body body = body(dissolve);
+        return body.gone() > 0.0 || shaded() && (body.light() > 0.0 || body.ghost() > 0.0);
+    }
+
+    private static TransporterLook.Body body(TransportEffects.Dissolve dissolve) {
+        return TransporterLook.loaded() ? TransporterLook.body(dissolve.scene(), dissolve.others())
+                : new TransporterLook.Body(dissolve.progress(), 0.0, 1.0, 0.0);
+    }
+
+    /** Plan section 14.6: Minimal effects take the fade, as a shader pack or a refused shader does. */
+    private static boolean shaded() {
+        return DissolveShaders.shader().isPresent() && !SpaceVisualSettings.shaderPackActive()
                 && TransporterSettingsHolder.get().shaderDissolve();
-        return new DissolveBufferSource(shaded, (float) Math.max(0.0, 1.0 - body.gone()));
     }
 
     @Override

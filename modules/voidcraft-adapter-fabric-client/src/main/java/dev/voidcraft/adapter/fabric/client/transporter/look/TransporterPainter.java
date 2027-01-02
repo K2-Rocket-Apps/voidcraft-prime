@@ -238,7 +238,8 @@ final class TransporterPainter {
         place(shader, one, tints, RADIUS * Math.min(1.0, now.width()), reach, 1.9f);
         shader.safeGetUniform("Time").set(one.seconds());
         // An emergency's waves light the room in turn with them.
-        float warm = (float) one.pulse() * (calm ? 0.45f : 0.45f + 0.35f * (float) Math.sin(one.seconds() * Math.PI * 4.0));
+        float wave = calm ? 0.0f : 0.35f * (float) Math.sin(one.seconds() * Math.PI * 4.0);
+        float warm = (float) one.pulse() * (0.45f + wave);
         float[] own = tints.beam();
         float[] alarm = tints.alarm();
         shader.safeGetUniform("Tint").set(own[0] + (alarm[0] - own[0]) * warm, own[1] + (alarm[1] - own[1]) * warm,

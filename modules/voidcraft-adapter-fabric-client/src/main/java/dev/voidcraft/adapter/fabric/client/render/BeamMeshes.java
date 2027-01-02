@@ -1,6 +1,9 @@
 package dev.voidcraft.adapter.fabric.client.render;
 
-/** The shapes the tractor's and the transporter's beams are drawn with, three numbers a corner, three corners a triangle. Pure. */
+/**
+ * The shapes the tractor's and the transporter's beams are drawn with, three numbers a corner, three corners a
+ * triangle. Pure.
+ */
 public final class BeamMeshes {
 
     private static final int[][] SQUARE = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
