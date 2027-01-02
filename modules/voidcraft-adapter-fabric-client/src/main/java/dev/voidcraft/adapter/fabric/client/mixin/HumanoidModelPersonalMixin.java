@@ -19,7 +19,6 @@ public abstract class HumanoidModelPersonalMixin<T extends LivingEntity> {
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void voidcraft$holdPhaser(T entity, float limbSwing, float limbSwingAmount, float ageInTicks,
             float netHeadYaw, float headPitch, CallbackInfo callback) {
-        PersonalWeaponAnimation.poseArms((HumanoidModel<?>) (Object) this, entity, limbSwing, limbSwingAmount,
-                ageInTicks);
+        PersonalWeaponAnimation.poseArms((HumanoidModel<?>) (Object) this, entity, ageInTicks);
     }
 }

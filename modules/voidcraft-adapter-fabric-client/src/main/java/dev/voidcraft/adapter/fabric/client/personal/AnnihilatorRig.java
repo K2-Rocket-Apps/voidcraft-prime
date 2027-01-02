@@ -59,6 +59,16 @@ final class AnnihilatorRig {
     private final Vector3f translation = new Vector3f();
     private final Quaternionf rotation = new Quaternionf();
 
+    /**
+     * A clip another one is taking over from: clips start and stop where the trigger says, not where they meet.
+     *
+     * @param clip the clip left behind
+     * @param seconds where in it the parts were
+     * @param weight how much of it still shows, 1 to 0
+     * @param before what that clip was itself still taking over from, or null
+     */
+    record Leaving(String clip, float seconds, float weight, Leaving before) { }
+
     AnnihilatorRig(Files files) throws IOException {
         byte[] json = files.read("voidcraft:models/mesh/ax07/rig.json");
         doc = new Gson().fromJson(new String(json, StandardCharsets.UTF_8), Document.class);
@@ -167,10 +177,14 @@ final class AnnihilatorRig {
 
     /** Compose the animated emitter to the root, then return item pixels as used by the grip solver. */
     dev.voidcraft.client.personal.PhaserHold.Vec tip(String clip, float seconds) {
-        float fraction = Math.max(0, Math.min(1, seconds / duration(clip)));
+        return tip(clip, seconds, null);
+    }
+
+    dev.voidcraft.client.personal.PhaserHold.Vec tip(String clip, float seconds, Leaving leaving) {
+        float fraction = fraction(clip, seconds);
         tip.zero();
         for (Part part : socket) {
-            interpolate(part, clip, fraction);
+            interpolate(part, clip, fraction, leaving);
             rotation.transform(tip);
             tip.add(translation);
         }
@@ -184,13 +198,52 @@ final class AnnihilatorRig {
     }
 
     void sample(PoseStack poses, String clip, float seconds, float heat, Draw draw) {
+        sample(poses, clip, seconds, null, heat, draw);
+    }
+
+    void sample(PoseStack poses, String clip, float seconds, Leaving leaving, float heat, Draw draw) {
         poses.pushPose();
         poses.translate(doc.origin[0], doc.origin[1], doc.origin[2]);
-        visit(root, poses, clip, Math.max(0, Math.min(1, seconds / duration(clip))), heat, draw);
+        visit(root, poses, clip, fraction(clip, seconds), leaving, heat, draw);
         poses.popPose();
     }
 
-    private void interpolate(Part part, String clip, float fraction) {
+    private float fraction(String clip, float seconds) {
+        return Math.max(0, Math.min(1, seconds / duration(clip)));
+    }
+
+    private void interpolate(Part part, String clip, float fraction, Leaving leaving) {
+        interpolate(part, clip, fraction, leaving, translation, rotation);
+    }
+
+    private void interpolate(Part part, String clip, float fraction, Leaving leaving, Vector3f translation,
+            Quaternionf rotation) {
+        interpolate(part, clip, fraction, translation, rotation);
+        if (leaving != null) {
+            Vector3f from = new Vector3f();
+            Quaternionf turn = new Quaternionf();
+            interpolate(part, leaving.clip, fraction(leaving.clip, leaving.seconds), leaving.before, from, turn);
+            translation.lerp(from, leaving.weight);
+            rotation.slerp(turn, leaving.weight);
+        }
+    }
+
+    private float scale(Part part, String clip, float fraction, Leaving leaving) {
+        float scale = scale(part, clip, fraction);
+        return leaving == null ? scale : scale + leaving.weight
+                * (scale(part, leaving.clip, fraction(leaving.clip, leaving.seconds), leaving.before) - scale);
+    }
+
+    private static float scale(Part part, String clip, float fraction) {
+        Motion motion = part.motions.getOrDefault(clip, part.rest);
+        float[] scales = motion.scale == null ? part.rest.scale : motion.scale;
+        float s = fraction * (scales.length - 1);
+        int i = (int) s;
+        return scales[i] + (scales[Math.min(i + 1, scales.length - 1)] - scales[i]) * (s - i);
+    }
+
+    private static void interpolate(Part part, String clip, float fraction, Vector3f translation,
+            Quaternionf rotation) {
         Motion motion = part.motions.getOrDefault(clip, part.rest);
         Vector3f[] p = motion.translation == null ? part.rest.translation : motion.translation;
         Quaternionf[] q = motion.rotation == null ? part.rest.rotation : motion.rotation;
@@ -202,19 +255,16 @@ final class AnnihilatorRig {
         q[i].slerp(q[Math.min(i + 1, q.length - 1)], t - i, rotation);
     }
 
-    private void visit(Part part, PoseStack poses, String clip, float fraction, float heat, Draw draw) {
+    private void visit(Part part, PoseStack poses, String clip, float fraction, Leaving leaving, float heat,
+            Draw draw) {
         if (part.mesh == null && part.children.isEmpty()) {
             return;
         }
-        Motion motion = part.motions.getOrDefault(clip, part.rest);
-        float[] scales = motion.scale == null ? part.rest.scale : motion.scale;
-        float s = fraction * (scales.length - 1);
-        int i = (int) s;
-        float scale = scales[i] + (scales[Math.min(i + 1, scales.length - 1)] - scales[i]) * (s - i);
+        float scale = scale(part, clip, fraction, leaving);
         if (scale < 0.001f) {
             return;
         }
-        interpolate(part, clip, fraction);
+        interpolate(part, clip, fraction, leaving);
         if (heat > 0 && part.name.startsWith("Vent_")) {
             var open = part.motions.get("AN_Vent_Open").rotation;
             vent.identity().slerp(open[open.length - 1], heat);
@@ -230,7 +280,7 @@ final class AnnihilatorRig {
             draw.mesh(part.name, part.mesh);
         }
         for (Part child : part.children) {
-            visit(child, poses, clip, fraction, heat, draw);
+            visit(child, poses, clip, fraction, leaving, heat, draw);
         }
         poses.popPose();
     }
