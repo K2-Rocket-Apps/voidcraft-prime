@@ -144,7 +144,9 @@ Voidcraft's callbacks: vanilla's own work and other mods, except wrapped publish
 separately. VS2 mixins that change vanilla code rather than call a hook (collision, chunk
 loading, entity tracking, `MinecraftPlayerIdentityMixin` and the like) are inside vanilla's
 methods and stay Minecraft's. Voidcraft is its measured work markers. Other
-is the remainder, including measurement overhead and unclassified gates. Voidcraft splits
+is the remainder, including measurement overhead and unclassified gates. It is time inside
+Voidcraft's callbacks that no marker names, so the overlay and the dashboard show it inside
+Voidcraft's blue figure, as part of "Everything else". Voidcraft splits
 again into ships and shared, exactly: shared is indivisible cross-ship work and global driver
 setup. The last 64 ticks are sent raw, one wall, Minecraft, VS2 and Voidcraft time each, and
 the overlay graphs them unsmoothed. Each part's share of the TPS is 20 times its milliseconds
@@ -153,7 +155,12 @@ over 50; the TPS without a part is 1000 over the tick less that part, at most 20
 If a hook is not found (a VS2 version that moved or renamed it), the plugin leaves the
 class as it was and logs one warning on `voidcraft/profile`: VS2 then reads 0, its time falls
 into Minecraft, and without the tick's edges the profiler's wall is START to END, as before.
-A tick whose engine call did not end is dropped. Off, an engine mark is a volatile write, a
+The ledger's tick begins and ends on the very clock readings the wall is measured from and
+to, so its parts can never hold more time than the wall. A tick it cannot trust (an engine
+call or a Voidcraft scope that did not end, or a tick begun before the last one finished)
+drops the samples of the interval so far; the ships keep their aliases, so the lists go on
+naming the same ships. Only a reset (a new world, or nobody watching in detail) gives them
+new ones. Off, an engine mark is a volatile write, a
 volatile read and a call that returns at once, with no clock read and nothing allocated; the
 tick's edges read the clock once each, as the meter does.
 
