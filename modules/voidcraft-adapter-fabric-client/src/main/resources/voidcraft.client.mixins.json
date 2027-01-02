@@ -10,6 +10,7 @@
     "FogRendererTerrainLodMixin",
     "GameRendererFovMixin",
     "GameRendererTerrainLodMixin",
+    "GameRendererShaderLoadMixin",
     "LevelRendererAccessor",
     "LevelRendererSecondaryPassMixin",
     "LevelRendererTerrainLodMixin",

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.voidcraft.adapter.fabric.client.graphics.GraphicsSettingsHolder;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import dev.voidcraft.adapter.fabric.client.render.RenderPass;
 import dev.voidcraft.adapter.fabric.client.ship.ClientShips;
 import dev.voidcraft.adapter.fabric.terrain.IntegratedTerrainSnapshot;
@@ -33,7 +34,6 @@ import java.util.concurrent.TimeUnit;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.minecraft.client.Camera;
@@ -135,7 +135,7 @@ public final class TerrainLodPass {
     }
 
     public static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             shader = null;
             try {
                 context.register(new ResourceLocation("voidcraft", "terrain_lod"),

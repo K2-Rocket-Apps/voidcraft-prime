@@ -1,6 +1,7 @@
 package dev.voidcraft.adapter.fabric.client.projectile;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import dev.voidcraft.adapter.fabric.client.render.CoreShaders;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.fabricmc.fabric.api.client.rendering.v1.CoreShaderRegistrationCallback;
@@ -28,7 +29,7 @@ public final class FlakFxShaders {
 
     /** Registers the shaders with Fabric. Called once from the flak client's registration. */
     public static void register() {
-        CoreShaderRegistrationCallback.EVENT.register(context -> {
+        CoreShaders.register(context -> {
             blended = null;
             additive = null;
             load(context, "flak_fx", shader -> blended = shader);

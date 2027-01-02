@@ -26,6 +26,7 @@ dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityMixin	client	GameRe
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererGravityPickingMixin	client	GameRenderer	partly	keep	3	Aims from the deck camera; the second Valkyrien Skies aim goes
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatChaseMixin	client	GameRenderer	yes	drop	-	Puts the chase view back after Valkyrien Skies mounts the camera; nothing will move it
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererSeatHandMixin	client	GameRenderer	no	keep	-	Clears vanilla overlays for Voidcraft's own views
+dev.voidcraft.adapter.fabric.client.mixin.GameRendererShaderLoadMixin	client	GameRenderer	no	keep	-	Each of the mod's shaders is loaded once
 dev.voidcraft.adapter.fabric.client.mixin.GameRendererTerrainLodMixin	client	GameRenderer	no	keep	-	The view reaches as far as the distant terrain
 dev.voidcraft.adapter.fabric.client.mixin.GuiFlightViewMixin	client	Gui	no	keep	-	Clears vanilla overlays for Voidcraft's own views
 dev.voidcraft.adapter.fabric.client.mixin.GuiPersonalSightMixin	client	Gui	no	keep	-	Handheld phasers
