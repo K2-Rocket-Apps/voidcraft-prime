@@ -8,6 +8,7 @@ param(
     [string] $Steps = (Join-Path $PSScriptRoot 'tour.txt'),
     [switch] $Live,
     [switch] $Reduced,
+    [switch] $ReducedFlash,
     [ValidateRange(640, 3840)] [int] $Width = 1600,
     [ValidateRange(360, 2160)] [int] $Height = 900,
     [ValidateRange(1, 6)] [int] $GuiScale = 2
@@ -34,13 +35,13 @@ New-Item -Path $game -ItemType Directory | Out-Null
     'tutorialStep:none'
 ) | Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding Ascii
 Copy-Item -LiteralPath $Steps -Destination (Join-Path $game 'steps.txt')
-if ($Reduced) {
+if ($Reduced -or $ReducedFlash) {
     $config = Join-Path $game 'config'
     New-Item -ItemType Directory -Path $config -Force | Out-Null
     @{
-        motionReduced = $true
+        motionReduced = $Reduced.IsPresent
         flashReduced = $true
-        shakeReduced = $true
+        shakeReduced = $Reduced.IsPresent
         volumeScale = 1.0
         colorSafePalette = $false
         textAlternatives = $false

@@ -12,6 +12,8 @@ verification\captain-holo\playtest.ps1
 verification\captain-holo\playtest.ps1 -Layout classic
 # Reduced motion and steady flashes.
 verification\captain-holo\playtest.ps1 -Reduced
+# Steady flashes alone: the ship still turns, and a fallen shield face and the alert light hold still.
+verification\captain-holo\playtest.ps1 -ReducedFlash
 ```
 
 Needs Windows, PowerShell 7, and `JAVA_HOME` at a Java 17 JDK. The pictures are in `run\captain-<id>\screenshots`; the
